@@ -159,7 +159,7 @@ console.log("VATRA comments: targeted mutation invalidation, pending reader isol
  const a=full.indexOf("    let replyOffset=0,"),b=full.indexOf("    expand.hidden=replyCount===0;label();",a);
  assert.ok(a>=0&&b>a);
  const make=()=>({hidden:true,disabled:false,rows:[],addEventListener(){},replaceChildren(){this.rows=[];},append(row){this.rows.push(row);}});
- const requests=[],scope={tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
+ const viewer={generation:0},requests=[],scope={commentPageState:()=>viewer,tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
  runInNewContext(full.slice(a,b)+"\nglobalThis.api={setOpen,loadReplies};",scope);
  const first=scope.api.setOpen(true);
  await scope.api.setOpen(false);
@@ -177,5 +177,17 @@ console.log("VATRA comments: targeted mutation invalidation, pending reader isol
  requests.shift()({data:[{id:"new"}],error:null});
  for(let i=0;i<10;i++)await Promise.resolve();
  assert.deepEqual(scope.repliesList.rows,["new"]);
+ let finishAuthor,finishLikes,likeReads=0;
+ scope.authorMap=()=>new Promise(resolve=>{finishAuthor=resolve;});
+ scope.client.from=()=>({select:()=>({in:()=>({eq:()=>{likeReads++;return new Promise(resolve=>{finishLikes=resolve;});}})})});
+ const stale=scope.api.loadReplies(true);
+ requests.shift()({data:[{id:"private-old"}],error:null});
+ for(let i=0;i<3;i++)await Promise.resolve();
+ assert.equal(likeReads,1,"Likes lookup must start without waiting for author metadata");
+ assert.equal(typeof finishAuthor,"function");
+ viewer.generation++;
+ finishAuthor({});finishLikes({data:[],error:null});
+ await stale;
+ assert.equal(scope.repliesList.rows.length,0,"Old-session rows cannot render after metadata requests");
 }
 console.log("VATRA replies: collapse during read and queued refresh passed.");

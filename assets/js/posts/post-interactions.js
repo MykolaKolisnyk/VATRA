@@ -1301,6 +1301,8 @@ function appendAudience(container,level,isGroup=false){
     const loadReplies=async(reset=false)=>{
      if(working){if(reset)replyReload=true;return;}
      working=true;moreReplies.disabled=true;
+     const viewer=commentPageState(client),generation=viewer.generation;
+     const viewerCurrent=()=>viewer.generation===generation;
      if(reset){replyOffset=0;replyHasMore=false;moreReplies.hidden=true;repliesList.replaceChildren();}
      try{
       const {data,error}=await commentThreadPage(client,{
@@ -1308,23 +1310,21 @@ function appendAudience(container,level,isGroup=false){
        p_parent:item.id,p_offset:replyOffset,p_limit:replySize+1
       });
       if(error)throw error;
-      const rows=(data||[]).slice(0,replySize);
-      const people=await authorMap(client,rows);
-      const ids=rows.map(x=>x.id);
-      let mine=new Set();
-      if(ids.length){
-       const result=await client.from("post_comment_likes")
-        .select("comment_id").in("comment_id",ids).eq("liker_id",userId);
-       if(!result.error)mine=new Set((result.data||[]).map(x=>x.comment_id));
-      }
-      if(replyReload)return;
+      if(!viewerCurrent()||replyReload)return;
+      const rows=(data||[]).slice(0,replySize),ids=rows.map(x=>x.id);
+      const [people,likes]=await Promise.all([
+       authorMap(client,rows),
+       ids.length?client.from("post_comment_likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+      ]);
+      const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
+      if(!viewerCurrent()||replyReload)return;
       for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true));
       replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;
       repliesList.hidden=!open;moreReplies.hidden=!open||!replyHasMore;
-     }catch(_){feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);}
+     }catch(_){if(viewerCurrent())feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);}
      finally{
       working=false;moreReplies.disabled=false;
-      if(replyReload){replyReload=false;if(open)void loadReplies(true);else{replyOffset=0;replyHasMore=false;}}
+      if(replyReload){replyReload=false;if(open&&viewerCurrent())void loadReplies(true);else{replyOffset=0;replyHasMore=false;}}
      }
     };
     const setOpen=async(value,reload=false)=>{
@@ -1368,7 +1368,8 @@ function appendAudience(container,level,isGroup=false){
     return;
    }
    busy=true;more.disabled=true;entries.setAttribute("aria-busy","true");
-   const token=++ticket;
+   const token=++ticket,viewer=commentPageState(client),generation=viewer.generation;
+   const viewerCurrent=()=>viewer.generation===generation;
    if(reset){canLoadMore=false;sentinel.hidden=true;}
    const previousRows=reset&&keepVisible?
     new Map([...entries.children].filter(el=>el.dataset?.commentId)
@@ -1384,28 +1385,23 @@ function appendAudience(container,level,isGroup=false){
      p_parent:null,p_offset:commentOffset,p_limit:pageSize+1
     });
     if(error)throw error;
-    if(token!==ticket)return;
+    if(token!==ticket||!viewerCurrent())return;
     const rows=(data||[]).slice(0,pageSize),ids=rows.map(x=>x.id);
 
 
-    const [people,replyResult]=await Promise.all([
+    const [people,replyResult,likes]=await Promise.all([
      authorMap(client,rows),
      ids.length?client.rpc("comment_reply_counts",{
       p_kind:kind,p_post_id:post.id,p_parents:ids
-     }):Promise.resolve({data:[],error:null})
+     }):Promise.resolve({data:[],error:null}),
+     ids.length?client.from("post_comment_likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
     ]);
     const replyCounts=new Map(
      (replyResult?.error?[]:replyResult?.data||[])
       .map(item=>[item.parent_id,Math.max(0,Number(item.reply_count)||0)])
     );
-    let mine=new Set();
-    if(ids.length){
-     const result=await client.from("post_comment_likes")
-      .select("comment_id").in("comment_id",ids).eq("liker_id",userId);
-     if(!result.error)mine=new Set((result.data||[]).map(x=>x.comment_id));
-    }
-    if(token!==ticket)return;
-    if(token!==ticket)return;
+    const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
+    if(token!==ticket||!viewerCurrent())return;
     const fresh=[];
     const seen=new Set();
     for(const item of rows){
@@ -1446,12 +1442,12 @@ function appendAudience(container,level,isGroup=false){
        .select("id,post_kind,post_id,author_vatra_id,author_id,body,media_kind,media_path,moderation_status,created_at,parent_comment_id")
        .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle();
       const found=result.data;
-      if(!result.error&&found&&token===ticket&&panel.isConnected){
+      if(!result.error&&found&&token===ticket&&viewerCurrent()&&panel.isConnected){
        const people=await authorMap(client,[found]);
-       if(token===ticket){
+       if(token===ticket&&viewerCurrent()){
         const ownLike=await client.from("post_comment_likes")
          .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle();
-        if(token===ticket&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
+        if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),
           found.parent_comment_id||found.id,!!found.parent_comment_id);
          target.classList.add("is-linked-comment");entries.prepend(target);
@@ -1459,20 +1455,20 @@ function appendAudience(container,level,isGroup=false){
        }
       }
      }catch(_){}
-     if(target){
+     if(target&&token===ticket&&viewerCurrent()){
       target.classList.add("is-linked-comment");
       target.scrollIntoView({block:"center",behavior:"auto"});
      }
     }
-    feedback("");
+    if(token===ticket&&viewerCurrent())feedback("");
    }catch(_){
-    if(token===ticket)feedback(tr("Не вдалося завантажити коментарі.","Could not load comments."),true);
+    if(token===ticket&&viewerCurrent())feedback(tr("Не вдалося завантажити коментарі.","Could not load comments."),true);
    }finally{
     busy=false;more.disabled=false;entries.setAttribute("aria-busy","false");
     if(pendingReset){
      const keep=pendingKeep;
      pendingReset=false;pendingKeep=false;
-     void loadComments(true,keep);
+     if(viewerCurrent())void loadComments(true,keep);
     }
    }
   }
