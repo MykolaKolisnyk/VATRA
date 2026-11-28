@@ -35,17 +35,39 @@ async function registerBrowser(client,id){
  }catch(_){return false;}
 }
 function clear(){epoch++;blockedDialog?.remove();blockedDialog=null;subscription?.unsubscribe?.();subscription=null;context=null;}
-async function session(client,id){
- if(!client||!valid(id))return;if(context?.client===client&&context.id===id)return;
- clear();const current={client,id};context=current;const ticket=epoch;
- if(client.auth?.onAuthStateChange){const {data}=client.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT"&&context===current&&ticket===epoch){if(window.VATRA_ACCOUNT_CONTEXT?.client===client&&window.VATRA_ACCOUNT_CONTEXT.id===id)delete window.VATRA_ACCOUNT_CONTEXT;clear();}});subscription=data?.subscription;}
- try{
- const {data:state,error}=await client.from("account_states").select("state,blocked_until").eq("vatra_id",id).maybeSingle();
- if(ticket!==epoch)return;
- if(!error&&(state?.state==="deleted"||state?.state==="blocked"&&(!state.blocked_until||Date.parse(state.blocked_until)>Date.now()))){showBlocked(client,state);return;}
- if(!error)void registerBrowser(client,id);
-
- }catch(_){}
+function session(client,id){
+ if(!client||!valid(id))return Promise.resolve(false);
+ id=String(id);
+ if(context?.client!==client||context.id!==id){
+  clear();const current={client,id,checked:false,pending:null};context=current;
+  const ticket=epoch;
+  if(client.auth?.onAuthStateChange){
+   const {data}=client.auth.onAuthStateChange(event=>{
+    if(event==="SIGNED_OUT"&&context===current&&ticket===epoch){
+     if(window.VATRA_ACCOUNT_CONTEXT?.client===client&&String(window.VATRA_ACCOUNT_CONTEXT.id)===id)delete window.VATRA_ACCOUNT_CONTEXT;
+     clear();
+    }
+   });
+   subscription=data?.subscription;
+  }
+ }
+ const current=context,ticket=epoch;
+ if(current.checked)return Promise.resolve(true);
+ if(current.pending)return current.pending;
+ const task=Promise.resolve().then(async()=>{
+  if(context!==current||ticket!==epoch)return false;
+  try{
+   const {data:state,error}=await client.from("account_states").select("state,blocked_until").eq("vatra_id",id).maybeSingle();
+   if(context!==current||ticket!==epoch||error)return false;
+   current.checked=true;
+   if(state?.state==="deleted"||state?.state==="blocked"&&(!state.blocked_until||Date.parse(state.blocked_until)>Date.now())){
+    showBlocked(client,state);return true;
+   }
+   void registerBrowser(client,id);
+   return true;
+  }catch(_){current.checked=false;return false;}
+ }).finally(()=>{if(current.pending===task)current.pending=null;});
+ current.pending=task;return task;
 }
 function showBlocked(client,state){
  if(blockedDialog)return;
