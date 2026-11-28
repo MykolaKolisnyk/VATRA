@@ -101,3 +101,7 @@ The directory inventory does not imply that every module is loaded on every rout
 ## Onest production font
 
 The release build converts the existing licensed variable TTF to lossless WOFF2 without subsetting, verifies glyphs, cmap, metrics and variation axes, rewrites font preload, CSS and service-worker references in `dist/`, and keeps the original OFL license. Only WOFF2 ships in `dist/`; source files keep the original TTF until a separately verified deployment migration. Set `PYTHON` to the Python executable if `python3` is unavailable. `build-summary.json` reports font bytes saved separately from JS/CSS.
+
+## Section design tokens
+
+The shared `core.css` declares the semantic section palette on `body.vatra-section-page`. Marketplace and Clips use the same seven color tokens for borders, soft and selected backgrounds, and action/info/error/link text. Their initial values are identical to the previous literals. Keep page-specific selectors and intentional distinct colors; use shared tokens only where the semantic role matches. The cascade audit checks the definitions and migrated consumers.

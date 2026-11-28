@@ -77,6 +77,10 @@ Redis Secrets, даних користувачів або RLS для цієї о
 
 The view counter, playback progress and reactions runtimes are loaded in parallel by `VATRA_FEATURES.loadStoryViewer()` only when a live story is opened on Feed or Profile (including direct story links). The existing viewer CSS stays eager to preserve the layout; navigation reuses the cached modules. A failed first load can be retried. Stale tile requests, superseded openings and sign-out must not open an outdated story.
 
+## Generated route asset map
+
+`build-summary.json` now contains `assetMap.routes` (ordered direct local JS/CSS references for each HTML page), `assetMap.consumers` (reverse index of pages referencing each canonical asset) and counts. The structure audit and build share the same extractor, including `/VATRA/` absolute paths. Missing or repeated direct local references fail the build. Assets with no direct consumer can be lazy or loaded dynamically; never delete them solely because this list is empty. This development report is not shipped into the public `dist/` directory and adds no browser requests. It is not a complete runtime dependency graph, and does not yet replace the HTML tags.
+
 ## Public-name request batching
 
 Public-name reads from independent callers are collected within the same microtask window and issued in batches of at most 48 unique IDs per client. Existing 90-second positive TTL, 15-second negative TTL, LRU cap of 256 and viewer-bound tab cache remain unchanged. Sign-out and viewer changes reject queued/in-flight callers immediately and suppress stale Edge fallback queries. No change to RLS, schema, Redis enablement or server permissions. This optimizes concurrent requests, not sequential requests separated by network waits.
