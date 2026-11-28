@@ -75,3 +75,23 @@ for(const file of htmlFiles){
  assert.ok(!/\bvt-[a-z0-9_-]+/i.test(markup),file+": legacy vt- identifier");
 }
 console.log("VATRA CSS/JS audit: "+cssFiles.length+" canonical stylesheets and "+htmlFiles.length+" page imports clean; no prose comments or vt- selectors.");
+
+// Shared semantic palette for the section shell; do not duplicate these literals.
+const sectionCss=await readFile("assets/css/shared/core.css","utf8");
+const sectionTokens={"--section-surface-border":"#e2e9f4","--section-soft-bg":"#edf3ff","--section-selected-bg":"#eaf1ff","--section-action-ink":"#285fc9","--section-info-ink":"#365d9c","--section-error-ink":"#a43a4c","--section-link-ink":"#2861d8"};
+const sectionHeader=sectionCss.slice(0,sectionCss.indexOf("}"));
+for(const [token,value] of Object.entries(sectionTokens)){
+ assert.ok(sectionHeader.includes(token+":"+value+";"),token+" must be defined in the shared section scope");
+ const css=sectionCss.slice(sectionCss.indexOf("}")+1);
+ assert.ok(!css.includes(value),token+" must be consumed instead of hard-coded in shared core");
+ assert.ok(css.includes("var("+token+")"),token+" must have a consumer");
+ for(const path of ["marketplace/marketplace.css","clips/clips.css"]){
+  const page=await readFile("assets/css/"+path,"utf8");
+  assert.ok(!page.includes(value),path+": use the shared section palette for "+token);
+ }
+}
+for(const path of ["clips.html","marketplace.html","settings.html","vatra-id.html"]){
+ const html=await readFile(path,"utf8");
+ assert.ok(html.includes("assets/css/shared/core.css"),path+": section token provider missing");
+}
+console.log("VATRA shared section design tokens verified.");
