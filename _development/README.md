@@ -20,6 +20,7 @@ node _development/tools/revision-assets.mjs
 node _development/tests/audit/check-layout.mjs
 node _development/tests/audit/css-cascade-audit.mjs
 npm install --no-save --no-package-lock esbuild@0.28.2
+python3 -m pip install fonttools==4.63.0 brotli==1.2.0
 node _development/tools/build-static.mjs
 ```
 
