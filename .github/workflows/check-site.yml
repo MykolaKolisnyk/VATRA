@@ -96,6 +96,8 @@ jobs:
         run: node _development/tests/smoke/media-viewer-layout-smoke.mjs
       - name: Verify photo album UI and private-media RLS design
         run: node _development/tests/smoke/photo-albums-smoke.mjs
+      - name: Check canonical asset structure and direct page dependencies
+        run: node _development/tests/audit/check-asset-structure.mjs
       - name: Check per-route lazy loading and feature recovery
         run: node _development/tests/smoke/feature-loader-smoke.mjs
       - name: Check presence heartbeat session lifecycle

@@ -96,8 +96,8 @@ assert.ok(profile.includes('VATRA_FEATURES.load("story")')&&
  !feedHtml.includes('id="feed-quick-media"')&&!profileHtml.includes('id="profile-quick-media"')&&
  profile.includes('choose:"#profile-compose-media-choose"')&&feed.includes('choose:"#feed-compose-media-choose"'),
  "Both authenticated routes must defer story and composer loading; Feed offers both actions, profile opens the composer directly, and editor media pickers remain wired");
-function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGalleryScript=false,failFirstAvatarScript=false){
- const window={},requests=[];let rejectOnce=failFirstStyle,rejectGallery=failFirstGalleryScript,rejectAvatar=failFirstAvatarScript;
+function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGalleryScript=false,failFirstAvatarScript=false,missingFirstGiftGlobal=false){
+ const window={},requests=[],removed=[];let rejectOnce=failFirstStyle,rejectGallery=failFirstGalleryScript,rejectAvatar=failFirstAvatarScript,skipGiftGlobal=missingFirstGiftGlobal;
  const document={
   currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
   querySelectorAll(){return preloadedGiftStyle?[{href:"https://example.com/VATRA/assets/css/gifts/gifts.css"}]:[];},
@@ -121,15 +121,18 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
      if(el.src.includes("story-editor.js"))window.VATRA_STORY_EDITOR={mount(){}};
      if(el.src.includes("form-select.js"))window.VATRA_FORM_SELECT={wireSelects(){}};
      if(el.src.includes("post-composer-ui.js"))window.VATRA_COMPOSER_UI={bind(){}};
-     if(el.src.includes("gift-viewer.js"))window.VATRA_GIFT_VIEWER={open(){}};
+     if(el.src.includes("gift-viewer.js")){
+      if(skipGiftGlobal)skipGiftGlobal=false;
+      else window.VATRA_GIFT_VIEWER={open(){}};
+     }
     }
     el.onload?.();
    });
   }},
-  createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){}};}
+  createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){removed.push(this.src||this.href);}};}
  };
  runInNewContext(loader,{window,document,URL,Promise,Error});
- return {window,requests};
+ return {window,requests,removed};
 }
 const browser=fakeBrowser();
 assert.equal(browser.requests.length,0,"No lazy feature should download at initial load");
@@ -201,7 +204,16 @@ await assert.rejects(retry.window.VATRA_FEATURES.load("albums"));
 await retry.window.VATRA_FEATURES.load("albums");
 assert.deepEqual(retry.requests.map(x=>x.tag),["LINK","LINK","SCRIPT"],
  "Failure must recover on retry");
-await assert.rejects(browser.window.VATRA_FEATURES.load("unknown"));
+const requestCount=browser.requests.length;
+for(const name of ["unknown","constructor","__proto__","toString",null,{}])
+ await assert.rejects(browser.window.VATRA_FEATURES.load(name),/Unknown VATRA feature/);
+assert.equal(browser.requests.length,requestCount,"Unknown feature names must not request assets");
+const initRetry=fakeBrowser(false,false,false,false,true);
+await assert.rejects(initRetry.window.VATRA_FEATURES.load("gift"),/did not initialize/);
+assert.equal(initRetry.removed.length,1,"Uninitialized script must be removed before retry");
+await initRetry.window.VATRA_FEATURES.load("gift");
+assert.deepEqual(initRetry.requests.map(r=>r.tag),["LINK","SCRIPT","SCRIPT"],
+ "Retry must reuse the loaded CSS and request only the missing script");
 // Avatar comment cards must preserve action ownership and cache invalidation.
 class CommentElement{
  constructor(tag,cls="",copy=""){
