@@ -5,6 +5,7 @@ import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
 import {gzipSync} from "node:zlib";
 import {assetFiles} from "./asset-files.mjs";
+import {routeAssets} from "./route-assets.mjs";
 import {transform,version} from "esbuild";
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const output=resolve(root,"dist");
@@ -77,10 +78,9 @@ async function measureAsset(path){
  }
  return assetSizes.get(path);
 }
-const localRef=/(?:src|href)\s*=\s*["'](?:\.\/|\/VATRA\/|\/)?(assets\/(?:js|css)\/[a-z0-9/-]+\.(?:js|css))(?:[?#][^"']*)?["']/gi;
-for(const entry of publicFiles.filter(file=>file.name.endsWith(".html")).sort((a,b)=>a.name.localeCompare(b.name))){
- const markup=await readFile(join(output,entry.name));
- const refs=[...new Set([...markup.toString("utf8").matchAll(localRef)].map(match=>match[1]))].sort();
+const assetMap=await routeAssets(output);
+for(const [page,refs] of Object.entries(assetMap.routes)){
+ const markup=await readFile(join(output,page));
  const route={htmlBytes:markup.length,htmlGzipBytes:gzipSync(markup).length,js:{files:0,bytes:0,gzipBytes:0},css:{files:0,bytes:0,gzipBytes:0}};
  for(const path of refs){
   const kind=path.endsWith(".js")?"js":"css";
@@ -89,10 +89,10 @@ for(const entry of publicFiles.filter(file=>file.name.endsWith(".html")).sort((a
   route[kind].bytes+=size.bytes;
   route[kind].gzipBytes+=size.gzipBytes;
  }
- routePayloads[entry.name]=route;
- console.log("VATRA startup references "+entry.name+": "+route.js.files+" JS / "+route.css.files+" CSS; "+(route.htmlGzipBytes+route.js.gzipBytes+route.css.gzipBytes)+" estimated gzip bytes");
+ routePayloads[page]=route;
+ console.log("VATRA startup references "+page+": "+route.js.files+" JS / "+route.css.files+" CSS; "+(route.htmlGzipBytes+route.js.gzipBytes+route.css.gzipBytes)+" estimated gzip bytes");
 }
 assert.equal(Object.keys(routePayloads).length,publicFiles.filter(file=>file.name.endsWith(".html")).length,"Every public HTML route must have a payload measurement");
-const summary={files:count,originalBytes:before,minifiedBytes:after,savedBytes:before-after,font,routePayloads};
+const summary={files:count,originalBytes:before,minifiedBytes:after,savedBytes:before-after,font,routePayloads,assetMap};
 console.log("VATRA static build: "+JSON.stringify(summary));
 await writeFile(join(root,"build-summary.json"),JSON.stringify(summary,null,2)+"\n");
