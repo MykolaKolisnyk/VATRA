@@ -92,3 +92,5 @@ The existing avatar path cache merges independent callers within one microtask, 
 ## Comment metadata and gift style revisions
 
 Comment and reply metadata (author details, viewer likes, and root reply counts) is requested in parallel after the authorized page result. Check the existing comment-cache viewer generation before rendering and before deep-link follow-up actions. Do not change RLS or query scope. Gift styles use the same content revision in the collection route and lazy feature loader so one stylesheet is reused and production revisions stay synchronized.
+
+Presence heartbeat timers now suspend when the browser reports offline, in addition to hidden-page and BFCache suspension. Reconnection uses existing single-flight, cross-tab lock and retry throttling. A request already in flight is still governed by its existing timeout and session checks; offline status is a browser hint, not proof of network reachability.
