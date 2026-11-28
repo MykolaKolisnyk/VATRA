@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const auth=await readFile("assets/js/auth-core.js","utf8");
+const auth=await readFile("assets/js/shared/auth-core.js","utf8");
 const start=auth.indexOf("async function authFetch("),end=auth.indexOf("async function sessionCheckWithTimeout(",start);
 assert.ok(start>=0&&end>start);
 const fakeFetch=(input,init)=>new Promise((resolve,reject)=>{
@@ -13,13 +13,13 @@ assert.equal(await authFetch("fast",{},100),"ok");
 await assert.rejects(authFetch("slow",{},5),/aborted/);
 const cancel=new AbortController();const pending=authFetch("slow",{signal:cancel.signal},1000);cancel.abort();await assert.rejects(pending,/aborted/);
 assert.ok(auth.includes("global:{fetch:authFetch}"));
-const profile=await readFile("assets/js/profile.js","utf8");
+const profile=await readFile("assets/js/profile/profile.js","utf8");
 assert.ok(profile.includes("const pendingDeleteFlush=Promise.resolve().then(")&&profile.includes("pendingDeleteFlush.then(()=>loadPosts("));
 assert.ok(profile.indexOf("const pendingDeleteFlush=Promise.resolve().then(")<profile.indexOf("const prepared=profileDeadline(window.VATRA_PROFILE_DETAILS.prepare"));
 const community=await readFile("assets/js/communities/community-core.js","utf8");
 assert.ok(community.indexOf("const initialAuth=Promise.resolve().then(")<community.indexOf("await window.VATRA_LANGUAGE?.ready;"));
 assert.ok(community.includes("const startup=await initialAuth;"));
-const core=await readFile("assets/js/core.js","utf8");
+const core=await readFile("assets/js/shared/core.js","utf8");
 const begin=core.indexOf("function sectionDeadline("),finish=core.indexOf("async function boot(init)",begin);
 assert.ok(begin>=0&&finish>begin);
 const sectionDeadline=new Function(core.slice(begin,finish)+"return sectionDeadline;")();
@@ -32,8 +32,8 @@ assert.ok(core.indexOf("bindViewer?.(client,user.id)")>core.indexOf("ownId=Strin
 
 for(const [file,accountAnchor,binding] of [
  ["friends/friends",'ownId=String(account.data.vatra_id);','bindViewer?.(client,user.id)'],
- ["gifts",'const id=String(account.data.vatra_id);','bindViewer?.(client,user.id)'],
- ["notifications",'const id=String(account.vatra_id);','bindViewer?.(clientRef,user.id)'],
+ ["gifts/gifts",'const id=String(account.data.vatra_id);','bindViewer?.(client,user.id)'],
+ ["notifications/notifications",'const id=String(account.vatra_id);','bindViewer?.(clientRef,user.id)'],
  ["communities/community-core",'const ownId=account?.vatra_id==null?null:String(account.vatra_id);','bindViewer?.(client,user.id)']
 ]){
  const source=await readFile("assets/js/"+file+".js","utf8");
@@ -75,7 +75,7 @@ for(const [file,accountAnchor,binding] of [
 }
 
 {
- const source=await readFile("assets/js/post-interactions.js","utf8");
+ const source=await readFile("assets/js/posts/post-interactions.js","utf8");
  const start=source.indexOf(" const deletionQueuePrefix="),end=source.indexOf(" function deferPostDelete(",start);
  assert.ok(start>=0&&end>start);
  const keys=new Map(),prefix="vatra.post-delete.pending.v1.7.";

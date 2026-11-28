@@ -41,3 +41,54 @@ node _development/tools/build-static.mjs
 
 `_development/supabase/` — лише вихідні файли, не сама база даних. Видалення папки з GitHub не видаляє вже застосовані SQL-міграції, базу та розгорнуті Edge Functions у Supabase.
 
+
+
+## Section directories
+
+Each runtime and stylesheet has one canonical path. Shared resources remain in `shared/`; loading order, lazy loaders and fingerprints are independent of directory organization. The `feed/` stylesheet still contains shared member-shell styles and must remain available to its existing consumers. The settings and VATRA ID controllers remain shared within `settings/` until a separately tested decomposition.
+
+| Directory under `assets/` | Files |
+|---|---|
+| `css/albums/` | `photo-albums.css` |
+| `css/clips/` | `clips.css` |
+| `css/communities/` | `communities.css` |
+| `css/create-account/` | `create-account.css` |
+| `css/errors/` | `maintenance.css`, `not-found.css`, `offline.css` |
+| `css/feed/` | `feed.css` |
+| `css/friends/` | `friends.css` |
+| `css/gifts/` | `gifts.css` |
+| `css/legal/` | `legal.css` |
+| `css/log-in/` | `log-in.css` |
+| `css/marketplace/` | `marketplace.css` |
+| `css/media/` | `vatra-player.css` |
+| `css/onboarding/` | `onboarding.css` |
+| `css/posts/` | `post-composer.css` |
+| `css/profile/` | `profile.css` |
+| `css/recovery/` | `recovery.css` |
+| `css/settings/` | `settings.css` |
+| `css/shared/` | `base.css`, `core.css`, `external-links.css`, `form-select.css`, `guest-view.css` |
+| `css/stories/` | `story-editor.css`, `story-viewer.css` |
+| `css/verify/` | `verify.css` |
+| `js/albums/` | `photo-albums.js` |
+| `js/clips/` | `clip-composer.js`, `clips.js` |
+| `js/communities/` | `club.js`, `communities.js`, `community-core.js` |
+| `js/create-account/` | `create-account.js` |
+| `js/errors/` | `maintenance.js`, `not-found.js`, `offline.js` |
+| `js/feed/` | `feed.js` |
+| `js/friends/` | `friends.js` |
+| `js/gifts/` | `gift-catalog.js`, `gift-viewer.js`, `gifts.js` |
+| `js/legal/` | `legal-navigation.js` |
+| `js/log-in/` | `hero.js`, `log-in.js` |
+| `js/marketplace/` | `marketplace-editor.js`, `marketplace.js` |
+| `js/media/` | `vatra-player.js` |
+| `js/notifications/` | `notifications.js` |
+| `js/onboarding/` | `onboarding.js` |
+| `js/posts/` | `comment-picker.js`, `post-composer-ui.js`, `post-interactions.js`, `post-media.js` |
+| `js/profile/` | `profile-avatar-comment-row.js`, `profile-avatar-editor.js`, `profile-cover-editor.js`, `profile-cover-viewer.js`, `profile-gallery.js`, `profile.js` |
+| `js/recovery/` | `recovery.js` |
+| `js/settings/` | `settings.js` |
+| `js/shared/` | `account-guard.js`, `ads.js`, `auth-core.js`, `avatar.js`, `captcha.js`, `core.js`, `external-links.js`, `feature-loader.js`, `form-select.js`, `guest-view.js`, `host.js`, `lang.js`, `network.js`, `presence.js`, `public-name-cache.js`, `scroll-rail.js`, `social-shell.js`, `toast.js`, `verified.js` |
+| `js/stories/` | `story-editor.js`, `story-reactions.js`, `story-view-progress.js`, `story-views.js` |
+| `js/verify/` | `verify.js` |
+
+The directory inventory does not imply that every module is loaded on every route. Do not copy modules between feature folders.

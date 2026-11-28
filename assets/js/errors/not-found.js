@@ -51,7 +51,7 @@
           document.documentElement.classList.remove("vatra-dynamic-route-pending");
           const locale=document.createElement("script");
           locale.className="ui-404-route-locale-recovery-001";
-          locale.src="/VATRA/assets/js/lang.js";
+          locale.src="/VATRA/assets/js/shared/lang.js";
           document.head.append(locale);
         }
       };

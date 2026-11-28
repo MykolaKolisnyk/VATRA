@@ -1,7 +1,7 @@
 (()=>{
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
-const root=new URL("../../",document.currentScript.src);
+const root=new URL("../../../",document.currentScript.src);
 let locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";
 const t=(uk,en)=>locale==="uk"?uk:locale==="en"?en:(window.VATRA_LANGUAGE?.translate?.(uk)||uk);
 const $=s=>document.querySelector(s);

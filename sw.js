@@ -1,20 +1,20 @@
-const CACHE="vatra-offline-shell-v103";
+const CACHE="vatra-offline-shell-v104";
 const ROOT=new URL("./",self.location.href).pathname;
 const OFFLINE=ROOT+"offline.html";
 const ASSETS=[
  OFFLINE,
- ROOT+"assets/js/lang.js",
- ROOT+"assets/js/public-name-cache.js",
- ROOT+"assets/css/base.css",
- ROOT+"assets/css/not-found.css",
- ROOT+"assets/js/not-found.js",
- ROOT+"assets/css/offline.css",
+ ROOT+"assets/js/shared/lang.js",
+ ROOT+"assets/js/shared/public-name-cache.js",
+ ROOT+"assets/css/shared/base.css",
+ ROOT+"assets/css/errors/not-found.css",
+ ROOT+"assets/js/errors/not-found.js",
+ ROOT+"assets/css/errors/offline.css",
  ROOT+"assets/vatryk/vatryk_offline.webp",
- ROOT+"assets/js/offline.js",
+ ROOT+"assets/js/errors/offline.js",
  ROOT+"assets/css/log-in/log-in.css",
  ROOT+"assets/css/create-account/create-account.css",
  ROOT+"assets/css/recovery/recovery.css",
- ROOT+"assets/js/auth-core.js",
+ ROOT+"assets/js/shared/auth-core.js",
  ROOT+"assets/js/log-in/log-in.js",
  ROOT+"assets/js/create-account/create-account.js",
  ROOT+"assets/i18n/uk.json",
@@ -28,10 +28,10 @@ const ASSETS=[
 ];
 const INSTALL_ASSETS=[
  OFFLINE,
- ROOT+"assets/css/offline.css",
+ ROOT+"assets/css/errors/offline.css",
  ROOT+"assets/vatryk/vatryk_offline.webp",
- ROOT+"assets/js/offline.js",
- ROOT+"assets/css/base.css",
+ ROOT+"assets/js/errors/offline.js",
+ ROOT+"assets/css/shared/base.css",
  ROOT+"assets/logo/logo_symbol.svg"
 ];
 self.addEventListener("install",event=>{

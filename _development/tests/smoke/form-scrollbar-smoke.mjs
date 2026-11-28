@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 const [base,lang,signup,feed,profile]=await Promise.all([
- "assets/css/base.css","assets/js/lang.js","assets/css/form-select.css",
- "assets/css/feed.css","assets/css/profile.css"
+ "assets/css/shared/base.css","assets/js/shared/lang.js","assets/css/shared/form-select.css",
+ "assets/css/feed/feed.css","assets/css/profile/profile.css"
 ].map(path=>readFile(path,"utf8")));
 assert.ok(base.includes(".language-scroll-track.is-visible")&&
  base.includes("background:#454b54")&&
@@ -37,7 +37,7 @@ assert.ok(signup.includes(".vatra-select-scroll-area")&&
  signup.includes(".vatra-select-scroll-rail.is-visible")&&
  signup.includes("background:#454b54"),
  "Date lists must hide browser arrows and use an inset, fadeable graphite VATRA rail");
-const registerJs=await readFile("assets/js/form-select.js","utf8");
+const registerJs=await readFile("assets/js/shared/form-select.js","utf8");
 assert.ok(registerJs.includes('rail.className="vatra-select-scroll-rail ui-select-rail-"+select.id')&&
  registerJs.includes('scrollArea.addEventListener("scroll"')&&
  registerJs.includes('rail.addEventListener("pointerdown"')&&
@@ -49,8 +49,8 @@ assert.ok(registerJs.includes('rail.className="vatra-select-scroll-rail ui-selec
  "VATRA date rail must track scrolling, support dragging and reveal before measuring");
 assert.ok(feed.includes("margin:3px 8px 9px 0"),
  "Search history scrollbar should be inset from the popup edges");
-const onboarding=await readFile("assets/css/onboarding.css","utf8");
-const tour=await readFile("assets/js/onboarding.js","utf8");
+const onboarding=await readFile("assets/css/onboarding/onboarding.css","utf8");
+const tour=await readFile("assets/js/onboarding/onboarding.js","utf8");
 assert.ok(onboarding.includes(".vatra-tour-scroll-area-001")&&
  onboarding.includes("width:calc(100% - 10px);margin-right:10px")&&
  tour.includes("card.append(scrollArea)")&&tour.includes("scrollArea.append(actions)"),
@@ -114,8 +114,8 @@ assert.equal(tasks.size,0,"Entering the form must cancel the pending fade timer"
 assert.equal(classes.has("vatra-form-scroll-active"),true);
 fire("pointerout",{pointerType:"mouse",target:child,relatedTarget:null});
 assert.equal(classes.has("vatra-form-scroll-active"),false);
-const sectionJs=await readFile("assets/js/core.js","utf8");
-const sectionCss=await readFile("assets/css/core.css","utf8");
+const sectionJs=await readFile("assets/js/shared/core.js","utf8");
+const sectionCss=await readFile("assets/css/shared/core.css","utf8");
 assert.ok(lang.includes('".ui-vatra-section-dialog-scroll-001"')&&
  (sectionJs.match(/make\("div","ui-vatra-section-dialog-scroll-001"\)/g)||[]).length===1&&
  sectionJs.includes('const d=make("dialog","ui-vatra-section-confirm-001")')&&

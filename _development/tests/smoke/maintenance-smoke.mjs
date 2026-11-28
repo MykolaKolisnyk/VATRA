@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 const read=path=>readFile(path,"utf8");
-const host=await read("assets/js/host.js");
+const host=await read("assets/js/shared/host.js");
 const page=await read("maintenance.html");
-const maintenanceScript=await read("assets/js/maintenance.js");
+const maintenanceScript=await read("assets/js/errors/maintenance.js");
 assert.ok(page.includes("assets/vatryk/vatryk_technician.webp")&&
  page.includes('data-i18n="maintenance-heading"')&&page.includes('data-i18n="maintenance-copy"'));
 assert.doesNotMatch(page,/<(?:header|footer|button|a|section)\b|data-language-trigger|maintenance-owner=1|maintenance-status/);
@@ -41,7 +41,7 @@ const offline=await simulate({enabled:true,failure:true});assert.equal(offline.r
 console.log("VATRA maintenance: inactive, active guest, owner bypass, recovery route and network failure verified.");
 async function simulatePage({enabled,preview=false}){
  const redirects=[],events={},timers=[];let status=enabled,requests=0;
- const doc={currentScript:{src:"https://mykolakolisnyk.github.io/VATRA/assets/js/maintenance.js"},visibilityState:"visible",addEventListener:(name,fn)=>{events[name]=fn;}};
+ const doc={currentScript:{src:"https://mykolakolisnyk.github.io/VATRA/assets/js/errors/maintenance.js"},visibilityState:"visible",addEventListener:(name,fn)=>{events[name]=fn;}};
  const window={VATRA_HOST_ALLOWED:true,VATRA_MAINTENANCE_STATUS:async()=>{requests++;if(status instanceof Error)throw status;return status;},addEventListener:(name,fn)=>{events[name]=fn;}};
  runInNewContext(maintenanceScript,{window,document:doc,location:{search:preview?"?preview=1":"",replace:url=>redirects.push(url)},URL,URLSearchParams,setInterval:fn=>{timers.push(fn);}});
  const settle=()=>new Promise(resolve=>setImmediate(resolve));

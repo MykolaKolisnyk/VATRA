@@ -1,4 +1,4 @@
-(()=>{if(window.VATRA_HOST_ALLOWED===false)return;const s=document.createElement("script");s.src=new URL("toast.js?rev=b1f4bc19a7024e45f7e2e1265ee5e3ad85a1329c",document.currentScript?.src||location.href).href;s.async=true;document.head.append(s);})();
+(()=>{if(window.VATRA_HOST_ALLOWED===false)return;const s=document.createElement("script");s.src=new URL("toast.js?rev=04a4bf5b2d91d550f20e78acce4f3b069e832c13",document.currentScript?.src||location.href).href;s.async=true;document.head.append(s);})();
 
 (() => {
   "use strict";
@@ -8,8 +8,8 @@
   if (document.documentElement.classList.contains("vatra-dynamic-route-pending")) return;
 
   const localFile=location.protocol==="file:";
-  const scriptUrl=new URL(document.currentScript?.src||"assets/js/lang.js",document.baseURI);
-  const ROOT=new URL("../../",scriptUrl).pathname;
+  const scriptUrl=new URL(document.currentScript?.src||"assets/js/shared/lang.js",document.baseURI);
+  const ROOT=new URL("../../../",scriptUrl).pathname;
   const isDecorativeImage=event=>{
     const img=event.target?.closest?.("img");
     if(!img)return false;

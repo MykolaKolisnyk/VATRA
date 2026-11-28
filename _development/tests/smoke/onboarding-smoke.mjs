@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/onboarding.js","utf8");
+const source=await readFile("assets/js/onboarding/onboarding.js","utf8");
 const html=await readFile("feed.html","utf8");
-const css=await readFile("assets/css/onboarding.css","utf8");
+const css=await readFile("assets/css/onboarding/onboarding.css","utf8");
 const en=JSON.parse(await readFile("assets/i18n/en.json","utf8"));
 const uk=JSON.parse(await readFile("assets/i18n/uk.json","utf8"));
 const context={window:{},document:{},location:{href:"https://localhost/VATRA/feed"},
@@ -73,8 +73,8 @@ for(const variant of expected){
  assert.ok(png.toString("ascii",0,4)==="RIFF"&&png.toString("ascii",8,12)==="WEBP"&&png.length>1000,p+" must be WebP");
  assert.ok(source.includes("vatryk_"+variant+".webp"),variant+" must be used by onboarding");
 }
-assert.ok(html.includes('src="assets/js/onboarding.js?rev='));
-assert.ok(html.includes('href="assets/css/onboarding.css?rev='));
+assert.ok(html.includes('src="assets/js/onboarding/onboarding.js?rev='));
+assert.ok(html.includes('href="assets/css/onboarding/onboarding.css?rev='));
 assert.ok(source.includes('launch.id="vatra-onboarding-replay"'));
 assert.ok(html.includes('id="vatra-first-steps"')&&source.includes('buildSteps();void checkTasks();')&&!source.includes('activate("tasks")'));
 assert.ok(!html.includes('id="vatra-onboarding-replay"'),

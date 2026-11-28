@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/avatar.js","utf8");
+const source=await readFile("assets/js/shared/avatar.js","utf8");
 const start=source.indexOf("const PATH_TTL_MS=15_000,PATH_MISSING_TTL_MS=5_000,PATH_CACHE_MAX=256;");
 const end=source.indexOf("function safeUrl(input){",start);
 assert.ok(start>=0&&end>start,"Find the real avatar path cache");

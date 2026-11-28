@@ -49,7 +49,7 @@ try{
     body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXNcAAAAASUVORK5CYII=","base64")});
   return route.abort("blockedbyclient");
  });
- await context.route("**/assets/js/host.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
+ await context.route("**/assets/js/shared/host.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
  // Do not contact Supabase during purely visual tests or create real accounts.
  await context.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:null},error:null})}})};"}));
  const waitReady=page=>page.waitForFunction(()=>document.body?.dataset.authReady==="true",null,{timeout:12000});
@@ -92,7 +92,7 @@ try{
   await weakMediaPage.setContent('<!doctype html><html lang="uk"><body style="margin:0">'+
    '<main style="padding-top:2200px"><article id="weak-first" style="height:250px"></article>'+
    '<div style="height:2400px"></div><article id="weak-second" style="height:250px"></article></main></body></html>');
-  await weakMediaPage.addScriptTag({url:base+"assets/js/post-media.js"});
+  await weakMediaPage.addScriptTag({url:base+"assets/js/posts/post-media.js"});
   const cdp=await context.newCDPSession(weakMediaPage);
   await cdp.send("Network.enable");
   await cdp.send("Network.emulateNetworkConditions",{offline:false,latency:400,downloadThroughput:50000,uploadThroughput:25000,connectionType:"cellular3g"});
@@ -128,7 +128,7 @@ try{
   await accountDesign.setViewportSize({width:1440,height:900});
   await accountDesign.route("**/VATRA/design-probe",route=>route.fulfill({contentType:"text/html",body:
    '<!doctype html><html lang="uk"><head>'+
-   ["base","feed","core","form-select","settings"].map(name=>'<link rel="stylesheet" href="'+base+'assets/css/'+name+'.css">').join("")+
+   ["shared/base","feed/feed","shared/core","shared/form-select","settings/settings"].map(name=>'<link rel="stylesheet" href="'+base+'assets/css/'+name+'.css">').join("")+
    '</head><body class="vatra-section-page" data-page="vatra-id"><main class="ui-vatra-section-main-001"><h1 id="design-title"></h1><p id="design-subtitle"></p><div id="design-content"></div></main></body></html>'}));
   await accountDesign.goto(base+"design-probe#personal");
   await accountDesign.evaluate(()=>{
@@ -159,9 +159,9 @@ try{
     message:value=>{window.__designMessage=value;},tabs:(items,go)=>{const bar=make("div","ui-vatra-section-tabs-001");for(const [id,label] of items){const b=btn(label,"vatra-section-tab-"+id,()=>go(id));b.dataset.tab=id;bar.append(b);}return bar;},
     submit:(form,label,fn)=>{const b=btn(label,"vatra-section-submit-001",()=>void fn());form.append(b);}})};
   });
-  await accountDesign.addScriptTag({url:base+"assets/js/form-select.js"});
-  await accountDesign.addScriptTag({url:base+"assets/js/settings.js"});
-  await accountDesign.addScriptTag({url:base+"assets/js/toast.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/shared/form-select.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/settings/settings.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/shared/toast.js"});
   await accountDesign.evaluate(()=>{window.__copiedId=null;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async value=>{window.__copiedId=value;}}});});
   await accountDesign.locator(".vatra-id-copy-001").click();
   await accountDesign.locator(".vatra-toast-item--success").filter({hasText:"ID скопійовано."}).waitFor({state:"visible"});
@@ -191,7 +191,7 @@ try{
   await accountDesign.setViewportSize({width:390,height:844});
   assert.ok(await accountDesign.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"Birthday controls must fit a narrow phone");
   await accountDesign.evaluate(()=>{history.replaceState(null,"",location.pathname+"?view=settings#general");document.querySelector("#design-content").replaceChildren();document.body.dataset.page="settings";});
-  await accountDesign.addScriptTag({url:base+"assets/js/settings.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/settings/settings.js"});
   await accountDesign.locator(".ui-vatra-preferences-nav-001").waitFor({state:"visible"});
   assert.equal(await accountDesign.locator(".ui-vatra-preferences-nav-001 .ui-vatra-section-tabs-001 button svg").count(),4);
   assert.deepEqual(await accountDesign.locator(".ui-vatra-preferences-nav-001 .ui-vatra-section-tabs-001 button svg").evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).width)),["20px","20px","20px","20px"]);
@@ -221,12 +221,12 @@ try{
  const bodyTextProbe=await context.newPage();
  try{
   await bodyTextProbe.setContent('<!doctype html><html lang="uk"><head>'+
-   '<link rel="stylesheet" href="'+base+'assets/css/feed.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/profile.css"></head>'+
+   '<link rel="stylesheet" href="'+base+'assets/css/feed/feed.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/profile/profile.css"></head>'+
    '<body class="feed-page"><section class="profile-posts-section">'+
    '<article class="feed-post-card"><p id="body-text-probe" class="feed-post-body"></p>'+
    '</article></section></body></html>',{waitUntil:"load"});
-  await bodyTextProbe.addScriptTag({url:base+"assets/js/post-media.js"});
+  await bodyTextProbe.addScriptTag({url:base+"assets/js/posts/post-media.js"});
   const result=await bodyTextProbe.evaluate(()=>{
    const paragraph=document.querySelector("#body-text-probe");
    const original="Синя галочка у VATRA — більше, ніж просто значок.\n\n"+
@@ -311,9 +311,9 @@ try{
    '<span class="'+v.composerAvatar+'"></span><textarea class="'+v.input+'" rows="1"></textarea>'+
    '<button type="button">☺</button><button class="'+v.send+'" disabled>➜</button></div></form></aside>').join("");
   await viewerGeometryPage.setContent('<!doctype html><html lang="uk"><head>'+
-   '<link rel="stylesheet" href="'+base+'assets/css/feed.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/profile.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/photo-albums.css"></head>'+
+   '<link rel="stylesheet" href="'+base+'assets/css/feed/feed.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/profile/profile.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/albums/photo-albums.css"></head>'+
    '<body class="feed-page profile-page"><main style="display:flex;gap:18px">'+panels+
    '</main></body></html>',{waitUntil:"load"});
   const geometry=await viewerGeometryPage.evaluate(()=>{
@@ -350,9 +350,9 @@ try{
    '<button class="'+left+'" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor"/></svg></button>'+
    '<button class="'+right+'" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor"/></svg></button></section>').join("");
   await viewerGeometryPage.setContent('<!doctype html><html><head>'+
-   '<link rel="stylesheet" href="'+base+'assets/css/feed.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/profile.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/photo-albums.css"></head>'+
+   '<link rel="stylesheet" href="'+base+'assets/css/feed/feed.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/profile/profile.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/albums/photo-albums.css"></head>'+
    '<body class="feed-page profile-page"><main style="display:flex;gap:18px;padding:24px">'+navFixtures+
    '</main></body></html>',{waitUntil:"load"});
   for(const id of ["post","avatar","album"]){
@@ -409,7 +409,7 @@ try{
     });
    }
   });
-  const paths=["assets/css/base.css","assets/css/profile.css","assets/js/avatar.js"];
+  const paths=["assets/css/shared/base.css","assets/css/profile/profile.css","assets/js/shared/avatar.js"];
   const fresh=await swProbe.evaluate(async ({paths,currentCache})=>{
    const cache=await caches.open(currentCache);
    for(const path of paths)await cache.put(new URL(path,location.origin+"/VATRA/"),
@@ -428,7 +428,7 @@ try{
    "Live CSS/JS must supersede stale Cache Storage assets");
   await swContext.setOffline(true);
   const offlineStyle=await swProbe.evaluate(async()=>
-   (await fetch("/VATRA/assets/css/base.css")).text());
+   (await fetch("/VATRA/assets/css/shared/base.css")).text());
   assert.ok(offlineStyle.includes("--vatra-default-avatar"),
    "After revalidation, CSS must remain available while offline");
   const cachedMascot=await swProbe.evaluate(async()=>{const response=await fetch("/VATRA/assets/vatryk/vatryk_offline.webp");return {ok:response.ok,bytes:(await response.arrayBuffer()).byteLength};});
@@ -444,7 +444,7 @@ try{
  // the nearly-white page background, not simply rely on a distinct SVG filename.
  const coverContrastPage=await context.newPage();
  await coverContrastPage.goto(base+"terms",{waitUntil:"domcontentloaded"});
- await coverContrastPage.addStyleTag({url:base+"assets/css/profile.css"});
+ await coverContrastPage.addStyleTag({url:base+"assets/css/profile/profile.css"});
  const coverContrast=await coverContrastPage.evaluate(async()=>{
   const css=getComputedStyle(document.documentElement).getPropertyValue("--vatra-default-cover");
   const match=css.match(/data:image\/svg\+xml,[^"'()]+/);
@@ -477,8 +477,8 @@ try{
  // Verify the rendered spacing, not only a CSS string: empty list wrappers
  // previously doubled the gap while a populated list used only one gap.
  const spacingProbe=await context.newPage();
- const sharedStyles='<link rel="stylesheet" href="'+base+'assets/css/feed.css">'+
-  '<link rel="stylesheet" href="'+base+'assets/css/profile.css">';
+ const sharedStyles='<link rel="stylesheet" href="'+base+'assets/css/feed/feed.css">'+
+  '<link rel="stylesheet" href="'+base+'assets/css/profile/profile.css">';
  const nearly=(a,b)=>Math.abs(a-b)<=1;
  // Missing/deleted/blocked profiles must reuse the *rendered* size, cover
  // overlap, name baseline and left inset of a normal member's header.
@@ -566,7 +566,7 @@ try{
  for(const width of [1366,420]){
   await spacingProbe.setViewportSize({width,height:900});
   const expected=width>770?16:12;
-  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/base.css">'+sharedStyles+'</head>'+
+  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/shared/base.css">'+sharedStyles+'</head>'+
    '<body class="profile-page feed-page">'+
    '<main class="profile-posts-section">'+
    '<div class="profile-left-stack"><aside id="profile-friends-preview" class="profile-mini-card">'+
@@ -612,7 +612,7 @@ try{
   assert.ok(profileLoaded.display!=="none"&&nearly(profileLoaded.gap,expected),
    "Populated profile posts must use the same spacing as empty posts at "+width+"px: "+
     JSON.stringify(profileLoaded));
-  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/base.css">'+sharedStyles+'</head>'+
+  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/shared/base.css">'+sharedStyles+'</head>'+
    '<body class="feed-page"><section class="feed-posts-section">'+
    '<div id="feed-posts" class="feed-posts"> \n </div>'+
    '<div id="feed-empty" class="feed-empty">Поки немає публікацій</div>'+
@@ -639,7 +639,7 @@ try{
   assert.ok(feedLoaded.listDisplay!=="none"&&nearly(feedLoaded.top,0),
    "Populated Feed posts cannot jump relative to the empty state: "+
     JSON.stringify({width,...feedLoaded}));
-  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/base.css">'+sharedStyles+'</head>'+
+  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/shared/base.css">'+sharedStyles+'</head>'+
    '<body class="feed-page community-page"><section class="club-posts-section">'+
    '<h2 class="vatra-club-posts-title-001">Публікації</h2>'+
    '<div id="club-posts" class="club-posts"> \n </div>'+
@@ -659,7 +659,7 @@ try{
  }
  for(const width of [1440,1024,768,390]){
   await spacingProbe.setViewportSize({width,height:900});
-  await spacingProbe.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="'+base+'assets/css/base.css">'+sharedStyles+'</head><body class="feed-page"><div class="feed-app"><header class="feed-header"><div class="feed-header-inner"></div></header><main class="vatra-discovery-workspace"><aside class="vatra-discovery-sidebar"><h1 class="vatra-discovery-title">VATRA</h1><input class="vatra-discovery-search"><nav class="vatra-discovery-tabs"><button class="is-active">Огляд</button><button>Мої</button></nav><div style="height:1200px"></div></aside><section class="vatra-discovery-content"><div style="height:1500px"></div></section></main></div></body></html>',{waitUntil:"load"});
+  await spacingProbe.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="'+base+'assets/css/shared/base.css">'+sharedStyles+'</head><body class="feed-page"><div class="feed-app"><header class="feed-header"><div class="feed-header-inner"></div></header><main class="vatra-discovery-workspace"><aside class="vatra-discovery-sidebar"><h1 class="vatra-discovery-title">VATRA</h1><input class="vatra-discovery-search"><nav class="vatra-discovery-tabs"><button class="is-active">Огляд</button><button>Мої</button></nav><div style="height:1200px"></div></aside><section class="vatra-discovery-content"><div style="height:1500px"></div></section></main></div></body></html>',{waitUntil:"load"});
   const measure=()=>spacingProbe.evaluate(()=>{
    const sidebar=document.querySelector(".vatra-discovery-sidebar"),content=document.querySelector(".vatra-discovery-content");
    const s=sidebar.getBoundingClientRect(),c=content.getBoundingClientRect(),header=document.querySelector(".feed-header").getBoundingClientRect();
@@ -682,7 +682,7 @@ try{
 
  // The shared loader reflects real work, with 160ms grace but no forced hold.
  const bootContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await bootContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await bootContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await bootContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -716,7 +716,7 @@ try{
  await bootContext.close();
 
  const quickContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await quickContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await quickContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await quickContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -740,7 +740,7 @@ try{
  // A static legal page has no auth work; it may display the same loader only
  // if a real English translation request is still pending after the grace period.
  const localeBootContext=await browser.newContext({locale:"en-US",serviceWorkers:"block"});
- await localeBootContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await localeBootContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await localeBootContext.route("**/assets/i18n/en.json",async route=>{
@@ -785,7 +785,7 @@ try{
   for(const language of ["uk","en"]){
    const audit=await engineBrowser.newContext({locale:language==="en"?"en-US":"uk-UA",
     reducedMotion:"no-preference",serviceWorkers:"block"});
-   await audit.route("**/assets/js/host.js",route=>route.fulfill({
+   await audit.route("**/assets/js/shared/host.js",route=>route.fulfill({
     status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
    }));
    await audit.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -1720,7 +1720,7 @@ try{
  // The 404 title must be consistent in the HTML fallback and both languages,
  // including an unknown URL served as the root 404 document.
  const titleContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await titleContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await titleContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  for(const [language,expected] of [["uk","VATRA"],
@@ -2351,7 +2351,7 @@ try{
  // Critical regression: confirming recovery and abandoning the password form
  // must never sign in on the same device or leave a persistent access token.
  const abandonContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await abandonContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await abandonContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await abandonContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -2738,7 +2738,7 @@ try{
  });
  // If CAPTCHA could not initialize, sign-in must never call Supabase Auth.
  const noCaptcha=await context.newPage();
- await noCaptcha.route("**/assets/js/captcha.js",route=>route.fulfill({
+ await noCaptcha.route("**/assets/js/shared/captcha.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:""
  }));
  await noCaptcha.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -2787,10 +2787,10 @@ try{
  // Saved-account state is an optional display-only local choice. It must
  // never keep the password or bypass a fresh Supabase password + CAPTCHA check.
  const savedContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await savedContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await savedContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
- await savedContext.route("**/assets/js/captcha.js",route=>route.fulfill({
+ await savedContext.route("**/assets/js/shared/captcha.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",
   body:'window.VATRA_CAPTCHA={enabled:true,token:async()=>"fake-captcha",reset:async()=>{}};'
  }));
@@ -3025,7 +3025,7 @@ try{
  // First Feed release: protected route, text composer, safe rendering, deletion,
  // responsive layout and language switch. All data remains in a browser mock.
  const feedContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await feedContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await feedContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  const onePixelPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=","base64");
@@ -6152,7 +6152,7 @@ try{
   const rawProfile=await profilePage.request.get(base+"id789012");
   assert.equal(rawProfile.status(),404,"GitHub Pages cannot serve dynamic member URLs with HTTP 200");
   const routerHTML=await rawProfile.text();
-  assert.ok(/src="\/VATRA\/assets\/js\/not-found\.js(?:\?rev=[a-f0-9]{40})?"/.test(routerHTML),
+  assert.ok(/src="\/VATRA\/assets\/js\/errors\/not-found\.js(?:\?rev=[a-f0-9]{40})?"/.test(routerHTML),
    "Deep member URLs must use the custom 404 router");
   const templateResponse=await profilePage.request.get(base+"profile.html");
   assert.equal(templateResponse.status(),200,"Internal profile template must remain fetchable");
@@ -6545,7 +6545,7 @@ try{
  // Communities use a separate immutable sequence and canonical /clubN URLs.
  // Mock Supabase only: never create real communities during CI.
  const clubContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await clubContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await clubContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await clubContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -6920,7 +6920,7 @@ try{
  // browser where registration started. It also must not leak the token in URL.
  const phoneContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block",
   viewport:{width:390,height:844},isMobile:true,hasTouch:true});
- await phoneContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await phoneContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await phoneContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -6978,7 +6978,7 @@ try{
     locale:"uk-UA",serviceWorkers:"block",deviceScaleFactor:2,
     reducedMotion:"reduce"
    });
-   await auditContext.route("**/assets/js/host.js",route=>route.fulfill({
+   await auditContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
     status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
    }));
    await auditContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({

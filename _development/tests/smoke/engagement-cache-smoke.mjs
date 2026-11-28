@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const full=await readFile("assets/js/post-interactions.js","utf8");
+const full=await readFile("assets/js/posts/post-interactions.js","utf8");
 const start=full.indexOf(" const engagementQueryCache=new WeakMap(),engagementAuthBound=new WeakSet();");
 const end=full.indexOf("function appendAudience(",start);
 assert.ok(start>=0&&end>start,"Find the exact engagement implementation");
@@ -108,8 +108,8 @@ function instance(){
 }
 console.log("VATRA engagement cache: single-flight, short hit, invalidation failure fallback and auth transitions passed.");
 
-const feed=await readFile("assets/js/feed.js","utf8");
-const profile=await readFile("assets/js/profile.js","utf8");
+const feed=await readFile("assets/js/feed/feed.js","utf8");
+const profile=await readFile("assets/js/profile/profile.js","utf8");
 assert.ok(feed.includes("const engagement=feedDeadline(Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.prefetchEngagement(client,page)")&&
  !feed.includes("await engagement;")&&
  feed.includes("engagementPromise:engagement")&&profile.includes("ownId,userId,engagementPromise:engagement"),

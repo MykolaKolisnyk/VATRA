@@ -4,18 +4,18 @@ import {readFile,mkdir} from "node:fs/promises";
 import {chromium,firefox,webkit} from "playwright";
 
 const root="/VATRA/",assets=new Map([
- ["assets/js/external-links.js","text/javascript; charset=utf-8"],
- ["assets/js/network.js","text/javascript; charset=utf-8"],
- ["assets/js/lang.js","text/javascript; charset=utf-8"],
- ["assets/js/toast.js","text/javascript; charset=utf-8"],
+ ["assets/js/shared/external-links.js","text/javascript; charset=utf-8"],
+ ["assets/js/shared/network.js","text/javascript; charset=utf-8"],
+ ["assets/js/shared/lang.js","text/javascript; charset=utf-8"],
+ ["assets/js/shared/toast.js","text/javascript; charset=utf-8"],
  ["assets/i18n/uk.json","application/json"],
  ["assets/vatryk/vatryk_503.webp","image/webp"],
- ["assets/css/external-links.css","text/css; charset=utf-8"],
- ["assets/css/base.css","text/css; charset=utf-8"],
+ ["assets/css/shared/external-links.css","text/css; charset=utf-8"],
+ ["assets/css/shared/base.css","text/css; charset=utf-8"],
  ["assets/vatryk/vatryk_suspicious-link.webp","image/webp"]
 ]);
-const markup='<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="assets/css/base.css"><link rel="stylesheet" href="assets/css/external-links.css"><script defer src="assets/js/external-links.js"></script></head><body><main><a id="suspect" href="https://example.org/setup.exe">Suspect</a> <a id="ordinary" href="https://example.org/page?q=a%20b">Ordinary</a> <a id="signed" href="https://example.org/page?sig=a%2Bb">Signed</a></main></body></html>';
-const modalMarkup='<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="assets/css/base.css"><script defer src="assets/js/lang.js"></script><script defer src="assets/js/network.js"></script></head><body><main style="height:3000px"><button data-language-trigger type="button" style="position:fixed;top:10px;left:10px">Language</button></main></body></html>';
+const markup='<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="assets/css/shared/base.css"><link rel="stylesheet" href="assets/css/shared/external-links.css"><script defer src="assets/js/shared/external-links.js"></script></head><body><main><a id="suspect" href="https://example.org/setup.exe">Suspect</a> <a id="ordinary" href="https://example.org/page?q=a%20b">Ordinary</a> <a id="signed" href="https://example.org/page?sig=a%2Bb">Signed</a></main></body></html>';
+const modalMarkup='<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="assets/css/shared/base.css"><script defer src="assets/js/shared/lang.js"></script><script defer src="assets/js/shared/network.js"></script></head><body><main style="height:3000px"><button data-language-trigger type="button" style="position:fixed;top:10px;left:10px">Language</button></main></body></html>';
 const server=createServer(async(req,res)=>{
  try{
   const path=new URL(req.url,"http://localhost").pathname;
@@ -111,7 +111,7 @@ try{
    try{
     await confirmationPage.goto(base+"fixture");
     await confirmationPage.emulateMedia({reducedMotion:"reduce"});
-    for(const file of ["assets/css/feed.css","assets/css/profile.css","assets/css/photo-albums.css","assets/css/story-editor.css","assets/css/core.css","assets/css/settings.css","assets/css/log-in/log-in.css"])await confirmationPage.addStyleTag({content:await readFile(file,"utf8")});
+    for(const file of ["assets/css/feed/feed.css","assets/css/profile/profile.css","assets/css/albums/photo-albums.css","assets/css/stories/story-editor.css","assets/css/shared/core.css","assets/css/settings/settings.css","assets/css/log-in/log-in.css"])await confirmationPage.addStyleTag({content:await readFile(file,"utf8")});
     const variants=[
      ["feed-page profile-page","profile-confirm-dialog ui-profile-confirm-dialog-001","vatra-profile-confirm-heading-001","vatra-profile-confirm-description-001","profile-confirm-actions","vatra-profile-confirm-cancel-001","vatra-profile-confirm-accept-001","h2"],
      ["feed-page","feed-delete-dialog ui-feed-delete-dialog-001","feed-delete-title","feed-delete-description","feed-delete-actions","feed-delete-cancel","feed-delete-confirm","h2"],

@@ -1,7 +1,7 @@
 (()=>{
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
-const root=new URL("../../",document.currentScript?.src||location.href);
+const root=new URL("../../../",document.currentScript?.src||location.href);
 const artwork=Object.freeze({
  error:"vatryk_toast-error.webp",
  success:"vatryk_toast-success.webp",
