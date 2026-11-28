@@ -302,6 +302,37 @@ assert.ok(rowOps.some(op=>op.table==="avatar_comments"&&op.field==="author_id"&&
  "Delete query must constrain the author id, not just the comment id");
 console.log("VATRA lazy features: no eager payload, CSS before JS, deduplication, deep links, owner-only comment actions and retry passed.");
 
+{
+ const pending=[],window={},document={
+  currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
+  querySelectorAll(){return [];},
+  createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){}};},
+  head:{append(el){pending.push(el);}}
+ };
+ runInNewContext(loader,{window,document,URL,Promise,Error});
+ const task=window.VATRA_FEATURES.load("composer");
+ assert.equal(pending.length,2,"Independent composer and dependency styles start together");
+ assert.ok(pending.every(el=>el.tagName==="LINK"));
+ const composerCss=pending.find(el=>el.href.includes("post-composer.css"));
+ const selectCss=pending.find(el=>el.href.includes("form-select.css"));
+ selectCss.onload();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(pending.length,3);
+ assert.ok(pending[2].src.includes("form-select.js"));
+ window.VATRA_FORM_SELECT={wireSelects(){}};
+ pending[2].onload();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(pending.length,3,"Composer must still wait for its own CSS");
+ composerCss.onload();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(pending.length,4);
+ assert.ok(pending[3].src.includes("post-composer-ui.js"));
+ window.VATRA_COMPOSER_UI={bind(){}};
+ pending[3].onload();
+ await task;
+}
+console.log("VATRA lazy loader: independent CSS and dependency loading overlap; initialization order preserved.");
+
 const storyViewerBrowser=fakeBrowser();
 assert.equal(storyViewerBrowser.requests.length,0);
 await Promise.all([storyViewerBrowser.window.VATRA_FEATURES.loadStoryViewer(),storyViewerBrowser.window.VATRA_FEATURES.loadStoryViewer()]);

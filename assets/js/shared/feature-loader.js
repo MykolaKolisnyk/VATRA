@@ -57,8 +57,10 @@ function load(name){
   return Promise.reject(new Error("Unknown VATRA feature"));
  const definition=features[name];
  if(pending.has(name))return pending.get(name);
- const task=(definition.css?stylesheet(definition.css):Promise.resolve()).then(async()=>{
-  for(const dependency of definition.requires||[])await load(dependency);
+ const task=Promise.all([
+  definition.css?stylesheet(definition.css):Promise.resolve(),
+  ...(definition.requires||[]).map(load)
+ ]).then(async()=>{
   if(!window[definition.key])await script(definition);
   if(!window[definition.key])throw new Error("VATRA feature did not initialize");
   return window[definition.key];
