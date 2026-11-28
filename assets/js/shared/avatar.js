@@ -105,13 +105,15 @@ const pathLookupCaches=new WeakMap();
 function pathsFor(client){
  let state=pathLookupCaches.get(client);
  if(state)return state;
- state={rows:new Map(),pending:new Map(),generation:0};
+ state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0};
  pathLookupCaches.set(client,state);
  if(typeof client.auth?.onAuthStateChange==="function"){
   client.auth.onAuthStateChange(event=>{
    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
    state.generation++;
    state.rows.clear();
+   state.queued.clear();
+   for(const entry of state.pending.values())entry.reject(Error("Session changed while loading avatar paths"));
    state.pending.clear();
   });
  }
@@ -134,59 +136,71 @@ function rememberPath(state,id,row){
  while(state.rows.size>PATH_CACHE_MAX)
   state.rows.delete(state.rows.keys().next().value);
 }
+function enqueuePath(client,state,id){
+ const existing=state.pending.get(id);
+ if(existing)return existing.promise;
+ const entry={resolve:null,reject:null,promise:null};
+ entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
+ state.pending.set(id,entry);state.queued.set(id,entry);
+ if(!state.scheduled){
+  state.scheduled=true;
+  void Promise.resolve().then(()=>{
+   state.scheduled=false;
+   const generation=state.generation,queued=[...state.queued];
+   state.queued.clear();
+   for(let offset=0;offset<queued.length;offset+=100){
+    const batch=queued.slice(offset,offset+100);
+    void (async()=>{
+     try{
+      const needed=batch.map(([key])=>key);
+      const {data,error}=await client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",needed);
+      if(error)throw error;
+      if(state.generation!==generation)return;
+      const allowed=new Set(needed),found=new Map();
+      for(const row of data||[]){
+       const key=String(row.vatra_id);
+       if(allowed.has(key)&&typeof row.avatar_path==="string"&&row.avatar_path.startsWith(key+"/avatar/"))
+        found.set(key,{vatra_id:row.vatra_id,avatar_path:row.avatar_path});
+      }
+      for(const [key,waiting] of batch){
+       if(state.pending.get(key)!==waiting)continue;
+       const row=found.get(key)||null;
+       rememberPath(state,key,row);
+       state.pending.delete(key);waiting.resolve(row);
+      }
+     }catch(error){
+      for(const [key,waiting] of batch){
+       if(state.pending.get(key)!==waiting)continue;
+       state.pending.delete(key);waiting.reject(error);
+      }
+     }
+    })();
+   }
+  });
+ }
+ return entry.promise;
+}
 async function paths(client,ids){
  const valid=[...new Set((ids||[]).map(String)
   .filter(id=>/^[1-9][0-9]{0,18}$/.test(id)))].slice(0,100);
  if(!valid.length)return {data:[],error:null};
  if(!client)return {data:[],error:Error("Missing Supabase client")};
  const state=pathsFor(client),generation=state.generation;
- const needed=[],waiting=new Set(),snapshot=new Map();
- for(const id of valid){
-  const cached=cachedPath(state,id);
-  if(cached!==undefined){snapshot.set(id,cached);continue;}
-  const pending=state.pending.get(id);
-  if(pending)waiting.add(pending);
-  else needed.push(id);
- }
- if(needed.length){
-  const task=client.from("profile_media")
-   .select("vatra_id,avatar_path").in("vatra_id",needed)
-   .then(({data,error})=>{
-    if(error)throw error;
-    if(state.generation!==generation)return;
-    const allowed=new Set(needed),found=new Map();
-    for(const row of data||[]){
-     const id=String(row.vatra_id);
-     if(allowed.has(id)&&typeof row.avatar_path==="string"&&
-      row.avatar_path.startsWith(id+"/avatar/"))
-      found.set(id,{vatra_id:row.vatra_id,avatar_path:row.avatar_path});
-    }
-    const results=new Map();
-    for(const id of needed){
-     if(state.pending.get(id)!==task)continue;
-     const row=found.get(id)||null;
-     results.set(id,row);rememberPath(state,id,row);
-    }
-    return results;
-   });
-  for(const id of needed)state.pending.set(id,task);
-  waiting.add(task);
-  void task.finally(()=>{
-   for(const id of needed)
-    if(state.pending.get(id)===task)state.pending.delete(id);
-  }).catch(()=>{});
- }
  try{
-  const responses=await Promise.all(waiting);
-  if(state.generation!==generation)
-   throw Error("Session changed while loading avatar paths");
-  for(const rows of responses)for(const [id,row] of rows||[])snapshot.set(id,row);
-  return {data:valid.map(id=>snapshot.get(id)).filter(Boolean).map(row=>({...row})),error:null};
+  const rows=await Promise.all(valid.map(id=>{
+   const cached=cachedPath(state,id);
+   return cached===undefined?enqueuePath(client,state,id):cached;
+  }));
+  if(state.generation!==generation)throw Error("Session changed while loading avatar paths");
+  return {data:rows.filter(Boolean).map(row=>({...row})),error:null};
  }catch(error){return {data:[],error};}
 }
 function invalidatePath(client,id){
  const state=pathLookupCaches.get(client),key=String(id);
- state?.rows.delete(key);state?.pending.delete(key);
+ if(!state)return;
+ state.rows.delete(key);state.queued.delete(key);
+ const entry=state.pending.get(key);
+ state.pending.delete(key);entry?.resolve(null);
 }
 function safeUrl(input){
  if(typeof input!=="string")return null;
