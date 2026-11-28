@@ -1664,7 +1664,7 @@ assert.ok(feedMarkup.includes('data-page="feed"')&&
  feedStyle.includes('grid-template-columns:minmax(170px,210px) minmax(0,1fr)!important')&&
  auth.includes('window.location.replace(url("feed"))'),
  "VATRA Feed must align Stories and right rail above the composer and personalized posts without fake story cards");
-assert.ok(feedStyle.includes('body.feed-page > .vatra-auth-loading[hidden]{display:none!important}')&&
+assert.ok(/body\.feed-page > \.vatra-auth-loading\[hidden\],\s*body\.feed-page \.vatra-route-skeleton\[hidden\],\s*body\.feed-page > \.vatra-auth-loading:not\(\[data-loading-error="true"\]\) \.vatra-auth-loading-content\{\s*display:none!important\s*\}/.test(feedStyle)&&
  feedStyle.includes('body.feed-page:not(.profile-page):not(.community-page) .feed-post-placeholder{')&&
  !feedStyle.includes('body.profile-page .profile-cover.is-loading-media{')&&
  feedStyle.includes('body.feed-page.vatra-shell-pending .feed-header{pointer-events:none}')&&

@@ -1088,9 +1088,7 @@ body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-
  box-shadow:0 5px 19px rgba(30,55,108,.055);
  animation:none;box-sizing:border-box;z-index:5
 }
-body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-reading-lane-001 > .feed-status{
- grid-column:1;grid-row:3;width:100%;min-width:0;margin:0
-}
+body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-reading-lane-001 > .feed-status,
 body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-reading-lane-001 > .feed-posts-section{
  grid-column:1;grid-row:3;width:100%;min-width:0;margin:0
 }
@@ -1310,12 +1308,9 @@ body.feed-page > .vatra-auth-loading{
  display:block;min-height:100dvh;overflow:hidden;padding:0;
  opacity:1!important;animation:none!important;background:#f5f7fc
 }
-body.feed-page > .vatra-auth-loading[hidden]{display:none!important}
-body.feed-page .vatra-route-skeleton[hidden]{display:none!important}
-
-body.feed-page > .vatra-auth-loading:not([data-loading-error="true"]) .vatra-auth-loading-content{
- display:none!important
-}
+body.feed-page > .vatra-auth-loading[hidden],
+body.feed-page .vatra-route-skeleton[hidden],
+body.feed-page > .vatra-auth-loading:not([data-loading-error="true"]) .vatra-auth-loading-content{display:none!important}
 body.feed-page > .vatra-auth-loading[data-loading-error="true"]{
  display:grid;place-items:center;background:#f5f7fc;z-index:11000
 }
