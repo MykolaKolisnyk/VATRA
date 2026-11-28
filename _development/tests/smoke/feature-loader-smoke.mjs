@@ -74,8 +74,8 @@ assert.ok(loader.includes('assets/js/profile/profile-gallery.js?rev=')&&
  gallery.includes('tab.getAttribute("aria-selected")==="true"&&(!refreshedAt||Date.now()-refreshedAt>=REUSE_MS)')&&
  gallery.includes('if(busy){refreshQueued=true;return;}'),
  "Photo, video and clip galleries are initialized only after opening a media tab");
-assert.ok(giftsHtml.includes('href="assets/css/gifts/gifts.css?rev=43dbfe7e4a5f16d7c23424e2f1582d7b4f7295c0"'),"Collection cards retain gift styles");
-assert.ok(loader.includes("gift-viewer.js?rev=")&&loader.includes('css:"assets/css/gifts/gifts.css?rev=43dbfe7e4a5f16d7c23424e2f1582d7b4f7295c0"')&&
+assert.ok(giftsHtml.includes('href="assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a"'),"Collection cards retain gift styles");
+assert.ok(loader.includes("gift-viewer.js?rev=")&&loader.includes('css:"assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a"')&&
  profile.includes('VATRA_FEATURES.load("gift")'),"Gift viewer loads on click");
 for(const asset of ["photo-albums.js?rev=","photo-albums.css?rev=",
  "story-editor.js?rev=","story-editor.css?rev=","post-composer-ui.js","post-composer.css"])
@@ -100,7 +100,7 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
  const window={},requests=[],removed=[];let rejectOnce=failFirstStyle,rejectGallery=failFirstGalleryScript,rejectAvatar=failFirstAvatarScript,skipGiftGlobal=missingFirstGiftGlobal;
  const document={
   currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
-  querySelectorAll(){return preloadedGiftStyle?[{href:"https://example.com/VATRA/assets/css/gifts/gifts.css?rev=43dbfe7e4a5f16d7c23424e2f1582d7b4f7295c0"}]:[];},
+  querySelectorAll(){return preloadedGiftStyle?[{href:"https://example.com/VATRA/assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",sheet:{}}]:[];},
   head:{append(el){
    requests.push({tag:el.tagName,src:el.src||el.href});
    queueMicrotask(()=>{
@@ -134,7 +134,7 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
   }},
   createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){removed.push(this.src||this.href);}};}
  };
- runInNewContext(loader,{window,document,URL,Promise,Error});
+ runInNewContext(loader,{window,document,URL,Promise,Error,setTimeout,clearTimeout});
  return {window,requests,removed};
 }
 const browser=fakeBrowser();
@@ -309,7 +309,7 @@ console.log("VATRA lazy features: no eager payload, CSS before JS, deduplication
   createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){}};},
   head:{append(el){pending.push(el);}}
  };
- runInNewContext(loader,{window,document,URL,Promise,Error});
+ runInNewContext(loader,{window,document,URL,Promise,Error,setTimeout,clearTimeout});
  const task=window.VATRA_FEATURES.load("composer");
  assert.equal(pending.length,2,"Independent composer and dependency styles start together");
  assert.ok(pending.every(el=>el.tagName==="LINK"));
@@ -342,3 +342,45 @@ await storyViewerBrowser.window.VATRA_FEATURES.loadStoryViewer();
 assert.equal(storyViewerBrowser.requests.length,3,"Story navigation reuses the loaded runtime");
 for(const html of [profileHtml,feedHtml])for(const name of ["story-views","story-view-progress","story-reactions"])
  assert.ok(!html.includes("assets/js/stories/"+name+".js"),"Story viewer modules must not be eager");
+
+{
+ const elements=[],removed=[],timers=new Map();let nextTimer=0;
+ const window={},document={
+  currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
+  querySelectorAll(){return elements.filter(el=>el.tagName==="LINK"&&!el.removed);},
+  createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){this.removed=true;removed.push(this.href||this.src);}};},
+  head:{append(el){elements.push(el);}}
+ };
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ runInNewContext(loader,{window,document,URL,Promise,Error,
+  setTimeout(fn){timers.set(++nextTimer,fn);return nextTimer;},clearTimeout(id){timers.delete(id);}});
+ const first=window.VATRA_FEATURES.load("composer");
+ const ownStyle=elements[0],dependency=elements[1];
+ const failed=assert.rejects(first,/stylesheet unavailable/);
+ dependency.onerror();
+ await failed;
+ const retry=window.VATRA_FEATURES.load("composer");
+ assert.equal(elements.length,3,"A retry must reuse the unfinished original stylesheet");
+ elements[2].onload();
+ await tick();
+ assert.equal(elements.length,4);
+ assert.ok(elements[3].src.includes("form-select.js"));
+ window.VATRA_FORM_SELECT={wireSelects(){}};
+ elements[3].onload();await tick();
+ assert.equal(elements.length,4,"Composer must wait for the original CSS response");
+ ownStyle.onload();await tick();
+ assert.equal(elements.length,5);
+ assert.ok(elements[4].src.includes("post-composer-ui.js"));
+ window.VATRA_COMPOSER_UI={bind(){}};
+ elements[4].onload();await retry;
+ assert.equal(timers.size,0,"CSS timers must be cleared after success or failure");
+ const hanging=window.VATRA_FEATURES.load("gift");
+ const timeout=assert.rejects(hanging,/stylesheet unavailable/);
+ const [timer]=timers.values();timer();await timeout;
+ assert.ok(elements.at(-1).removed,"Timed-out CSS link must be removed before retry");
+ const recover=window.VATRA_FEATURES.load("gift");
+ elements.at(-1).onload();await tick();
+ window.VATRA_GIFT_VIEWER={open(){}};elements.at(-1).onload();await recover;
+ assert.equal(timers.size,0);
+}
+console.log("VATRA lazy styles: shared pending CSS, dependency retry, bounded timeout and recovery passed.");

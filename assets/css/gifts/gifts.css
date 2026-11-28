@@ -165,5 +165,6 @@ body.vatra-gifts-page .vatra-gifts-empty-001[hidden]{display:none}
 }
 @media(prefers-reduced-motion:reduce){
  body.vatra-gifts-page .vatra-gifts-card{transition:none}
+ body.vatra-gifts-page .vatra-gifts-card:hover{transform:none}
  .vatra-gift-particle{animation:none!important;opacity:.48;will-change:auto}
 }
