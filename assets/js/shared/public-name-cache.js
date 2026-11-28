@@ -25,19 +25,24 @@
  const validName=row=>row&&validId(row.vatra_id)&&
   typeof row.display_name==="string"&&row.display_name.length>0&&row.display_name.length<=160&&
   (row.verified===undefined||typeof row.verified==="boolean");
+ const reset=state=>{
+  state.generation++;
+  state.rows.clear();
+  state.queued.clear();
+  for(const entry of state.pending.values())entry.reject(Error("Session changed while loading public names"));
+  state.pending.clear();
+  state.revision=state.persistedRevision=0;
+ };
  const stateFor=client=>{
   let state=caches.get(client);
   if(state)return state;
-  state={rows:new Map(),pending:new Map(),generation:0,retryRemoteAt:edgeRetryAt(),viewer:null,revision:0,persistedRevision:0};
+  state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0,retryRemoteAt:edgeRetryAt(),viewer:null,revision:0,persistedRevision:0};
   caches.set(client,state);
   if(typeof client.auth?.onAuthStateChange==="function"){
    client.auth.onAuthStateChange(event=>{
     if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
     clearTab(state.viewer);state.viewer=null;
-    state.generation++;
-    state.rows.clear();
-    state.pending.clear();
-    state.revision=state.persistedRevision=0;
+    reset(state);
     state.retryRemoteAt=edgeRetryAt();
    });
   }
@@ -48,8 +53,7 @@
   if(!client||!viewer)return false;
   const state=stateFor(client);
   if(state.viewer===viewer)return true;
-  state.generation++;state.rows.clear();state.pending.clear();
-  state.revision=state.persistedRevision=0;
+  reset(state);
   state.viewer=viewer;
   const stored=readTab(),now=Date.now();
   if(stored?.viewer!==viewer){
@@ -95,7 +99,7 @@
   state.revision++;
   while(state.rows.size>MAX_ENTRIES)state.rows.delete(state.rows.keys().next().value);
  };
- async function fetchMissing(client,ids,state){
+ async function fetchMissing(client,ids,state,generation){
   if(EDGE_CACHE_ENABLED&&Date.now()>=state.retryRemoteAt&&typeof client?.functions?.invoke==="function"){
    try{
     const {data,error}=await client.functions.invoke("public-profile-names",{
@@ -105,56 +109,70 @@
     const allowed=new Set(ids);
     return data.data.filter(validName).filter(row=>allowed.has(validId(row.vatra_id)));
    }catch(_){
+    if(state.generation!==generation)throw Error("Session changed while loading public names");
     pauseEdge(state);
    }
   }
+  if(state.generation!==generation)throw Error("Session changed while loading public names");
   const {data,error}=await client.from("public_profiles")
    .select("vatra_id,display_name").in("vatra_id",ids);
   if(error)throw error;
   const allowed=new Set(ids);
   return (data||[]).filter(validName).filter(row=>allowed.has(validId(row.vatra_id)));
  }
+ function enqueue(client,state,id){
+  const existing=state.pending.get(id);
+  if(existing)return existing.promise;
+  const entry={promise:null,resolve:null,reject:null};
+  entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
+  state.pending.set(id,entry);
+  state.queued.set(id,entry);
+  if(!state.scheduled){
+   state.scheduled=true;
+   void Promise.resolve().then(()=>{
+    state.scheduled=false;
+    const generation=state.generation,queued=[...state.queued];
+    state.queued.clear();
+    for(let i=0;i<queued.length;i+=MAX_BATCH){
+     const batch=queued.slice(i,i+MAX_BATCH);
+     void (async()=>{
+      try{
+       const data=await fetchMissing(client,batch.map(([id])=>id),state,generation);
+       if(state.generation!==generation)return;
+       const found=new Map(data.map(row=>[validId(row.vatra_id),row]));
+       for(const [key,waiting] of batch){
+        if(state.pending.get(key)!==waiting)continue;
+        const value=found.get(key);
+        const row=value?{vatra_id:Number(key),display_name:value.display_name,
+         ...(typeof value.verified==="boolean"?{verified:value.verified}:{})}:null;
+        remember(state,key,row);
+        state.pending.delete(key);waiting.resolve(row);
+       }
+      }catch(error){
+       for(const [key,waiting] of batch){
+        if(state.pending.get(key)!==waiting)continue;
+        state.pending.delete(key);waiting.reject(error);
+       }
+      }
+     })();
+    }
+   });
+  }
+  return entry.promise;
+ }
  async function get(client,ids){
   const unique=[...new Set((Array.isArray(ids)?ids:[])
    .map(validId).filter(Boolean))].slice(0,120);
   if(!unique.length)return {data:[],error:null};
   if(!client)return {data:[],error:Error("Missing Supabase client")};
-  const state=stateFor(client),generation=state.generation,needed=[];
-  const tasks=new Set(),snapshot=new Map();
-  for(const id of unique){
-   const cached=entryFor(state,id);
-   if(cached!==undefined){snapshot.set(id,cached.row);continue;}
-   const existing=state.pending.get(id);
-   if(existing)tasks.add(existing);
-   else needed.push(id);
-  }
-  for(let i=0;i<needed.length;i+=MAX_BATCH){
-   const batch=needed.slice(i,i+MAX_BATCH);
-   const task=fetchMissing(client,batch,state).then(data=>{
-    if(state.generation!==generation)return;
-    const found=new Map(data.map(row=>[validId(row.vatra_id),row]));
-    const results=new Map();
-    for(const id of batch){
-     const value=found.get(id);
-     const row=value?{vatra_id:Number(id),display_name:value.display_name,
-       ...(typeof value.verified==="boolean"?{verified:value.verified}:{})}:null;
-     results.set(id,row);remember(state,id,row);
-    }
-    return results;
-   });
-   for(const id of batch)state.pending.set(id,task);
-   tasks.add(task);
-   void task.finally(()=>{
-    for(const id of batch)
-     if(state.pending.get(id)===task)state.pending.delete(id);
-   }).catch(()=>{});
-  }
+  const state=stateFor(client),generation=state.generation;
   try{
-   const results=await Promise.all(tasks);
-   if(state.generation!==generation)
-    throw Error("Session changed while loading public names");
-   for(const rows of results)for(const [id,row] of rows||[])snapshot.set(id,row);
-   return {data:unique.map(id=>snapshot.get(id)).filter(Boolean).map(row=>({...row})),error:null};
+   const rows=await Promise.all(unique.map(id=>{
+    const cached=entryFor(state,id);
+    return cached===undefined?enqueue(client,state,id):cached.row;
+   }));
+   if(state.generation!==generation)throw Error("Session changed while loading public names");
+   return {data:rows.filter(Boolean).map(row=>({...row})),error:null};
   }catch(error){return {data:[],error};}
   finally{if(state.generation===generation)persistTab(state);}
  }
