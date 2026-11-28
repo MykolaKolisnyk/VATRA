@@ -5368,7 +5368,12 @@ try{
   assert.ok(avatarMenuRect&&avatarMenuRect.width>=200,
    "Avatar hover actions must not be clipped by the profile card");
   const viewport=profilePage.viewportSize();assert.ok(avatarMenuRect.x>=0&&avatarMenuRect.y>=0&&avatarMenuRect.x+avatarMenuRect.width<=viewport.width+1&&avatarMenuRect.y+avatarMenuRect.height<=viewport.height+1,"Avatar menu must fit in the viewport");
+  for(const name of ["story-views.js","story-view-progress.js","story-reactions.js"])
+   assert.equal(await profilePage.locator('script[data-vatra-lazy-script*="'+name+'"]').count(),0,"Live story runtime must not load before the first open");
   await profilePage.locator("#profile-avatar-story").click();
+  await profilePage.locator("#profile-story-viewer").waitFor({state:"visible",timeout:15000});
+  for(const name of ["story-views.js","story-view-progress.js","story-reactions.js"])
+   assert.equal(await profilePage.locator('script[data-vatra-lazy-script*="'+name+'"]').count(),1,"Live story runtime loads exactly once on demand");
   assert.equal(await profilePage.locator("#profile-story-viewer").evaluate(el=>el.open),true);
   assert.equal((await profilePage.locator("#profile-story-viewer-text").textContent()).trim(),
    "Моя тестова історія");
@@ -5568,6 +5573,7 @@ try{
   assert.equal(await profilePage.locator("#profile-avatar-story-delete").isVisible(),true,
    "The profile owner must be able to delete the active story");
   await profilePage.locator("#profile-avatar-story").click();
+  await profilePage.locator("#profile-story-viewer").waitFor({state:"visible",timeout:15000});
   assert.equal(await profilePage.locator("#profile-story-viewer-delete").isVisible(),false,"Owner actions start closed");
   await profilePage.locator("#profile-story-viewer-menu-toggle").click();
   assert.equal(await profilePage.locator("#profile-story-viewer-delete").isVisible(),true,"Owner can delete from the viewer action menu");
@@ -6200,6 +6206,7 @@ try{
    "Escape must also dismiss the friend's avatar and release modal scroll lock");
   await profilePage.locator("#profile-avatar-trigger").click();
   await profilePage.locator("#profile-avatar-story").click();
+  await profilePage.locator("#profile-story-viewer").waitFor({state:"visible",timeout:15000});
   assert.equal(await profilePage.locator("#profile-story-viewer").evaluate(el=>el.open),true,"Story opens from the same visitor menu");
   await profilePage.locator("#profile-story-viewer-close").click();
 

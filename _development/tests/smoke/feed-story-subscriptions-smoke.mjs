@@ -21,7 +21,7 @@ const source=feed.slice(deadlineStart,deadlineEnd)+"\n"+
 let now=Date.parse("2026-11-14T08:00:00Z");
 class FakeDate extends Date{static now(){return now;}}
 const owner="654321";
-function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetadata=false,wide=false}={}){
+function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetadata=false,wide=false,viewerLoad=()=>Promise.resolve()}={}){
  let lastRendered,finishFriends,friendCalls=0,storyCalls=0,storyFilters=[],rendererCalls=0;
  const observers=[];
  let resolveMetadata,metadataReady=!slowMetadata;
@@ -102,7 +102,7 @@ function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetada
   q:key=>key==="#feed-friend-stories"?holder:key===".feed-stories"?style:viewerNodes.get(key),
   requestAnimationFrame(fn){fn();},updateStoryArrow(){},setTimeout,clearTimeout,
   loadPublicNames:()=>metadataGate,loadAvatars:()=>metadataGate,
-  window:{VATRA_POST_MEDIA:{
+  message(){},window:{VATRA_FEATURES:{loadStoryViewer:viewerLoad},VATRA_POST_MEDIA:{
    clearStory(slot){if(!slot)return;slot.textContent="";slot.hidden=true;},
    renderStory(_client,story){rendererCalls++;lastRendered=story;}
   }},
@@ -227,7 +227,7 @@ console.log("VATRA story previews: viewport-only loading, one-shot observation, 
  ]});
  await v.context.feedTest.loadStories();
  assert.equal(v.holder.children.length,1,"One preview tile per author");
- v.holder.children[0].click();
+ await v.holder.children[0].click();
  assert.equal(v.lastRendered.body,"Oldest");
  assert.equal(v.viewerNodes.get("#feed-story-view-prev").disabled,true);
  assert.equal(v.viewerNodes.get("#feed-story-view-position").textContent,"1 / 3");
@@ -249,7 +249,7 @@ console.log("VATRA story viewer: grouped author navigation, expiry and no additi
  const tile=v.holder.children[0],label=tile.children.find(child=>child.cls==="vatra-feed-story-live-name-001");
  assert.equal(v.holder.busy,"false","Stories are usable before optional author metadata finishes");
  assert.equal(label.textContent,"VATRA ID "+friend);
- tile.click();
+ await tile.click();
  assert.equal(v.lastRendered.body,"Story before author lookup");
  v.releaseMetadata();
  for(let i=0;i<12;i++)await Promise.resolve();
@@ -267,7 +267,7 @@ console.log("VATRA story metadata: render before delayed names and avatars, refr
   {id:"friend-story",author_vatra_id:friend,body:"Friend story",theme:1,visibility:"friends"}
  ]});
  await v.context.feedTest.loadStories();
- v.holder.children[0].click();
+ await v.holder.children[0].click();
  assert.equal(v.viewerNodes.get("#feed-story-view-delete").hidden,false,"Only own story exposes deletion");
  assert.equal(v.viewerNodes.get("#feed-story-view-menu").hidden,false);
  v.viewerNodes.get("#feed-story-view-menu").open=true;
@@ -428,3 +428,18 @@ console.log("VATRA story reactions: self exclusion, type allowlist, server-confi
  const result=await api.page(client,story,"101",0);assert.equal(batches,1);assert.equal(result.rows.length,3);assert.equal(result.rows[0].name,"Name 103");assert.equal(result.rows[0].avatar.url,"https://cxrcycxrlkufozomsxcs.supabase.co/storage/v1/object/public/avatars/103/avatar/test.webp");assert.equal(result.rows[1].avatar.state,"blocked");assert.equal(result.rows[1].avatar.url,null);assert.equal(result.rows[2].avatar.url,null);
 }
 console.log("VATRA reaction portraits: owner-only batched lookup and blocked/mismatched path exclusion verified.");
+
+// The latest story request wins while the first viewer modules are loading.
+{
+ let finish;const gate=new Promise(resolve=>{finish=resolve;});
+ const v=makeViewer(["789012"],{viewerLoad:()=>gate,storyRows:[
+  {author_vatra_id:owner,body:"Own story",theme:0},
+  {author_vatra_id:"789012",body:"Friend story",theme:1}
+ ]});
+ await v.context.feedTest.loadStories();
+ const first=v.holder.children[0].click(),second=v.holder.children[1].click();
+ assert.equal(v.viewerNodes.get("#feed-story-view").open,false);
+ finish();await Promise.all([first,second]);
+ assert.equal(v.lastRendered.body,"Friend story");
+ assert.equal(v.rendererCalls,1);
+}

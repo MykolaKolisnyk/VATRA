@@ -1306,7 +1306,7 @@ const storyViewerCss=await read("assets/css/stories/story-viewer.css");
 for(const route of ["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"]){
  const markup=await read(route+".html");const needsStories=route==="feed"||route==="profile";
  assert.equal(markup.includes("assets/css/stories/story-viewer.css"),needsStories,route+" story viewer stylesheet");
- for(const asset of ["story-views.js","story-view-progress.js","story-reactions.js"])assert.equal(markup.includes("assets/js/stories/"+asset),needsStories,route+" "+asset+" route isolation");
+ for(const asset of ["story-views.js","story-view-progress.js","story-reactions.js"])assert.ok(!markup.includes("assets/js/stories/"+asset),route+" must defer "+asset+" until opening a story");
 }
 assert.ok(storyViewerCss.includes(".ui-vatra-story-view-stage-001{")&&!sharedCss.includes(".ui-vatra-story-view-stage-001{"),"Story viewer styles belong in the route-only stylesheet");
 const memberCss=await read("assets/css/profile/profile.css");

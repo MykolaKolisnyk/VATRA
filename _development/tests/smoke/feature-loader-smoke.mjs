@@ -121,6 +121,9 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
      if(el.src.includes("story-editor.js"))window.VATRA_STORY_EDITOR={mount(){}};
      if(el.src.includes("form-select.js"))window.VATRA_FORM_SELECT={wireSelects(){}};
      if(el.src.includes("post-composer-ui.js"))window.VATRA_COMPOSER_UI={bind(){}};
+     if(el.src.includes("story-views.js"))window.VATRA_STORY_VIEWS={start(){}};
+     if(el.src.includes("story-view-progress.js"))window.VATRA_STORY_PROGRESS={start(){}};
+     if(el.src.includes("story-reactions.js"))window.VATRA_STORY_REACTIONS={start(){}};
      if(el.src.includes("gift-viewer.js")){
       if(skipGiftGlobal)skipGiftGlobal=false;
       else window.VATRA_GIFT_VIEWER={open(){}};
@@ -298,3 +301,13 @@ assert.equal(deletedNotifications,1,"Final deletion must update comment paginati
 assert.ok(rowOps.some(op=>op.table==="avatar_comments"&&op.field==="author_id"&&op.value==="user-8"),
  "Delete query must constrain the author id, not just the comment id");
 console.log("VATRA lazy features: no eager payload, CSS before JS, deduplication, deep links, owner-only comment actions and retry passed.");
+
+const storyViewerBrowser=fakeBrowser();
+assert.equal(storyViewerBrowser.requests.length,0);
+await Promise.all([storyViewerBrowser.window.VATRA_FEATURES.loadStoryViewer(),storyViewerBrowser.window.VATRA_FEATURES.loadStoryViewer()]);
+assert.equal(storyViewerBrowser.requests.length,3,"Concurrent story opens share three deferred modules");
+assert.ok(storyViewerBrowser.requests.every(r=>r.tag==="SCRIPT"));
+await storyViewerBrowser.window.VATRA_FEATURES.loadStoryViewer();
+assert.equal(storyViewerBrowser.requests.length,3,"Story navigation reuses the loaded runtime");
+for(const html of [profileHtml,feedHtml])for(const name of ["story-views","story-view-progress","story-reactions"])
+ assert.ok(!html.includes("assets/js/stories/"+name+".js"),"Story viewer modules must not be eager");
