@@ -679,6 +679,7 @@
   window.addEventListener("resize",updateStoryArrow,{passive:true});
  }
  let storyPreviewObserver=null,storyLoadGeneration=0,storySequence=[],viewSequence=[],viewIndex=-1;
+ let storyOpenTicket=0;
  const storyLive=story=>!!story&&Date.parse(story.expires_at)>Date.now();
  const storyWide=matchMedia("(min-width:900px)");
  const syncStoryNeighbors=()=>{
@@ -781,7 +782,11 @@
     if(body&&!story.media_kind)button.append(node("span","vatra-feed-story-live-body-001",body));
     const label=node("span","vatra-feed-story-live-name-001",id===vatraId?t("Ваша історія","Your story"):memberName(id));
     button.append(label);renderedStories.push({id,button,storyAvatar,label});
-    button.addEventListener("click",()=>{
+    button.addEventListener("click",async()=>{
+     const ticket=++storyOpenTicket;
+     try{await window.VATRA_FEATURES.loadStoryViewer();}
+     catch(_){if(ticket===storyOpenTicket)message(t("Не вдалося відкрити історію. Спробуйте ще раз.","Could not open story. Try again."));return;}
+     if(ticket!==storyOpenTicket||generation!==storyLoadGeneration||!holder.contains(button))return;
      viewSequence=storySequence.filter(storyLive);const index=viewSequence.findIndex(item=>String(item.author_vatra_id)===id);if(index>=0)openStoryAt(index);
     });
    }
@@ -1118,7 +1123,7 @@
     const button=q("#feed-logout");button.disabled=true;
     const {error}=await client.auth.signOut({scope:"local"});
     if(error){button.disabled=false;message(t("Не вдалося вийти. Повторіть спробу.","Could not sign out. Please retry."));return;}
-    globalSearchTicket++;globalSearchController?.abort();
+    storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();
     window.VATRA_ONBOARDING?.stop();
     try{sessionStorage.setItem("vatra-just-signed-out","1");}catch(_){}
     window.VATRA_AVATAR?.clearHeader();

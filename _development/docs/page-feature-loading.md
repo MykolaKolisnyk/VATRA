@@ -72,3 +72,7 @@ CSS перед запуском JS; після мережевої помилки
 Тести: `feature-loader-smoke.mjs`, `photo-albums-smoke.mjs`,
 `media-viewer-layout-smoke.mjs`, аудит `check-layout.mjs` та Playwright у GitHub Actions. Жодних змін Supabase,
 Redis Secrets, даних користувачів або RLS для цієї оптимізації не потрібно.
+
+## Live story viewer
+
+The view counter, playback progress and reactions runtimes are loaded in parallel by `VATRA_FEATURES.loadStoryViewer()` only when a live story is opened on Feed or Profile (including direct story links). The existing viewer CSS stays eager to preserve the layout; navigation reuses the cached modules. A failed first load can be retried. Stale tile requests, superseded openings and sign-out must not open an outdated story.

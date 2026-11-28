@@ -3128,11 +3128,12 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   }
   return [...new Set([...(current?[current]:[]),...files])].filter(path=>getPublicPath(path,"avatar"));
  };
+ let storyOpenTicket=0;
  const avatarGalleryLoader=createAvatarGalleryLoader(readAvatarGallery);
  const listAvatarGallery=avatarGalleryLoader.get;
  window.addEventListener("vatra:profile-media-changed",avatarGalleryLoader.invalidate);
  client.auth?.onAuthStateChange?.((event,session)=>{
-  if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==userId))avatarGalleryLoader.invalidate();
+  if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==userId)){storyOpenTicket++;avatarGalleryLoader.invalidate();}
  });
  const renderGalleryPhoto=(direction=0)=>{
   const finishSlide=window.VATRA_POST_MEDIA?.beginPhotoSlide(photoContent,mediaImage,direction);
@@ -3249,11 +3250,16 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   catch(_){status(t("Не вдалося змінити фото профілю.","Could not update profile photo."),true);return false;}
   finally{uploading=false;}
  };
- const openStory=()=>{
-  if(!canViewPhoto||!activeStory)return;
+ const openStory=async()=>{
+  if(!canViewPhoto||!activeStory||storyDialog.open)return;
   if(Date.parse(activeStory.expires_at)<=Date.now()){
    activeStory=null;syncAvatarMenu();return;
   }
+  const ticket=++storyOpenTicket,requested=activeStory;
+  try{await window.VATRA_FEATURES.loadStoryViewer();}
+  catch(_){if(ticket===storyOpenTicket)status(t("Не вдалося відкрити історію. Спробуйте ще раз.","Could not open story. Try again."),true);return;}
+  if(ticket!==storyOpenTicket||activeStory!==requested||storyDialog.open)return;
+  if(Date.parse(requested.expires_at)<=Date.now()){activeStory=null;syncAvatarMenu();return;}
   storyHeading.textContent=q("#profile-heading").textContent;
   storyBody.textContent=activeStory.body||"";
   storyBody.hidden=!String(activeStory.body||"").trim();
