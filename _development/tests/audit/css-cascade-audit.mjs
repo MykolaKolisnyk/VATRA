@@ -105,3 +105,9 @@ assert.ok(feedCss.includes('.vatra-auth-loading[hidden],\nbody.feed-page .vatra-
 assert.ok(profileCss.includes(".vatra-profile-locked-heading-001,\nbody.profile-page .vatra-profile-locked-description-001{margin:0}"));
 assert.ok(profileCss.includes(".profile-media-viewer.is-photo-deleted .profile-avatar-engagement,\nbody.profile-page .profile-media-viewer.is-photo-deleted .ui-profile-photo-footer-actions-001{opacity:.35;pointer-events:none}"));
 console.log("VATRA shared declarations preserve individual selectors.");
+
+const communityTokensCss=await readFile("assets/css/communities/communities.css","utf8");
+const friendsTokensCss=await readFile("assets/css/friends/friends.css","utf8");
+assert.ok(!communityTokensCss.includes("background:#eaf1ff")&&communityTokensCss.includes("background:var(--vatra-action-selected)"));
+assert.ok(communityTokensCss.includes("border-radius:var(--vatra-card-radius)")&&friendsTokensCss.includes("border-radius:var(--vatra-card-radius)")&&friendsTokensCss.includes("border-radius:var(--vatra-control-radius)"));
+console.log("VATRA social sections reuse shared design tokens.");

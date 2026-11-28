@@ -1294,13 +1294,14 @@ function appendAudience(container,level,isGroup=false){
      tr("Показати ще відповіді","Show more replies"));
     moreReplies.type="button";moreReplies.hidden=true;
     replyArea.append(expand,repliesList,moreReplies);content.append(replyArea);
-    let replyOffset=0,replyCount=Math.max(0,Number(initialReplyCount)||0),open=false,working=false;
+    let replyOffset=0,replyCount=Math.max(0,Number(initialReplyCount)||0),open=false,working=false,replyReload=false,replyHasMore=false;
     const label=()=>expand.textContent=open?tr("Згорнути відповіді","Hide replies"):
      (replyCount===1?tr("1 відповідь","1 reply"):
       String(replyCount)+" "+tr("відповідей","replies"));
     const loadReplies=async(reset=false)=>{
-     if(working)return;working=true;moreReplies.disabled=true;
-     if(reset){replyOffset=0;repliesList.replaceChildren();}
+     if(working){if(reset)replyReload=true;return;}
+     working=true;moreReplies.disabled=true;
+     if(reset){replyOffset=0;replyHasMore=false;moreReplies.hidden=true;repliesList.replaceChildren();}
      try{
       const {data,error}=await commentThreadPage(client,{
        p_kind:kind,p_post_id:post.id,p_sort:commentSort,
@@ -1316,17 +1317,20 @@ function appendAudience(container,level,isGroup=false){
         .select("comment_id").in("comment_id",ids).eq("liker_id",userId);
        if(!result.error)mine=new Set((result.data||[]).map(x=>x.comment_id));
       }
+      if(replyReload)return;
       for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true));
-      replyOffset+=rows.length;moreReplies.hidden=(data||[]).length<=replySize;
-      repliesList.hidden=false;
+      replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;
+      repliesList.hidden=!open;moreReplies.hidden=!open||!replyHasMore;
      }catch(_){feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);}
-     finally{working=false;moreReplies.disabled=false;}
+     finally{
+      working=false;moreReplies.disabled=false;
+      if(replyReload){replyReload=false;if(open)void loadReplies(true);else{replyOffset=0;replyHasMore=false;}}
+     }
     };
     const setOpen=async(value,reload=false)=>{
      open=value;label();repliesList.hidden=!open;
-     if(open&&(reload||replyOffset===0))await loadReplies(true);
-     else if(!open)moreReplies.hidden=true;
-     else moreReplies.hidden=replyOffset>=replyCount;
+     if(open&&(reload||(!working&&replyOffset===0)))await loadReplies(true);
+     else moreReplies.hidden=!open||!replyHasMore;
     };
     expand.addEventListener("click",()=>void setOpen(!open));
     moreReplies.addEventListener("click",()=>void loadReplies());

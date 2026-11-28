@@ -154,3 +154,28 @@ console.log("VATRA comment cache: single-flight, TTL, account isolation, writes 
  assert.equal((await reload).data[0].body,"new session");
 }
 console.log("VATRA comments: targeted mutation invalidation, pending reader isolation and global session clearing passed.");
+
+{
+ const a=full.indexOf("    let replyOffset=0,"),b=full.indexOf("    expand.hidden=replyCount===0;label();",a);
+ assert.ok(a>=0&&b>a);
+ const make=()=>({hidden:true,disabled:false,rows:[],addEventListener(){},replaceChildren(){this.rows=[];},append(row){this.rows.push(row);}});
+ const requests=[],scope={tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
+ runInNewContext(full.slice(a,b)+"\nglobalThis.api={setOpen,loadReplies};",scope);
+ const first=scope.api.setOpen(true);
+ await scope.api.setOpen(false);
+ requests.shift()({data:[{id:"a"},{id:"b"},{id:"c"}],error:null});
+ await first;
+ assert.ok(scope.repliesList.hidden&&scope.moreReplies.hidden,"Late responses cannot reopen a collapsed thread");
+ await scope.api.setOpen(true);
+ assert.ok(!scope.repliesList.hidden&&!scope.moreReplies.hidden,"Reopening uses the known pagination state");
+ const old=scope.api.loadReplies(true);
+ await scope.rootReplies.get("parent").expand(true);
+ requests.shift()({data:[{id:"stale"}],error:null});
+ await old;
+ assert.equal(requests.length,1,"Reload requested while busy must be queued");
+ assert.equal(scope.repliesList.rows.length,0);
+ requests.shift()({data:[{id:"new"}],error:null});
+ for(let i=0;i<10;i++)await Promise.resolve();
+ assert.deepEqual(scope.repliesList.rows,["new"]);
+}
+console.log("VATRA replies: collapse during read and queued refresh passed.");
