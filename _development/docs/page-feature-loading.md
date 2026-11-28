@@ -76,3 +76,7 @@ Redis Secrets, даних користувачів або RLS для цієї о
 ## Live story viewer
 
 The view counter, playback progress and reactions runtimes are loaded in parallel by `VATRA_FEATURES.loadStoryViewer()` only when a live story is opened on Feed or Profile (including direct story links). The existing viewer CSS stays eager to preserve the layout; navigation reuses the cached modules. A failed first load can be retried. Stale tile requests, superseded openings and sign-out must not open an outdated story.
+
+## Public-name request batching
+
+Public-name reads from independent callers are collected within the same microtask window and issued in batches of at most 48 unique IDs per client. Existing 90-second positive TTL, 15-second negative TTL, LRU cap of 256 and viewer-bound tab cache remain unchanged. Sign-out and viewer changes reject queued/in-flight callers immediately and suppress stale Edge fallback queries. No change to RLS, schema, Redis enablement or server permissions. This optimizes concurrent requests, not sequential requests separated by network waits.

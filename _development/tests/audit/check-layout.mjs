@@ -2714,7 +2714,7 @@ assert.ok(
  publicNameBrowser.includes('sessionStorage.setItem(EDGE_COOLDOWN_KEY')&&
  publicNameBrowser.includes('const caches=new WeakMap()')&&
  publicNameBrowser.includes('MISSING_TTL=15_000')&&
- publicNameBrowser.includes('state.pending.set(id,task)')&&
+ publicNameBrowser.includes('state.pending.set(id,entry)')&&publicNameBrowser.includes('state.queued.set(id,entry)')&&
  publicNameBrowser.includes('state.rows.clear()')&&
  publicNameBrowser.includes('if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;')&&
  !publicNameBrowser.includes('const memory=new Map(),inflight=new Map()')&&
