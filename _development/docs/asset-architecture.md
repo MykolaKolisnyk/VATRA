@@ -96,3 +96,7 @@ The directory inventory does not imply that every module is loaded on every rout
 ## Startup performance measurements
 
 `build-summary.json` includes `routePayloads` for every public HTML page: raw and estimated gzip sizes of the HTML and its distinct direct local JS/CSS references in the minified build. The report does not measure network timings, external resources, lazy assets, or cache hits. Use it to compare startup payload changes before adopting module bundles or preloads; do not interpret these estimates as actual transferred bytes. The profile language catalog is initialized on first use by the profile editor and reused during the page lifetime, rather than built during ordinary profile startup.
+
+## Section design tokens
+
+The shared `core.css` declares the semantic section palette on `body.vatra-section-page`. Marketplace and Clips use the same seven color tokens for borders, soft and selected backgrounds, and action/info/error/link text. Their initial values are identical to the previous literals. Keep page-specific selectors and intentional distinct colors; use shared tokens only where the semantic role matches. The cascade audit checks the definitions and migrated consumers.
