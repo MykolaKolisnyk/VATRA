@@ -14,7 +14,7 @@
  });
  const translate=(uk,en)=>{const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang;return locale==="en"?en:locale==="uk"?uk:window.VATRA_LANGUAGE?.translate?.(uk)||uk;};
  const make=(tag,cls,copy)=>{const el=document.createElement(tag);el.className=cls;if(copy!==undefined)el.textContent=copy;return el;};
- let servicePanel=null;
+ let servicePanel=null,noticeEpoch=0;
  function closeServiceNotice(panel){
   if(panel.open)panel.close();
   panel.remove();if(servicePanel===panel)servicePanel=null;
@@ -32,14 +32,15 @@
   return null;
  }
  function showServiceNotice(kind,options={}){
-  const config=serviceNotices[String(kind)];
-  if(!config||!document.body)return null;
+  if(typeof kind!=="string"||!Object.hasOwn(serviceNotices,kind)||!document.body)return null;
+  const config=serviceNotices[kind];
   const locked=options.locked===true||["session","blocked","deleted"].includes(String(kind));
   if(servicePanel?.isConnected){
    if(servicePanel.dataset.serviceCode===String(kind)&&servicePanel.dataset.locked===String(locked))return servicePanel;
    if(servicePanel.dataset.locked==="true"&&!locked)return null;
    closeServiceNotice(servicePanel);
   }
+  const ticket=++noticeEpoch;
   const [file,uk,en,copyUk,copyEn]=config;
   const panel=make("dialog","ui-vatra-service-notice-001");
   panel.dataset.serviceCode=String(kind);panel.dataset.locked=String(locked);
@@ -60,7 +61,7 @@
   const label=options.actionLabel||(isSession?translate("Увійти","Sign in"):retry?translate("Повторити спробу","Retry"):translate("Зрозуміло","Got it"));
   const action=make("button","vatra-service-notice-action-001",label);action.type="button";
   action.addEventListener("click",async()=>{
-   if(action.disabled)return;
+   if(action.disabled||servicePanel!==panel||!panel.isConnected||ticket!==noticeEpoch)return;
    action.disabled=true;
    try{
     if(options.onAction){await options.onAction();return;}
@@ -68,7 +69,7 @@
     if(retry){closeServiceNotice(panel);await retry();return;}
     if(!locked)closeServiceNotice(panel);
    }catch(error){
-    if(retry&&!panel.isConnected&&!servicePanel)showServiceNotice(classifyServiceError(error,{session:true})||String(kind),options);
+    if(retry&&ticket===noticeEpoch&&!panel.isConnected&&!servicePanel)showServiceNotice(classifyServiceError(error,{session:true})||kind,options);
    }finally{action.disabled=false;}
   });
   if(options.support){
@@ -77,6 +78,9 @@
   }
   actions.append(action);panel.append(picture,title,copy,actions);
   if(locked)panel.dataset.fullpage="true";
+  panel.addEventListener("close",()=>{
+   if(servicePanel===panel&&!panel.open){panel.remove();servicePanel=null;}
+  });
   document.body.append(panel);servicePanel=panel;
   panel.showModal();return panel;
  }
