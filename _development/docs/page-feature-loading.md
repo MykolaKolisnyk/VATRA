@@ -88,3 +88,7 @@ Public-name reads from independent callers are collected within the same microta
 ## Avatar path batching
 
 The existing avatar path cache merges independent callers within one microtask, with at most 100 unique IDs per PostgREST request. Keep the 15-second positive and 5-second missing TTLs, 256-entry LRU, path ownership-prefix validation and per-client session isolation. Invalidating an avatar resolves its older pending caller without stale data; session changes reject queued and pending reads. No schema or policy changes. Account-state caching remains separate because its data and failure semantics differ.
+
+## Comment metadata and gift style revisions
+
+Comment and reply metadata (author details, viewer likes, and root reply counts) is requested in parallel after the authorized page result. Check the existing comment-cache viewer generation before rendering and before deep-link follow-up actions. Do not change RLS or query scope. Gift styles use the same content revision in the collection route and lazy feature loader so one stylesheet is reused and production revisions stay synchronized.

@@ -23,7 +23,7 @@ for(const html of [profileHtml,giftsHtml]){
  assert.ok(!html.includes('src="assets/js/gifts/gift-viewer.js'),"Viewer must not load eagerly");
  assert.ok(html.includes('assets/js/shared/feature-loader.js?rev='),"Gift-opening pages need shared loader");
 }
-assert.ok(!profileHtml.includes('href="assets/css/gifts/gifts.css"'),"Profile must defer gift styles");
+assert.ok(!profileHtml.includes('href="assets/css/gifts/gifts.css'),"Profile must defer gift styles");
 assert.ok(!profileHtml.includes('src="assets/js/profile/profile-avatar-comment-row.js'),
  "Avatar comment cards must not preload during profile render");
 assert.ok(loader.includes('assets/js/profile/profile-avatar-comment-row.js?rev=')&&
@@ -74,8 +74,8 @@ assert.ok(loader.includes('assets/js/profile/profile-gallery.js?rev=')&&
  gallery.includes('tab.getAttribute("aria-selected")==="true"&&(!refreshedAt||Date.now()-refreshedAt>=REUSE_MS)')&&
  gallery.includes('if(busy){refreshQueued=true;return;}'),
  "Photo, video and clip galleries are initialized only after opening a media tab");
-assert.ok(giftsHtml.includes('href="assets/css/gifts/gifts.css"'),"Collection cards retain gift styles");
-assert.ok(loader.includes("gift-viewer.js?rev=")&&loader.includes('css:"assets/css/gifts/gifts.css"')&&
+assert.ok(giftsHtml.includes('href="assets/css/gifts/gifts.css?rev=43dbfe7e4a5f16d7c23424e2f1582d7b4f7295c0"'),"Collection cards retain gift styles");
+assert.ok(loader.includes("gift-viewer.js?rev=")&&loader.includes('css:"assets/css/gifts/gifts.css?rev=43dbfe7e4a5f16d7c23424e2f1582d7b4f7295c0"')&&
  profile.includes('VATRA_FEATURES.load("gift")'),"Gift viewer loads on click");
 for(const asset of ["photo-albums.js?rev=","photo-albums.css?rev=",
  "story-editor.js?rev=","story-editor.css?rev=","post-composer-ui.js","post-composer.css"])
@@ -100,7 +100,7 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
  const window={},requests=[],removed=[];let rejectOnce=failFirstStyle,rejectGallery=failFirstGalleryScript,rejectAvatar=failFirstAvatarScript,skipGiftGlobal=missingFirstGiftGlobal;
  const document={
   currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
-  querySelectorAll(){return preloadedGiftStyle?[{href:"https://example.com/VATRA/assets/css/gifts/gifts.css"}]:[];},
+  querySelectorAll(){return preloadedGiftStyle?[{href:"https://example.com/VATRA/assets/css/gifts/gifts.css?rev=43dbfe7e4a5f16d7c23424e2f1582d7b4f7295c0"}]:[];},
   head:{append(el){
    requests.push({tag:el.tagName,src:el.src||el.href});
    queueMicrotask(()=>{
