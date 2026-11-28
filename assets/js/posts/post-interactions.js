@@ -118,9 +118,17 @@
   }
   return state;
  }
- function invalidateComments(client){
+ function invalidateComments(client,kind,postId){
   const state=client&&commentPageCaches.get(client);
-  if(state){state.generation++;state.entries.clear();state.pending.clear();}
+  if(!state)return;
+  if(!["person","group"].includes(kind)||!validUUID(postId)){
+   state.generation++;state.entries.clear();state.pending.clear();return;
+  }
+  const prefix=JSON.stringify([kind,postId]).slice(0,-1)+",";
+  for(const key of state.entries.keys())if(key.startsWith(prefix))state.entries.delete(key);
+  for(const [key,entry] of state.pending)if(key.startsWith(prefix)){
+   entry.invalidated=true;state.pending.delete(key);
+  }
  }
  async function commentThreadPage(client,params){
   const {p_kind,p_post_id,p_sort,p_parent,p_offset,p_limit}=params||{};
@@ -136,8 +144,8 @@
   const shared=state.pending.get(key);
   if(shared){
     try{
-     const rows=await shared;
-     if(state.generation!==generation)throw Error("Viewer changed");
+     const rows=await shared.promise;
+     if(state.generation!==generation||shared.invalidated)throw Error("Comment page invalidated");
      return {data:rows.map(row=>({...row})),error:null};
     }catch(error){return {data:null,error};}
   }
@@ -149,17 +157,17 @@
    }
    state.entries.delete(key);
   }
-  const pending=(async()=>{
+  const pending={invalidated:false,promise:(async()=>{
    const {data,error}=await client.rpc("vatra_comment_thread_page",params);
    if(error)throw error;
    if(state.generation!==generation)throw Error("Viewer changed");
    if(!Array.isArray(data))throw Error("Invalid comment page response");
    return data;
-  })();
+  })()};
   state.pending.set(key,pending);
   try{
-   const rows=await pending;
-   if(state.generation!==generation)throw Error("Viewer changed");
+   const rows=await pending.promise;
+   if(state.generation!==generation||pending.invalidated)throw Error("Comment page invalidated");
    if(state.pending.get(key)===pending){
     state.entries.delete(key);
     state.entries.set(key,{rows:rows.map(row=>({...row})),expires:Date.now()+COMMENT_PAGE_TTL_MS});
@@ -1157,7 +1165,7 @@ function appendAudience(container,level,isGroup=false){
        const {data,error}=await client.from("post_comments").update({body:value})
         .eq("id",item.id).eq("author_id",userId).select("body").maybeSingle();
        if(error||!data)throw error||Error("Comment edit not confirmed");
-       item.body=data.body;body.textContent=String(data.body||"");invalidateComments(client);
+       item.body=data.body;body.textContent=String(data.body||"");invalidateComments(client,kind,post.id);
        restore();
       }catch(_){
        const note=make("span","vatra-comment-edit-error-001",
@@ -1198,7 +1206,7 @@ function appendAudience(container,level,isGroup=false){
         .eq("author_id",userId).select("id").maybeSingle();
        if(result.error||String(result.data?.id)!==String(item.id))
         throw result.error||Error("Comment not removed");
-       card.remove();invalidateComments(client);invalidateEngagement(client);
+       card.remove();invalidateComments(client,kind,post.id);invalidateEngagement(client);
        if(item.media_path&&String(item.media_path).startsWith(String(ownId)+"/comments/")&&
          ["image","video"].includes(item.media_kind)){
         try{await client.storage.from(item.media_kind==="image"?"post-images":"videos")
@@ -1257,7 +1265,7 @@ function appendAudience(container,level,isGroup=false){
       throw result.error||Error("Comment like was not removed");
      ownLiked=!ownLiked;likeCount+=ownLiked?1:-1;renderLike();
      if(ownLiked)window.VATRA_SOUNDS?.play?.("like");
-     invalidateComments(client);
+     invalidateComments(client,kind,post.id);
     }catch(_){feedback(tr("Не вдалося змінити вподобання.","Could not update like."),true);}
     finally{likeComment.disabled=false;}
    });
@@ -1547,7 +1555,7 @@ function appendAudience(container,level,isGroup=false){
     const result=await client.from("post_comments").insert(payload);
     if(result.error)throw result.error;
     committed=true;
-    invalidateEngagement(client);invalidateComments(client);
+    invalidateEngagement(client);invalidateComments(client,kind,post.id);
     input.value="";chosenFile=null;fileInput.value="";attachmentPreview.hidden=true;stopReply();
     updateSend();
     if(target&&rootReplies.has(target.id)){

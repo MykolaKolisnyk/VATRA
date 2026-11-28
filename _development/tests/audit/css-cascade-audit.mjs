@@ -95,3 +95,13 @@ for(const path of ["clips.html","marketplace.html","settings.html","vatra-id.htm
  assert.ok(html.includes("assets/css/shared/core.css"),path+": section token provider missing");
 }
 console.log("VATRA shared section design tokens verified.");
+
+// Preserve deliberate vendor-specific rules. Group only adjacent identical rules
+// with supported selectors, without moving their declarations in the cascade.
+const feedCss=await readFile("assets/css/feed/feed.css","utf8");
+const profileCss=await readFile("assets/css/profile/profile.css","utf8");
+assert.ok(feedCss.includes(".ui-feed-reading-lane-001 > .feed-status,\nbody.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-reading-lane-001 > .feed-posts-section{"));
+assert.ok(feedCss.includes('.vatra-auth-loading[hidden],\nbody.feed-page .vatra-route-skeleton[hidden],\nbody.feed-page > .vatra-auth-loading:not([data-loading-error="true"]) .vatra-auth-loading-content{'));
+assert.ok(profileCss.includes(".vatra-profile-locked-heading-001,\nbody.profile-page .vatra-profile-locked-description-001{margin:0}"));
+assert.ok(profileCss.includes(".profile-media-viewer.is-photo-deleted .profile-avatar-engagement,\nbody.profile-page .profile-media-viewer.is-photo-deleted .ui-profile-photo-footer-actions-001{opacity:.35;pointer-events:none}"));
+console.log("VATRA shared declarations preserve individual selectors.");

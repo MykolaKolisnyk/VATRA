@@ -35,28 +35,32 @@
     for(let offset=0;offset<ids.length;offset+=100){
      if(state.generation!==generation)return;
      const batch=ids.slice(offset,offset+100);
-     let verified=new Set(),success=false;
+     const known=new Map();
      try{
-      if(window.VATRA_PUBLIC_NAMES?.get){
+      if(window.VATRA_NAME_CACHE_EDGE_ENABLED===true&&window.VATRA_PUBLIC_NAMES?.get){
        const {data,error}=await window.VATRA_PUBLIC_NAMES.get(client,batch);
-       const names=new Map((data||[]).filter(row=>
-        row&&typeof row.verified==="boolean"&&/^[1-9][0-9]{0,18}$/.test(String(row.vatra_id)))
-        .map(row=>[String(row.vatra_id),row.verified]));
-       if(!error&&batch.every(id=>names.has(id))){
-        verified=new Set(batch.filter(id=>names.get(id)));
-        success=true;
+       if(!error){
+        const allowed=new Set(batch);
+        for(const row of data||[]){
+         const key=String(row?.vatra_id);
+         if(allowed.has(key)&&typeof row?.verified==="boolean")known.set(key,row.verified);
+        }
        }
       }
      }catch(_){}
      if(state.generation!==generation)return;
-     if(!success)try{
-      const {data,error}=await client.from("verified_accounts").select("vatra_id").in("vatra_id",batch);
-      if(!error){verified=new Set((data||[]).map(row=>String(row.vatra_id)));success=true;}
+     const unresolved=batch.filter(key=>!known.has(key));
+     if(unresolved.length)try{
+      const {data,error}=await client.from("verified_accounts").select("vatra_id").in("vatra_id",unresolved);
+      if(!error){
+       const verified=new Set((data||[]).map(row=>String(row.vatra_id)));
+       for(const key of unresolved)known.set(key,verified.has(key));
+      }
      }catch(_){}
      if(state.generation!==generation)return;
      for(const key of batch){
-      const ok=verified.has(key),waiting=state.pending.get(key);
-      if(success)state.cache.set(key,{ok,until:Date.now()+60000});
+      const ok=known.get(key)===true,waiting=state.pending.get(key);
+      if(known.has(key))state.cache.set(key,{ok,until:Date.now()+60000});
       state.pending.delete(key);waiting?.resolve(ok);
      }
      while(state.cache.size>500)state.cache.delete(state.cache.keys().next().value);

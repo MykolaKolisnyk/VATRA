@@ -86,6 +86,8 @@ jobs:
           node _development/tests/audit/css-cascade-audit.mjs
       - name: Check public Redis identity/verified cache
         run: node _development/tests/smoke/public-cache-smoke.mjs
+      - name: Verify partial badge status fallback
+        run: node _development/tests/smoke/verified-cache-fallback-smoke.mjs
       - name: Check versioned static and public artwork cache
         run: node _development/tests/smoke/static-cache-smoke.mjs
       - name: Check shared signed media caching

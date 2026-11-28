@@ -105,3 +105,7 @@ The release build converts the existing licensed variable TTF to lossless WOFF2 
 ## Section design tokens
 
 The shared `core.css` declares the semantic section palette on `body.vatra-section-page`. Marketplace and Clips use the same seven color tokens for borders, soft and selected backgrounds, and action/info/error/link text. Their initial values are identical to the previous literals. Keep page-specific selectors and intentional distinct colors; use shared tokens only where the semantic role matches. The cascade audit checks the definitions and migrated consumers.
+
+## Production architecture policy
+
+VATRA is designed for production scalability and security independently of subscription tier. The current free development environment is not an architectural limit. Preserve RLS, authorization, data isolation, bounded request concurrency and resilient failure handling at every scale. Enable infrastructure capabilities based on verified operational readiness, measured load and security requirements; do not introduce temporary tier-specific workarounds or remove product features to fit development quotas. A later subscription upgrade must not itself require rewriting application logic; infrastructure sizing and deployment configuration remain separate concerns.

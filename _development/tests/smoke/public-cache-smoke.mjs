@@ -39,23 +39,23 @@ function userClient(author){
  assert.equal(one.data[0].verified,false);
  assert.equal(one.data[1].verified,true);
  assert.equal(two.data.length,3);
- assert.equal(a.calls.length,2,"Only first batch and truly new ID should query Edge");
+ assert.equal(a.calls.length,1,"Concurrent overlapping IDs share one Edge request");
  assert.deepEqual(a.calls.flat().slice().sort((x,y)=>x-y),[1,2,3,4]);
  assert.equal((await names.get(a.client,[2,4])).data.length,2);
- assert.equal(a.calls.length,2,"Known names should hit memory without network");
+ assert.equal(a.calls.length,1,"Known names should hit memory without network");
  const b=userClient("B");
  const second=await names.get(b.client,[1,2]);
  assert.equal(b.calls.length,1,"Different Supabase clients must fetch independently");
  assert.equal(second.data[0].display_name,"B 1");
  a.event("INITIAL_SESSION");
  await names.get(a.client,[1]);
- assert.equal(a.calls.length,2,"INITIAL_SESSION should preserve first-page cache");
+ assert.equal(a.calls.length,1,"INITIAL_SESSION should preserve first-page cache");
  a.event("SIGNED_OUT");
  await names.get(a.client,[1]);
- assert.equal(a.calls.length,3,"Sign-out must invalidate old cached names");
+ assert.equal(a.calls.length,2,"Sign-out must invalidate old cached names");
  a.event("SIGNED_IN");
  await names.get(a.client,[1]);
- assert.equal(a.calls.length,4,"Sign-in must refresh the new user's names");
+ assert.equal(a.calls.length,3,"Sign-in must refresh the new user's names");
 }
 // In production, until a healthy TLS Redis endpoint is verified, skip the failing Edge hop.
 {
@@ -104,11 +104,13 @@ function userClient(author){
   }}
  };
  const pending=names.get(client,[10]);
+ await Promise.resolve();
  handler("SIGNED_OUT",{user:null});
  resolveRequest({data:{data:[{vatra_id:10,display_name:"Former viewer"}]},error:null});
  const stale=await pending;
  assert.ok(stale.error,"A stale result must not be returned after session change");
  const current=names.get(client,[10]);
+ await Promise.resolve();
  assert.equal(reads,2,"Former viewer's in-flight data must not become new session cache");
  resolveRequest({data:{data:[{vatra_id:10,display_name:"Current viewer"}]},error:null});
  assert.equal((await current).data[0].display_name,"Current viewer");
@@ -230,6 +232,8 @@ console.log("VATRA names: one tab cache write per batch group and mutation-safe 
  const results=await Promise.all(requests);
  assert.ok(results.every(r=>!r.error&&r.data.length===120),"Concurrent lookups must retain results even when other batches evict their cache entries");
  assert.equal(a.calls.flat().length,480);
+ assert.equal(a.calls.length,10,"480 distinct IDs share ten batches of 48 rather than twelve separate caller batches");
+ assert.ok(a.calls.every(batch=>batch.length<=48));
 }
 {
  const code=await readFile("assets/js/shared/verified.js","utf8");
@@ -248,3 +252,25 @@ console.log("VATRA names: one tab cache write per batch group and mutation-safe 
  assert.equal(await fresh,true);assert.equal(reads,3);
 }
 console.log("VATRA identity: concurrent name snapshots, verification single-flight and viewer isolation passed.");
+
+{
+ const names=build();let reads=0,auth;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},from:()=>({select:()=>({in:async(_,ids)=>{
+  reads++;return {data:ids.map(id=>({vatra_id:Number(id),display_name:"Member "+id})),error:null};
+ }})})};
+ const discarded=names.get(client,[1,2]);auth("SIGNED_OUT");
+ assert.ok((await discarded).error);assert.equal(reads,0,"Queued requests from a signed-out session must not reach the database");
+ const results=await Promise.all([names.get(client,[2,3]),names.get(client,[4,5]),names.get(client,[5,6])]);
+ assert.equal(reads,1,"Disjoint callers share a single database read");
+ assert.equal(results.map(r=>r.data.length).join(","),"2,2,2");
+}
+{
+ const names=build(true);let auth,finish,sql=0;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},functions:{invoke:()=>new Promise(resolve=>{finish=resolve;})},from:()=>{sql++;throw Error("Unexpected stale fallback");}};
+ const pending=names.get(client,[7]);await Promise.resolve();auth("SIGNED_OUT");
+ assert.ok((await pending).error,"Sign-out resolves the waiting caller even before the network returns");
+ finish({data:null,error:Error("Edge down")});
+ for(let i=0;i<5;i++)await Promise.resolve();
+ assert.equal(sql,0,"Old session must not initiate a fallback query after sign-out");
+}
+console.log("VATRA names: same-turn batching, queued auth cancellation and stale fallback suppression passed.");

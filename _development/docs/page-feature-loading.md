@@ -81,6 +81,10 @@ The view counter, playback progress and reactions runtimes are loaded in paralle
 
 `build-summary.json` now contains `assetMap.routes` (ordered direct local JS/CSS references for each HTML page), `assetMap.consumers` (reverse index of pages referencing each canonical asset) and counts. The structure audit and build share the same extractor, including `/VATRA/` absolute paths. Missing or repeated direct local references fail the build. Assets with no direct consumer can be lazy or loaded dynamically; never delete them solely because this list is empty. This development report is not shipped into the public `dist/` directory and adds no browser requests. It is not a complete runtime dependency graph, and does not yet replace the HTML tags.
 
+## Public-name request batching
+
+Public-name reads from independent callers are collected within the same microtask window and issued in batches of at most 48 unique IDs per client. Existing 90-second positive TTL, 15-second negative TTL, LRU cap of 256 and viewer-bound tab cache remain unchanged. Sign-out and viewer changes reject queued/in-flight callers immediately and suppress stale Edge fallback queries. No change to RLS, schema, Redis enablement or server permissions. This optimizes concurrent requests, not sequential requests separated by network waits.
+
 ## Avatar path batching
 
 The existing avatar path cache merges independent callers within one microtask, with at most 100 unique IDs per PostgREST request. Keep the 15-second positive and 5-second missing TTLs, 256-entry LRU, path ownership-prefix validation and per-client session isolation. Invalidating an avatar resolves its older pending caller without stale data; session changes reject queued and pending reads. No schema or policy changes. Account-state caching remains separate because its data and failure semantics differ.
