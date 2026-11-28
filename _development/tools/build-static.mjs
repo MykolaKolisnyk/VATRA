@@ -4,6 +4,7 @@ import {resolve,join,extname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
 import {gzipSync} from "node:zlib";
+import {assetFiles} from "./asset-files.mjs";
 import {transform,version} from "esbuild";
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const output=resolve(root,"dist");
@@ -14,6 +15,34 @@ const publicFiles=(await readdir(root,{withFileTypes:true})).filter(x=>x.isFile(
 for(const entry of publicFiles)await cp(join(root,entry.name),join(output,entry.name));
 await cp(join(root,"assets"),join(output,"assets"),{recursive:true});
 await writeFile(join(output,".nojekyll"),"");
+// Keep the original font in source control; ship only the lossless WOFF2 build.
+const fontDir=join(output,"assets","fonts");
+const ttf=join(fontDir,"Onest-Variable.ttf"),woff2=join(fontDir,"Onest-Variable.woff2");
+const font=JSON.parse(execFileSync(process.env.PYTHON||"python3",[join(root,"_development","tools","convert-onest.py"),ttf,woff2],{encoding:"utf8"}));
+const fontReferences=[
+ ...publicFiles.filter(file=>file.name.endsWith(".html")||file.name==="sw.js").map(file=>file.name),
+ ...(await assetFiles(join(output,"assets","css"),".css")).map(path=>"assets/css/"+path),
+ ...(await assetFiles(join(output,"assets","js"),".js")).map(path=>"assets/js/"+path)
+];
+let fontRefCount=0;
+for(const path of fontReferences){
+ const file=join(output,path),source=await readFile(file,"utf8");
+ if(!source.includes("Onest-Variable.ttf"))continue;
+ let updated=source.replaceAll("Onest-Variable.ttf","Onest-Variable.woff2")
+  .replaceAll('type="font/ttf"','type="font/woff2"')
+  .replaceAll('format("truetype")','format("woff2")');
+ if(path==="sw.js")updated=updated.replace(/(const CACHE="vatra-offline-shell-[^"]+)"/,'$1-woff2"');
+ assert.ok(!updated.includes("Onest-Variable.ttf"),path+": stale font URL");
+ await writeFile(file,updated);
+ fontRefCount++;
+}
+assert.ok(fontRefCount>=3,"Onest references must include HTML, CSS and service worker");
+assert.ok((await readFile(join(output,"assets/css/shared/base.css"),"utf8")).includes('format("woff2")'));
+assert.ok((await readFile(join(output,"sw.js"),"utf8")).includes('-woff2"'));
+assert.ok((await readFile(join(output,"index.html"),"utf8")).includes('type="font/woff2"'));
+assert.equal(await readFile(join(fontDir,"OFL.txt"),"utf8"),await readFile(join(root,"assets/fonts/OFL.txt"),"utf8"),"Onest license must ship unchanged");
+await rm(ttf);
+console.log("VATRA Onest font: "+JSON.stringify(font)+"; "+fontRefCount+" updated files");
 let before=0,after=0,count=0;
 async function minify(path){
  for(const entry of await readdir(path,{withFileTypes:true})){
@@ -64,6 +93,6 @@ for(const entry of publicFiles.filter(file=>file.name.endsWith(".html")).sort((a
  console.log("VATRA startup references "+entry.name+": "+route.js.files+" JS / "+route.css.files+" CSS; "+(route.htmlGzipBytes+route.js.gzipBytes+route.css.gzipBytes)+" estimated gzip bytes");
 }
 assert.equal(Object.keys(routePayloads).length,publicFiles.filter(file=>file.name.endsWith(".html")).length,"Every public HTML route must have a payload measurement");
-const summary={files:count,originalBytes:before,minifiedBytes:after,savedBytes:before-after,routePayloads};
+const summary={files:count,originalBytes:before,minifiedBytes:after,savedBytes:before-after,font,routePayloads};
 console.log("VATRA static build: "+JSON.stringify(summary));
 await writeFile(join(root,"build-summary.json"),JSON.stringify(summary,null,2)+"\n");

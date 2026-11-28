@@ -34,6 +34,7 @@ VATRA/
 ```bash
 node _development/tools/revision-assets.mjs
 npm install --no-save --no-package-lock esbuild@0.28.2
+python3 -m pip install fonttools==4.63.0 brotli==1.2.0
 node _development/tools/build-static.mjs
 ```
 
@@ -96,3 +97,7 @@ The directory inventory does not imply that every module is loaded on every rout
 ## Startup performance measurements
 
 `build-summary.json` includes `routePayloads` for every public HTML page: raw and estimated gzip sizes of the HTML and its distinct direct local JS/CSS references in the minified build. The report does not measure network timings, external resources, lazy assets, or cache hits. Use it to compare startup payload changes before adopting module bundles or preloads; do not interpret these estimates as actual transferred bytes. The profile language catalog is initialized on first use by the profile editor and reused during the page lifetime, rather than built during ordinary profile startup.
+
+## Onest production font
+
+The release build converts the existing licensed variable TTF to lossless WOFF2 without subsetting, verifies glyphs, cmap, metrics and variation axes, rewrites font preload, CSS and service-worker references in `dist/`, and keeps the original OFL license. Only WOFF2 ships in `dist/`; source files keep the original TTF until a separately verified deployment migration. Set `PYTHON` to the Python executable if `python3` is unavailable. `build-summary.json` reports font bytes saved separately from JS/CSS.
