@@ -2,26 +2,26 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext,Script} from "node:vm";
 const [loader,profile,feed,albums,gallery,coverEditor,avatarEditor,coverViewer,commentRows,profileHtml,feedHtml,giftsHtml,catalog,viewer]=await Promise.all([
- "assets/js/feature-loader.js","assets/js/profile/profile.js","assets/js/feed.js",
- "assets/js/photo-albums.js","assets/js/profile/profile-gallery.js","assets/js/profile/profile-cover-editor.js","assets/js/profile/profile-avatar-editor.js","assets/js/profile/profile-cover-viewer.js","assets/js/profile/profile-avatar-comment-row.js","profile.html","feed.html","gifts.html",
+ "assets/js/shared/feature-loader.js","assets/js/profile/profile.js","assets/js/feed/feed.js",
+ "assets/js/albums/photo-albums.js","assets/js/profile/profile-gallery.js","assets/js/profile/profile-cover-editor.js","assets/js/profile/profile-avatar-editor.js","assets/js/profile/profile-cover-viewer.js","assets/js/profile/profile-avatar-comment-row.js","profile.html","feed.html","gifts.html",
  "assets/js/gifts/gift-catalog.js","assets/js/gifts/gift-viewer.js"
 ].map(path=>readFile(path,"utf8")));
 for(const source of [loader,profile,feed,albums,gallery,coverEditor,avatarEditor,coverViewer,commentRows,catalog,viewer])
  assert.doesNotThrow(()=>new Script(source),"VATRA feature source must parse");
 for(const [page,html] of [["profile",profileHtml],["feed",feedHtml]]){
- assert.ok(html.includes('assets/js/feature-loader.js?rev='),
+ assert.ok(html.includes('assets/js/shared/feature-loader.js?rev='),
   page+" must include the shared feature loader");
  for(const asset of [
-  'src="assets/js/story-editor.js?rev=','src="assets/js/post-composer-ui.js"',
-  'href="assets/css/story-editor.css?rev=','href="assets/css/post-composer.css"'
+  'src="assets/js/stories/story-editor.js?rev=','src="assets/js/posts/post-composer-ui.js"',
+  'href="assets/css/stories/story-editor.css?rev=','href="assets/css/posts/post-composer.css"'
  ])assert.ok(!html.includes(asset),page+" loads "+asset+" before it is needed");
 }
-for(const asset of ['src="assets/js/photo-albums.js?rev=','href="assets/css/photo-albums.css?rev='])
+for(const asset of ['src="assets/js/albums/photo-albums.js?rev=','href="assets/css/albums/photo-albums.css?rev='])
  assert.ok(!profileHtml.includes(asset),"Profile must not eagerly load "+asset);
 for(const html of [profileHtml,giftsHtml]){
  assert.ok(html.includes('assets/js/gifts/gift-catalog.js?rev='),"Gift catalogue must initialize with its page");
  assert.ok(!html.includes('src="assets/js/gifts/gift-viewer.js'),"Viewer must not load eagerly");
- assert.ok(html.includes('assets/js/feature-loader.js?rev='),"Gift-opening pages need shared loader");
+ assert.ok(html.includes('assets/js/shared/feature-loader.js?rev='),"Gift-opening pages need shared loader");
 }
 assert.ok(!profileHtml.includes('href="assets/css/gifts/gifts.css"'),"Profile must defer gift styles");
 assert.ok(!profileHtml.includes('src="assets/js/profile/profile-avatar-comment-row.js'),
@@ -99,7 +99,7 @@ assert.ok(profile.includes('VATRA_FEATURES.load("story")')&&
 function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGalleryScript=false,failFirstAvatarScript=false){
  const window={},requests=[];let rejectOnce=failFirstStyle,rejectGallery=failFirstGalleryScript,rejectAvatar=failFirstAvatarScript;
  const document={
-  currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"},
+  currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
   querySelectorAll(){return preloadedGiftStyle?[{href:"https://example.com/VATRA/assets/css/gifts/gifts.css"}]:[];},
   head:{append(el){
    requests.push({tag:el.tagName,src:el.src||el.href});

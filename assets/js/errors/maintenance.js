@@ -1,7 +1,7 @@
 (()=>{
  "use strict";
  if(window.VATRA_HOST_ALLOWED===false)return;
- const root=new URL("../../",document.currentScript.src);
+ const root=new URL("../../../",document.currentScript.src);
  if(new URLSearchParams(location.search).get("preview")==="1")return;
  let busy=false;
  async function check(){

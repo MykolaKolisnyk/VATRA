@@ -44,7 +44,7 @@ assert.equal(networkCalls,localeCalls+1,"Cached translations must revalidate in 
 assert.equal(await (await request(localePath)).text(),'{"version":2}',"Revalidated locale should appear on the following navigation");
 await Promise.allSettled(background.splice(0));
 const calls=networkCalls;
-await request("assets/js/core.js");await request("assets/js/core.js");
+await request("assets/js/shared/core.js");await request("assets/js/shared/core.js");
 assert.equal(networkCalls,calls+2,"Unversioned assets remain network-first, respecting native HTTP caching");
 assert.ok(source.includes("const INSTALL_ASSETS=["),"Service worker install must use a small, bounded offline shell");
 assert.ok(!source.includes("Promise.allSettled(ASSETS.filter"),"Service worker must not eagerly fetch heavy artwork and font assets");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const guard=await readFile("assets/js/account-guard.js","utf8");
+const guard=await readFile("assets/js/shared/account-guard.js","utf8");
 function harness(allowed,blocked=false){
  const menu=[],styles=[],imports=[],calls=[],open=[],events=[],placements=[];
  function element(tag){return {tag,children:[],dataset:{},disabled:false,open:false,
@@ -11,7 +11,7 @@ function harness(allowed,blocked=false){
  };}
  const support={closest(){return {open:true};},after(entry){placements.push("after-support");menu.push(entry);}};
  const logout={before(entry){placements.push("before-logout");menu.push(entry);}};
- const document={currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"},documentElement:{lang:"uk"},
+ const document={currentScript:{src:"https://example.com/VATRA/assets/js/shared/account-guard.js"},documentElement:{lang:"uk"},
   querySelector(sel){return sel===".feed-menu-support"?support:null;},
   getElementById(name){return name==="feed-logout"?logout:menu.find(x=>x.id===name);},
   createElement:element,createElementNS(ns,tag){return element(tag);},
@@ -41,7 +41,7 @@ assert.equal(owner.menu.length,0);assert.deepEqual(owner.calls,["account_states"
 assert.equal(owner.imports.length,0);assert.equal(owner.styles.length,0);
 owner.events[0]("SIGNED_OUT");assert.equal(owner.menu.length,0);
 for(const name of ["clips","marketplace","settings"]){
- const src=await readFile("assets/js/"+(name==="settings"?name:name+"/"+name)+".js","utf8");
+ const src=await readFile("assets/js/"+(name+"/"+name)+".js","utf8");
  let registered=0;new Function("window","document",src)({VATRA_SECTION_CORE:{start(init){assert.equal(typeof init,"function");registered++;}}},{body:{dataset:{page:name}}});
  assert.equal(registered,1,name+" registers only its own initializer");
  new Function("window",src)({VATRA_HOST_ALLOWED:false,VATRA_SECTION_CORE:{start(){throw Error("Forbidden host");}}});
@@ -112,7 +112,7 @@ for(const [id] of catalog.marketTypes){
 console.log("VATRA lazy forms: marketplace controls and listing validation passed.");
 
 // Authentication and localization are independent; neither should delay starting the other.
-for(const name of ["feed","profile/profile","core","friends/friends","gifts/gifts","notifications/notifications"]){
+for(const name of ["feed/feed","profile/profile","shared/core","friends/friends","gifts/gifts","notifications/notifications"]){
  const source=await readFile("assets/js/"+name+".js","utf8");
  const auth=source.match(/Promise\.all\(\[[^\n]*\.auth\.getUser\(\)[^\n]*,(?:languageReady|window\.VATRA_LANGUAGE\?\.ready)\]\)/);
  assert.ok(auth,name+" must overlap server-verified authentication with language initialization");
@@ -127,7 +127,7 @@ console.log("VATRA startup: authentication and localization overlap across signe
  const w={localStorage:store(),sessionStorage:store(),crypto:{randomUUID:()=>++generated===1?browser:other},atob};
  const c={auth:{getSession:async()=>({data:{session:{access_token:"x."+btoa(JSON.stringify({session_id:sessionId}))+".x"}},error:null})},
   rpc:async(name,args)=>{calls.push([name,args]);return {data:true,error:null};}};
- new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"},documentElement:{lang:"uk"}},URL);
+ new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/shared/account-guard.js"},documentElement:{lang:"uk"}},URL);
  await Promise.all([w.VATRA_REGISTER_BROWSER_SESSION(c,"1"),w.VATRA_REGISTER_BROWSER_SESSION(c,"1")]);
  assert.equal(calls.length,1);
  assert.deepEqual(calls[0],["vatra_register_browser_session",{expected_session:first,browser_key:browser}]);
@@ -136,7 +136,7 @@ console.log("VATRA startup: authentication and localization overlap across signe
  assert.deepEqual(calls[1][1],{expected_session:second,browser_key:browser});
  await w.VATRA_REGISTER_BROWSER_SESSION(c,"2");assert.equal(calls[2][1].browser_key,other);
  const unavailable={...w,localStorage:{getItem(){throw Error("disabled");}}};
- new Function("window","document","URL",guard)(unavailable,{currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"},documentElement:{lang:"uk"}},URL);
+ new Function("window","document","URL",guard)(unavailable,{currentScript:{src:"https://example.com/VATRA/assets/js/shared/account-guard.js"},documentElement:{lang:"uk"}},URL);
  assert.equal(await unavailable.VATRA_REGISTER_BROWSER_SESSION(c,"1"),false);assert.equal(calls.length,3);
  const sql=await readFile("_development/supabase/vatra-browser-session-groups.sql","utf8");
  for(const requirement of ["s.id=expected_session and s.user_id=caller","coalesce(auth.jwt()->>'session_id','')<>expected_session::text","on conflict(session_id) do nothing","s.user_id=(select auth.uid())","else 'session:'||s.id::text","s.user_id=caller and s.id::text<>current_id","b.session_id::text=current_id and b.browser_key=target_key","enable row level security","on delete cascade"])assert.ok(sql.includes(requirement),requirement);

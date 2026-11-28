@@ -71,7 +71,7 @@ function warn(result,newTab,anchor){
  const make=(tag,cls,text)=>{const el=document.createElement(tag);el.className=cls;if(text!==undefined)el.textContent=text;return el;};
  const mascot=make("img","vatra-external-link-mascot-001");mascot.alt="";mascot.decoding="async";
  mascot.addEventListener("error",()=>mascot.remove(),{once:true});
- mascot.src=new URL("../vatryk/vatryk_suspicious-link.webp?rev=46d5687d8337684fda353921b4678998ed8c5c0d",scriptUrl||new URL("assets/js/external-links.js",location.href)).href;
+ mascot.src=new URL("../../vatryk/vatryk_suspicious-link.webp?rev=46d5687d8337684fda353921b4678998ed8c5c0d",scriptUrl||new URL("assets/js/shared/external-links.js",location.href)).href;
  const heading=make("h2","vatra-external-link-heading-001",tr("Підозріле посилання","Suspicious link"));heading.id="vatra-external-link-heading";
  dialog.setAttribute("aria-labelledby",heading.id);
  const note=make("p","vatra-external-link-note-001",tr("Ви залишаєте VATRA. Адреса має підозрілі ознаки. Перевірте домен перед переходом.","You are leaving VATRA. This address has suspicious characteristics. Check the domain before continuing."));

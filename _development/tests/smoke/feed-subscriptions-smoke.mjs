@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/feed.js","utf8");
+const source=await readFile("assets/js/feed/feed.js","utf8");
 const begin=source.indexOf(" async function loadSubscriptions(){");
 const end=source.indexOf(" function card(post,engagement){",begin);
 assert.ok(begin>0&&end>begin,"Find the production Feed audience loader");

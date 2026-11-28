@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const src=await readFile("assets/js/avatar.js","utf8");
+const src=await readFile("assets/js/shared/avatar.js","utf8");
 const start=src.indexOf("const STATE_TTL_MS=10_000,STATE_CACHE_MAX=256;");
 const end=src.indexOf("function safeUrl(input){",start);
 assert.ok(start>=0&&end>start,"Find the state cache module");

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const code=await readFile("assets/js/feed.js","utf8");
+const code=await readFile("assets/js/feed/feed.js","utf8");
 const first=code.indexOf(" let globalSearchTicket=0,globalSearchController=null");
 const last=code.indexOf(" let sourceState=null,renderedIds=new Set(),lastFeedScope=null;",first);
 assert.ok(first>0&&last>first,"Global search code is available");

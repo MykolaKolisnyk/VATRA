@@ -3,12 +3,12 @@ import {readFile} from "node:fs/promises";
 import {runInNewContext,Script} from "node:vm";
 
 const [script,css,html,profile,commentRow,sql,indexes,summarySql,redisPolicy,featureLoader]=await Promise.all([
- "assets/js/photo-albums.js","assets/css/photo-albums.css","profile.html",
+ "assets/js/albums/photo-albums.js","assets/css/albums/photo-albums.css","profile.html",
  "assets/js/profile/profile.js","assets/js/profile/profile-avatar-comment-row.js",
  "_development/supabase/migrations/20261122122000_photo_albums_private_storage.sql",
  "_development/supabase/migrations/20261122123500_album_foreign_key_indexes.sql",
  "_development/supabase/migrations/20261122134500_photo_album_summary_view.sql",
- "_development/docs/redis-cache-policy.md","assets/js/feature-loader.js"
+ "_development/docs/redis-cache-policy.md","assets/js/shared/feature-loader.js"
 ].map(path=>readFile(path,"utf8")));
 assert.doesNotThrow(()=>new Script(script),"Album script must parse as JavaScript");
 const window={};
@@ -16,11 +16,11 @@ runInNewContext(script,{window});
 assert.equal(typeof window.VATRA_ALBUMS?.mount,"function","Album module must export a single mount API");
 
 assert.ok(
- !html.includes('src="assets/js/photo-albums.js?rev=')&&
- !html.includes('href="assets/css/photo-albums.css?rev=')&&
- html.includes('assets/js/feature-loader.js?rev=')&&
- featureLoader.includes('assets/js/photo-albums.js?rev=')&&
- featureLoader.includes('assets/css/photo-albums.css?rev=')&&
+ !html.includes('src="assets/js/albums/photo-albums.js?rev=')&&
+ !html.includes('href="assets/css/albums/photo-albums.css?rev=')&&
+ html.includes('assets/js/shared/feature-loader.js?rev=')&&
+ featureLoader.includes('assets/js/albums/photo-albums.js?rev=')&&
+ featureLoader.includes('assets/css/albums/photo-albums.css?rev=')&&
  profile.includes('setupLazyProfileAlbums(client,ownId,targetId,user.id,isMine)')&&
  profile.includes('window.VATRA_FEATURES.load("albums")')&&
  script.includes('section.dataset.vatraAlbumsReady="true"'),
@@ -112,7 +112,7 @@ assert.ok(
 );
 
 const photoSchema=await readFile("_development/supabase/migrations/20261122140000_photo_per_image_comments_personal_album.sql","utf8");
-const media=await readFile("assets/js/post-media.js","utf8");
+const media=await readFile("assets/js/posts/post-media.js","utf8");
 const gallery=await readFile("assets/js/profile/profile-gallery.js","utf8");
 assert.ok(
  script.includes('t("Фотографії","Photos")')&&
@@ -203,7 +203,7 @@ assert.ok(
  "Only single-post and ordinary album photos may have descriptions; preserve owner-scoped writes and avatar selection"
 );
 
-const feedCss=await readFile("assets/css/feed.css","utf8");
+const feedCss=await readFile("assets/css/feed/feed.css","utf8");
 assert.ok(
  script.includes('const portrait=make("a","vatra-album-comment-avatar-001")')&&
  script.includes('void paintAvatars(portraits,ticket)')&&
@@ -294,7 +294,7 @@ console.log("VATRA profile gallery: retry routing, quick tab reuse and mutation 
 {
  const profile=await readFile("assets/js/profile/profile.js","utf8");
  const html=await readFile("profile.html","utf8");
- const css=await readFile("assets/css/photo-albums.css","utf8");
+ const css=await readFile("assets/css/albums/photo-albums.css","utf8");
  const login=await readFile("assets/css/log-in/log-in.css","utf8");
  assert.ok(gallery.includes('new URL("id"+targetId+"?post="'),"Gallery must link to the author's profile publication");
  assert.ok(profile.includes('if(focusPost)query=query.eq("id",focusPost)')&&profile.includes('?.("posts")'),"Profile deep link must select the publication tab and fetch the exact post");

@@ -1,8 +1,8 @@
 (() => {
  "use strict";
  if(window.VATRA_HOST_ALLOWED===false)return;
- const scriptUrl=new URL(document.currentScript?.src||"assets/js/network.js",document.baseURI);
- const projectBase=new URL("../../",scriptUrl);
+ const scriptUrl=new URL(document.currentScript?.src||"assets/js/shared/network.js",document.baseURI);
+ const projectBase=new URL("../../../",scriptUrl);
  const serviceNotices=Object.freeze({
   "403":["vatryk_403.webp","Доступ заборонено","Access denied","Ви не маєте дозволу на виконання цієї дії.","You do not have permission to perform this action."],
   "429":["vatryk_429.webp","Забагато запитів","Too many requests","Спробуйте виконати цю дію трохи пізніше.","Please try this action again in a little while."],

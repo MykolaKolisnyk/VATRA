@@ -71,8 +71,8 @@ const tourMessages=dynamicKeys.slice(tourStart,tourEnd+1);
 assert.equal(tourMessages.length,67,"Unexpected change in Vatryk tour translation group");
 
 
-const langJs=await readFile("assets/js/lang.js","utf8");
-const socialShell=await readFile("assets/js/social-shell.js","utf8");
+const langJs=await readFile("assets/js/shared/lang.js","utf8");
+const socialShell=await readFile("assets/js/shared/social-shell.js","utf8");
 const socialShellKeys=[
  "Зрозуміло",
  "Цей розділ готується до запуску у VATRA. Поки він не має активних даних або повідомлень.",
@@ -154,7 +154,7 @@ for(const key of giftKeys){
   "Gift translation has no source reference: "+key);
 }
 
-const postMediaRuntime=await readFile("assets/js/post-media.js","utf8");
+const postMediaRuntime=await readFile("assets/js/posts/post-media.js","utf8");
 assert.ok(postMediaRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")&&
  postMediaRuntime.includes('const language=()=>window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";')&&
  !postMediaRuntime.includes('const tr=(uk,en)=>document.documentElement.lang==="en"?en:uk;'),
@@ -172,7 +172,7 @@ for(const key of postMediaKeys){
  assert.equal(en[key].endsWith(" "),key.endsWith(" "),
   "English post media prefix whitespace mismatch: "+key);
 }
-const postInteractionsRuntime=await readFile("assets/js/post-interactions.js","utf8");
+const postInteractionsRuntime=await readFile("assets/js/posts/post-interactions.js","utf8");
 assert.ok(postInteractionsRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")&&
  postInteractionsRuntime.includes('const language=()=>window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";')&&
  postInteractionsRuntime.includes('dateLocales[language()]||"uk-UA"')&&
@@ -264,7 +264,7 @@ for(const key of communityKeys){
   "Community translation key is no longer in source: "+key);
 }
 
-const composerRuntime=await readFile("assets/js/post-composer-ui.js","utf8");
+const composerRuntime=await readFile("assets/js/posts/post-composer-ui.js","utf8");
 const composerKeys=[
  "Новий пост",
  "Чернетки",
@@ -393,7 +393,7 @@ for(const key of notificationKeys){
   "English notification placeholder mismatch: "+key);
 }
 
-const feedRuntime=await readFile("assets/js/feed.js","utf8");
+const feedRuntime=await readFile("assets/js/feed/feed.js","utf8");
 const profileRuntime=await readFile("assets/js/profile/profile.js","utf8");
 const socialPageKeys=["VATRA — Стрічка","У розробці","У мережі"];
 for(const key of socialPageKeys){
@@ -426,19 +426,19 @@ for(const key of verificationKeys){
 }
 assert.ok(verifyRuntime.includes('replace("{name}",name)'),
  "Localized named greeting must interpolate the displayed name");
-const formSelectRuntime=await readFile("assets/js/form-select.js","utf8");
+const formSelectRuntime=await readFile("assets/js/shared/form-select.js","utf8");
 const signupHtml=await readFile("create-account.html","utf8");
-const idRuntime=await readFile("assets/js/settings.js","utf8");
+const idRuntime=await readFile("assets/js/settings/settings.js","utf8");
 assert.ok(signupRuntime.includes('preferred_locale:window.VATRA_LANGUAGE?.locale||"uk"')&&
  signupRuntime.includes('VATRA_FORM_SELECT.fillBirthdays(')&&
  formSelectRuntime.includes('const locale=window.VATRA_LANGUAGE?.locale||"uk"')&&
  formSelectRuntime.includes('new Intl.DateTimeFormat(dateLocales[locale]||"uk-UA"')&&
- signupHtml.includes('assets/js/form-select.js')&&
+ signupHtml.includes('assets/js/shared/form-select.js')&&
  idRuntime.includes('VATRA_FORM_SELECT')&&
  ["uk-UA","en-US","pl-PL","de-DE","fr-FR","it-IT","ka-GE","bg-BG"].every(locale=>formSelectRuntime.includes(locale)),
  "Signup and VATRA ID must share locale-aware date names while signup retains preferred locale metadata");
 
-const authRuntimeSource=await readFile("assets/js/auth-core.js","utf8");
+const authRuntimeSource=await readFile("assets/js/shared/auth-core.js","utf8");
 const pendingPasswordLocaleKeys=[
  "Використайте щонайменше 12 символів.",
  "Використайте не більше 128 символів.",

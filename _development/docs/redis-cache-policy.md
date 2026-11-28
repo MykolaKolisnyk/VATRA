@@ -94,7 +94,7 @@ pollution, per-search-term keys or permanent entries.
 ## Free-tier routing (2026-11-22)
 
 The owner requested Redis Cloud Free before public release.
-On the official GitHub Pages host `assets/js/host.js` now enables
+On the official GitHub Pages host `assets/js/shared/host.js` now enables
 `VATRA_NAME_CACHE_EDGE_ENABLED` and `VATRA_COMMUNITY_EDGE_ENABLED`
 by default, unless explicitly set to `false` before host.js loads.
 These are public non-secret switches; Redis only operates when the two

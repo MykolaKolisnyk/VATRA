@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/post-media.js","utf8");
-const interactions=await readFile("assets/js/post-interactions.js","utf8");
+const source=await readFile("assets/js/posts/post-media.js","utf8");
+const interactions=await readFile("assets/js/posts/post-interactions.js","utf8");
 const storyMediaMigration=await readFile("_development/supabase/migrations/20261127154857_fix_story_media_uuid_validation.sql","utf8");
 const storyPathChecks=[...storyMediaMigration.matchAll(/'\/stories\/([^']+)'/g)].map(match=>new RegExp("^9/stories/"+match[1]));
 assert.equal(storyPathChecks.length,2,"Story media migration validates photos and videos separately");
@@ -328,7 +328,7 @@ console.log("VATRA inline video: deferred request, actual download failure, fres
 console.log("VATRA media cleanup: deduplication, Storage errors, rejected requests and empty selection passed.");
 
 {
- const source=await readFile("assets/js/photo-albums.js","utf8");
+ const source=await readFile("assets/js/albums/photo-albums.js","utf8");
  const start=source.indexOf("  const signed=new Map(),pendingSignatures=new Map();"),end=source.indexOf("  function discardSignature(",start);
  assert.ok(start>=0&&end>start);
  let listener,batches=0;
@@ -445,7 +445,7 @@ console.log("VATRA media: shared viewport observer, batched mounts, removal clea
  assert.equal(c.calls,259,"LRU ordering never bypasses session invalidation");
 }
 {
- const picker=await readFile("assets/js/comment-picker.js","utf8");
+ const picker=await readFile("assets/js/posts/comment-picker.js","utf8");
  assert.ok(picker.includes("export const emojiGroups=")&&!picker.includes("stickerFile")&&!picker.includes("export const packs="));
 }
 console.log("VATRA media: LRU signed URLs and emoji-only picker verified.");
@@ -588,7 +588,7 @@ console.log("VATRA visible preview batching: cross-card request reduction, cache
 console.log("VATRA story photo previews: shared signing, cache reuse, path validation and session isolation passed.");
 
 {
- const player=await readFile("assets/js/vatra-player.js","utf8");
+ const player=await readFile("assets/js/media/vatra-player.js","utf8");
  assert.doesNotThrow(()=>new Function(player));
  const helper=player.slice(player.indexOf("const clamp="),player.indexOf("function attach("));
  const env={localStorage:{getItem:()=>null}};
@@ -603,12 +603,12 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  for(const mode of ["inline","viewer"])assert.ok(source.includes('VATRA_PLAYER?.attach(')&&source.includes('mode:"'+mode+'"'));
  const clip=await readFile("assets/js/clips/clips.js","utf8");assert.ok(clip.includes('VATRA_PLAYER?.attach(video,{mode:"clip"})'));
  assert.ok(player.includes("video.controls=false")&&player.includes("requestPictureInPicture")&&player.includes("requestFullscreen"));
- for(const file of ["feed.html","profile.html","club.html","clips.html"]){const html=await readFile(file,"utf8");assert.ok(html.indexOf("assets/js/vatra-player.js?rev=")<html.indexOf("assets/js/post-media.js?rev="));assert.ok(html.includes("assets/css/vatra-player.css?rev="));}
+ for(const file of ["feed.html","profile.html","club.html","clips.html"]){const html=await readFile(file,"utf8");assert.ok(html.indexOf("assets/js/media/vatra-player.js?rev=")<html.indexOf("assets/js/posts/post-media.js?rev="));assert.ok(html.includes("assets/css/media/vatra-player.css?rev="));}
  console.log("VATRA Player: helpers, route wiring, native fallback and modes checked.");
 }
 
 {
- const player=await readFile("assets/js/vatra-player.js","utf8");
+ const player=await readFile("assets/js/media/vatra-player.js","utf8");
  const create=tag=>{
   const classes=new Set(),events={},el={tag,children:[],parentNode:null,dataset:{},attrs:{},isConnected:true,style:{setProperty(){}},
    classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),toggle(k,on){if(on)classes.add(k);else classes.delete(k);}},

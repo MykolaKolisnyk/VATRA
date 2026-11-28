@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import vm from "node:vm";
 const [auth,toast,profile,coverEditor,avatarEditor,html]=await Promise.all([
- "assets/js/auth-core.js","assets/js/toast.js","assets/js/profile/profile.js",
+ "assets/js/shared/auth-core.js","assets/js/shared/toast.js","assets/js/profile/profile.js",
  "assets/js/profile/profile-cover-editor.js","assets/js/profile/profile-avatar-editor.js","profile.html"
 ].map(path=>readFile(path,"utf8")));
 assert.match(auth,/Оберіть день народження\./);
@@ -71,7 +71,7 @@ class ElementMock{
 const handlers={};
 const dialogs=[];
 document={
- currentScript:{src:"https://vatra.example/assets/js/toast.js"},
+ currentScript:{src:"https://vatra.example/assets/js/shared/toast.js"},
  body:new ElementMock("body"),
  documentElement:{lang:"uk",classList:{add(){}}},
  readyState:"complete",

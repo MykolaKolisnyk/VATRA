@@ -3440,7 +3440,7 @@ body.feed-page :is(.ui-vatra-post-media-viewer-content-001,.ui-profile-photo-con
 body.feed-page :is(.vatra-post-media-close-001,.profile-media-viewer-close,.vatra-album-viewer-close-001,.vatra-photo-zoom-button-001){transition:background-color .18s ease,color .18s ease,transform .18s ease,box-shadow .18s ease}
 body.feed-page :is(.vatra-post-media-close-001,.profile-media-viewer-close,.vatra-album-viewer-close-001,.vatra-photo-zoom-button-001):hover:not(:disabled){background:#46536bc9;transform:scale(1.06);box-shadow:0 3px 12px #101a3440}
 body.feed-page :is(.vatra-post-media-close-001,.profile-media-viewer-close,.vatra-album-viewer-close-001,.vatra-photo-zoom-button-001):active:not(:disabled){transform:scale(.95)}
-body.feed-page .vatra-photo-viewer-brand-001{position:absolute;z-index:5;top:18px;left:70px;width:42px;height:42px;background:transparent url("../logo/logo_symbol.svg") center / contain no-repeat;pointer-events:none}
+body.feed-page .vatra-photo-viewer-brand-001{position:absolute;z-index:5;top:18px;left:70px;width:42px;height:42px;background:transparent url("../../logo/logo_symbol.svg") center / contain no-repeat;pointer-events:none}
 body.feed-page .ui-vatra-photo-zoom-controls-001{position:absolute;z-index:5;top:18px;right:18px;display:flex;gap:8px;align-items:center;color:#fff;--vatra-zoom-button-size:42px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 body.feed-page .vatra-photo-zoom-button-001{display:grid;place-items:center;width:42px;height:42px;border:1px solid #ffffff30;border-radius:50%;padding:0;background:#182132cf;color:#fff;cursor:pointer}
 body.feed-page .vatra-photo-zoom-button-001:disabled{opacity:.42;cursor:default}

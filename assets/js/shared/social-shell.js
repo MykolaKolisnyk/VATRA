@@ -66,7 +66,7 @@
   const header=document.querySelector(".feed-header");
   if(!menu||!dropdown||!header)return;
   if(!dropdown.querySelector(".vatra-account-manage-001")){
-   const root=new URL("../../",shellScript||location.href);
+   const root=new URL("../../../",shellScript||location.href);
    const manage=make("a","vatra-account-manage-001");
    const brand=make("span","ui-vatra-account-id-brand-001");
    const symbol=make("img","ui-vatra-account-id-symbol-001");
@@ -83,7 +83,7 @@
   const support=dropdown.querySelector(".feed-menu-support"),settings=dropdown.querySelector(".feed-menu-settings-link");
   if(support&&settings)settings.before(support);
   if(settings&&!dropdown.querySelector(".feed-menu-documents-link")){
-   const root=new URL("../../",shellScript||location.href);
+   const root=new URL("../../../",shellScript||location.href);
    const documents=make("a","feed-menu-documents-link vatra-feed-menu-documents-link-001");
    documents.href=new URL("documents",root).href;
    const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
@@ -734,7 +734,7 @@
   window.addEventListener("resize",align,{passive:true});
   window.visualViewport?.addEventListener("resize",align,{passive:true});
  }
- const soundRoot=new URL("../../",document.currentScript?.src||location.href);
+ const soundRoot=new URL("../../../",document.currentScript?.src||location.href);
  const soundFiles=Object.freeze({
   like:"like.mp3",
   newFollower:"new-follower.mp3",notification:"notification.mp3"
@@ -787,7 +787,7 @@
  }
  const shellScript=document.currentScript?.src;
  const boot=()=>{
-  if(shellScript&&document.querySelector(".feed-account-menu")&&!document.querySelector("script[data-vatra-account-guard]")){const s=document.createElement("script");s.className="ui-vatra-account-guard-script-001";s.src=new URL("account-guard.js?rev=829222950286a333189424d5fe6ec4ed1af6636e",shellScript).href;s.dataset.vatraAccountGuard="true";document.head.append(s);}
+  if(shellScript&&document.querySelector(".feed-account-menu")&&!document.querySelector("script[data-vatra-account-guard]")){const s=document.createElement("script");s.className="ui-vatra-account-guard-script-001";s.src=new URL("account-guard.js?rev=f64aa1e7ec3512e8a395ab958b84042c828e897c",shellScript).href;s.dataset.vatraAccountGuard="true";document.head.append(s);}
   showPendingShell();
   setUpAccountPanel();
   setupRouteMotion();

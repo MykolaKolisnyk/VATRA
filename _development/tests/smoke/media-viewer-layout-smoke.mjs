@@ -4,14 +4,14 @@ import {runInNewContext} from "node:vm";
 
 const read=path=>readFile(path,"utf8");
 const [postMedia,postInteractions,profile,profileGallery,postCss,profileCss,profileHtml,verifiedScript,notifications]=await Promise.all([
- read("assets/js/post-media.js"),
- read("assets/js/post-interactions.js"),
+ read("assets/js/posts/post-media.js"),
+ read("assets/js/posts/post-interactions.js"),
  read("assets/js/profile/profile.js"),
  read("assets/js/profile/profile-gallery.js"),
- read("assets/css/feed.css"),
+ read("assets/css/feed/feed.css"),
  read("assets/css/profile/profile.css"),
  read("profile.html"),
- read("assets/js/verified.js"),
+ read("assets/js/shared/verified.js"),
  read("assets/js/notifications/notifications.js")
 ]);
 
@@ -207,8 +207,8 @@ assert.ok(
  !profileCss.includes('.profile-posts-section .feed-post-body{'),
  "Feed and Profile must use identical post typography with inline, accessible expand/collapse controls"
 );
-const interactions=await read("assets/js/post-interactions.js");
-const albums=await read("assets/js/photo-albums.js");
+const interactions=await read("assets/js/posts/post-interactions.js");
+const albums=await read("assets/js/albums/photo-albums.js");
 assert.ok(
  profileHtml.includes("profile-avatar-engagement ui-profile-avatar-engagement-001 vatra-media-side-unified-001")&&
  profileHtml.includes("profile-photo-info ui-profile-photo-info-001 vatra-media-author-unified-001")&&
@@ -250,7 +250,7 @@ console.log("VATRA media viewer layout checks passed.");
 {
  assert.ok(!/photoMatte|readPhotoAlpha|fitPhotoViewer|photoOriginalReaders/.test(postMedia),"No format or transparency analysis in the photo viewer");
  assert.ok(!postCss.includes("data-photo-sized")&&!postMedia.includes("photoSized")&&!postCss.includes("--vatra-photo-ratio")&&!postCss.includes("--vatra-photo-inverse"),"No aspect-dependent window mode");
- const albumsCss=await read("assets/css/photo-albums.css");
+ const albumsCss=await read("assets/css/albums/photo-albums.css");
  for(const [source,selector] of [[postCss,".vatra-post-media-viewer{"],[profileCss,"body.profile-page .profile-media-viewer{"],[albumsCss,"body.profile-page .ui-vatra-album-viewer-001{"]]){
   const rule=source.slice(source.indexOf(selector)).split("}")[0];
   assert.ok(rule.includes("inset:0")&&rule.includes("width:100vw")&&rule.includes("height:100dvh")&&rule.includes("max-width:none")&&rule.includes("max-height:none")&&rule.includes("margin:0")&&rule.includes("border-radius:0"),"All three photo viewers always fill the viewport");

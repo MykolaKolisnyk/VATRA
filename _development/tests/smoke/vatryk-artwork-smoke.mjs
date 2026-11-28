@@ -1,10 +1,10 @@
 // Offline VATRA artwork and missing-page regression.
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const base=await readFile("assets/css/base.css","utf8");
+const base=await readFile("assets/css/shared/base.css","utf8");
 const profile=await readFile("assets/css/profile/profile.css","utf8");
-const notFound=await readFile("assets/css/not-found.css","utf8");
-const avatar=await readFile("assets/js/avatar.js","utf8");
+const notFound=await readFile("assets/css/errors/not-found.css","utf8");
+const avatar=await readFile("assets/js/shared/avatar.js","utf8");
 const html=await readFile("404.html","utf8");
 for(const kind of ["404","blocked","deleted","not-found"]){
  const path="assets/vatryk/"+(kind==="404"?"vatryk_detective.webp":"vatryk-"+kind+".webp");
@@ -27,18 +27,18 @@ console.log("VATRA: four WebP artworks and 404 message/state wiring verified.");
 
 // New service states, their real source artwork and explicit-error mapping.
 import vm from "node:vm";
-const runtime=await readFile("assets/js/network.js","utf8");
+const runtime=await readFile("assets/js/shared/network.js","utf8");
 for(const name of ["vatryk_403.webp","vatryk_429.webp","vatryk_500.webp","vatryk_503.webp","vatryk_account-blocking.webp","vatryk_ending-the-session.webp"]){
  const bytes=await readFile("assets/vatryk/"+name);assert.equal(bytes.toString("ascii",0,4),"RIFF");assert.equal(bytes.toString("ascii",8,12),"WEBP");assert.ok(runtime.includes(name));
 }
-const window={};vm.runInNewContext(runtime,{window,URL,document:{currentScript:{src:"https://example.test/VATRA/assets/js/network.js"},baseURI:"https://example.test/VATRA/",addEventListener(){}}});
+const window={};vm.runInNewContext(runtime,{window,URL,document:{currentScript:{src:"https://example.test/VATRA/assets/js/shared/network.js"},baseURI:"https://example.test/VATRA/",addEventListener(){}}});
 const classify=window.VATRA_SERVICE_NOTICE.classify;
 for(const code of [403,429,500,503])assert.equal(classify({status:code}),String(code));
 assert.equal(classify({status:502}),"503");assert.equal(classify({code:"42501"}),"403");assert.equal(classify({code:"over_request_rate_limit"}),"429");assert.equal(classify({code:"session_expired"},{session:true}),"session");assert.equal(classify({code:"session_expired"}),null);assert.equal(classify({status:403},{access:false}),null);assert.equal(classify({status:400,code:"invalid_credentials"}),null);assert.equal(classify(new Error("Network down")),null);
 assert.ok(base.includes(".ui-vatra-service-notice-001"));
 console.log("VATRA: six new service illustrations and status classification verified.");
 
-const feedRuntime=await readFile("assets/js/feed.js","utf8");
+const feedRuntime=await readFile("assets/js/feed/feed.js","utf8");
 assert.ok(runtime.includes('make("dialog","ui-vatra-service-notice-001")')&&runtime.includes("document.body.append(panel)")&&runtime.includes("panel.showModal()")&&!runtime.includes('document.querySelector(".feed-main")')&&base.includes(".ui-vatra-service-notice-001::backdrop"),"Service errors must open a page-wide modal even within an authenticated feed");
 assert.equal(classify({code:"VATRA_FEED_TIMEOUT"}),"503");
 assert.equal(classify({status:500,code:"57014",message:"canceling statement due to statement timeout"}),"503");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const source=await readFile("assets/js/external-links.js","utf8");
+const source=await readFile("assets/js/shared/external-links.js","utf8");
 const window={},document={addEventListener(){}};
 runInNewContext(source,{window,document,URL});
 const inspect=url=>window.VATRA_EXTERNAL_LINKS.inspect(url,"https://vatra.example/feed");
@@ -47,7 +47,7 @@ const artwork=await readFile("assets/vatryk/vatryk_suspicious-link.webp");
 assert.equal(artwork.subarray(0,4).toString(),"RIFF");assert.equal(artwork.subarray(8,12).toString(),"WEBP");
 const listeners=new Map(),created=[];
 function element(tag){return {tag,children:[],listeners:{},setAttribute(){},append(...children){this.children.push(...children);},addEventListener(type,fn){this.listeners[type]=fn;},remove(){this.removed=true;},showModal(){this.open=true;},close(){this.open=false;this.listeners.close?.();}};}
-const doc={currentScript:{src:"https://vatra.example/VATRA/assets/js/external-links.js"},documentElement:{lang:"uk"},body:element("body"),addEventListener(type,fn){listeners.set(type,fn);},createElement(tag){const node=element(tag);created.push(node);return node;}};
+const doc={currentScript:{src:"https://vatra.example/VATRA/assets/js/shared/external-links.js"},documentElement:{lang:"uk"},body:element("body"),addEventListener(type,fn){listeners.set(type,fn);},createElement(tag){const node=element(tag);created.push(node);return node;}};
 runInNewContext(source,{window:{},document:doc,URL,location:{href:"https://vatra.example/VATRA/feed"}});
 assert.equal(created.length,0,"Do not preload decorative artwork");
 const anchor={getAttribute:()=>"https://bit.ly/example",hasAttribute:()=>false,classList:{contains:()=>false}};

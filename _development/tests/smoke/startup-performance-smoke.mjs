@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const auth=await readFile("assets/js/auth-core.js","utf8");
+const auth=await readFile("assets/js/shared/auth-core.js","utf8");
 const start=auth.indexOf("async function authFetch("),end=auth.indexOf("async function sessionCheckWithTimeout(",start);
 assert.ok(start>=0&&end>start);
 const fakeFetch=(input,init)=>new Promise((resolve,reject)=>{
@@ -19,7 +19,7 @@ assert.ok(profile.indexOf("const pendingDeleteFlush=Promise.resolve().then(")<pr
 const community=await readFile("assets/js/communities/community-core.js","utf8");
 assert.ok(community.indexOf("const initialAuth=Promise.resolve().then(")<community.indexOf("await window.VATRA_LANGUAGE?.ready;"));
 assert.ok(community.includes("const startup=await initialAuth;"));
-const core=await readFile("assets/js/core.js","utf8");
+const core=await readFile("assets/js/shared/core.js","utf8");
 const begin=core.indexOf("function sectionDeadline("),finish=core.indexOf("async function boot(init)",begin);
 assert.ok(begin>=0&&finish>begin);
 const sectionDeadline=new Function(core.slice(begin,finish)+"return sectionDeadline;")();
@@ -75,7 +75,7 @@ for(const [file,accountAnchor,binding] of [
 }
 
 {
- const source=await readFile("assets/js/post-interactions.js","utf8");
+ const source=await readFile("assets/js/posts/post-interactions.js","utf8");
  const start=source.indexOf(" const deletionQueuePrefix="),end=source.indexOf(" function deferPostDelete(",start);
  assert.ok(start>=0&&end>start);
  const keys=new Map(),prefix="vatra.post-delete.pending.v1.7.";
