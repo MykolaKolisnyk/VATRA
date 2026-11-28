@@ -3,6 +3,7 @@ import {cp,mkdir,readdir,readFile,writeFile,rm,stat} from "node:fs/promises";
 import {resolve,join,extname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
+import {gzipSync} from "node:zlib";
 import {transform,version} from "esbuild";
 const root=fileURLToPath(new URL("../../",import.meta.url));
 const output=resolve(root,"dist");
@@ -37,6 +38,32 @@ for(const page of ["index.html","feed.html","profile.html","marketplace.html","c
 assert.ok(count>10&&after<before,"Expected smaller production assets");
 assert.ok(!(await readdir(output)).includes("_development"),"Development files must never ship");
 assert.equal(await readFile(join(output,"ads.txt"),"utf8"),await readFile(join(root,"ads.txt"),"utf8"),"Publisher authorization must ship unchanged at /ads.txt");
-const summary={files:count,originalBytes:before,minifiedBytes:after,savedBytes:before-after};
+// Report direct local startup asset references, not network transfer timings.
+const routePayloads={};
+const assetSizes=new Map();
+async function measureAsset(path){
+ if(!assetSizes.has(path)){
+  const source=await readFile(join(output,path));
+  assetSizes.set(path,{bytes:source.length,gzipBytes:gzipSync(source).length});
+ }
+ return assetSizes.get(path);
+}
+const localRef=/(?:src|href)\s*=\s*["'](?:\.\/|\/VATRA\/|\/)?(assets\/(?:js|css)\/[a-z0-9/-]+\.(?:js|css))(?:[?#][^"']*)?["']/gi;
+for(const entry of publicFiles.filter(file=>file.name.endsWith(".html")).sort((a,b)=>a.name.localeCompare(b.name))){
+ const markup=await readFile(join(output,entry.name));
+ const refs=[...new Set([...markup.toString("utf8").matchAll(localRef)].map(match=>match[1]))].sort();
+ const route={htmlBytes:markup.length,htmlGzipBytes:gzipSync(markup).length,js:{files:0,bytes:0,gzipBytes:0},css:{files:0,bytes:0,gzipBytes:0}};
+ for(const path of refs){
+  const kind=path.endsWith(".js")?"js":"css";
+  const size=await measureAsset(path);
+  route[kind].files++;
+  route[kind].bytes+=size.bytes;
+  route[kind].gzipBytes+=size.gzipBytes;
+ }
+ routePayloads[entry.name]=route;
+ console.log("VATRA startup references "+entry.name+": "+route.js.files+" JS / "+route.css.files+" CSS; "+(route.htmlGzipBytes+route.js.gzipBytes+route.css.gzipBytes)+" estimated gzip bytes");
+}
+assert.equal(Object.keys(routePayloads).length,publicFiles.filter(file=>file.name.endsWith(".html")).length,"Every public HTML route must have a payload measurement");
+const summary={files:count,originalBytes:before,minifiedBytes:after,savedBytes:before-after,routePayloads};
 console.log("VATRA static build: "+JSON.stringify(summary));
 await writeFile(join(root,"build-summary.json"),JSON.stringify(summary,null,2)+"\n");
