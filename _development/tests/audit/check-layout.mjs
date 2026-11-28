@@ -1716,7 +1716,17 @@ assert.ok(countryTest.citiesForCountry("PL").includes("Warszawa")&&!countryTest.
 assert.equal(countryTest.citiesForCountry("XX").length,0);
 assert.ok(countryTest.citiesForCountry("UA").includes("Невицьке")&&countryTest.citiesForCountry("UA").includes("Середнє")&&!countryTest.citiesForCountry("PL").includes("Невицьке"),"Settlement suggestions must include villages and townships in their own country");
 const profileLanguageSource=profileScript.slice(profileScript.indexOf(" const primaryLanguageNames="),profileScript.indexOf(" const countryCities="));
-const profileLanguages=new Function(profileLanguageSource+"return {languages,languageCodes,fullLanguageName};")();
+let languageCatalogInstances=0;
+const profileLanguageApi=new Function("Intl",profileLanguageSource+"return {getLanguageCatalog,languageCodes,fullLanguageName};")({
+ DisplayNames:class extends Intl.DisplayNames{constructor(...args){super(...args);languageCatalogInstances++;}}
+});
+assert.equal(languageCatalogInstances,0,"Reading a profile must not initialize the language picker catalog");
+const catalog=profileLanguageApi.getLanguageCatalog();
+assert.equal(languageCatalogInstances,1,"The language catalog initializes on its first use");
+assert.strictEqual(profileLanguageApi.getLanguageCatalog(),catalog,"Reopening the language editor must reuse the catalog");
+assert.equal(languageCatalogInstances,1,"Reopening must not recreate Intl.DisplayNames");
+const profileLanguages={...profileLanguageApi,...catalog};
+assert.ok(profileScript.includes('const {standardLanguageNames,languageValue,languages}=getLanguageCatalog();'),"Only the language picker needs the deferred catalog");
 assert.ok(profileLanguages.languages.every(name=>!(/^[a-z]{2}$/i.test(name))),"No bare language codes in the catalog");
 for(const code of profileLanguages.languageCodes)assert.ok(profileLanguages.fullLanguageName({of:key=>key},code).length>2,"Full fallback language name: "+code);
 assert.ok(profileLanguages.languages.length>=170&&profileLanguages.languages.includes("Українська")&&!profileLanguages.languageCodes.includes("ru")&&!profileLanguages.languages.includes("Русский"),"Profile language options must use the extended catalog without Russian");

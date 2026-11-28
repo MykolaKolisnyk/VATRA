@@ -92,3 +92,7 @@ Each runtime and stylesheet has one canonical path. Shared resources remain in `
 | `js/verify/` | `verify.js` |
 
 The directory inventory does not imply that every module is loaded on every route. Do not copy modules between feature folders.
+
+## Startup performance measurements
+
+`build-summary.json` includes `routePayloads` for every public HTML page: raw and estimated gzip sizes of the HTML and its distinct direct local JS/CSS references in the minified build. The report does not measure network timings, external resources, lazy assets, or cache hits. Use it to compare startup payload changes before adopting module bundles or preloads; do not interpret these estimates as actual transferred bytes. The profile language catalog is initialized on first use by the profile editor and reused during the page lifetime, rather than built during ordinary profile startup.
