@@ -2750,8 +2750,8 @@ assert.ok(
  engagementCacheController.includes("const engagementQueryCache=new WeakMap()")&&
  engagementCacheController.includes("ENGAGEMENT_TTL_MS=3_000")&&
  engagementCacheController.includes("ENGAGEMENT_MAX_PAGES=16")&&
- engagementCacheController.includes('p_posts:requested.slice(i,i+24)')&&
- (engagementCacheController.match(/invalidateEngagement\(client\);/g)||[]).length>=4,
+ engagementCacheController.includes('requested.slice(i,i+24)')&&engagementCacheController.includes('p_posts:batch')&&
+ (engagementCacheController.match(/invalidateEngagement\(client,kind,post\.id\);/g)||[]).length>=5,
  "Viewer engagement cache must remain bounded, batched and invalidated after writes");
 await import("../smoke/engagement-cache-smoke.mjs");
 

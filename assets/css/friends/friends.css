@@ -1,7 +1,7 @@
 
 body.vatra-friends-page .vatra-friends-main{width:100%;min-width:0;flex:1;color:var(--ink);font:440 15px/1.5 "Onest",Inter,system-ui,sans-serif;text-rendering:optimizeLegibility}
 body.vatra-friends-page .vatra-friends-content{max-width:1060px}
-body.vatra-friends-page .vatra-friends-primary{min-width:0;display:grid;gap:12px;padding:20px 24px;background:#fff;border:1px solid #e2e9f4;border-radius:16px;box-shadow:0 4px 18px #243b6208}
+body.vatra-friends-page .vatra-friends-primary{min-width:0;display:grid;gap:12px;padding:20px 24px;background:#fff;border:1px solid #e2e9f4;border-radius:var(--vatra-card-radius);box-shadow:0 4px 18px #243b6208}
 body.vatra-friends-page .vatra-friends-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0}
 body.vatra-friends-page .vatra-friends-heading-001{margin:0}
 body.vatra-friends-page .vatra-friends-tabs button{width:100%;min-width:0;white-space:normal;cursor:pointer;letter-spacing:normal}
@@ -24,7 +24,7 @@ body.vatra-friends-page [class^="vatra-friends-name-"]{font:680 16px/1.45 "Onest
 body.vatra-friends-page [class^="vatra-friends-name-"]:hover{color:var(--blue)}
 body.vatra-friends-page [class^="vatra-friends-subtitle-"]{font:440 13px/1.55 "Onest",Inter,system-ui,sans-serif;color:var(--soft);overflow-wrap:anywhere}
 body.vatra-friends-page .vatra-friends-person-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;max-width:260px}
-body.vatra-friends-page .vatra-friends-person-actions :is(a,button){display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 11px;border:1px solid #dce6f5;border-radius:10px;background:var(--vatra-action-soft);color:var(--vatra-action-ink);font:650 13px/1.4 "Onest",Inter,system-ui,sans-serif;letter-spacing:-.01em;text-decoration:none;text-align:center}
+body.vatra-friends-page .vatra-friends-person-actions :is(a,button){display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 11px;border:1px solid #dce6f5;border-radius:var(--vatra-control-radius);background:var(--vatra-action-soft);color:var(--vatra-action-ink);font:650 13px/1.4 "Onest",Inter,system-ui,sans-serif;letter-spacing:-.01em;text-decoration:none;text-align:center}
 body.vatra-friends-page .vatra-friends-person-actions :is(a,button):hover{background:var(--vatra-action-selected)}
 body.vatra-friends-page .vatra-friends-person-actions [class^="vatra-friends-accept-"]{background:var(--vatra-action-primary);color:#fff}
 body.vatra-friends-page .vatra-friends-empty-001:not([hidden]){margin:0;padding:32px 16px;min-height:150px;display:grid;place-items:center;text-align:center;color:var(--soft);font:440 15px/1.65 "Onest",Inter,system-ui,sans-serif}

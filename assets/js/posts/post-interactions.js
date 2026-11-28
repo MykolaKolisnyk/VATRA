@@ -184,9 +184,20 @@
 
  const engagementQueryCache=new WeakMap(),engagementAuthBound=new WeakSet();
  const ENGAGEMENT_TTL_MS=3_000,ENGAGEMENT_MAX_PAGES=16;
- function invalidateEngagement(client){
-  if(client)engagementQueryCache.delete(client);
+ function invalidateEngagement(client,kind,postId){
+  if(!client)return;
+  const cache=engagementQueryCache.get(client);
+  if(!cache)return;
+  if(!["person","group"].includes(kind)||!validUUID(postId)){
+   engagementQueryCache.delete(client);return;
+  }
+  const target=kind+":"+postId;
+  for(const key of cache.entries.keys())if(key.split("|").includes(target))cache.entries.delete(key);
+  for(const [key,entry] of cache.pending)if(key.split("|").includes(target)){
+   entry.invalidated=true;cache.pending.delete(key);
+  }
  }
+ const copyEngagement=rows=>new Map([...rows].map(([key,row])=>[key,{...row}]));
  function bindEngagementAuth(client){
   if(engagementAuthBound.has(client))return;
   engagementAuthBound.add(client);
@@ -211,43 +222,45 @@
   const shared=cache.pending.get(key);
   if(shared){
     try{
-     const result=await shared;
-     return engagementQueryCache.get(client)===cache?new Map(result):new Map();
+     const result=await shared.promise;
+     return engagementQueryCache.get(client)===cache&&!shared.invalidated?copyEngagement(result):new Map();
     }catch(_){return new Map();}
   }
   const previous=cache.entries.get(key);
   if(previous){
    if(previous.expires>Date.now()){
-    cache.entries.delete(key);cache.entries.set(key,previous);return new Map(previous.data);
+    cache.entries.delete(key);cache.entries.set(key,previous);return copyEngagement(previous.data);
    }
    cache.entries.delete(key);
   }
-  const pending=(async()=>{
+  const pending={invalidated:false,promise:null};
+  pending.promise=(async()=>{
    const result=new Map();
    for(let i=0;i<requested.length;i+=24){
-    if(engagementQueryCache.get(client)!==cache)throw Error("Viewer changed");
-    const {data,error}=await client.rpc("post_engagement_page",{
-     p_posts:requested.slice(i,i+24)
-    });
+    if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
+    const batch=requested.slice(i,i+24),allowed=new Set(batch.map(post=>post.kind+":"+post.id));
+    const {data,error}=await client.rpc("post_engagement_page",{p_posts:batch});
     if(error)throw error;
-    for(const item of data||[]){
-     if(validUUID(item?.post_id)&&["group","person"].includes(item.post_kind))
-      result.set(item.post_kind+":"+item.post_id,item);
+    if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
+    if(!Array.isArray(data))throw Error("Invalid engagement response");
+    for(const item of data){
+     const rowKey=item?.post_kind+":"+item?.post_id;
+     if(allowed.has(rowKey))result.set(rowKey,{...item});
     }
    }
    return result;
   })();
   cache.pending.set(key,pending);
   try{
-   const result=await pending;
+   const result=await pending.promise;
 
-   if(engagementQueryCache.get(client)!==cache)return new Map();
+   if(engagementQueryCache.get(client)!==cache||pending.invalidated)return new Map();
    if(engagementQueryCache.get(client)===cache){
     cache.entries.delete(key);
-    cache.entries.set(key,{data:new Map(result),expires:Date.now()+ENGAGEMENT_TTL_MS});
+    cache.entries.set(key,{data:copyEngagement(result),expires:Date.now()+ENGAGEMENT_TTL_MS});
     while(cache.entries.size>ENGAGEMENT_MAX_PAGES)cache.entries.delete(cache.entries.keys().next().value);
    }
-   return result;
+   return copyEngagement(result);
   }catch(_){
    return new Map();
   }finally{
@@ -784,7 +797,7 @@ function appendAudience(container,level,isGroup=false){
 
      if(result.error||(stored&&String(result.data?.post_id)!==String(post.id)))
       throw result.error||Error("Saved post was not removed");
-     stored=!stored;refresh();invalidateEngagement(client);feedback("");
+     stored=!stored;refresh();invalidateEngagement(client,kind,post.id);feedback("");
     }catch(_){
      saved.title=tr("Не вдалося змінити збереження.","Could not update saved post.");
      feedback(tr("Не вдалося змінити збереження. Спробуйте ще раз.",
@@ -850,7 +863,7 @@ function appendAudience(container,level,isGroup=false){
     if(liked)window.VATRA_SOUNDS?.play?.("like");
     like.classList.toggle("is-liked",liked);like.setAttribute("aria-pressed",String(liked));
     count.textContent=String(Math.max(0,likeCount));
-    invalidateEngagement(client);
+    invalidateEngagement(client,kind,post.id);
 
    }catch(_){feedback(tr("Не вдалося змінити вподобання.","Could not update your like."),true);}
    finally{like.disabled=false;}
@@ -1206,7 +1219,7 @@ function appendAudience(container,level,isGroup=false){
         .eq("author_id",userId).select("id").maybeSingle();
        if(result.error||String(result.data?.id)!==String(item.id))
         throw result.error||Error("Comment not removed");
-       card.remove();invalidateComments(client,kind,post.id);invalidateEngagement(client);
+       card.remove();invalidateComments(client,kind,post.id);invalidateEngagement(client,kind,post.id);
        if(item.media_path&&String(item.media_path).startsWith(String(ownId)+"/comments/")&&
          ["image","video"].includes(item.media_kind)){
         try{await client.storage.from(item.media_kind==="image"?"post-images":"videos")
@@ -1555,7 +1568,7 @@ function appendAudience(container,level,isGroup=false){
     const result=await client.from("post_comments").insert(payload);
     if(result.error)throw result.error;
     committed=true;
-    invalidateEngagement(client);invalidateComments(client,kind,post.id);
+    invalidateEngagement(client,kind,post.id);invalidateComments(client,kind,post.id);
     input.value="";chosenFile=null;fileInput.value="";attachmentPreview.hidden=true;stopReply();
     updateSend();
     if(target&&rootReplies.has(target.id)){
@@ -1710,7 +1723,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    }
 
    repost.disabled=false;
-   invalidateEngagement(client);
+   invalidateEngagement(client,kind,post.id);
    if(shareMenu.open)shareMenu.close();
    shareCaption.value="";
    feedback(tr("Публікацію додано у ваш профіль.","Shared to your profile."));
