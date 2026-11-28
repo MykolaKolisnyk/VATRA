@@ -12,6 +12,9 @@ const features=Object.freeze({
  "cover-editor":{js:"assets/js/profile/profile-cover-editor.js?rev=95d2182c4b03c53a74e7b9ebdbc9761d585898b9",key:"VATRA_PROFILE_COVER_EDITOR"},
  "avatar-editor":{js:"assets/js/profile/profile-avatar-editor.js?rev=633a59bbf180682416062cae5f853e5de3f80c2f",key:"VATRA_PROFILE_AVATAR_EDITOR"},
  "cover-viewer":{js:"assets/js/profile/profile-cover-viewer.js?rev=76c58fa2ec10543ad3e015b57a4b53b4037b78ca",key:"VATRA_PROFILE_COVER_VIEWER"},
+ "story-views":{js:"assets/js/stories/story-views.js?rev=e74a77af06a8c4c1685ab1f570ab58f1da8feb46",key:"VATRA_STORY_VIEWS"},
+ "story-progress":{js:"assets/js/stories/story-view-progress.js?rev=4eecaf29fe36b12c09594a23c07a5b724b05ee02",key:"VATRA_STORY_PROGRESS"},
+ "story-reactions":{js:"assets/js/stories/story-reactions.js?rev=c6c9ab12002cf930857c22e1bcffcfcf766bf25a",key:"VATRA_STORY_REACTIONS"},
  "avatar-comment-row":{js:"assets/js/profile/profile-avatar-comment-row.js?rev=44af46d5f9ba80b6ffde68e7785b7e828e12d0f7",key:"VATRA_PROFILE_AVATAR_COMMENT_ROW"}
 });
 const pending=new Map();
@@ -62,5 +65,6 @@ function load(name){
  }).catch(error=>{pending.delete(name);throw error;});
  pending.set(name,task);return task;
 }
-window.VATRA_FEATURES=Object.freeze({load});
+const loadStoryViewer=()=>Promise.all(["story-views","story-progress","story-reactions"].map(load));
+window.VATRA_FEATURES=Object.freeze({load,loadStoryViewer});
 })();

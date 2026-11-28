@@ -269,6 +269,11 @@ jobs:
         run: node _development/tests/smoke/section-loading-smoke.mjs
       - name: Install pinned asset minifier
         run: npm install --no-save --no-package-lock esbuild@0.28.2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned lossless font converter
+        run: python -m pip install fonttools==4.63.0 brotli==1.2.0
       - name: Construct deploy-ready static site and update fingerprints
         run: node _development/tools/build-static.mjs
       - name: Upload deploy-ready static artifact
