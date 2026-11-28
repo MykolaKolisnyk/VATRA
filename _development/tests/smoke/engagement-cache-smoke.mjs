@@ -118,3 +118,26 @@ assert.ok(full.includes("const initialSnapshot=initialEngagement?Promise.resolve
  full.includes("let current=await initialSnapshot")&&full.includes("const current=await initialSnapshot")&&
  full.includes("if(!shell.isConnected||ticket!==socialTicket)return;"),
  "Like, save and social counts must reuse the page snapshot and ignore stale social refreshes");
+
+{
+ const c=instance(),other="94fe25a7-77d5-4abf-b077-cdd932161a53";
+ const pending=[];let auth;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},rpc:(_,args)=>new Promise(resolve=>pending.push({args,resolve}))};
+ const get=id=>c.prefetchEngagement(client,[{kind:"person",id}]);
+ const old=get(uuid),shared=get(uuid),independent=get(other);
+ c.invalidateEngagement(client,"person",uuid);
+ const fresh=get(uuid);
+ assert.equal(pending.length,3);
+ for(const [i,item] of pending.entries())item.resolve({data:[{post_kind:"person",post_id:item.args.p_posts[0].id,like_count:i},{post_kind:"group",post_id:other,like_count:999}],error:null});
+ const [a,b,d,e]=await Promise.all([old,shared,independent,fresh]);
+ assert.equal(a.size,0);assert.equal(b.size,0);
+ assert.equal(d.size,1,"Unrequested rows must be ignored");
+ assert.equal(e.get("person:"+uuid).like_count,2);
+ d.get("person:"+other).like_count=999;
+ assert.equal((await get(other)).get("person:"+other).like_count,1);
+ assert.equal(pending.length,3,"Mutating another post must preserve independent cache");
+ auth("SIGNED_OUT");
+ const next=get(other);assert.equal(pending.length,4);
+ pending[3].resolve({data:[],error:null});await next;
+}
+console.log("VATRA engagement: targeted invalidation, response scope and copy isolation passed.");
