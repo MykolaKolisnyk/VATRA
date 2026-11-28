@@ -142,3 +142,30 @@ console.log("VATRA startup: authentication and localization overlap across signe
  for(const requirement of ["s.id=expected_session and s.user_id=caller","coalesce(auth.jwt()->>'session_id','')<>expected_session::text","on conflict(session_id) do nothing","s.user_id=(select auth.uid())","else 'session:'||s.id::text","s.user_id=caller and s.id::text<>current_id","b.session_id::text=current_id and b.browser_key=target_key","enable row level security","on delete cascade"])assert.ok(sql.includes(requirement),requirement);
  console.log("VATRA browser sessions: repeat logins, account isolation, coalescing and safe storage fallback.");
 }
+
+{
+ const w={},requests=[];let auth;
+ const c={
+  auth:{onAuthStateChange(fn){auth=fn;return {data:{subscription:{unsubscribe(){}}}};}},
+  from(table){assert.equal(table,"account_states");return {select:()=>({eq:(key,id)=>{
+   assert.equal(key,"vatra_id");assert.equal(id,"1");
+   return {maybeSingle:()=>new Promise(resolve=>requests.push(resolve))};
+  }})};}
+ };
+ new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/shared/account-guard.js"}},URL);
+ const first=w.VATRA_ACCOUNT_SESSION(c,1);
+ assert.strictEqual(w.VATRA_ACCOUNT_SESSION(c,"1"),first);
+ await Promise.resolve();
+ assert.equal(requests.length,1,"Concurrent account-state checks share one read");
+ requests[0]({error:Error("offline")});
+ assert.equal(await first,false);
+ const retry=w.VATRA_ACCOUNT_SESSION(c,"1");await Promise.resolve();
+ assert.equal(requests.length,2,"Transient failure cannot mark an account as checked");
+ auth("SIGNED_OUT");requests[1]({data:{state:"blocked"},error:null});
+ assert.equal(await retry,false,"Late response after sign-out must be ignored");
+ const next=w.VATRA_ACCOUNT_SESSION(c,"1");await Promise.resolve();
+ requests[2]({data:null,error:null});assert.equal(await next,true);
+ assert.equal(await w.VATRA_ACCOUNT_SESSION(c,1),true);
+ assert.equal(requests.length,3);
+}
+console.log("VATRA account guard: single-flight, transient retry, normalized account ID and stale session isolation passed.");
