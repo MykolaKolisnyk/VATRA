@@ -58,7 +58,7 @@ const row=body=>({id,body,author_vatra_id:"12"});
  const anotherSort=commentThreadPage(a.client,{...params,p_sort:"relevant"});
  assert.equal(a.calls,3,"Different ordering must have independent cache keys");
  a.complete([row("sorted")]);await anotherSort;
- invalidateComments(a.client); // successful insert/comment-like must call this
+ invalidateComments(a.client,"person",id); // successful insert/comment-like must call this
  const afterWrite=commentThreadPage(a.client,params);
  assert.equal(a.calls,4,"Write invalidation must re-read current comment rows");
  a.complete([row("new comment")]);
@@ -124,3 +124,33 @@ console.log("VATRA comment cache: single-flight, TTL, account isolation, writes 
  await Promise.all([...pages,duplicate]);
  assert.equal(ctx.api.engagementQueryCache.get(client).entries.size,16);
 }
+
+{
+ const otherId="94fe25a7-77d5-4abf-b077-cdd932161a53";
+ const requests=[];let auth;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},rpc(name,args){
+  assert.equal(name,"vatra_comment_thread_page");
+  return new Promise(resolve=>requests.push({args,resolve}));
+ }};
+ const other={...params,p_post_id:otherId};
+ const group={...params,p_kind:"group"};
+ const reply={...params,p_parent:otherId};
+ const first=commentThreadPage(client,params),shared=commentThreadPage(client,params),otherRead=commentThreadPage(client,other),groupRead=commentThreadPage(client,group),replyRead=commentThreadPage(client,reply);
+ assert.equal(requests.length,4);
+ invalidateComments(client,"person",id);
+ const current=commentThreadPage(client,params);
+ assert.equal(requests.length,5);
+ for(const [i,request] of requests.entries())request.resolve({data:[row("row "+i)],error:null});
+ assert.ok((await first).error);assert.ok((await shared).error);assert.ok((await replyRead).error);
+ assert.equal((await otherRead).data[0].body,"row 1");
+ assert.equal((await groupRead).data[0].body,"row 2");
+ assert.equal((await current).data[0].body,"row 4");
+ assert.equal((await commentThreadPage(client,other)).data[0].body,"row 1");
+ assert.equal((await commentThreadPage(client,group)).data[0].body,"row 2");
+ assert.equal(requests.length,5,"Unrelated thread cache entries remain valid");
+ auth("SIGNED_OUT");
+ const reload=commentThreadPage(client,other);assert.equal(requests.length,6);
+ requests[5].resolve({data:[row("new session")],error:null});
+ assert.equal((await reload).data[0].body,"new session");
+}
+console.log("VATRA comments: targeted mutation invalidation, pending reader isolation and global session clearing passed.");
