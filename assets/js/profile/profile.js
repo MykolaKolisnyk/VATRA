@@ -1753,14 +1753,12 @@ function bindPostComposer(client,user,ownId){
  const input=q("#profile-compose-text");
  const submit=q("#profile-compose-submit");
  const cancel=q("#profile-compose-cancel");
- const counter=q("#profile-compose-counter");
  const visibility=q("#profile-compose-visibility");
  const status=q("#profile-compose-status");
  if(!trigger||!dialog||!form||!input||!submit||!validId(ownId))return;
  let publishing=false,picker=null,composerUI=null,composerLoading=null;
  const update=()=>{
   const length=input.value.length;
-  counter.textContent=length+" / 20000";counter.hidden=length<18000;
   submit.disabled=publishing||(!input.value.trim()&&!picker?.getFiles()?.length&&!composerUI?.getPoll?.())||length>20000||!!composerUI?.hasInvalidPoll?.()||!!composerUI?.hasInvalidSchedule?.();
  };
  const clearStatus=()=>{status.textContent="";status.hidden=true;};
@@ -1816,17 +1814,9 @@ function bindPostComposer(client,user,ownId){
   publishing=true;
   update();
   clearStatus();
-  let uploaded=null,postSaved=false;
+  let postSaved=false;
   try{
-   if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,ownId,files);
-   const payload={
-    author_id:user.id,author_vatra_id:ownId,body,
-    visibility:["public","friends","only_me"].includes(visibility?.value)?visibility.value:"public",
-    media_items:uploaded||[],poll
-   };
-   if(publishAt)payload.publish_at=publishAt;
-   const {error}=await client.from(publishAt?"scheduled_feed_posts":"feed_posts").insert(payload);
-   if(error)throw error;
+   await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:ownId,body,visibility:visibility?.value,files,poll,publishAt});
    postSaved=true;
    input.value="";picker?.reset();composerUI?.reset();
    dialog.close();
@@ -1840,7 +1830,6 @@ function bindPostComposer(client,user,ownId){
       "Post scheduled. It will publish automatically at the selected time."),"success");
    }
   }catch(error){
-   if(uploaded&&!postSaved)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
    if(postSaved){window.VATRA_TOAST?.show?.(t("Публікацію додано.","Post published."),"success");}
    else{
     status.textContent=error?.message||t("Не вдалося опублікувати допис. Повторіть спробу.",

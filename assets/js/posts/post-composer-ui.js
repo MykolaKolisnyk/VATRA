@@ -140,7 +140,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
  zone.append(mediaControls,mediaPreview);
  const mediaTools=make("div","vatra-post-composer-media-tools ui-vatra-post-composer-media-tools-001");
  const addMedia=make("button","vatra-post-composer-add-media-001");
- addMedia.type="button";
+ addMedia.type="button";addMedia.setAttribute("aria-label",t("Додайте фото або відео","Add a photo or video"));
  addMedia.append(vectorIcon("media","ui-vatra-post-composer-add-media-icon-001"),
   make("span","vatra-post-composer-add-media-label-001",t("Додайте фото або відео","Add a photo or video")));
  addMedia.addEventListener("click",()=>choose.click());
@@ -470,9 +470,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
   const selected=!!mediaPreview?.querySelector(".vatra-gallery-picker-tile");
   zone.classList.toggle("has-media",selected);
   mediaTools.classList.toggle("has-media",selected);
-  addMedia.setAttribute("aria-label",selected?
-   t("Додайте фото або відео","Add a photo or video"):
-   t("Додайте фото або відео","Add a photo or video"));
+
  }
  function setStage(name){
   if(name==="settings"&&!existingContent&&!textarea.value.trim()&&!(typeof getFile==="function"&&getFile())&&!getPoll())return false;
@@ -579,5 +577,20 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
   step(){return stage;},setStage,sync
  };
 }
-window.VATRA_COMPOSER_UI={bind};
+async function publishNewPost(client,{userId,owner,body,visibility,files=[],poll=null,publishAt=null}){
+ let uploaded=null;
+ try{
+  if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,owner,files);
+  const payload={author_id:userId,author_vatra_id:owner,body,
+   visibility:["public","friends","only_me"].includes(visibility)?visibility:"public",
+   media_items:uploaded||[],poll};
+  if(publishAt)payload.publish_at=publishAt;
+  const {error:insertError}=await client.from(publishAt?"scheduled_feed_posts":"feed_posts").insert(payload);
+  if(insertError)throw insertError;
+ }catch(error){
+  if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
+  throw error;
+ }
+}
+window.VATRA_COMPOSER_UI={bind,publishNewPost};
 })();

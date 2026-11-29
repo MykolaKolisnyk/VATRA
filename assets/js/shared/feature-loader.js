@@ -9,7 +9,7 @@ const features=Object.freeze({
  "form-select":{css:"assets/css/shared/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/shared/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
  albums:{css:"assets/css/albums/photo-albums.css?rev=c29e3756f3cb203b9bf962308ee3e61461d5f330",js:"assets/js/albums/photo-albums.js?rev=dcc81598732d20588df44974231effe1153ad1c9",key:"VATRA_ALBUMS"},
  story:{css:"assets/css/stories/story-editor.css?rev=7830b2648f03e382c3098c314ccec540dd2dff60",js:"assets/js/stories/story-editor.js?rev=e2dc4ffb593598908250796bf0545b0d3ba254bb",key:"VATRA_STORY_EDITOR"},
- composer:{css:"assets/css/posts/post-composer.css?rev=728146f1157d10c74c3bd65ba05cb19130e84b56",js:"assets/js/posts/post-composer-ui.js?rev=4a6fdd0bb92a42dd3b37c015cae4401d7a40ee74",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
+ composer:{css:"assets/css/posts/post-composer.css?rev=728146f1157d10c74c3bd65ba05cb19130e84b56",js:"assets/js/posts/post-composer-ui.js?rev=c52025a92303b8a7ea9672ef90088c8df6b2e836",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gifts/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
  "profile-gallery":{js:"assets/js/profile/profile-gallery.js?rev=e0f3f2f0baee070c6e95b78daecfc39a5b4d57a2",key:"VATRA_PROFILE_GALLERY"},
  "cover-editor":{js:"assets/js/profile/profile-cover-editor.js?rev=2e235c801a28160a7cd594ef8a201fe1c26eebdf",key:"VATRA_PROFILE_COVER_EDITOR"},

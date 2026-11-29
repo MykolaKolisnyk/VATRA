@@ -907,7 +907,7 @@
   const dialog=q("#feed-compose-dialog"),form=q("#feed-compose-form");
   const text=q("#feed-compose-text"),error=q("#feed-compose-error");
   const visibility=q("#feed-compose-visibility");
-  const submit=q("#feed-compose-save"),counter=q("#feed-compose-counter");
+  const submit=q("#feed-compose-save");
   const showError=value=>{error.textContent=value;error.hidden=!value;};
   let composerUI=null,composerLoading=null;
   const picker=window.VATRA_POST_MEDIA?.bindGalleryPicker({
@@ -936,8 +936,6 @@
   q("#feed-compose-open").addEventListener("click",()=>void open());
   q("#feed-create-menu-article")?.addEventListener("click",()=>location.assign(new URL("article",home).href));
   q("#feed-compose-cancel").addEventListener("click",()=>dialog.close());
-  const updateCounter=()=>{counter.textContent=text.value.length+" / "+POST_LIMIT;counter.hidden=text.value.length<POST_LIMIT*0.9;};
-  text.addEventListener("input",updateCounter);updateCounter();
   form.addEventListener("submit",async event=>{
    event.preventDefault();
    if(submit.disabled||!validId(vatraId))return;
@@ -950,26 +948,15 @@
      "Check the text, poll and scheduled date."));return;
    }
    submit.disabled=true;showError("");
-   let uploaded=null;
    try{
-    if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,vatraId,files);
-    const payload={
-     author_id:user.id,author_vatra_id:vatraId,body,
-     visibility:["public","friends","only_me"].includes(visibility?.value)?visibility.value:"public",
-     media_items:uploaded||[],poll
-    };
-    if(publishAt)payload.publish_at=publishAt;
-    const {error:insertError}=await client.from(publishAt?"scheduled_feed_posts":"feed_posts")
-     .insert(payload);
-    if(insertError)throw insertError;
+    await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:vatraId,body,visibility:visibility?.value,files,poll,publishAt});
    }catch(ex){
-    if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
     showError(ex?.message||t("Не вдалося опублікувати допис.","Could not publish post."));
     submit.disabled=false;return;
    }
    submit.disabled=false;
    invalidateFeedPages(client);
-   dialog.close();text.value="";updateCounter();picker?.reset();composerUI?.reset();
+   dialog.close();text.value="";picker?.reset();composerUI?.reset();
    message(publishAt?
     t("Публікацію заплановано. Вона з’явиться автоматично у вибраний час.",
       "Post scheduled. It will publish automatically at the selected time."):

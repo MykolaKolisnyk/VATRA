@@ -1662,8 +1662,8 @@ assert.ok(feedMarkup.includes('data-page="feed"')&&
  !feedScript.includes("vatra-feed-story-skeleton-001")&&
  memberProfileMarkup.includes('id="profile-compose-dialog"')&&
  memberProfileMarkup.includes('id="profile-compose-form"')&&
- profileScript.includes('client.from(publishAt?"scheduled_feed_posts":"feed_posts").insert(payload)')&&
- feedScript.includes('client.from(publishAt?"scheduled_feed_posts":"feed_posts")')&&
+ profileScript.includes('VATRA_COMPOSER_UI.publishNewPost(client,')&&
+ feedScript.includes('VATRA_COMPOSER_UI.publishNewPost(client,')&&
  feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled"')&&
  feedScript.includes('query.eq("is_clip",false)')&&
  !feedScript.includes("Independent, fixed-size Supabase cursors keep the two chronological feeds merged.\");")&&
@@ -1905,8 +1905,8 @@ assert.ok(
  interactionsScript.includes('const openComments=()=>{')&&
  interactionsScript.includes('dialog.showModal();content.scrollTop=0;close.focus(')&&
  !interactionsScript.includes('summaryObserver.disconnect();void refreshSocial();void loadComments(true);')&&
- (await read("assets/js/feed/feed.js")).includes("media_items:uploaded||[]")&&
- profileExtraScript.includes("media_items:uploaded||[]")&&
+ postComposerScript.includes("media_items:uploaded||[]")&&
+ !feedScript.includes("media_items:uploaded||[]")&&!profileExtraScript.includes("media_items:uploaded||[]")&&
  clubPostScript.includes("media_items:uploaded||[]")&&
  postComposerScript.includes('vatra-post-composer-dialog')&&
  postComposerScript.includes('editing=false,existingContent=false')&&
@@ -2070,8 +2070,8 @@ assert.ok(
 assert.ok(
  feedScript.includes('.eq("author_vatra_id",vatraId).select("id").maybeSingle()')&&
  feedScript.includes('String(data?.id)!==String(toDelete.id)')&&
- feedScript.includes('if(insertError)throw insertError;')&&
- feedScript.includes('if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}')&&
+ postComposerScript.includes('if(insertError)throw insertError;')&&
+ postComposerScript.includes('if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}')&&
  storyEditorRuntime.includes('if(insertError){const failure=Error("Story insert failed");')&&
  storyEditorRuntime.includes('throw failure;}inserted=true;')&&
  storyEditorRuntime.includes('if(uploaded&&!inserted)')&&
