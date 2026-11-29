@@ -2943,8 +2943,23 @@ body.feed-page .ui-vatra-post-media-footer-001 .ui-vatra-post-owner-dots-001{
  width:17px;height:17px;flex:none
 }
 body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel{
- top:auto;bottom:calc(100% + 9px);right:0;width:260px
+ top:auto;bottom:calc(100% + 10px);right:0;width:260px;box-sizing:border-box;
+ background:#313338;border-color:#484c55;border-radius:10px;box-shadow:0 14px 34px #1117245c
 }
+body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel .vatra-post-owner-action{
+ color:#f5f5f5!important;min-height:39px
+}
+body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel .vatra-post-owner-action:is(:hover,:focus-visible){
+ background:#ffffff18!important;color:#fff!important
+}
+body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel .vatra-post-owner-action:focus-visible{
+ outline:2px solid #8fb4fb;outline-offset:1px
+}
+body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel .vatra-post-owner-action svg{color:currentColor}
+body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel .vatra-post-owner-delete-001{color:#ff8295!important}
+body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel .vatra-post-owner-delete-001:is(:hover,:focus-visible){color:#ff9eac!important}
+body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel > .vatra-post-media-direct-original-001{color:#f5f5f5}
+body.feed-page .ui-vatra-post-media-footer-001 .vatra-post-owner-panel > .vatra-post-media-direct-original-001:is(:hover,:focus-visible){background:#ffffff18;color:#fff}
 body.feed-page .ui-vatra-post-media-author-001 .feed-post-name{
  font:720 15px/1.4 "Onest",system-ui,sans-serif;color:#34547d
 }

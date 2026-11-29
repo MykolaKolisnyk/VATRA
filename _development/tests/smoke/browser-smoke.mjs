@@ -54,6 +54,22 @@ try{
  await context.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:null},error:null})}})};"}));
  const waitReady=page=>page.waitForFunction(()=>document.body?.dataset.authReady==="true",null,{timeout:12000});
 
+ // Compare the actual CSS of photo viewer menus and ordinary post menus.
+ const photoMenuProbe=await context.newPage();
+ try{
+  await photoMenuProbe.setContent('<body class="feed-page profile-page"><div class="ui-vatra-post-media-footer-001"><details open class="vatra-post-owner-menu"><summary>More</summary><div id="post-photo-menu" class="vatra-post-owner-panel"><button class="vatra-post-owner-action">Photo editor</button><button class="vatra-post-owner-action">Open original</button></div></details></div><div class="ui-profile-photo-footer-actions-001"><div id="profile-photo-menu" class="ui-profile-photo-footer-menu-001 is-open"><button>Photo editor</button></div></div><details open class="vatra-post-owner-menu"><summary>More</summary><div id="normal-post-menu" class="vatra-post-owner-panel"><button class="vatra-post-owner-action">Edit post</button></div></details></body>');
+  for(const path of ["assets/css/shared/base.css","assets/css/feed/feed.css","assets/css/profile/profile.css"])await photoMenuProbe.addStyleTag({path});
+  const palette=await photoMenuProbe.evaluate(()=>{
+   const colors=id=>{const el=document.getElementById(id),style=getComputedStyle(el);return {background:style.backgroundColor,border:style.borderTopColor,color:getComputedStyle(el.querySelector("button")).color};};
+   return {post:colors("post-photo-menu"),profile:colors("profile-photo-menu"),ordinary:colors("normal-post-menu")};
+  });
+  assert.deepEqual(palette.post,palette.profile,"Post and profile photo viewer menus must use the same dark palette");
+  assert.equal(palette.post.background,"rgb(49, 51, 56)");
+  assert.equal(palette.post.color,"rgb(245, 245, 245)");
+  assert.equal(palette.ordinary.background,"rgb(255, 255, 255)","Ordinary post menus stay light");
+  assert.equal(palette.ordinary.color,"rgb(67, 88, 117)");
+ }finally{await photoMenuProbe.close();}
+
  const headerProbe=await context.newPage();
  try{
   const pages=["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"];
