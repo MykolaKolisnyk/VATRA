@@ -4889,13 +4889,16 @@ try{
   assert.equal((await manageAccount.locator(".vatra-account-id-label-001").textContent()).trim(),"ID");
   const accountRowGeometry=await accountProfileGroup.evaluate(group=>{
    const profile=group.querySelector(".feed-account-profile"),manage=group.querySelector(".vatra-account-manage-001");
-   const box=el=>el.getBoundingClientRect();
-   return {rowX:Math.abs(box(profile).left-box(manage).left),height:Math.abs(box(profile).height-box(manage).height),
-    textX:Math.abs(box(profile.querySelector("svg")).left-box(manage.querySelector(".vatra-account-manage-label-001")).left),
-    brandGap:Math.abs(box(manage.querySelector(".ui-vatra-account-id-brand-001")).left-box(manage.querySelector(".vatra-account-manage-label-001")).right-8),
-    brandOrder:Math.max(0,box(manage.querySelector(".vatra-account-manage-label-001")).right-box(manage.querySelector(".ui-vatra-account-id-brand-001")).left)};
+   const avatar=profile.querySelector(".ui-vatra-account-panel-avatar-001"),name=profile.querySelector(".vatra-account-panel-name-001");
+   const box=el=>el.getBoundingClientRect(),center=el=>box(el).left+box(el).width/2;
+   const label=manage.querySelector(".vatra-account-manage-label-001"),brand=manage.querySelector(".ui-vatra-account-id-brand-001");
+   return {avatarSize:box(avatar).width,avatarHeight:box(avatar).height,avatarCenter:Math.abs(center(avatar)-center(profile)),
+    nameCenter:Math.abs(center(name)-center(profile)),nameBelowAvatar:box(name).top>=box(avatar).bottom,
+    manageBelowName:box(manage).top>=box(name).bottom,rowX:Math.abs(box(profile).left-box(manage).left),
+    brandGap:box(brand).left-box(label).right,manageCenter:Math.abs((box(label).left+box(brand).right)/2-center(manage)),
+    nameMatches:name.textContent===(document.querySelector("#feed-menu-name")?.dataset.vatraAccountFullName||document.querySelector("#feed-menu-name")?.textContent?.trim()||"VATRA")};
   });
-  assert.ok(Object.values(accountRowGeometry).every(value=>value<2),"Account management label and VATRA ID brand must be adjacent: "+JSON.stringify(accountRowGeometry));
+  assert.ok(accountRowGeometry.avatarSize>=64&&Math.abs(accountRowGeometry.avatarSize-accountRowGeometry.avatarHeight)<2&&accountRowGeometry.avatarCenter<2&&accountRowGeometry.nameCenter<2&&accountRowGeometry.nameBelowAvatar&&accountRowGeometry.manageBelowName&&accountRowGeometry.rowX<2&&accountRowGeometry.brandGap>=0&&accountRowGeometry.brandGap<=10&&accountRowGeometry.manageCenter<2&&accountRowGeometry.nameMatches,"Centered account identity, full name and management button must match the new design: "+JSON.stringify(accountRowGeometry));
   assert.deepEqual(await manageAccount.locator(":scope > span").evaluateAll(nodes=>nodes.map(node=>node.className)),["vatra-account-manage-label-001","ui-vatra-account-id-brand-001"]);
   assert.equal(await manageAccount.locator(".ui-vatra-account-id-brand-001 > .vatra-account-id-label-001").count(),1);
   assert.deepEqual(await accountPanel.locator(":scope > a").evaluateAll(links=>links.map(link=>link.classList.contains("feed-menu-support")?"support":link.classList.contains("feed-menu-settings-link")?"settings":link.classList.contains("feed-menu-documents-link")?"documents":"unexpected")),["support","settings","documents"],
@@ -5373,7 +5376,7 @@ try{
    inset:getComputedStyle(el,"::before").top,
    border:getComputedStyle(el.querySelector("#profile-avatar")).borderTopColor
   }));
-  assert.equal(activeRing.inset,"-6px","Active story fills the same six-pixel outer rim as an ordinary avatar");
+  assert.equal(activeRing.inset,"-3px","Active story uses the reduced three-pixel outer rim");
   assert.equal(await profilePage.locator("#profile-visitor-story").count(),0,"No separate visitor story badge");
   assert.equal(activeRing.kind,null,
    "A member with an uploaded photo must never be treated as a system portrait");
@@ -5480,7 +5483,7 @@ try{
   await profilePage.locator("#profile-avatar-next").click();
   assert.ok(/\/avatars\/654321\/avatar\/previous-profile(?:-original)?\.webp/.test(await profilePage.locator("#profile-media-viewer-image").getAttribute("src")));
   assert.equal(await profilePage.locator("#profile-avatar-gallery-count").textContent(),
-   (language==="en"?"Profile photo 2 of 2":"Фото профілю 2 із 2"),
+   (language==="en"?"Profile photo":"Фото профілю"),
    "Own photo captions should have no repeated name or decorative separator");
   await profilePage.waitForFunction(()=>{const photo=document.querySelector("#profile-media-viewer-image");return photo?.complete&&photo.naturalWidth>0;});
   const fullscreenAvatar=await profilePage.evaluate(()=>{
@@ -5493,6 +5496,16 @@ try{
    "Person tagging was removed from the photo viewer altogether");
   assert.equal(await profilePage.locator("#profile-photo-report").isVisible(),false,
    "Members cannot report their own avatar photo");
+  assert.ok(await profilePage.locator("#profile-photo-footer-download").isVisible(),"Download is a direct owner action");
+  assert.ok(await profilePage.locator("#profile-photo-footer-more").isVisible(),"Owner retains More");
+  await profilePage.locator("#profile-photo-footer-more").click();
+  assert.equal(await profilePage.locator("#profile-photo-footer-more").getAttribute("aria-expanded"),"true","More must open on click");
+  await profilePage.locator("#profile-photo-footer-edit").waitFor({state:"visible",timeout:5000});
+  await profilePage.locator("#profile-photo-original").waitFor({state:"visible",timeout:5000});
+  assert.ok(await profilePage.locator("#profile-photo-footer-edit").isVisible(),"Photo editor is in More");
+  assert.ok(await profilePage.locator("#profile-photo-original").isVisible(),"Original is in More");
+  await profilePage.locator("#profile-photo-footer-more").click();
+  assert.equal(await profilePage.locator("#profile-photo-footer-more").getAttribute("aria-expanded"),"false");
   assert.equal(await profilePage.locator("#profile-media-viewer-image").evaluate(el=>getComputedStyle(el).objectFit),"contain",
    "Portrait and landscape profile photos must preserve their aspect ratio");
   const arrowLayout=await profilePage.evaluate(()=>{
@@ -5940,10 +5953,11 @@ try{
   assert.equal(await profilePage.locator("#profile-editor-page-visibility, #profile-editor-page-visibility-native").count(),0,
    "Global profile visibility belongs exclusively in Settings");
   await profilePage.locator('.profile-editor-nav-link[data-group="personal"]').click();
-  for(const [key,values] of [["life_priorities",["Родина та діти","Здоров’я"]],["important_in_people",["Доброта та чесність","Вірність та надійність"]]]){
-   const group=profilePage.locator("#profile-editor-"+key);
-   for(const value of values)await group.locator('input[type="checkbox"]').filter({}).evaluateAll((nodes,v)=>{const check=nodes.find(el=>el.value===v);if(!check)throw Error("Missing option "+v);if(!check.checked)check.click();},value);
-   assert.equal(await group.locator("input:checked").count(),2);
+  for(const [key,options] of [["life_priorities",[["Родина та діти","Family and children"],["Здоров’я","Health"]]],["important_in_people",[["Доброта та чесність","Kindness and honesty"],["Вірність та надійність","Loyalty and reliability"]]]]){
+   for(const [uk,en] of options)await chooseProfileEditorOption("profile-editor-"+key,uk,language==="en"?en:uk);
+   const native=profilePage.locator("#profile-editor-"+key+"-native");
+   assert.equal(await native.inputValue(),options.at(-1)[0]);
+   assert.equal(await native.evaluate(el=>el.multiple),false);
   }
   await profilePage.locator('.profile-editor-nav-link[data-group="contacts"]').click();
   assert.equal(await profilePage.locator("#profile-editor-city").count(),0,"Residence city belongs with residence country, not contacts");
@@ -5969,10 +5983,30 @@ try{
   await profilePage.locator(".vatra-profile-editor-save-001").click();
   await profilePage.waitForFunction(()=>[...document.querySelectorAll(".vatra-toast-item--success.is-visible")].some(el=>/Зміни збережено|Changes saved/.test(el.textContent)));
   assert.equal(await profilePage.locator("#profile-editor-short_bio").inputValue(),"Тестова інформація");
-  for(const [key,values] of [["life_priorities",["Родина та діти","Здоров’я"]],["important_in_people",["Доброта та чесність","Вірність та надійність"]]]){
+  for(const [key,value] of [["life_priorities","Здоров’я"],["important_in_people","Вірність та надійність"]]){
    const stored=await profilePage.evaluate(key=>window.__profileDetailRows.find(row=>row.field_key===key)?.field_value,key);
-   assert.deepEqual(stored?.split(", "),values,"Multiple values are saved in the existing field format");
+   assert.equal(stored,value,"Only the last selected value is saved");
   }
+  await profilePage.locator('.profile-editor-nav-link[data-group="education"]').click();
+  const educationTabs=profilePage.locator(".vatra-profile-editor-education-tab-001");
+  assert.equal(await educationTabs.count(),2);
+  assert.equal(await educationTabs.first().getAttribute("aria-pressed"),"true");
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.equal(await profilePage.locator("#profile-editor-school").isVisible(),true);
+  assert.equal(await profilePage.locator("#profile-editor-university").count(),0);
+  await profilePage.locator("#profile-editor-school").fill("Temporary school");
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await educationTabs.last().click();
+  assert.equal(await educationTabs.last().getAttribute("aria-pressed"),"true");
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.equal(await profilePage.locator("#profile-editor-university").isVisible(),true);
+  assert.equal(await profilePage.locator("#profile-editor-school").count(),0);
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await educationTabs.first().click();
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.notEqual(await profilePage.locator("#profile-editor-school").inputValue(),"Temporary school","Cancelled education draft must not persist");
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await profilePage.locator('.profile-editor-nav-link[data-group="profile"]').click();
   assert.equal(await profilePage.locator(".vatra-profile-editor-feedback-001").count(),0,
    "Profile editor must not construct a legacy feedback node");
    await profilePage.locator(".vatra-toast-item--success.is-visible").last().waitFor({state:"visible"});

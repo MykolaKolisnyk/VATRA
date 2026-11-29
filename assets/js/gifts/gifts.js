@@ -72,7 +72,7 @@ async function boot(){
   const requested=new URLSearchParams(location.search).get("member");
   targetId=validId(requested)?String(requested):id;
   const name=String(user.user_metadata?.first_name||user.user_metadata?.full_name||"VATRA").trim();
-  window.VATRA_AVATAR?.setHeader({email:user.email,name:name.split(/\s+/)[0].slice(0,28),
+  window.VATRA_AVATAR?.setHeader({email:user.email,name:name.split(/\s+/)[0].slice(0,28),fullName:([user.user_metadata?.first_name,user.user_metadata?.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim()).join(" ")||String(user.user_metadata?.full_name||"").trim()),
    initials:name.slice(0,1).toLocaleUpperCase(),id});
   window.VATRA_AVATAR?.applyRemembered(q("#feed-header-avatar"),user.email);
   for(const el of document.querySelectorAll("[data-social-uk]"))

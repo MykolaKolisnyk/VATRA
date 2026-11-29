@@ -1460,7 +1460,7 @@ for(const page of ["feed","profile","communities","club","notifications","friend
   page+": Messenger navigation and profile contact must share the same vector geometry");
 }
 assert.ok(!iconProfileMarkup.includes('id="profile-visitor-story"')&&!profileBehavior.includes("visitorStory")&&
- profileBehavior.includes("visitorHasStory()")&&profileBehavior.includes('avatarTrigger.addEventListener("pointerenter"')&&profileBehavior.includes('photoButton.addEventListener("click",()=>openMedia("avatar"))')&&memberCss.includes("inset:-6px;box-shadow:0 0 0 1px #dbe3ef"),
+ profileBehavior.includes("visitorHasStory()")&&profileBehavior.includes('avatarTrigger.addEventListener("pointerenter"')&&profileBehavior.includes('photoButton.addEventListener("click",()=>openMedia("avatar"))')&&memberCss.includes("inset:-3px;box-shadow:0 0 0 1px #dbe3ef"),
  "Visitor stories use the full avatar target and the same continuous ring as ordinary profiles, never a separate play badge");
 const postActionSource=await read("assets/js/posts/post-interactions.js");
 const photoActionSource=await read("assets/js/posts/post-media.js");
@@ -1695,7 +1695,8 @@ assert.ok(
  profileScript.includes("window.VATRA_PROFILE_SHOW_GIFTS=showGifts"),
  "Profile must fetch only four friends and three gifts initially, loading full lists on demand");
 const detailsModule=profileScript;
-assert.ok(detailsModule.includes('d.id="profile-editor-address-dialog"')&&detailsModule.includes('enhanceCityInput(city)')&&detailsModule.includes('key==="address"?"only_me":"friends"')&&detailsModule.includes('key==="address"?addressText(data.value)')&&detailsModule.includes('value=parts.join("\\n");refresh();update();finish();'),"Address must use a separate dialog and preserve field privacy");
+assert.ok(detailsModule.includes('recordFields.replaceChildren();\n   const trigger=recordTrigger;recordTrigger=null;')&&detailsModule.includes('if(!recordDialog.open&&recordSnapshot)cancelRecord();')&&detailsModule.includes('if(save.disabled||recordDialog.open)return;'),"Profile record dialogs must release detached controls, ignore stale close events and prevent reopening during save");
+assert.ok(detailsModule.includes('d.id="profile-editor-address-dialog"')&&detailsModule.includes('enhanceCityInput(city)')&&detailsModule.includes('["address","military_service","political_views","worldview"].includes(key)?"only_me":"friends"')&&detailsModule.includes('key==="address"?addressText(data.value)')&&detailsModule.includes('value=parts.join("\\n");refresh();update();finish();'),"Address must use a separate dialog and preserve field privacy");
 
 const summarySource=profileScript.slice(profileScript.indexOf(" const canViewProfileField="),profileScript.indexOf(" function prepare({client,ownId,targetId,isMine})"));
 const {canViewProfileField,profileSummaryKeys}=new Function(summarySource+"return {canViewProfileField,profileSummaryKeys};")();
@@ -1815,7 +1816,7 @@ assert.ok(
  detailsModule.includes('paragraph.hidden=!bio') &&
  detailsModule.includes('more.hidden=!additional.length&&!hasLongPreview') &&
  !detailsModule.includes('vatra-profile-detail-audience-') &&
- detailsModule.includes('lab.htmlFor=multiChoiceKeys.has(key)?inputId+"-0":inputId') &&
+ detailsModule.includes('lab.htmlFor=inputId')&&detailsModule.includes('const singlePriorityKeys=new Set(["life_priorities","important_in_people"])')&&detailsModule.includes('if(singlePriorityKeys.has(key))legacy.disabled=true') &&
  !detailsModule.includes('lab.prepend(svg(fieldIcons[key]') &&
  memberCss.includes('body.profile-page.feed-page:not(.community-page) .profile-info{') &&
  memberCss.includes('grid-template-columns:minmax(0,38%) minmax(0,1fr)'),

@@ -2818,9 +2818,9 @@ body.feed-page .vatra-picker-loading-001,body.feed-page .vatra-picker-retry-001{
 
 
 body.feed-page .ui-vatra-account-profile-group-001 > .vatra-account-manage-001{
- display:flex;align-items:center;justify-content:flex-start;gap:8px;
- box-sizing:border-box;width:100%;margin:0;padding:10px 14px;min-height:47px;color:#334761;border:0;border-radius:10px;
- background:transparent;text-decoration:none
+ display:flex;align-items:center;justify-content:center;gap:6px;
+ box-sizing:border-box;width:100%;margin:0;padding:8px;min-height:42px;color:#334761;border:1px solid currentColor;border-radius:12px;
+ background:transparent;text-decoration:none;text-align:center
 }
 body.feed-page .ui-vatra-account-profile-group-001 > .vatra-account-manage-001:hover{background:#eff4ff}
 body.feed-page .ui-vatra-account-profile-group-001 > .vatra-account-manage-001 > .ui-vatra-account-id-brand-001{
@@ -3469,7 +3469,7 @@ body.feed-page .vatra-album-photo-loading-001[hidden]{display:none!important}
 body.feed-page .feed-story-preview .vatra-feed-story-live-body-001:empty{display:none}
 @media(max-width:600px){body.feed-page .feed-story-preview .vatra-feed-story-live-body-001{padding-bottom:70px;font-size:12px}}
 
-body.feed-page .ui-vatra-account-profile-group-001{display:grid;gap:0;padding:6px 0 10px;border-bottom:1px solid #e7edf5;margin-bottom:5px}
+body.feed-page .ui-vatra-account-profile-group-001{display:grid;gap:8px;padding:10px 6px 14px;border-bottom:1px solid #e7edf5;margin-bottom:5px}
 body.feed-page .ui-vatra-account-profile-group-001 .feed-account-profile{display:flex;align-items:center;gap:14px;box-sizing:border-box;width:100%;min-height:47px;padding:10px 14px;color:#334761;font:700 15px/1.4 Onest,system-ui,sans-serif}
 body.feed-page .ui-vatra-account-profile-group-001 .feed-account-profile svg{width:21px;height:21px;flex:0 0 21px;color:#637da3}
 body.feed-page .ui-vatra-account-profile-group-001>a:focus-visible{outline:2px solid #9dbaf2;outline-offset:-2px}
@@ -3553,7 +3553,8 @@ body.feed-page:not(.profile-page):not(.community-page) .ui-feed-reading-lane-001
 @media(min-width:951px){
  body.feed-page:not(.profile-page):not(.community-page) .feed-main{grid-template-rows:auto!important;align-items:start!important;align-content:start!important}
  body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-reading-lane-001{display:flex;flex-direction:column;gap:var(--vatra-content-card-gap,16px);grid-column:1;grid-row:1;min-width:0;align-self:start}
- body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-right-rail-001{grid-column:2;grid-row:1!important;align-self:start;position:sticky;top:calc(61px + var(--vatra-content-card-gap,16px));max-height:calc(100dvh - 61px - 2 * var(--vatra-content-card-gap,16px));overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+ body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-right-rail-001{grid-column:2;grid-row:1!important;align-self:start;position:sticky;top:calc(61px + var(--vatra-content-card-gap,16px));max-height:calc(100dvh - 61px - 2 * var(--vatra-content-card-gap,16px));overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:none}
+ body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-right-rail-001::-webkit-scrollbar{display:none}
  body.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-right-rail-001 > *{flex-shrink:0}
 }
 @media(min-width:1201px){
@@ -3574,3 +3575,11 @@ body.feed-page .vatra-create-menu-item-001{display:flex;align-items:center;gap:1
 body.feed-page .vatra-create-menu-item-001:hover,body.feed-page .vatra-create-menu-item-001:focus-visible{background:#f1f5ff;color:var(--blue)}
 body.feed-page .vatra-create-menu-item-001 svg{width:20px;height:20px;flex:none;color:var(--blue)}
 @media(prefers-reduced-motion:reduce){body.feed-page .vatra-create-menu-trigger-001 .ui-create-menu-chevron-001{transition:none}}
+
+body.feed-page:not(.profile-page):not(.community-page) .feed-post-card .feed-post-avatar.has-active-story{box-shadow:0 0 0 1px var(--vatra-card-background,#fff),0 0 0 3px #655be4}
+
+body.feed-page .ui-vatra-account-profile-group-001 .vatra-account-panel-identity-001{flex-direction:column;justify-content:center;gap:9px;padding:12px 8px 8px;text-align:center;border-radius:14px;color:inherit}
+body.feed-page .vatra-account-panel-identity-001 > svg,
+body.feed-page .vatra-account-panel-identity-001 > .vatra-account-profile-label-001{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body.feed-page .ui-vatra-account-panel-avatar-001{display:grid;place-items:center;flex:none;width:68px;height:68px;border-radius:50%;background-color:#eaf1ff;background-size:cover;background-position:center;background-repeat:no-repeat;color:#426cbb;font:700 24px/1 Onest,system-ui,sans-serif}
+body.feed-page .vatra-account-panel-name-001{max-width:100%;overflow-wrap:anywhere;font:720 17px/1.35 Onest,system-ui,sans-serif}

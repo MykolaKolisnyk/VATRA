@@ -148,11 +148,11 @@
  };
  const citiesForCountry=code=>countryCodes.includes(code)?countryCities[code]:[];
 
- const multiChoiceKeys=new Set(["life_priorities","important_in_people"]);
+ const singlePriorityKeys=new Set(["life_priorities","important_in_people"]);
  const splitChoices=value=>[...new Set(String(value||"").split(/[,;\n]+/).map(part=>part.trim()).filter(Boolean))];
  const choiceLabel=(key,value)=>{
   const label=part=>{const match=choices[key]?.find(pair=>pair.includes(part));return match?tr(match[0],match[1]):part;};
-  return multiChoiceKeys.has(key)?splitChoices(value).map(label).join(", "):label(value);
+  return singlePriorityKeys.has(key)?splitChoices(value).map(label).join(", "):label(value);
  };
  const audiences=[
   ["public","Для всіх","Everyone"],
@@ -504,7 +504,7 @@
     "Each piece of information has its own visibility.")));
   sidebar.append(menu,navFoot);layout.append(primary,sidebar);
   workspace.append(layout);main.append(workspace);
-  let selected="profile";
+  let selected="profile",educationSection="school";
   const normalizedField=item=>({value:String(item?.value||"").trim(),visibility:item?.visibility||"friends"});
   const changedField=(next,previous)=>{
    const a=normalizedField(next),b=normalizedField(previous);
@@ -541,18 +541,25 @@
   const recordCancel=make("button","vatra-profile-editor-record-cancel-001",tr("Скасувати","Cancel"));recordCancel.type="button";
   const recordSave=make("button","vatra-profile-editor-record-save-001",tr("Зберегти","Save"));recordSave.type="submit";
   recordFoot.append(recordCancel,recordSave);recordForm.append(recordHead,recordFields,recordFoot);recordDialog.append(recordForm);document.body.append(recordDialog);
-  let recordSnapshot=null;
+  let recordSnapshot=null,recordTrigger=null;
+  const releaseRecord=()=>{
+   recordSnapshot=null;
+   if(recordDialog.open)recordDialog.close();
+   recordFields.replaceChildren();
+   const trigger=recordTrigger;recordTrigger=null;
+   if(trigger?.isConnected)trigger.focus({preventScroll:true});
+  };
   const cancelRecord=()=>{
    closeEditorMenu();
    if(recordSnapshot)for(const [key,value] of recordSnapshot){if(value)draft.set(key,value);else draft.delete(key);}
-   recordSnapshot=null;if(recordDialog.open)recordDialog.close();
+   releaseRecord();
   };
   recordClose.addEventListener("click",cancelRecord);recordCancel.addEventListener("click",cancelRecord);
   recordDialog.addEventListener("cancel",event=>{event.preventDefault();cancelRecord();});
   recordDialog.addEventListener("click",event=>{if(event.target===recordDialog)cancelRecord();});
-  recordDialog.addEventListener("close",()=>{if(recordSnapshot)cancelRecord();});
+  recordDialog.addEventListener("close",()=>{if(!recordDialog.open&&recordSnapshot)cancelRecord();});
   recordForm.addEventListener("submit",event=>{
-   event.preventDefault();closeEditorMenu();recordSnapshot=null;recordDialog.close();showGroup(selected);form.requestSubmit(save);
+   event.preventDefault();if(save.disabled)return;closeEditorMenu();releaseRecord();showGroup(selected);fields.querySelector(".vatra-profile-editor-record-open-001")?.focus({preventScroll:true});form.requestSubmit(save);
   });
   let editorMenu=null,editorMenuSerial=0;
   const menuArrow=()=>{
@@ -759,7 +766,7 @@
    const row=make("div","profile-editor-field ui-profile-editor-field-"+key);
    row.dataset.long=kind==="long"?"true":"false";
    const lab=make(isSettlement(key)?"button":"label","vatra-profile-editor-label-"+key,tr(uk,en));
-   const current=draft.get(key)||{value:"",visibility:key==="address"?"only_me":"friends"};
+   const current=draft.get(key)||{value:"",visibility:["address","military_service","political_views","worldview"].includes(key)?"only_me":"friends"};
    const selectBox=make("select","ui-profile-editor-visibility-"+key);
    selectBox.id="profile-editor-visibility-"+key;
    selectBox.setAttribute("aria-label",tr("Видимість поля: ","Visibility of field: ")+tr(uk,en));
@@ -800,23 +807,6 @@
      for(const input of [city,street,name])input.addEventListener("input",()=>{city.setCustomValidity("");street.setCustomValidity("");});
      foot.append(cancel,commit);form.append(head,body,foot);d.append(form);document.body.append(d);d.showModal();city.focus();
     });
-   }else if(multiChoiceKeys.has(key)){
-    const selected=new Set(splitChoices(current.value).map(value=>choices[key].find(pair=>pair.includes(value))?.[0]||value));
-    const list=make("div","ui-profile-editor-multi-choice-001");list.id=inputId;list.setAttribute("role","group");list.setAttribute("aria-label",tr(uk,en));
-    lab.id=inputId+"-label";list.setAttribute("aria-labelledby",lab.id);
-    const options=[...choices[key],...[...selected].filter(value=>!choices[key].some(pair=>pair[0]===value)).map(value=>[value,value])];
-    readValue=()=>[...selected].join(", ");
-    for(const [index,pair] of options.entries()){
-     const option=make("label","vatra-profile-editor-multi-option-001");
-     const check=make("input","ui-profile-editor-multi-check-001");check.type="checkbox";check.id=inputId+"-"+index;check.value=pair[0];check.checked=selected.has(pair[0]);
-     option.append(check,make("span","vatra-profile-editor-multi-label-001",lang(pair)));
-     check.addEventListener("change",()=>{
-      if(check.checked)selected.add(pair[0]);else selected.delete(pair[0]);
-      if(readValue().length>1000){selected.delete(pair[0]);check.checked=false;}
-      update();
-     });list.append(option);
-    }
-    control.append(list);
    }else if(key==="languages"){
     const {standardLanguageNames,languageValue,languages}=getLanguageCatalog();
     const selectedLanguages=[...new Set(current.value.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean).map(value=>languageCodes.includes(value.toLowerCase())?languageValue(value.toLowerCase())||value:value))];
@@ -873,7 +863,11 @@
     if(menu){
      input.append(opt("",tr("Не вибрано","Not selected")));
      for(const pair of menu)input.append(opt(pair[0],key==="country"?pair[1]:lang(pair)));
-     if(key!=="country"&&selectedValue&&!menu.some(pair=>pair[0]===selectedValue))input.append(opt(selectedValue,key==="relationship"?relationshipLabel(selectedValue,profileGender):choiceLabel(key,selectedValue)));
+     if(key!=="country"&&selectedValue&&!menu.some(pair=>pair[0]===selectedValue)){
+      const legacy=opt(selectedValue,key==="relationship"?relationshipLabel(selectedValue,profileGender):choiceLabel(key,selectedValue));
+      if(singlePriorityKeys.has(key))legacy.disabled=true;
+      input.append(legacy);
+     }
     }else{
      if(kind==="long")input.rows=3;
      else input.type=["mobile_phone","additional_phone"].includes(key)?"tel":"text";
@@ -912,7 +906,7 @@
      control.append(input);input.addEventListener(menu?"change":"input",()=>update());
     if(menu)enhanceEditorSelect(input);else if(key==="city")enhanceCityInput(input);
    }
-   if(!settlementType)lab.htmlFor=multiChoiceKeys.has(key)?inputId+"-0":inputId;
+   if(!settlementType)lab.htmlFor=inputId;
    const labelGroup=make("div","ui-profile-editor-field-label-group-001");labelGroup.append(lab);
    if(settlementType){
     labelGroup.append(settlementType);
@@ -978,7 +972,27 @@
    }
    if(["education","career","military"].includes(id)){
     const info=make("div","ui-profile-editor-records-001");
-    const values=group.fields.filter(field=>String(draft.get(field[0])?.value||"").trim());
+    let recordGroup=group.fields;
+    let addTitle=tr("Додати інформацію","Add details");
+    if(id==="education"){
+     const tabs=make("div","ui-profile-editor-education-tabs-001");
+     tabs.setAttribute("role","group");tabs.setAttribute("aria-label",lang(group.label));
+     const options=[
+      ["school",tr("Середня та додаткова освіта","Secondary and additional education")],
+      ["university",tr("Вища освіта","Higher education")]
+     ];
+     for(const [key,label] of options){
+      const tab=make("button","vatra-profile-editor-education-tab-001",label);
+      tab.type="button";tab.setAttribute("aria-pressed",String(educationSection===key));
+      tab.addEventListener("click",()=>{if(educationSection!==key){educationSection=key;showGroup(id);fields.querySelector('[aria-pressed="true"].vatra-profile-editor-education-tab-001')?.focus();}});
+      tabs.append(tab);
+     }
+     info.append(tabs);
+     recordGroup=group.fields.filter(field=>educationSection==="university"?field[0]==="university":field[0]!=="university");
+     addTitle=educationSection==="university"?tr("Додати виш","Add a university"):tr("Додати навчальний заклад","Add an educational institution");
+    }else if(id==="career")addTitle=tr("Додати місце роботи","Add a workplace");
+    else if(id==="military")addTitle=tr("Додати інформацію про службу","Add service information");
+    const values=recordGroup.filter(field=>String(draft.get(field[0])?.value||"").trim());
     if(values.length){
      for(const field of values){
       const row=make("div","ui-profile-editor-record-summary-"+field[0]);
@@ -988,10 +1002,12 @@
     }else info.append(make("p","vatra-profile-editor-record-empty-001",tr("Інформацію ще не додано.","No information added yet.")));
     const edit=make("button","vatra-profile-editor-record-open-001",values.length?tr("Редагувати","Edit"):tr("Додати","Add"));edit.type="button";
     edit.addEventListener("click",()=>{
-     recordTitle.textContent=values.length?tr("Редагувати інформацію","Edit details"):tr("Додати інформацію","Add details");
+     if(save.disabled||recordDialog.open)return;
+     recordTrigger=edit;
+     recordTitle.textContent=values.length?tr("Редагувати інформацію","Edit details"):addTitle;
      recordFields.replaceChildren();
-     recordSnapshot=new Map(group.fields.map(field=>[field[0],draft.has(field[0])?{...draft.get(field[0])}:null]));
-     for(const field of group.fields)buildField(field,recordFields);
+     recordSnapshot=new Map(recordGroup.map(field=>[field[0],draft.has(field[0])?{...draft.get(field[0])}:null]));
+     for(const field of recordGroup)buildField(field,recordFields);
      recordDialog.showModal();
     });
     info.append(edit);fields.append(info);
@@ -1005,7 +1021,7 @@
   form.addEventListener("submit",async event=>{
    event.preventDefault();closeEditorMenu();if(save.disabled)return;
    for(const [key,uk,en,kind] of groups.flatMap(group=>group.fields)){
-    if(key==="address"||key==="country"||key==="relationship"||key==="languages"||choices[key]||multiChoiceKeys.has(key))continue;
+    if(key==="address"||key==="country"||key==="relationship"||key==="languages"||choices[key])continue;
     const value=normalizedField(draft.get(key)).value,previous=normalizedField(saved.get(key)).value,limit=profileFieldLimit(key,kind);
     if(value!==previous&&value.length>limit){note(tr(uk,en)+": "+value.length+" / "+limit);return;}
    }
@@ -2670,7 +2686,9 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
  const galleryDates=new Map();
  const photoContent=q("#profile-photo-content"),photoCanvas=q("#profile-photo-canvas");
  const photoFooter=q("#profile-photo-footer"),footerShare=q("#profile-photo-footer-share");
- const footerMore=q("#profile-photo-footer-more");
+ const footerMore=q("#profile-photo-footer-more"),moreWrap=footerMore.parentElement;
+ const footerDownload=q("#profile-photo-footer-download"),footerEdit=q("#profile-photo-footer-edit");
+ const footerActions=moreWrap.parentElement;
  const footerReport=q("#profile-photo-report");
  const footerMenu=q("#profile-photo-footer-menu"),originalLink=q("#profile-photo-original");
  const setCurrent=q("#profile-photo-set-current"),tagMarkers=q("#profile-photo-tag-markers");
@@ -2702,6 +2720,32 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
  mediaDialog.addEventListener("click",event=>{if(!event.target.closest?.(".ui-profile-photo-more-wrap-001"))closeMore();});
  footerShare.addEventListener("click",()=>{closeMore();q("#profile-photo-share").click();});
  originalLink.addEventListener("click",closeMore);
+ let avatarSourceBusy=false;
+ async function useSelectedAvatarSource(edit=false){
+  if(avatarSourceBusy||!canViewPhoto||!mediaDialog.open||pendingAvatarUndo||(edit&&!canEdit))return;
+  const path=gallery[galleryIndex],ticket=galleryEpoch;
+  if(!path||!getPublicPath(path,"avatar"))return;
+  avatarSourceBusy=true;footerDownload.disabled=footerEdit.disabled=true;closeMore();
+  try{
+   const storage=client.storage.from("avatars"),source=path.replace(/\.(jpe?g|png|webp)$/i,"-original.$1");
+   let result=await storage.download(source);
+   if(result.error&&(String(result.error.status||result.error.statusCode||"")==="404"||/not found|does not exist|No such file/i.test(String(result.error.message||""))))result=await storage.download(path);
+   if(result.error||!(result.data instanceof Blob))throw result.error||Error("Photo unavailable");
+   if(!mediaDialog.open||galleryEpoch!==ticket||gallery[galleryIndex]!==path||!canViewPhoto)return;
+   if(edit){
+    if(!canEdit)return;
+    const blob=fileTypes[result.data.type]?result.data:new Blob([result.data],{type:avatarType(path)});
+    mediaDialog.close();await window.VATRA_USE_PHOTO_AS_AVATAR?.(blob);
+   }else{
+    const url=URL.createObjectURL(result.data),link=node("a","vatra-profile-photo-download-link-001");
+    link.href=url;link.download=path.split("/").pop()||"photo.jpg";document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),20000);
+   }
+  }catch(_){status(t("Не вдалося завантажити фотографію.","Could not download photo."),true);}
+  finally{avatarSourceBusy=false;footerDownload.disabled=footerEdit.disabled=false;}
+ }
+ footerDownload.addEventListener("click",()=>void useSelectedAvatarSource());
+ footerEdit.addEventListener("click",()=>void useSelectedAvatarSource(true));
  footerReport.addEventListener("click",()=>{
   closeMore();
   if(isMine||locked||!mediaDialog.open)return;
@@ -3199,14 +3243,17 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   prevPhoto.hidden=nextPhoto.hidden=gallery.length<2;
   prevPhoto.disabled=galleryIndex===0;nextPhoto.disabled=galleryIndex>=gallery.length-1;
   galleryToolbar.hidden=false;
-  galleryCount.textContent=gallery.length===1?photoTitle:
-   photoTitle+" "+(galleryIndex+1)+t(" із "," of ")+gallery.length;
+  galleryCount.textContent=photoTitle;
   galleryDelete.hidden=!canEdit;
   footerReport.hidden=isMine||locked;
-  setCurrent.hidden=!canEdit||current||!mediaDialog.dataset.fromPhotos;
-  footerShare.hidden=isMine;q("#profile-photo-share").hidden=isMine;
-  footerShare.textContent=t("Поділитися","Share");
-  footerReport.textContent=t("Поскаржитися на фото","Report photo");
+  setCurrent.hidden=true;
+  footerShare.hidden=true;q("#profile-photo-share").hidden=isMine;
+  moreWrap.hidden=!canEdit;footerEdit.hidden=!canEdit;footerDownload.hidden=locked;
+  if(canEdit){footerMenu.append(footerEdit,originalLink);originalLink.setAttribute("role","menuitem");}
+  else{footerActions.append(footerReport,originalLink);originalLink.removeAttribute("role");footerReport.removeAttribute("role");}
+  footerDownload.textContent=t("Завантажити","Download");
+  footerEdit.textContent=t("Фоторедактор","Photo editor");
+  footerReport.textContent=t("Поскаржитися","Report");
   galleryDelete.textContent=t("Видалити","Delete");
   footerMore.firstChild.textContent=t("Більше ","More ");
   setCurrent.textContent=t("Зробити фотографією профілю","Make profile photo");
@@ -3904,7 +3951,7 @@ async function start(){
    try{window.VATRA_NOTIFICATIONS?.start(client,ownId);}catch(_){}
   }
   const headerName=Array.from((typeof metadata.first_name==="string"&&metadata.first_name.trim()?metadata.first_name.trim():cleanOwnName.trim().split(/\s+/)[0])||"VATRA").slice(0,28).join("");
-  window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,initials:ownAvatar,id:ownId});
+  window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,fullName:cleanOwnName,initials:ownAvatar,id:ownId});
   setMenuLink(ownId);
 
   window.VATRA_AVATAR?.applyRemembered(q("#feed-header-avatar"),user.email);
