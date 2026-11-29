@@ -272,3 +272,4 @@ assert.ok(postMedia.includes('authorName.split(/\\s+/)[0]')&&postMedia.includes(
 }
 
 assert.ok(postMedia.includes("finish(image);"),"Ready photos and controls must not wait for asynchronous matte detection");
+assert.ok(albums.includes('photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoMore,photoOriginal)')&&albums.includes('photoMore.hidden=!isMine;photoOriginal.hidden=isMine')&&albums.includes('const url=await signedUrl(row.media_path)')&&albums.includes('signatureGeneration!==generation')&&postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&postMedia.includes('const href=await signed(client,"image",item.media_path)')&&postMedia.includes('state.version!==version'),"Photo gallery original actions must use authorized signing and guard stale viewer state");
