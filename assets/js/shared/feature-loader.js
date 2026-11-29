@@ -11,7 +11,7 @@ const features=Object.freeze({
  "profile-gallery":{js:"assets/js/profile/profile-gallery.js?rev=fc8eb43544c574ce6a1e9b3b38d1ce6877fdb9f1",key:"VATRA_PROFILE_GALLERY"},
  "cover-editor":{js:"assets/js/profile/profile-cover-editor.js?rev=2e235c801a28160a7cd594ef8a201fe1c26eebdf",key:"VATRA_PROFILE_COVER_EDITOR"},
  "avatar-editor":{js:"assets/js/profile/profile-avatar-editor.js?rev=b87e84cf18cc7efc4b876ed2177825579afe723a",key:"VATRA_PROFILE_AVATAR_EDITOR"},
- "photo-editor":{css:"assets/css/profile/photo-editor.css?rev=05c4630d4c372ce7640b4a75cc345f0c2e78314c",js:"assets/js/profile/photo-editor.js?rev=59a3f725100e9d3746baba14dcc5d0341eb6dbe1",key:"VATRA_PHOTO_EDITOR"},
+ "photo-editor":{css:"assets/css/profile/photo-editor.css?rev=73080d627798ab91f57bc37d7c561c9e3521c2d0",js:"assets/js/profile/photo-editor.js?rev=6c4d77c695aa352d19e34ec1aa473d3659762c4c",key:"VATRA_PHOTO_EDITOR"},
  "cover-viewer":{js:"assets/js/profile/profile-cover-viewer.js?rev=76c58fa2ec10543ad3e015b57a4b53b4037b78ca",key:"VATRA_PROFILE_COVER_VIEWER"},
  "story-views":{js:"assets/js/stories/story-views.js?rev=e74a77af06a8c4c1685ab1f570ab58f1da8feb46",key:"VATRA_STORY_VIEWS"},
  "story-progress":{js:"assets/js/stories/story-view-progress.js?rev=4eecaf29fe36b12c09594a23c07a5b724b05ee02",key:"VATRA_STORY_PROGRESS"},
