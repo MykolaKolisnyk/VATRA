@@ -277,7 +277,8 @@ assert.ok(albums.includes('photoBottom.append(photoCaption,photoShare,photoDelet
 assert.ok(postMedia.includes("function configurePhotoFooter(")&&postMedia.includes("photoActionGeneration")&&postMedia.includes("sourceMenu&&kind!==\"image\"")&&postMedia.includes("VATRA_POST_INTERACTIONS.editPhoto"),"Photo viewer must have a dedicated owner menu, current-photo guard and actual editor handoff");
 
 {
- const source=postMedia.slice(postMedia.indexOf(" function photoReportPayload("),postMedia.indexOf(" function openPhotoReport("));
+ const report=await read("assets/js/shared/report.js");
+ const source=report.slice(report.indexOf(" function photoReportPayload("),report.indexOf("function ensureDialog("));
  const context={};runInNewContext('const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id||""));const name=(path,kind,id)=>path.startsWith(id+"/posts/")&&path.endsWith(".jpg");'+source+";globalThis.payload=photoReportPayload;",context);
  const uuid="10000000-0000-0000-0000-000000000001",photoId="20000000-0000-0000-0000-000000000001",file="00000000-0000-4000-8000-000000000001.jpg";
  const target={type:"post",owner:"101",viewer:"102",postId:uuid,path:"101/posts/"+file};
@@ -288,5 +289,5 @@ assert.ok(postMedia.includes("function configurePhotoFooter(")&&postMedia.includ
  assert.equal(context.payload(albumTarget,"Spam").album_photo_id,photoId);
  assert.equal(context.payload({...albumTarget,path:"102/albums/"+uuid+"/"+file},"Spam"),null);
  assert.equal(context.payload({type:"album",owner:"101",viewer:"102",albumId:uuid},"Spam").category,"specific_album");
- assert.ok(postMedia.includes('client.from("profile_reports").insert(payload)')&&postMedia.includes('vatra-post-media-report-001')&&albums.includes('vatra-album-viewer-report-001')&&albums.includes('vatra-album-report-001')&&albums.includes('type:"album-photo"'),"Every visitor photo viewer and album must use the real shared report form");
+ assert.ok(report.includes('client.from("profile_reports").insert(data)')&&postMedia.includes('vatra-post-media-report-001')&&albums.includes('vatra-album-viewer-report-001')&&albums.includes('vatra-album-report-001')&&albums.includes('type:"album-photo"'),"Every visitor photo viewer and album must use the real shared report form");
 }

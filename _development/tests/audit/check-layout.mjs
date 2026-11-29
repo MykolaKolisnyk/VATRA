@@ -1227,7 +1227,7 @@ assert.ok((profileMarkup.match(/data-profile-tab="/g)||[]).length===8&&
  profileMarkup.includes('id="profile-gifts-preview"')&&
  profileMarkup.includes('id="profile-tab-clips"')&&
  profileMarkup.includes('id="profile-tab-communities"')&&
- profileMarkup.includes('id="profile-report-dialog"')&&
+ (await read("assets/js/shared/report.js")).includes('profile-report-dialog')&&
  profileMarkup.includes('id="profile-report-open"')&&
  profileMarkup.includes('id="profile-friend-button"')&&
  !profileMarkup.includes('id="profile-message-button"')&&
@@ -2011,7 +2011,7 @@ assert.ok(
  renamedLikerAndReports.includes("insert into public.post_like_members(")&&
  renamedLikerAndReports.includes("CREATE VIEW public.vatra_profile_reports WITH (security_invoker = true)")&&
  renamedLikerAndReports.includes("GRANT INSERT ON TABLE public.vatra_profile_reports TO authenticated;")&&
- profileScript.includes('client.from("profile_reports").insert(')&&
+ (await read("assets/js/shared/report.js")).includes('client.from("profile_reports").insert(')&&
  !profileScript.includes('client.from("vatra_profile_reports")'),
  "Profile reports and public like membership tables must retain RLS and legacy client write support");
 
@@ -2458,8 +2458,8 @@ const photoReportMigration=await read("_development/supabase/migrations/20261121
 const photoReportNotNull=await read("_development/supabase/migrations/20261121082718_require_path_for_specific_avatar_reports.sql");
 assert.ok(memberProfileMarkup.includes('id="profile-photo-report"')&&
  profileScript.includes('window.VATRA_REPORT_PROFILE_PHOTO=path')&&
- profileScript.includes('category="specific_photo"')&&
- profileScript.includes('photo_path:photoPath')&&
+ (await read("assets/js/shared/report.js")).includes('category:"specific_photo"')&&
+ (await read("assets/js/shared/report.js")).includes('photo_path:target.path')&&
  !memberProfileMarkup.includes('id="profile-photo-footer-tag"')&&
  !profileScript.includes('footerTag.addEventListener("click"')&&
  memberCss.includes('object-fit:contain')&&
@@ -2636,7 +2636,7 @@ assert.ok(landing.includes('class="vatra-home-link-08"')&&
 // Persistent regression: no duplicate stylesheet variants, and saved-login
 // navigation occupies the top action row rather than a trailing form row.
 const cssFiles=await assetFiles("assets/css",".css");
-assert.deepEqual(cssFiles.sort(),["albums/photo-albums.css","clips/clips.css","communities/communities.css","create-account/create-account.css","errors/maintenance.css","errors/not-found.css","errors/offline.css","feed/feed.css","friends/friends.css","gifts/gifts.css","legal/legal.css","log-in/log-in.css","marketplace/marketplace.css","media/vatra-player.css","onboarding/onboarding.css","posts/post-composer.css","profile/photo-editor.css","profile/profile.css","recovery/recovery.css","settings/settings.css","shared/base.css","shared/core.css","shared/external-links.css","shared/form-select.css","shared/guest-view.css","stories/story-editor.css","stories/story-viewer.css","verify/verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
+assert.deepEqual(cssFiles.sort(),["albums/photo-albums.css","clips/clips.css","communities/communities.css","create-account/create-account.css","errors/maintenance.css","errors/not-found.css","errors/offline.css","feed/feed.css","friends/friends.css","gifts/gifts.css","legal/legal.css","log-in/log-in.css","marketplace/marketplace.css","media/vatra-player.css","onboarding/onboarding.css","posts/post-composer.css","profile/photo-editor.css","profile/profile.css","recovery/recovery.css","settings/settings.css","shared/base.css","shared/core.css","shared/external-links.css","shared/form-select.css","shared/guest-view.css","shared/report.css","stories/story-editor.css","stories/story-viewer.css","verify/verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
 const javascriptFiles=await assetFiles("assets/js",".js");
 assert.ok(!javascriptFiles.includes("create-menu.js")&&!cssFiles.includes("create-menu.css"),"Create menu must be integrated into feed assets");
 for(const route of ["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"]){const markup=await read(route+".html");assert.ok(!markup.includes("assets/js/create-menu.js")&&!markup.includes("assets/css/create-menu.css"),route+" must not request deleted standalone menu assets");}
