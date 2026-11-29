@@ -346,3 +346,5 @@ console.log("VATRA album viewer: icon-only like and standalone empty comments si
  assert.ok(script.includes("async function refreshPhotoLists(){\n   endSelection();await loadAlbums();"),"Media mutations must refresh album summaries");
 }
 console.log("VATRA albums: no virtual avatar album, latest active album cover and stable lazy target verified.");
+
+assert.ok(script.includes('state.uploadMode="personal-edit"')&&script.includes('state.uploadMode="album-edit"')&&script.includes('await window.VATRA_FEATURES.load("photo-editor")')&&script.includes('if(!edited||!active())return;')&&script.indexOf('files=editedFiles;')<script.indexOf('const progressRows=showUploadBatch(files);')&&script.includes('generation===signatureGeneration')&&css.includes('.vatra-albums-edit-upload[hidden]'),"Edited album uploads must preserve fast upload, cancel before storage writes, enforce the session boundary and keep an individual button style");

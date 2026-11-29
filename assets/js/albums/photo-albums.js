@@ -71,10 +71,15 @@
   const create=addIcon(button("vatra-albums-primary-001",t("Створити альбом","Create album"),()=>editAlbum(null)),"plus");
   create.hidden=true;
   const uploadDirect=addIcon(button("vatra-albums-direct-upload-001",t("Додати фотографії","Add photos"),()=>{
-   state.uploadMode="personal";uploadInput.click();
+   if(state.busy||uploadDialog.open)return;state.uploadMode="personal";uploadInput.click();
   }),"upload");
   uploadDirect.hidden=!isMine;
-  tabs.append(postTab,albumTab);controls.append(tabs,uploadDirect,create);
+  const editUploadLabel=()=>t("Додати фотографії","Add photos")+" · "+t("Фоторедактор","Photo editor");
+  const uploadEdited=addIcon(button("vatra-albums-edit-upload",editUploadLabel(),()=>{
+   if(state.busy||uploadDialog.open)return;state.uploadMode="personal-edit";uploadInput.click();
+  }),"edit");
+  uploadEdited.hidden=!isMine;
+  tabs.append(postTab,albumTab);controls.append(tabs,uploadDirect,uploadEdited,create);
   postPane.append(gallery,empty,more,featured);
   albumPane.append(albumGrid);albumPane.hidden=true;
   section.prepend(controls,postPane,albumPane);
@@ -325,7 +330,7 @@
    albumTab.setAttribute("aria-pressed",String(which==="albums"));
    postPane.hidden=which!=="photos";albumPane.hidden=which!=="albums";
    create.hidden=!isMine||which!=="albums";
-   uploadDirect.hidden=!isMine||which!=="photos";
+   uploadDirect.hidden=uploadEdited.hidden=!isMine||which!=="photos";
    if(which==="archive"){void (async()=>{if(!state.loaded)await loadAlbums();if(state.tab==="archive"&&!archiveSection.hidden)await loadArchive();})();return;}
    if(which==="albums"){if(!state.loaded)void loadAlbums();else renderAlbumPane();}
    else if(!state.loaded)void loadAlbums();
@@ -1150,6 +1155,7 @@
    if(isMine){
     actions.append(addIcon(button("vatra-albums-icon-button-001",t("Редагувати","Edit"),()=>editAlbum(album)),"edit"),
      addIcon(button("vatra-albums-icon-button-001",t("Додати фотографії","Add photos"),()=>{state.uploadMode="album";uploadInput.click();}),"upload"),
+     addIcon(button("vatra-albums-icon-button-001 vatra-albums-detail-edit-upload",editUploadLabel(),()=>{if(state.busy||uploadDialog.open)return;state.uploadMode="album-edit";uploadInput.click();}),"edit"),
      addIcon(button("vatra-albums-icon-button-001",t("Вибрати фотографію","Select photo"),()=>void addExistingPhotos(album)),"image"),
      addIcon(button("vatra-albums-delete-button-001",t("Видалити альбом","Delete album"),()=>void removeAlbum(album)),"trash"));
    }
@@ -1417,14 +1423,36 @@
    return rows;
   }
   uploadInput.addEventListener("change",async()=>{
-   const direct=state.uploadMode==="personal";
-   const files=[...uploadInput.files||[]];uploadInput.value="";
-   if(!isMine||!validId(ownId)||!files.length||state.busy)return;
+   const mode=state.uploadMode,direct=mode==="personal"||mode==="personal-edit",edit=mode.endsWith("-edit");
+   const albumId=state.selected,generation=signatureGeneration;
+   const active=()=>generation===signatureGeneration&&signatureViewer===String(userId||"")&&section.isConnected;
+   let files=[...uploadInput.files||[]];uploadInput.value="";
+   state.uploadMode="album";
+   if(!isMine||!validId(ownId)||!files.length||state.busy||uploadDialog.open||!active())return;
    if(files.length>PHOTO_LIMIT){notify(t("За раз можна додати не більше 8 фотографій.","Choose up to 8 photos at a time."));return;}
    if(files.some(f=>!["image/jpeg","image/png","image/webp"].includes(f.type)||!f.size||f.size>MAX_SIZE)){
     notify(t("Потрібні JPG, PNG або WebP до 30 МБ.","Use JPG, PNG or WebP up to 30 MB."));return;
    }
-   state.busy=true;uploadDirect.disabled=true;let done=0,failed=0;
+   state.busy=true;uploadDirect.disabled=uploadEdited.disabled=true;
+   if(edit){
+    try{
+     const editor=await window.VATRA_FEATURES.load("photo-editor");
+     if(!active())return;
+     const editedFiles=[];
+     for(const file of files){
+      if(!active())return;
+      const edited=await editor.open(file,{t,continueLabel:t("Далі","Next")});
+      if(!edited||!active())return;
+      if(!["image/jpeg","image/png","image/webp"].includes(edited.type)||!edited.size||edited.size>MAX_SIZE)throw Error("Invalid edited photo");
+      editedFiles.push(edited);
+     }
+     files=editedFiles;
+    }catch(_){notify(t("Не вдалося додати фотографії.","Could not add photos."));return;}
+    finally{state.busy=false;uploadDirect.disabled=uploadEdited.disabled=false;}
+    if(!active())return;
+    state.busy=true;uploadDirect.disabled=uploadEdited.disabled=true;
+   }
+   let done=0,failed=0;
    const progressRows=showUploadBatch(files);
    const updateProgress=()=>{
     uploadBar.value=done+failed;
@@ -1432,9 +1460,11 @@
      t(" із "," of ")+files.length+(failed?t(" · помилок: "," · failed: ")+failed:"");
    };
    try{
-    const album=direct?await ensurePersonalAlbum():state.albums.find(a=>a.id===state.selected);
-    if(!album)throw Error("Album unavailable");
+    if(!active())throw Error("Session changed");
+    const album=direct?await ensurePersonalAlbum():state.albums.find(a=>a.id===albumId);
+    if(!album||!active())throw Error("Album unavailable");
     const uploadOne=async(file,index)=>{
+     if(!active())throw Error("Session changed");
      const status=progressRows[index];
      status.textContent=t("Завантажується…","Uploading…");
      const ext=file.type==="image/jpeg"?"jpg":file.type==="image/png"?"png":"webp";
@@ -1471,7 +1501,7 @@
     notify(t("Не вдалося додати фотографії.","Could not add photos."));
     if(!done){failed=Math.max(failed,files.length);updateProgress();}
    }finally{
-    state.busy=false;uploadDirect.disabled=false;state.uploadMode="album";
+    state.busy=false;uploadDirect.disabled=uploadEdited.disabled=false;state.uploadMode="album";
     uploadFinish.disabled=false;
     uploadFinish.textContent=t("Готово","Done");
    }
