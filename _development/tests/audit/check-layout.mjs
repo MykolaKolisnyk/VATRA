@@ -2396,7 +2396,10 @@ assert.ok(profileScript.includes('const originalPath=originalExt?')&&
  "Profile media keeps full originals separate from selected avatar and 2000x580 cover thumbnails");
 assert.ok(memberProfileMarkup.includes('id="profile-avatar-story-delete"')&&
  profileScript.includes('client.from("stories").delete()')&&
- profileScript.includes('deleteStoryButton.hidden=!hasStory||!isMine||!activeStory?.id;')&&
+ profileScript.includes('deleteStoryButton.hidden=true;')&&
+ profileScript.includes('storyMenu.hidden=storyViewerDelete.hidden=!canEdit||!activeStory.id;')&&
+ profileScript.includes('if(!canEdit||!activeStory?.id||deleteStoryButton.disabled)return;')&&
+ profileScript.includes('.eq("id",removingId).eq("author_vatra_id",ownId).select("id")')&&
  !profileScript.includes('remove([previous])')&&
  !sharedCss.includes('border-radius:0 14px 14px 14px'),
  "Only the owner deletes a story; previous profile photos are preserved");
