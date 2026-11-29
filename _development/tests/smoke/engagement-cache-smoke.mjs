@@ -10,7 +10,7 @@ const isolated=full.slice(start,end)+"\nglobalThis.cacheTest={prefetchEngagement
 // Card fallbacks for likes and comment/share counts must share the same
 // viewer-scoped snapshot rather than issue three/four independent reads.
 const hydrateStart=full.indexOf("  const hydrateLike=(retry=false)=>{");
-const hydrateEnd=full.indexOf("  if(!snapshot&&typeof IntersectionObserver",hydrateStart);
+const hydrateEnd=full.indexOf("  if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);",hydrateStart);
 const socialStart=full.indexOf("  async function refreshSocial(){");
 const socialEnd=full.indexOf("  if(snapshot){",socialStart);
 assert.ok(hydrateStart>=0&&hydrateEnd>hydrateStart&&socialStart>=0&&socialEnd>socialStart,
@@ -141,3 +141,23 @@ assert.ok(full.includes("const initialSnapshot=initialEngagement?Promise.resolve
  pending[3].resolve({data:[],error:null});await next;
 }
 console.log("VATRA engagement: targeted invalidation, response scope and copy isolation passed.");
+
+{
+ const source=full.slice(full.indexOf(" function observeEngagementOnce("),full.indexOf(" function createCommentPager("));
+ const observers=[],calls=[];
+ class IO{constructor(cb,opts){this.cb=cb;this.opts=opts;observers.push(this);}observe(target){this.target=target;}disconnect(){this.stopped=true;}}
+ const make=IO=>new Function("IntersectionObserver",source+"return observeEngagementOnce;")(IO);
+ const shell={isConnected:true},tasks=[()=>calls.push("save"),()=>calls.push("like"),()=>calls.push("social")];
+ make(IO)(shell,[]);assert.equal(observers.length,0,"Existing engagement snapshot needs no observer");
+ make(IO)(shell,tasks);assert.equal(observers.length,1,"One visibility observer for all missing counts and save status");
+ const observer=observers[0];
+ assert.equal(observer.opts.rootMargin,"220px");
+ observer.cb([{target:shell,isIntersecting:false}]);assert.equal(calls.length,0);
+ observer.cb([{target:{},isIntersecting:true}]);assert.equal(calls.length,0);
+ observer.cb([{target:shell,isIntersecting:true}]);observer.cb([{target:shell,isIntersecting:true}]);
+ assert.deepEqual(calls,["save","like","social"]);assert.ok(observer.stopped);
+ shell.isConnected=false;make(IO)(shell,tasks);
+ observers[1].cb([{target:shell,isIntersecting:true}]);assert.equal(calls.length,3);assert.ok(observers[1].stopped);
+ shell.isConnected=true;make(undefined)(shell,tasks);assert.equal(calls.length,6,"Without observers, hydrate immediately");
+}
+console.log("VATRA engagement: consolidated one-shot visibility observer passed.");
