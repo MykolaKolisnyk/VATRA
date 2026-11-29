@@ -38,6 +38,20 @@ for(const engine of [chromium,firefox,webkit]){
   assert.equal(await card.count(),0);
   await input.fill("https://example.com/after-dispose");
   assert.equal(await page.evaluate(()=>requests.length),3);
+  await page.evaluate(()=>{
+   const root=document.querySelector("#preview"),base="https://vatra.example/feed",body="https://example.com/article?utm_source=two";
+   const preview={url:body,title:"<img src=x>",description:"Stored description",image:"https://example.com/pixel"};
+   window.VATRA_EXTERNAL_LINKS={inspect:()=>({suspicious:true})};
+   if(VATRA_LINK_PREVIEW.mountPublished(root,{preview,body,base}))throw Error("Suspicious preview rendered");
+   window.VATRA_EXTERNAL_LINKS={inspect:()=>({suspicious:false})};
+   VATRA_LINK_PREVIEW.mountPublished(root,{preview,body,base});
+  });
+  const published=page.locator("a.vatra-link-preview-published");
+  assert.equal(await published.count(),1);
+  assert.equal(await published.getAttribute("href"),"https://example.com/article?utm_source=two");
+  assert.equal(await published.locator("img,script").count(),0);
+  assert.equal(await published.locator(".vatra-link-preview-title").textContent(),"<img src=x>");
+  assert.equal(await page.evaluate(()=>requests.length),3,"Published cards never refetch metadata");
  }finally{await browser.close();}
 }
 console.log("VATRA link preview UI: three engines, sanitized text, cache, dismiss, retry and teardown");
