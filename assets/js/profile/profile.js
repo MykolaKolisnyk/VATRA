@@ -1622,7 +1622,8 @@ function setupLazyProfileGallery(client,targetId,ownId,userId){
   selected.setAttribute("aria-busy","true");
   pending=window.VATRA_FEATURES.load("profile-gallery").then(gallery=>{
    gallery.mount({client,targetId,ownId,userId,q,node,t,home});
-   ready=true;
+   ready=true;observer.disconnect();
+   for(const tab of tabs)tab.removeEventListener("click",activate);
   }).catch(()=>{
    (window.VATRA_TOAST?.show||((message)=>(window.VATRA_PENDING_TOASTS??=[]).push([message,"error"])))
     (t("Не вдалося завантажити медіагалерею.","Could not load the media gallery."));
@@ -1631,9 +1632,10 @@ function setupLazyProfileGallery(client,targetId,ownId,userId){
    for(const tab of tabs)tab.removeAttribute("aria-busy");
   });
  }
+ const observer=new MutationObserver(activate);
  for(const tab of tabs){
   tab.addEventListener("click",activate);
-  new MutationObserver(activate).observe(tab,{attributes:true,attributeFilter:["aria-selected"]});
+  observer.observe(tab,{attributes:true,attributeFilter:["aria-selected"]});
  }
  activate();
 }
@@ -1663,9 +1665,12 @@ function setupLazyProfileAlbums(client,ownId,targetId,userId,isMine){
  let pending=null;
  function activate(){
   if(section.dataset.vatraAlbumsReady==="true"||pending)return;
-  pending=window.VATRA_FEATURES.load("albums").then(albums=>
-   albums.mount({client,targetId,ownId,isMine,userId})
-  ).catch(()=>{
+  pending=window.VATRA_FEATURES.load("albums").then(albums=>{
+   albums.mount({client,targetId,ownId,isMine,userId});
+   if(section.dataset.vatraAlbumsReady==="true"){
+    observer.disconnect();tab.removeEventListener("click",onSelection);
+   }
+  }).catch(()=>{
    (window.VATRA_TOAST?.show||((message)=>(window.VATRA_PENDING_TOASTS??=[]).push([message,"error"])))
     (t("Не вдалося завантажити фотографії.","Could not load photographs."));
   }).finally(()=>{pending=null;tab.removeAttribute("aria-busy");});
@@ -1674,9 +1679,10 @@ function setupLazyProfileAlbums(client,ownId,targetId,userId,isMine){
  function onSelection(){
   if(tab.getAttribute("aria-selected")==="true"||(isMine&&!archiveSection.hidden))activate();
  }
+ const observer=new MutationObserver(onSelection);
  tab.addEventListener("click",onSelection);
- new MutationObserver(onSelection).observe(tab,{attributes:true,attributeFilter:["aria-selected"]});
- if(isMine)new MutationObserver(onSelection).observe(archiveSection,{attributes:true,attributeFilter:["hidden"]});
+ observer.observe(tab,{attributes:true,attributeFilter:["aria-selected"]});
+ if(isMine)observer.observe(archiveSection,{attributes:true,attributeFilter:["hidden"]});
  const album=new URLSearchParams(location.search).get("album");
  if(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(String(album||"")))activate();
  else onSelection();

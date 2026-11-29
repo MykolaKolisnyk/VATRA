@@ -112,3 +112,5 @@ The worker caches only the known static asset categories and explicit offline-sh
 ## Profile editor startup
 
 The owner editor still creates its navigation shell during profile initialization, but no longer renders the first group's controls or starts its preview observers until the editor is opened. Closing after confirming any unsaved changes clears the fields and lets the existing detached-preview observer cleanup run. Country labels lazily reuse one Intl.DisplayNames region formatter per active locale, replacing it when locale changes. The profile hero uses the existing card radius token (16px). No access policy, field validation or translation changes.
+
+Profile media gallery and album bootstrap now use one MutationObserver each across their relevant tabs. After successful mounting (and the albums readiness marker), the bootstrap observer and click triggers are removed; the mounted feature retains its own lifecycle handlers. Failed loads retain retry triggers. This reduces redundant observation without changing media visibility or server access.

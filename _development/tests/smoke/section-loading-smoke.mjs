@@ -169,3 +169,61 @@ console.log("VATRA startup: authentication and localization overlap across signe
  assert.equal(requests.length,3);
 }
 console.log("VATRA account guard: single-flight, transient retry, normalized account ID and stale session isolation passed.");
+
+{
+ const profile=await readFile("assets/js/profile/profile.js","utf8");
+ const extract=(first,next)=>profile.slice(profile.indexOf("function "+first+"("),profile.indexOf("function "+next+"("));
+ function fixture(name){
+  const nodes=new Map(),observers=[],requests=[],mounts=[];
+  const q=selector=>{
+   if(!nodes.has(selector))nodes.set(selector,{
+    dataset:{},hidden:true,attributes:new Map(),listeners:new Map(),
+    getAttribute(key){return this.attributes.get(key)||null;},
+    setAttribute(key,value){this.attributes.set(key,value);},
+    removeAttribute(key){this.attributes.delete(key);},
+    addEventListener(key,fn){this.listeners.set(key,fn);},
+    removeEventListener(key,fn){if(this.listeners.get(key)===fn)this.listeners.delete(key);}
+   });
+   return nodes.get(selector);
+  };
+  class Observer{
+   constructor(fn){this.fn=fn;this.targets=[];this.disconnected=false;observers.push(this);}
+   observe(target){this.targets.push(target);}
+   disconnect(){this.disconnected=true;}
+  }
+  const window={VATRA_FEATURES:{load(key){assert.equal(key,name);return new Promise((resolve,reject)=>requests.push({resolve,reject}));}},VATRA_TOAST:{show(){}}};
+  const source=name==="profile-gallery"?extract("setupLazyProfileGallery","bindProfileStoryComposer"):extract("setupLazyProfileAlbums","bindPostComposer");
+  const fn=new Function("window","q","MutationObserver","node","t","home","location","URLSearchParams",source+"return "+(name==="profile-gallery"?"setupLazyProfileGallery":"setupLazyProfileAlbums")+";")(window,q,Observer,()=>{},x=>x,"https://example.com/VATRA/",{search:""},URLSearchParams);
+  const client={};
+  if(name==="profile-gallery")fn(client,"2","1","viewer");
+  else fn(client,"1","2","viewer",true);
+  const finish=()=>({mount(args){mounts.push(args);if(name==="albums")q("#profile-photos-section").dataset.vatraAlbumsReady="true";}});
+  return {q,observers,requests,mounts,finish};
+ }
+ for(const name of ["profile-gallery","albums"]){
+  const f=fixture(name),tab=f.q("#profile-tab-photos");
+  assert.equal(f.observers.length,1,"Only one bootstrap observer per feature");
+  assert.equal(f.observers[0].targets.length,name==="profile-gallery"?3:2);
+  assert.equal(f.requests.length,0,"Hidden feature must not load");
+  tab.setAttribute("aria-selected","true");
+  f.observers[0].fn();tab.listeners.get("click")();
+  assert.equal(f.requests.length,1,"Selection and click share one load");
+  f.requests[0].reject(Error("offline"));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.observers[0].disconnected,false,"Keep bootstrap triggers after failure");
+  assert.equal(tab.getAttribute("aria-busy"),null);
+  tab.listeners.get("click")();
+  assert.equal(f.requests.length,2,"Explicit retry remains available");
+  f.requests[1].resolve(f.finish());
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.mounts.length,1);
+  assert.equal(f.observers[0].disconnected,true);
+  assert.equal(tab.listeners.has("click"),false);
+  assert.equal(tab.getAttribute("aria-busy"),null);
+  if(name==="profile-gallery"){
+   assert.equal(f.q("#profile-tab-videos").listeners.has("click"),false);
+   assert.equal(f.q("#profile-tab-clips").listeners.has("click"),false);
+  }
+ }
+}
+console.log("VATRA profile lazy bootstrap: one observer, retry after failure and cleanup after mount passed.");
