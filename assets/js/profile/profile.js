@@ -2735,7 +2735,12 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
    if(edit){
     if(!canEdit)return;
     const blob=fileTypes[result.data.type]?result.data:new Blob([result.data],{type:avatarType(path)});
-    mediaDialog.close();await window.VATRA_USE_PHOTO_AS_AVATAR?.(blob);
+    const original=new File([blob],"profile-photo."+fileTypes[blob.type],{type:blob.type});
+    const editor=await window.VATRA_FEATURES.load("photo-editor");
+    if(!mediaDialog.open||galleryEpoch!==ticket||gallery[galleryIndex]!==path||!canEdit)return;
+    mediaDialog.close();
+    const edited=await editor.open(original,{t,continueLabel:t("Далі","Next")});
+    if(edited&&canEdit)await startAvatarEditor(edited,original);
    }else{
     const url=URL.createObjectURL(result.data),link=node("a","vatra-profile-photo-download-link-001");
     link.href=url;link.download=path.split("/").pop()||"photo.jpg";document.body.append(link);link.click();link.remove();
@@ -3844,7 +3849,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   }catch(_){status(cleared?t("Обкладинку прибрано з профілю, але не вдалося очистити файли.","Cover removed from the profile, but file cleanup failed."):t("Не вдалося видалити обкладинку.","Could not delete the cover."),true);}
   finally{uploading=false;coverChange.disabled=false;}
  };
- const startAvatarEditor=async file=>{
+ const startAvatarEditor=async (file,original=file)=>{
   if(!file||avatarFeaturePending||uploading||coverSourceLoading||coverFeaturePending||coverEditor?.busy()||coverDialog.open)return;
   avatarFeaturePending=true;
   try{
@@ -3854,7 +3859,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
      encodeProfileCrop,clamp,canvasPoint,
      parentBusy:()=>uploading||coverFeaturePending||coverEditor?.busy()||coverDialog.open});
    }
-   await avatarEditor.start(file);
+   await avatarEditor.start(file,original);
   }catch(_){
    status(t("Не вдалося відкрити редактор аватара.","Could not open avatar editor."),true);
    fileAvatar.value="";

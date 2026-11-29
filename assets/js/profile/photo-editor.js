@@ -1,0 +1,165 @@
+(()=>{
+"use strict";
+if(window.VATRA_HOST_ALLOWED===false)return;
+const MIME={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"},MAX_PIXELS=16000000,MAX_BYTES=31457280;
+const presets={original:[0,0,0,0],carpathians:[3,12,18,-8],amber:[5,9,8,25],dawn:[12,-12,-10,12],midnight:[-12,18,-18,-20],mono:[0,14,-100,0]};
+const initial=()=>({filter:"original",strength:50,exposure:0,contrast:0,saturation:0,temperature:0,vignette:0,blur:"radial",blurAmount:0,radius:35,layers:[]});
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+const make=(tag,cls,label)=>{const e=document.createElement(tag);e.className=cls;if(label!==undefined)e.textContent=label;return e;};
+const button=(cls,label)=>{const b=make("button",cls,label);b.type="button";return b;};
+const surface=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c;};
+function render(canvas,image,state,w,h){
+ canvas.width=w;canvas.height=h;const ctx=canvas.getContext("2d",{willReadFrequently:true});
+ ctx.drawImage(image,0,0,w,h);
+ const p=presets[state.filter]||presets.original,k=state.strength/100;
+ const exposure=(state.exposure+p[0]*k)/100,contrast=1+(state.contrast+p[1]*k)/100,saturation=Math.max(0,1+(state.saturation+p[2]*k)/100),warm=(state.temperature+p[3]*k)*.55;
+ if(exposure||contrast!==1||saturation!==1||warm||state.vignette){
+  const pixels=ctx.getImageData(0,0,w,h),d=pixels.data;
+  const factor=2**exposure;
+  for(let i=0;i<d.length;i+=4){
+   if(!d[i+3])continue;
+   let red=(d[i]*factor-128)*contrast+128,green=(d[i+1]*factor-128)*contrast+128,blue=(d[i+2]*factor-128)*contrast+128;
+   const l=.2126*red+.7152*green+.0722*blue;
+   red=l+(red-l)*saturation+warm;green=l+(green-l)*saturation;blue=l+(blue-l)*saturation-warm;
+   if(state.vignette){const n=i/4,x=(n%w+.5-w/2)/(w/2),y=(Math.floor(n/w)+.5-h/2)/(h/2),v=1-state.vignette/100*Math.min(1,(x*x+y*y)/2);red*=v;green*=v;blue*=v;}
+   d[i]=red;d[i+1]=green;d[i+2]=blue;
+  }
+  ctx.putImageData(pixels,0,0);
+ }
+ if(state.blurAmount){
+  const step=1+state.blurAmount/5,small=surface(Math.max(1,Math.round(w/step)),Math.max(1,Math.round(h/step)));
+  small.getContext("2d").drawImage(canvas,0,0,small.width,small.height);
+  const blurred=surface(w,h),bc=blurred.getContext("2d");bc.imageSmoothingQuality="high";bc.drawImage(small,0,0,w,h);
+  bc.globalCompositeOperation="destination-in";
+  const radius=state.radius/100,half=Math.min(w,h)/2;
+  let gradient;
+  if(state.blur==="radial"){
+   gradient=bc.createRadialGradient(w/2,h/2,half*radius*.7,w/2,h/2,half*Math.max(radius+.12,.8));
+   gradient.addColorStop(0,"transparent");gradient.addColorStop(1,"#000");
+  }else{
+   gradient=bc.createLinearGradient(0,0,0,h);
+   gradient.addColorStop(0,"#000");gradient.addColorStop(.5-radius*.45,"transparent");gradient.addColorStop(.5+radius*.45,"transparent");gradient.addColorStop(1,"#000");
+  }
+  bc.fillStyle=gradient;bc.fillRect(0,0,w,h);ctx.drawImage(blurred,0,0);
+  small.width=small.height=blurred.width=blurred.height=1;
+ }
+ const scale=Math.min(w,h);
+ for(const layer of state.layers){
+  ctx.save();ctx.globalAlpha=layer.opacity??1;ctx.fillStyle=ctx.strokeStyle=layer.color;
+  if(layer.kind==="text"){
+   const style=layer.font==="italic"?"italic 600":layer.font==="serif"?"600":"750";
+   const family=layer.font==="serif"?"Georgia, serif":layer.font==="mono"?"monospace":"Onest, system-ui, sans-serif";
+   ctx.font=style+" "+Math.max(1,layer.size*scale)+"px "+family;ctx.textAlign="center";ctx.textBaseline="middle";
+   const lines=layer.text.split("\n"),lineHeight=layer.size*scale*1.2;
+   lines.forEach((line,i)=>ctx.fillText(line,layer.x*w,layer.y*h+(i-(lines.length-1)/2)*lineHeight,w*.95));
+  }else if(layer.points.length){
+   ctx.lineWidth=Math.max(1,layer.size*scale);ctx.lineJoin=ctx.lineCap="round";ctx.beginPath();
+   ctx.moveTo(layer.points[0][0]*w,layer.points[0][1]*h);
+   if(layer.points.length===1){ctx.arc(layer.points[0][0]*w,layer.points[0][1]*h,ctx.lineWidth/2,0,Math.PI*2);ctx.fill();}
+   else{for(const [x,y] of layer.points.slice(1))ctx.lineTo(x*w,y*h);ctx.stroke();}
+  }
+  ctx.restore();
+ }
+}
+let active=false;
+async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,continueLabel=null}={}){
+ if(active)throw Error("Editor already open");
+ if(!MIME[file?.type]||!file.size||file.size>MAX_BYTES)throw Error("Unsupported photo");
+ active=true;let url=null,dialog=null,image=null;
+ try{
+  url=URL.createObjectURL(file);image=new Image();image.src=url;await image.decode();
+  const w=image.naturalWidth,h=image.naturalHeight;if(!w||!h||w*h>MAX_PIXELS||Math.max(w,h)>8192)throw Error("Photo dimensions exceed editor limit");
+  const ratio=Math.min(1,960/Math.max(w,h)),pw=Math.max(1,Math.round(w*ratio)),ph=Math.max(1,Math.round(h*ratio));
+  dialog=make("dialog","vatra-photo-editor-001");dialog.setAttribute("aria-label",t("Фоторедактор","Photo editor"));
+  const header=make("header","ui-vatra-photo-editor-head-001"),close=button("vatra-photo-editor-close-001","×");
+  close.setAttribute("aria-label",t("Закрити","Close"));header.append(make("h2","vatra-photo-editor-title-001",t("Фоторедактор","Photo editor")),close);
+  const main=make("div","ui-vatra-photo-editor-main-001"),work=make("div","ui-vatra-photo-editor-work-001"),canvas=surface(pw,ph);canvas.className="vatra-photo-editor-canvas-001";
+  const stage=make("div","ui-vatra-photo-editor-stage-001");stage.append(canvas);work.append(stage);
+  const sidebar=make("aside","ui-vatra-photo-editor-sidebar-001"),tabs=make("nav","ui-vatra-photo-editor-tools-001"),controls=make("div","ui-vatra-photo-editor-controls-001");
+  sidebar.append(tabs,controls);main.append(work,sidebar);
+  const footer=make("footer","ui-vatra-photo-editor-footer-001"),undo=button("vatra-photo-editor-undo-001","↶"),redo=button("vatra-photo-editor-redo-001","↷"),minus=button("vatra-photo-editor-zoom-out-001","−"),plus=button("vatra-photo-editor-zoom-in-001","+"),zoomText=make("output","vatra-photo-editor-zoom-value-001","100%");
+  undo.setAttribute("aria-label",t("Скасувати дію","Undo"));redo.setAttribute("aria-label",t("Повторити дію","Redo"));minus.setAttribute("aria-label",t("Зменшити","Zoom out"));plus.setAttribute("aria-label",t("Збільшити","Zoom in"));
+  const cancel=button("vatra-photo-editor-cancel-001",t("Скасувати","Cancel")),done=button("vatra-photo-editor-done-001",continueLabel||t("Готово","Done")),status=make("p","vatra-photo-editor-status-001");status.setAttribute("role","status");
+  footer.append(undo,redo,minus,zoomText,plus,status,cancel,done);dialog.append(header,main,footer);document.body.append(dialog);
+  let state=initial(),past=[],future=[],tool="filters",zoom=1,frame=0,busy=false,settled=false,drag=null;
+  let color="#ffffff",size=5,opacity=100,textValue="",font="classic",textSize=8;
+  const tools=[["filters",t("Фільтри","Filters")],["text",t("Текст","Text")],["brush",t("Пензель","Brush")],["blur",t("Розмиття","Blur")],["color",t("Корекція кольору","Color correction")]];
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(!settled)render(canvas,image,state,pw,ph);});};
+  const remember=()=>{past.push(state);if(past.length>24)past.shift();future=[];sync();};
+  const sync=()=>{undo.disabled=!past.length||busy;redo.disabled=!future.length||busy;};
+  const set=patch=>{remember();state={...state,...patch};schedule();sync();};
+  function slider(label,value,min,max,apply,commit){
+   const box=make("label","ui-vatra-photo-editor-slider-001"),row=make("span","ui-vatra-photo-editor-slider-label-001",label),out=make("output","vatra-photo-editor-slider-value-001",String(value)),input=make("input","vatra-photo-editor-range-001");
+   row.append(out);input.type="range";input.min=min;input.max=max;input.value=value;input.setAttribute("aria-label",label);box.append(row,input);controls.append(box);
+   let before=null;input.addEventListener("input",()=>{if(commit&&before===null)before=state;const n=Number(input.value);out.textContent=String(n);apply(n);});
+   input.addEventListener("change",()=>{if(before){past.push(before);if(past.length>24)past.shift();future=[];before=null;sync();}});
+  }
+  const adjust=(label,key,min=-100,max=100)=>slider(label,state[key],min,max,n=>{state={...state,[key]:n};schedule();},true);
+  function select(label,values,current,apply){
+   const wrapper=make("label","ui-vatra-photo-editor-select-001",label),el=make("select","vatra-photo-editor-select-001");
+   for(const [key,name] of values){const option=make("option","vatra-photo-editor-option-001",name);option.value=key;el.append(option);}
+   el.value=current;el.addEventListener("change",()=>apply(el.value));wrapper.append(el);controls.append(wrapper);
+  }
+  function palette(){
+   const label=make("label","ui-vatra-photo-editor-color-001",t("Колір","Color")),input=make("input","vatra-photo-editor-color-input-001");input.type="color";input.value=color;input.addEventListener("input",()=>{color=input.value;});label.append(input);controls.append(label);
+  }
+  function show(){
+   controls.replaceChildren();for(const el of tabs.children)el.setAttribute("aria-pressed",String(el.dataset.tool===tool));
+   canvas.dataset.tool=tool;
+   if(tool==="filters"){
+    const names=[t("Оригінал","Original"),t("Карпати","Carpathians"),t("Бурштин","Amber"),t("Світанок","Dawn"),t("Ніч","Midnight"),t("Чорно-білий","Monochrome")];
+    select(t("Фільтр","Filter"),Object.keys(presets).map((key,i)=>[key,names[i]]),state.filter,filter=>{set({filter});show();});adjust(t("Інтенсивність","Intensity"),"strength",0,100);
+   }else if(tool==="color"){
+    for(const [key,label] of [["exposure",t("Експозиція","Exposure")],["contrast",t("Контрастність","Contrast")],["saturation",t("Насиченість","Saturation")],["temperature",t("Температура","Temperature")],["vignette",t("Віньєтка","Vignette")]])adjust(label,key,key==="vignette"?0:-100,100);
+   }else if(tool==="blur"){
+    select(t("Тип розмиття","Blur type"),[["radial",t("Радіальне","Radial")],["linear",t("Лінійне","Linear")]],state.blur,blur=>set({blur}));adjust(t("Інтенсивність","Intensity"),"blurAmount",0,100);adjust(t("Радіус","Radius"),"radius",5,90);
+   }else if(tool==="brush"){
+    palette();slider(t("Товщина лінії","Line width"),size,1,50,n=>size=n);slider(t("Інтенсивність","Opacity"),opacity,1,100,n=>opacity=n);
+   }else{
+    const text=make("textarea","vatra-photo-editor-text-input-001");text.maxLength=500;text.value=textValue;text.placeholder=t("Введіть текст","Enter text");text.setAttribute("aria-label",t("Текст","Text"));text.addEventListener("input",()=>{textValue=text.value;});controls.append(text);
+    select(t("Шрифт","Font"),[["classic",t("Класика","Classic")],["italic",t("Похилий","Italic")],["serif",t("Друкований","Serif")],["mono",t("Моноширинний","Monospace")]],font,v=>font=v);palette();slider(t("Розмір тексту","Text size"),textSize,2,30,n=>textSize=n);slider(t("Інтенсивність","Opacity"),opacity,1,100,n=>opacity=n);
+    const add=button("vatra-photo-editor-add-text-001",t("Додати текст","Add text"));add.addEventListener("click",()=>{if(!textValue.trim()||state.layers.length>=100)return;set({layers:[...state.layers,{kind:"text",text:textValue,font,color,size:textSize/100,opacity:opacity/100,x:.5,y:.5}]});textValue="";text.value="";});controls.append(add);
+   }
+  }
+  for(const [key,label] of tools){const b=button("vatra-photo-editor-tool-001",label);b.dataset.tool=key;b.addEventListener("click",()=>{tool=key;show();});tabs.append(b);}
+  undo.addEventListener("click",()=>{if(!past.length||busy)return;future.push(state);state=past.pop();show();schedule();sync();});
+  redo.addEventListener("click",()=>{if(!future.length||busy)return;past.push(state);state=future.pop();show();schedule();sync();});
+  const changeZoom=delta=>{zoom=clamp(zoom+delta,.5,3);canvas.style.width=(zoom*100)+"%";zoomText.textContent=Math.round(zoom*100)+"%";};
+  minus.addEventListener("click",()=>changeZoom(-.25));plus.addEventListener("click",()=>changeZoom(.25));
+  const point=e=>{const r=canvas.getBoundingClientRect();return [clamp((e.clientX-r.left)/r.width,0,1),clamp((e.clientY-r.top)/r.height,0,1)];};
+  canvas.addEventListener("pointerdown",e=>{
+   if(busy||drag||e.button!==0)return;const p=point(e);
+   if(tool==="brush"&&state.layers.length<100){
+    remember();const layer={kind:"brush",points:[p],color,size:size/500,opacity:opacity/100};state={...state,layers:[...state.layers,layer]};drag={id:e.pointerId,layer};schedule();
+   }else if(tool==="text"){
+    const layers=state.layers;let index=-1;for(let i=layers.length-1;i>=0;i--){const l=layers[i];if(l.kind==="text"&&Math.abs(l.x-p[0])<.25&&Math.abs(l.y-p[1])<.15){index=i;break;}}
+    if(index<0)return;remember();const layer={...layers[index]};const next=layers.slice();next[index]=layer;state={...state,layers:next};drag={id:e.pointerId,layer};
+   }else return;
+   e.preventDefault();canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const p=point(e);if(drag.layer.kind==="brush"){if(drag.layer.points.length<2048)drag.layer.points.push(p);}else{drag.layer.x=p[0];drag.layer.y=p[1];}schedule();});
+  for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,()=>{drag=null;});
+  show();sync();render(canvas,image,state,pw,ph);
+  return await new Promise((resolve)=>{
+   const finish=value=>{if(settled)return;settled=true;if(frame)cancelAnimationFrame(frame);if(dialog.open)dialog.close();canvas.width=canvas.height=1;resolve(value);};
+   close.addEventListener("click",()=>{if(!busy)finish(null);});cancel.addEventListener("click",()=>{if(!busy)finish(null);});
+   dialog.addEventListener("cancel",e=>{e.preventDefault();if(!busy)finish(null);});dialog.addEventListener("close",()=>finish(null));
+   done.addEventListener("click",async()=>{
+    if(busy)return;busy=true;dialog.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=true);
+    status.textContent=t("Збереження…","Saving…");let out=null;
+    try{
+     if(!past.length&&state.layers.length===0){finish(file);return;}
+     await new Promise(requestAnimationFrame);
+     out=surface(w,h);render(out,image,state,w,h);
+     const blob=await new Promise(resolve=>out.toBlob(resolve,file.type,.96));
+     if(!blob||blob.type!==file.type||blob.size>MAX_BYTES)throw Error("Encoding failed");
+     finish(new File([blob],"vatra-edited."+MIME[blob.type],{type:blob.type}));
+    }catch(_){status.textContent=t("Не вдалося зберегти фото. Спробуйте ще раз.","Could not save photo. Try again.");dialog.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=false);busy=false;sync();}
+    finally{if(out)out.width=out.height=1;}
+   });
+   dialog.showModal();
+  });
+ }finally{dialog?.remove();if(url)URL.revokeObjectURL(url);if(image)image.src="";active=false;}
+}
+window.VATRA_PHOTO_EDITOR=Object.freeze({open});
+})();

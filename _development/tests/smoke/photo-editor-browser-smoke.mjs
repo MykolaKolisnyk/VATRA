@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:1000,height:800}});
+ await page.setContent('<html lang="uk"><body></body></html>');
+ await page.addScriptTag({path:"assets/js/profile/photo-editor.js"});
+ await page.addStyleTag({path:"assets/css/profile/photo-editor.css"});
+ await page.evaluate(async()=>{
+  const c=document.createElement("canvas");c.width=120;c.height=80;const g=c.getContext("2d");g.fillStyle="#c06030";g.fillRect(0,0,120,80);
+  const blob=await new Promise(resolve=>c.toBlob(resolve,"image/png"));
+  window.source=new File([blob],"source.png",{type:"image/png"});
+  window.result=undefined;VATRA_PHOTO_EDITOR.open(source).then(value=>window.result=value);
+ });
+ await page.locator(".vatra-photo-editor-001").waitFor();
+ assert.equal(await page.locator(".vatra-photo-editor-tool-001").count(),5);
+ const pixel=()=>page.locator(".vatra-photo-editor-canvas-001").evaluate(c=>Array.from(c.getContext("2d").getImageData(10,10,1,1).data));
+ const original=await pixel();
+ await page.locator(".vatra-photo-editor-select-001").selectOption("mono");
+ await page.waitForFunction(()=>{const c=document.querySelector(".vatra-photo-editor-canvas-001");return c.getContext("2d").getImageData(10,10,1,1).data[0]<192;});
+ const filtered=await pixel();assert.notDeepEqual(filtered,original);
+ await page.locator(".vatra-photo-editor-undo-001").click();
+ await page.waitForFunction(()=>document.querySelector(".vatra-photo-editor-canvas-001").getContext("2d").getImageData(10,10,1,1).data[0]===192);
+ assert.deepEqual(await pixel(),original);
+ await page.locator(".vatra-photo-editor-redo-001").click();
+ await page.waitForFunction(()=>document.querySelector(".vatra-photo-editor-canvas-001").getContext("2d").getImageData(10,10,1,1).data[0]<192);
+ await page.locator('[data-tool="text"].vatra-photo-editor-tool-001').click();
+ await page.locator(".vatra-photo-editor-text-input-001").fill("VATRA");
+ await page.locator(".vatra-photo-editor-add-text-001").click();
+ await page.locator('[data-tool="brush"].vatra-photo-editor-tool-001').click();
+ const rect=await page.locator(".vatra-photo-editor-canvas-001").boundingBox();
+ await page.mouse.move(rect.x+rect.width*.25,rect.y+rect.height*.25);await page.mouse.down();await page.mouse.move(rect.x+rect.width*.75,rect.y+rect.height*.75,{steps:5});await page.mouse.up();
+ await page.locator('[data-tool="blur"].vatra-photo-editor-tool-001').click();
+ await page.locator(".vatra-photo-editor-range-001").first().fill("30");
+ await page.locator(".vatra-photo-editor-done-001").click();
+ await page.waitForFunction(()=>window.result instanceof File);
+ const data=await page.evaluate(async()=>{const bitmap=await createImageBitmap(result);const c=document.createElement("canvas");c.width=bitmap.width;c.height=bitmap.height;const g=c.getContext("2d");g.drawImage(bitmap,0,0);const resultInfo={w:bitmap.width,h:bitmap.height,type:result.type,pixel:Array.from(g.getImageData(10,10,1,1).data)};bitmap.close();return resultInfo;});
+ assert.equal(data.w,120);assert.equal(data.h,80);assert.equal(data.type,"image/png");assert.notDeepEqual(data.pixel,original);
+ await page.evaluate(()=>{window.result=undefined;VATRA_PHOTO_EDITOR.open(source).then(v=>window.result=v);});
+ await page.locator(".vatra-photo-editor-cancel-001").click();
+ await page.waitForFunction(()=>window.result===null);
+ assert.equal(await page.locator(".vatra-photo-editor-001").count(),0);
+ console.log("VATRA photo editor: tools, history, text, brush, original-size export and cancel passed");
+}finally{await browser.close();}
