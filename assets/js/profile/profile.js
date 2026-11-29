@@ -504,7 +504,7 @@
     "Each piece of information has its own visibility.")));
   sidebar.append(menu,navFoot);layout.append(primary,sidebar);
   workspace.append(layout);main.append(workspace);
-  let selected="profile";
+  let selected="profile",educationSection="school";
   const normalizedField=item=>({value:String(item?.value||"").trim(),visibility:item?.visibility||"friends"});
   const changedField=(next,previous)=>{
    const a=normalizedField(next),b=normalizedField(previous);
@@ -759,7 +759,7 @@
    const row=make("div","profile-editor-field ui-profile-editor-field-"+key);
    row.dataset.long=kind==="long"?"true":"false";
    const lab=make(isSettlement(key)?"button":"label","vatra-profile-editor-label-"+key,tr(uk,en));
-   const current=draft.get(key)||{value:"",visibility:key==="address"?"only_me":"friends"};
+   const current=draft.get(key)||{value:"",visibility:["address","military_service","political_views","worldview"].includes(key)?"only_me":"friends"};
    const selectBox=make("select","ui-profile-editor-visibility-"+key);
    selectBox.id="profile-editor-visibility-"+key;
    selectBox.setAttribute("aria-label",tr("Видимість поля: ","Visibility of field: ")+tr(uk,en));
@@ -965,7 +965,27 @@
    }
    if(["education","career","military"].includes(id)){
     const info=make("div","ui-profile-editor-records-001");
-    const values=group.fields.filter(field=>String(draft.get(field[0])?.value||"").trim());
+    let recordGroup=group.fields;
+    let addTitle=tr("Додати інформацію","Add details");
+    if(id==="education"){
+     const tabs=make("div","ui-profile-editor-education-tabs-001");
+     tabs.setAttribute("role","group");tabs.setAttribute("aria-label",lang(group.label));
+     const options=[
+      ["school",tr("Середня та додаткова освіта","Secondary and additional education")],
+      ["university",tr("Вища освіта","Higher education")]
+     ];
+     for(const [key,label] of options){
+      const tab=make("button","vatra-profile-editor-education-tab-001",label);
+      tab.type="button";tab.setAttribute("aria-pressed",String(educationSection===key));
+      tab.addEventListener("click",()=>{if(educationSection!==key){educationSection=key;showGroup(id);fields.querySelector('[aria-pressed="true"].vatra-profile-editor-education-tab-001')?.focus();}});
+      tabs.append(tab);
+     }
+     info.append(tabs);
+     recordGroup=group.fields.filter(field=>educationSection==="university"?field[0]==="university":field[0]!=="university");
+     addTitle=educationSection==="university"?tr("Додати виш","Add a university"):tr("Додати навчальний заклад","Add an educational institution");
+    }else if(id==="career")addTitle=tr("Додати місце роботи","Add a workplace");
+    else if(id==="military")addTitle=tr("Додати інформацію про службу","Add service information");
+    const values=recordGroup.filter(field=>String(draft.get(field[0])?.value||"").trim());
     if(values.length){
      for(const field of values){
       const row=make("div","ui-profile-editor-record-summary-"+field[0]);
@@ -975,10 +995,10 @@
     }else info.append(make("p","vatra-profile-editor-record-empty-001",tr("Інформацію ще не додано.","No information added yet.")));
     const edit=make("button","vatra-profile-editor-record-open-001",values.length?tr("Редагувати","Edit"):tr("Додати","Add"));edit.type="button";
     edit.addEventListener("click",()=>{
-     recordTitle.textContent=values.length?tr("Редагувати інформацію","Edit details"):tr("Додати інформацію","Add details");
+     recordTitle.textContent=values.length?tr("Редагувати інформацію","Edit details"):addTitle;
      recordFields.replaceChildren();
-     recordSnapshot=new Map(group.fields.map(field=>[field[0],draft.has(field[0])?{...draft.get(field[0])}:null]));
-     for(const field of group.fields)buildField(field,recordFields);
+     recordSnapshot=new Map(recordGroup.map(field=>[field[0],draft.has(field[0])?{...draft.get(field[0])}:null]));
+     for(const field of recordGroup)buildField(field,recordFields);
      recordDialog.showModal();
     });
     info.append(edit);fields.append(info);
