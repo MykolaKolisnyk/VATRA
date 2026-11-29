@@ -4286,7 +4286,7 @@ try{
     userId="00000000-0000-4000-8000-000000000779";
    const host=document.createElement("div");host.id="vatra-reaction-integrity-test";
    document.body.append(host);
-   const state={postId,commentId,userId,allow:false,deleted:[]};
+   const state={postId,commentId,userId,allow:false,deleted:[],reads:[],liked:true,saved:true};
    window.__vatraReactionTest=state;
    const client={
     auth:{onAuthStateChange:()=>{}},
@@ -4296,8 +4296,14 @@ try{
       delete(){operation="delete";return this;},
       select(){return this;},eq(){return this;},in(){return this;},is(){return this;},
       async maybeSingle(){
+       if(operation==="select"){
+        state.reads.push(table);
+        return {data:table==="post_saves"&&state.saved?{post_id:postId}:null,error:null};
+       }
        state.deleted.push(table);
        if(!state.allow)return {data:null,error:null};
+       if(table==="post_likes")state.liked=false;
+       if(table==="post_saves")state.saved=false;
        return {data:table==="post_likes"?{liker_id:userId}:
         table==="post_saves"?{post_id:postId}:
         table==="post_comment_likes"?{comment_id:commentId}:null,error:null};
@@ -4309,6 +4315,10 @@ try{
      };
     },
     async rpc(name){
+     if(name==="post_engagement_page"){
+      state.reads.push(name);
+      return {data:[{post_id:postId,post_kind:"person",like_count:state.liked?1:0,comment_count:1,share_count:0,viewer_liked:state.liked,viewer_saved:state.saved}],error:null};
+     }
      if(name==="comment_reply_counts")return {data:[],error:null};
      if(name==="vatra_comment_thread_page")return {data:[{
       id:commentId,author_vatra_id:"654321",body:"Reaction RLS smoke",
@@ -4366,11 +4376,16 @@ try{
    ".vatra-post-comment-dialog .vatra-post-comment-like-001")?.getAttribute("aria-pressed")==="false");
   await feedProbe.locator(".vatra-post-comment-dialog .vatra-post-comment-dialog-close-001").click();
   await reactLike.click();
-  await feedProbe.waitForFunction(()=>document.querySelector(
-   "#vatra-reaction-integrity-test .vatra-post-like-001")?.getAttribute("aria-pressed")==="false");
+  await feedProbe.waitForFunction(()=>{
+   const button=document.querySelector("#vatra-reaction-integrity-test .vatra-post-like-001");
+   return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
+  });
   await reactSave.click();
-  await feedProbe.waitForFunction(()=>document.querySelector(
-   "#vatra-reaction-integrity-test .vatra-post-save-001")?.getAttribute("aria-pressed")==="false");
+  await feedProbe.waitForFunction(()=>{
+   const button=document.querySelector("#vatra-reaction-integrity-test .vatra-post-save-001");
+   return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
+  });
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement_page")),"Retry after ambiguous like failure must read authoritative engagement");
   assert.deepEqual(await feedProbe.evaluate(()=>window.__vatraReactionTest.deleted),[
    "post_likes","post_saves","post_comment_likes",
    "post_comment_likes","post_likes","post_saves"
