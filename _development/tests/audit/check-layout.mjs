@@ -473,6 +473,13 @@ function inspect(path,html){
  assert.deepEqual(missing,[],path+": visible text missing unique class");
  return unique.size;
 }
+const sharedLoadingClasses=["vatra-auth-loading","vatra-auth-loading-content","vatra-auth-loading-symbol","vatra-auth-loading-title","vatra-auth-loading-caption","vatra-auth-loading-track","vatra-auth-loading-indicator"];
+for(const page of ["clips","gifts","club","feed","friends","vatra-id","settings","marketplace","profile","communities","notifications"]){
+ const html=await read(page+".html");
+ const classes=[...html.matchAll(/\bclass="([^"]*)"/g)].flatMap(match=>match[1].split(/\s+/));
+ for(const name of sharedLoadingClasses)assert.equal(classes.filter(value=>value===name).length,1,page+": each loader part must have its own semantic class: "+name);
+ assert.ok(!classes.some(name=>/^(?:ui|vatra)-feed-loading(?:-[a-z]+)?-\d+$/.test(name)),page+": redundant numbered loader alias");
+}
 let total=0;
 for(const page of pages){
  const filename=page+".html",html=await read(filename);
