@@ -37,6 +37,8 @@ jobs:
         run: node _development/tests/smoke/avatar-state-cache-smoke.mjs
       - name: Check avatar path query caching
         run: node _development/tests/smoke/avatar-path-cache-smoke.mjs
+      - name: Check shared avatar story ring batching and session safety
+        run: node _development/tests/smoke/avatar-story-rings-smoke.mjs
       - name: Check remembered avatar image race safety
         run: node _development/tests/smoke/avatar-remembered-race-smoke.mjs
       - name: Check profile avatar metadata request deduplication

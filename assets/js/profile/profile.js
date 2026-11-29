@@ -1852,6 +1852,7 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
   const photo=node("span","profile-friend-portrait vatra-profile-friend-portrait-"+id);
   photo.setAttribute("aria-hidden","true");
   window.VATRA_AVATAR?.fallback(photo,member.state||"default");
+  if(!member.state)window.VATRA_AVATAR?.trackStory?.(client,photo,id);
   if(member.avatar&&!member.state){
    window.VATRA_AVATAR?.clearFallback(photo);
    photo.style.backgroundImage="url("+JSON.stringify(member.avatar)+")";
