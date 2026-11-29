@@ -391,7 +391,7 @@
    if(!name||name.length>128){message.textContent=t("Вкажіть назву до 128 символів.","Enter a title up to 128 characters.");message.hidden=false;title.focus();return;}
    state.busy=true;save.disabled=true;message.hidden=true;
    const values={title:name,description:body,visibility:visibility.value,comments_mode:comments.value,
-    show_in_photos:true,updated_at:new Date().toISOString()};
+    show_in_photos:false,updated_at:new Date().toISOString()};
    try{
     const query=editing?client.from("photo_albums").update(values).eq("id",editing.id).eq("owner_vatra_id",ownId):
      client.from("photo_albums").insert({...values,owner_vatra_id:Number(ownId)});
@@ -1262,7 +1262,7 @@
      next.disabled=state.avatarBusy;featured.append(next);
     }
    }
-   const selected=state.albums;
+   const selected=state.albums.filter(album=>album.is_personal===true);
    const albumsById=new Map(selected.map(a=>[a.id,a]));
    const photos=state.previews.filter(p=>albumsById.has(p.album_id)).sort(comparePhotos);
    for(const photo of photos){
@@ -1278,7 +1278,7 @@
   }
   async function loadFeaturedPage(append=false){
    if(state.featuredBusy)return;
-   const ids=state.albums.map(album=>album.id);
+   const ids=state.albums.filter(album=>album.is_personal===true).map(album=>album.id);
    if(!ids.length){state.previews=[];state.featuredHasMore=false;renderFeatured();return;}
    state.featuredBusy=true;
    const offset=append?state.featuredOffset:0;
