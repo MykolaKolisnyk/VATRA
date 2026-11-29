@@ -1910,7 +1910,12 @@ assert.ok(
 assert.ok(
  interactionsScript.includes('async function prefetchEngagement(client,posts)')&&
  interactionsScript.includes('client.rpc("post_engagement_page"')&&
- interactionsScript.includes('if(!snapshot&&typeof IntersectionObserver')&&
+ interactionsScript.includes('if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);')&&
+ interactionsScript.includes('if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateSaved);')&&
+ interactionsScript.includes('}else if(!snapshot){deferredEngagement.push(refreshSocial);}')&&
+ interactionsScript.includes('observeEngagementOnce(shell,deferredEngagement);')&&
+ interactionsScript.includes('let current=await initialSnapshot')&&
+ interactionsScript.includes('prefetchEngagement(client,[{kind,id:post.id}])')&&
  interactionsScript.includes('let stored=!!snapshot?.viewer_saved')&&
  interactionsScript.includes('   refresh();')&&
  feedScript.includes('prefetchEngagement(client,page)')&&
