@@ -125,6 +125,8 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.64.1
           npx playwright install --with-deps chromium firefox webkit
+      - name: Check staged external link preview UI in Chromium Firefox WebKit
+        run: node _development/tests/smoke/link-preview-browser-smoke.mjs
       - name: Check external link dialog in Chromium Firefox WebKit
         run: node _development/tests/smoke/external-links-browser-smoke.mjs
       - name: Check VATRA Player controls in Chromium Firefox WebKit

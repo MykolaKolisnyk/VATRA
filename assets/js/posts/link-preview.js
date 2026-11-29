@@ -32,6 +32,20 @@ function metadata(result,link){
 function controller({resolve,onChange,base,delay=350}){
  if(typeof resolve!=="function"||typeof onChange!=="function")throw TypeError("link preview callbacks required");
  let timer=null,abort=null,sequence=0,current=null,dismissed=null,closed=false;
+ const cache=new Map();
+ const CACHE_LIMIT=8,CACHE_TTL=120000;
+ function cached(link){
+  const entry=cache.get(link.requestUrl);
+  if(!entry)return null;
+  if(entry.expires<=Date.now()){cache.delete(link.requestUrl);return null;}
+  cache.delete(link.requestUrl);cache.set(link.requestUrl,entry);
+  return {...entry.preview,url:link.destination,domain:link.domain};
+ }
+ function remember(link,preview){
+  cache.delete(link.requestUrl);
+  cache.set(link.requestUrl,{preview:{title:preview.title,description:preview.description},expires:Date.now()+CACHE_TTL});
+  if(cache.size>CACHE_LIMIT)cache.delete(cache.keys().next().value);
+ }
  const cancel=()=>{sequence++;if(timer!==null)clearTimeout(timer);timer=null;abort?.abort();abort=null;};
  function update(body){
   if(closed)return;
@@ -40,6 +54,8 @@ function controller({resolve,onChange,base,delay=350}){
   cancel();current=link;
   if(dismissed!==link?.destination)dismissed=null;
   if(!link||dismissed===link.destination){onChange({state:"empty"});return;}
+  const hit=cached(link);
+  if(hit){onChange({state:"ready",preview:hit});return;}
   onChange({state:"loading",link});
   const ticket=sequence;
   timer=setTimeout(async()=>{
@@ -49,6 +65,7 @@ function controller({resolve,onChange,base,delay=350}){
     const result=await resolve(link.requestUrl,{signal:request.signal});
     if(closed||ticket!==sequence||request.signal.aborted)return;
     const preview=metadata(result,link);
+    if(preview)remember(link,preview);
     onChange(preview?{state:"ready",preview}:{state:"fallback",link});
    }catch(_){
     if(!closed&&ticket===sequence&&!request.signal.aborted)onChange({state:"fallback",link});
@@ -58,10 +75,52 @@ function controller({resolve,onChange,base,delay=350}){
  return Object.freeze({
   update,
   dismiss(){if(closed)return;dismissed=current?.destination||null;cancel();onChange({state:"empty"});},
-  retry(){if(closed||!current)return;const value=current.destination;current=null;dismissed=null;update(value);},
-  reset(){if(closed)return;cancel();current=null;dismissed=null;onChange({state:"empty"});},
-  dispose(){closed=true;cancel();current=null;dismissed=null;}
+  retry(){if(closed||!current)return;const value=current.destination;cache.delete(current.requestUrl);current=null;dismissed=null;update(value);},
+  reset(){if(closed)return;cancel();cache.clear();current=null;dismissed=null;onChange({state:"empty"});},
+  dispose(){closed=true;cancel();cache.clear();current=null;dismissed=null;}
  });
 }
-window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller});
+const labels={
+ uk:["Попередній перегляд посилання","Завантаження…","Попередній перегляд недоступний","Прибрати попередній перегляд","Повторити"],
+ en:["Link preview","Loading…","Preview unavailable","Remove preview","Retry"],
+ bg:["Преглед на връзката","Зареждане…","Прегледът не е наличен","Премахване на прегледа","Опитай отново"],
+ de:["Linkvorschau","Wird geladen…","Vorschau nicht verfügbar","Vorschau entfernen","Erneut versuchen"],
+ fr:["Aperçu du lien","Chargement…","Aperçu indisponible","Retirer l’aperçu","Réessayer"],
+ it:["Anteprima del link","Caricamento…","Anteprima non disponibile","Rimuovi anteprima","Riprova"],
+ ka:["ბმულის გადახედვა","იტვირთება…","გადახედვა მიუწვდომელია","გადახედვის წაშლა","ხელახლა ცდა"],
+ pl:["Podgląd linku","Wczytywanie…","Podgląd niedostępny","Usuń podgląd","Spróbuj ponownie"]
+};
+function mount(container,{input,resolve,base,locale,delay=350,onChange=()=>{}}){
+ if(!container||!input||typeof input.value!=="string"||typeof resolve!=="function")throw TypeError("link preview mount options required");
+ const t=labels[locale||document.documentElement.lang]||labels.uk;
+ const make=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
+ const card=make("section","ui-vatra-link-preview");card.hidden=true;card.setAttribute("aria-label",t[0]);
+ const body=make("div","ui-vatra-link-preview-body");
+ const domain=make("span","vatra-link-preview-domain");
+ const title=make("strong","vatra-link-preview-title");
+ const description=make("p","vatra-link-preview-description");
+ const status=make("p","vatra-link-preview-status");status.setAttribute("role","status");
+ const actions=make("div","ui-vatra-link-preview-actions");
+ const remove=make("button","vatra-link-preview-remove",t[3]);remove.type="button";
+ const retry=make("button","vatra-link-preview-retry",t[4]);retry.type="button";retry.hidden=true;
+ body.append(domain,title,description,status);actions.append(retry,remove);card.append(body,actions);container.append(card);
+ let snapshot=null,disposed=false;
+ const c=controller({resolve,base,delay,onChange(event){
+  card.hidden=event.state==="empty";
+  card.dataset.state=event.state;
+  snapshot=event.state==="ready"?{...event.preview}:null;
+  domain.textContent=event.preview?.domain||event.link?.domain||"";
+  title.textContent=event.preview?.title||"";
+  description.textContent=event.preview?.description||"";
+  status.textContent=event.state==="loading"?t[1]:event.state==="fallback"?t[2]:"";
+  retry.hidden=event.state!=="fallback";
+  onChange(snapshot?{...snapshot}:null,event.state);
+ }});
+ const update=()=>c.update(input.value);
+ remove.addEventListener("click",()=>c.dismiss());
+ retry.addEventListener("click",()=>c.retry());
+ input.addEventListener("input",update);update();
+ return Object.freeze({getPreview:()=>snapshot?{...snapshot}:null,reset(){if(!disposed)c.reset();},dispose(){if(disposed)return;disposed=true;c.dispose();snapshot=null;input.removeEventListener("input",update);card.remove();}});
+}
+window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller,mount});
 })();

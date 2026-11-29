@@ -33,4 +33,15 @@ c.retry();await tick();assert.equal(pending.length,3);
 pending[2].resolve(null);await tick();assert.equal(events.at(-1).state,"fallback");
 c.update("https://three.example/c");await tick();c.dispose();assert.equal(pending.at(-1).signal.aborted,true);
 const eventCount=events.length;pending.at(-1).resolve({requestUrl:pending.at(-1).url,title:"Disposed"});await tick();assert.equal(events.length,eventCount);
+const cacheEvents=[],cacheRequests=[];
+const cacheController=controller({base,delay:0,onChange:v=>cacheEvents.push(v),resolve:async url=>{cacheRequests.push(url);return {requestUrl:url,title:"Cached"};}});
+cacheController.update("https://example.com/a?utm_source=first");await tick();
+cacheController.update("https://example.com/a?utm_source=second#part");await tick();
+assert.equal(cacheRequests.length,1);
+assert.equal(cacheEvents.at(-1).preview.url,"https://example.com/a?utm_source=second#part");
+cacheController.reset();cacheController.update("https://example.com/a");await tick();
+assert.equal(cacheRequests.length,2);
+for(let i=0;i<9;i++){cacheController.update("https://example.com/item"+i);await tick();}
+cacheController.update("https://example.com/a");await tick();assert.equal(cacheRequests.length,12);
+cacheController.dispose();
 console.log("VATRA link previews: conservative URL selection, tracking separation, bounded text, cancellation, dismissal and retry passed.");

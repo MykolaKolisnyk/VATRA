@@ -63,7 +63,7 @@ Each runtime and stylesheet has one canonical path. Shared resources remain in `
 | `css/marketplace/` | `marketplace.css` |
 | `css/media/` | `vatra-player.css` |
 | `css/onboarding/` | `onboarding.css` |
-| `css/posts/` | `post-composer.css` |
+| `css/posts/` | `link-preview.css`, `post-composer.css` |
 | `css/profile/` | `profile.css` |
 | `css/recovery/` | `recovery.css` |
 | `css/settings/` | `settings.css` |
@@ -111,3 +111,5 @@ The shared `core.css` declares the semantic section palette on `body.vatra-secti
 VATRA is designed for production scalability and security independently of subscription tier. The current free development environment is not an architectural limit. Preserve RLS, authorization, data isolation, bounded request concurrency and resilient failure handling at every scale. Enable infrastructure capabilities based on verified operational readiness, measured load and security requirements; do not introduce temporary tier-specific workarounds or remove product features to fit development quotas. A later subscription upgrade must not itself require rewriting application logic; infrastructure sizing and deployment configuration remain separate concerns.
 
 External link preview controller is staged, not loaded by public pages. A trusted metadata resolver, persistence and composer/feed integration are still required. Client-side URL filtering is not an SSRF control; server-side DNS/redirect and egress validation are mandatory. Query-bearing URLs other than known tracking parameters are deliberately excluded from automatic resolution until consent and secure handling are designed. No arbitrary remote images are rendered.
+
+The staged preview UI is a disposable composer mount with its own semantic selectors and eight localized label sets. It requires an injected trusted resolver, makes no direct external requests, renders metadata as plain text only, and keeps at most eight successful sanitized metadata entries for two minutes within a single composer instance. Reset and disposal clear the cache. No public route loads the new stylesheet or controller yet.
