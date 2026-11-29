@@ -1914,7 +1914,8 @@ assert.ok(
  interactionsScript.includes('if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateSaved);')&&
  interactionsScript.includes('}else if(!snapshot){deferredEngagement.push(refreshSocial);}')&&
  interactionsScript.includes('observeEngagementOnce(shell,deferredEngagement);')&&
- interactionsScript.includes('let current=await initialSnapshot')&&
+ interactionsScript.includes('let current=likeNeedsRefresh?null:await initialSnapshot;')&&
+ interactionsScript.includes('likeReady=false;likeNeedsRefresh=true;')&&
  interactionsScript.includes('prefetchEngagement(client,[{kind,id:post.id}])')&&
  interactionsScript.includes('let stored=!!snapshot?.viewer_saved')&&
  interactionsScript.includes('   refresh();')&&
