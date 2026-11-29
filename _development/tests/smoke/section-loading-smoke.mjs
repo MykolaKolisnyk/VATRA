@@ -227,3 +227,33 @@ console.log("VATRA account guard: single-flight, transient retry, normalized acc
  }
 }
 console.log("VATRA profile lazy bootstrap: one observer, retry after failure and cleanup after mount passed.");
+
+{
+ const profile=await readFile("assets/js/profile/profile.js","utf8");
+ const source=profile.slice(profile.indexOf("function setupProfilePresence("),profile.indexOf("function createAvatarGalleryLoader("));
+ const win=new EventTarget(),doc=new EventTarget(),timers=new Map(),requests=[];
+ doc.hidden=false;win.navigator={onLine:true};
+ win.VATRA_PRESENCE={load(){return new Promise(resolve=>requests.push(resolve));},format(record){return record;},appendDevice(){}};
+ const caption={textContent:"initial",hidden:true,dataset:{},removeAttribute(){}};
+ let id=0;
+ const setup=new Function("window","document","q","t","english","setInterval","clearInterval",source+"return setupProfilePresence;")(win,doc,()=>caption,x=>x,false,fn=>{timers.set(++id,fn);return id;},key=>timers.delete(key));
+ const emit=(target,type,props={})=>target.dispatchEvent(Object.assign(new Event(type),props));
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ setup({},"2","1");
+ assert.equal(timers.size,1);assert.equal(requests.length,1);
+ [...timers.values()][0]();assert.equal(requests.length,1,"Pending refresh is single-flight");
+ doc.hidden=true;emit(doc,"visibilitychange");assert.equal(timers.size,0);
+ requests[0]({online:true});await flush();assert.equal(caption.textContent,"initial");
+ doc.hidden=false;emit(doc,"visibilitychange");assert.equal(timers.size,1);assert.equal(requests.length,2);
+ win.navigator.onLine=false;emit(win,"offline");assert.equal(timers.size,0);
+ requests[1]({online:true});await flush();assert.equal(caption.textContent,"initial");
+ win.navigator.onLine=true;emit(win,"online");assert.equal(timers.size,1);assert.equal(requests.length,3);
+ emit(win,"online");assert.equal(timers.size,1);assert.equal(requests.length,3);
+ requests[2]({online:true});await flush();assert.equal(caption.dataset.online,"true");
+ emit(win,"pagehide",{persisted:true});assert.equal(timers.size,0);
+ emit(win,"pageshow",{persisted:true});assert.equal(timers.size,1);assert.equal(requests.length,4);
+ emit(win,"pagehide",{persisted:false});assert.equal(timers.size,0);
+ requests[3]({online:false,text:"late"});await flush();assert.equal(caption.dataset.online,"true");
+ emit(win,"pageshow");assert.equal(timers.size,0);
+}
+console.log("VATRA profile presence lifecycle: single-flight, hidden/offline pause, BFCache restore and unload cleanup passed.");
