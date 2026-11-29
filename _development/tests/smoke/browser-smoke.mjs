@@ -6120,17 +6120,8 @@ try{
   // The album tab remembers its selection when returning to profile media.
   // Explicitly open Photos before testing the visible photo tiles.
   await profilePage.locator(".ui-vatra-albums-controls-001").getByRole("button",{name:language==="en"?"Photos":"Фотографії",exact:true}).click();
-  const editUploadButton=profilePage.locator(".vatra-albums-edit-upload");
-  if(await editUploadButton.isVisible()){
-   const chooser=profilePage.waitForEvent("filechooser");
-   await editUploadButton.click();
-   await (await chooser).setFiles({name:"cancel-album-edit.png",mimeType:"image/png",buffer:onePixelPng});
-   await profilePage.locator(".vatra-photo-editor").waitFor({state:"visible"});
-   await profilePage.locator(".vatra-photo-editor-cancel").click();
-   await profilePage.locator(".vatra-photo-editor").waitFor({state:"detached"});
-   await profilePage.waitForFunction(()=>!document.querySelector(".vatra-albums-edit-upload").disabled);
-   assert.equal(await profilePage.locator(".ui-vatra-album-upload-dialog-001").isVisible(),false,"Cancelling photo editing must not start the upload batch");
-  }
+  assert.equal(await profilePage.locator(".vatra-albums-edit-upload").count(),0,"Photos must have only the regular upload button");
+  assert.equal(await profilePage.locator(".ui-vatra-albums-source-group-001,.ui-vatra-albums-featured-head-001").count(),0,"No separate photo source headings");
   const galleryTiles=profilePage.locator("#profile-photo-gallery .profile-media-tile");
   const firstGalleryPhoto=galleryTiles.first().locator(".vatra-post-gallery-tile");
   await firstGalleryPhoto.waitFor({state:"visible"});

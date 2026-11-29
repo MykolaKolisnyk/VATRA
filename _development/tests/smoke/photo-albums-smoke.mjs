@@ -347,7 +347,7 @@ console.log("VATRA album viewer: icon-only like and standalone empty comments si
 }
 console.log("VATRA albums: no virtual avatar album, latest active album cover and stable lazy target verified.");
 
-assert.ok(script.includes('state.uploadMode="personal-edit"')&&script.includes('state.uploadMode="album-edit"')&&script.includes('await window.VATRA_FEATURES.load("photo-editor")')&&script.includes('if(!edited||!active())return;')&&script.indexOf('files=editedFiles;')<script.indexOf('const progressRows=showUploadBatch(files);')&&script.includes('generation===signatureGeneration')&&css.includes('.vatra-albums-edit-upload[hidden]'),"Edited album uploads must preserve fast upload, cancel before storage writes, enforce the session boundary and keep an individual button style");
+assert.ok(!script.includes('state.uploadMode="personal-edit"')&&!script.includes('state.uploadMode="album-edit"')&&script.includes('await storeAlbumPhoto(file,album,active)')&&script.includes('generation===signatureGeneration')&&!css.includes('.vatra-albums-edit-upload'),"One upload action; existing editor remains available in viewer");
 
 {
  const start=script.indexOf("  function renderPhotoViewerMenu("),end=script.indexOf("  function comparePhotos(",start);
@@ -414,3 +414,5 @@ console.log("VATRA album viewer: outside click, Escape, close and timed query ca
  assert.deepEqual(calls.slice(2),[["eq","id",id],["eq","author_vatra_id",1],["is","archived_at",null],["select","id"]]);
  assert.ok(gallery.includes('action("Архівувати","Archive",()=>archiveFromPhoto(post))')&&script.includes('client.from("album_photos").update({archived_at:restore?null:new Date().toISOString()})'),"Post photo archives its source post; album photo uses photo archive");
 }
+
+assert.ok(!script.includes('Фотографії користувача й альбомів')&&!script.includes('ui-vatra-albums-source-group-001')&&css.includes('display:contents')&&script.includes('albumsById.get(photo.album_id)'),"One visual gallery with indexed album lookup");
