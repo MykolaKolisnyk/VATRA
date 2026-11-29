@@ -205,6 +205,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
   }
   if(files.length>available)note(tr("Максимум 6 історій за раз.","Up to 6 stories at once."));
  }
+ file.addEventListener("cancel",()=>{replaceNext=false;file.multiple=true;});
  file.addEventListener("change",()=>{const files=Array.from(file.files||[]),replaceCurrent=replaceNext;replaceNext=false;file.multiple=true;void loadFiles(files,replaceCurrent);});
  for(const type of ["dragenter","dragover","dragleave","drop"])surface.addEventListener(type,event=>{event.preventDefault();if(type==="dragenter"||type==="dragover")surface.dataset.drag="true";else delete surface.dataset.drag;if(type==="drop")void loadFiles(Array.from(event.dataTransfer?.files||[]));});
  const point=event=>{const r=canvas.getBoundingClientRect();return{x:clamp((event.clientX-r.left)*W/r.width,0,W),y:clamp((event.clientY-r.top)*H/r.height,0,H)};};
