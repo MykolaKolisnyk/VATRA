@@ -91,8 +91,6 @@
   let selectionMode=false;
   const bulk=make("div","vatra-album-bulk-controls-001");bulk.hidden=true;
   let archivedRows=[],archiveOffset=0,archiveTicket=0,archiveHasMore=false;
-  const bulkMove=button("vatra-albums-secondary-001",t("Перемістити","Move"),()=>void chooseDestination([...selectedPhotos.values()]));
-  const bulkArchive=button("vatra-albums-secondary-001",t("Архівувати","Archive"),()=>void archivePhotos([...selectedPhotos.values()],state.tab==="archive"));
   const bulkCount=make("span","vatra-album-bulk-count-001");
   const bulkCancel=button("vatra-albums-secondary-001",t("Скасувати","Cancel"),()=>endSelection());
   const bulkDownload=button("vatra-albums-secondary-001",t("Завантажити","Download"),async()=>{if(state.busy)return;state.busy=true;try{for(const row of [...selectedPhotos.values()]){if(row.source==="avatar"||row.source==="post")await downloadSource(row);else await downloadPhoto(row);}}finally{state.busy=false;}});
@@ -101,15 +99,11 @@
   });
   const bulkMore=make("details","vatra-album-bulk-menu-001");
   const bulkMoreTrigger=make("summary","vatra-album-bulk-more-001",t("Більше","More"));
-  const bulkMenu=make("div","vatra-album-bulk-menu-items-001");bulkMenu.append(bulkDownload,bulkMove,bulkArchive,bulkDelete);
-  for(const item of [bulkDownload,bulkMove,bulkArchive,bulkDelete])item.addEventListener("click",()=>{bulkMore.open=false;});
-  for(const [item,kind] of [[bulkDownload,"download"],[bulkMove,"move"],[bulkArchive,"archive"],[bulkDelete,"trash"]])decoratePhotoAction(item,kind);
+  const bulkMenu=make("div","vatra-album-bulk-menu-items-001");bulkMenu.append(bulkDownload,bulkDelete);
+  for(const item of [bulkDownload,bulkDelete])item.addEventListener("click",()=>{bulkMore.open=false;});
+  for(const [item,kind] of [[bulkDownload,"download"],[bulkDelete,"trash"]])decoratePhotoAction(item,kind);
   bulkMore.append(bulkMoreTrigger,bulkMenu);bulk.append(bulkCount,bulkCancel,bulkMore);controls.after(bulk);
-  function updateSelection(){bulk.hidden=!selectionMode;bulkCount.textContent=t("Вибрано: ","Selected: ")+selectedPhotos.size;if(selectionMode)for(const menu of queryPhotoElements(".ui-vatra-album-tile-menu-001[open]"))menu.open=false;bulkDownload.disabled=bulkDelete.disabled=bulkMove.disabled=bulkArchive.disabled=!selectedPhotos.size;
-   const mixed=[...selectedPhotos.values()].some(row=>row.source);
-   bulkMove.hidden=bulkArchive.hidden=mixed;
-   bulkMove.disabled=bulkArchive.disabled=mixed||!selectedPhotos.size;
-   const archiveLabel=bulkArchive.querySelector(".vatra-photo-menu-label-001");if(archiveLabel)archiveLabel.textContent=state.tab==="archive"?t("Відновити","Restore"):t("Архівувати","Archive");
+  function updateSelection(){bulk.hidden=!selectionMode;bulkCount.textContent=t("Вибрано: ","Selected: ")+selectedPhotos.size;if(selectionMode)for(const menu of queryPhotoElements(".ui-vatra-album-tile-menu-001[open]"))menu.open=false;bulkDownload.disabled=bulkDelete.disabled=!selectedPhotos.size;
    const deleteLabel=bulkDelete.querySelector(".vatra-photo-menu-label-001");if(deleteLabel)deleteLabel.textContent=t("Видалити","Delete")+" ("+selectedPhotos.size+")";
    queryPhotoElements("[data-vatra-select-photo]").forEach(el=>{el.hidden=!selectionMode;const checked=selectedPhotos.has(el.dataset.vatraSelectPhoto);el.setAttribute("aria-pressed",String(checked));el.closest(".profile-media-tile,.ui-vatra-album-photo-card-001")?.classList.toggle("vatra-photo-selected-001",checked);});
    section.classList.toggle("vatra-album-selection-active-001",selectionMode&&state.tab!=="archive");
@@ -815,30 +809,6 @@
     setTimeout(()=>URL.revokeObjectURL(url),20000);
    }catch(_){notify(t("Не вдалося завантажити фотографію.","Could not download photo."));}
   }
-  function goToAlbum(album){
-   if(photoDialog.open)photoDialog.close();
-   if(state.tab==="archive")window.VATRA_PROFILE_CHOOSE_TAB?.("photos");
-   if(album.is_personal){state.selected=null;switchTab("photos");return;}
-   state.selected=album.id;switchTab("albums");
-   const url=new URL(location.href);url.searchParams.set("album",album.id);
-   url.searchParams.delete("photo");history.replaceState(history.state,"",url);
-   void loadAlbumPage(album.id);
-  }
-  async function togglePin(row){
-   if(!isMine||!row)return;
-   const value=row.pinned_at?null:new Date().toISOString();
-   try{
-    const {data,error}=await client.from("album_photos").update({pinned_at:value})
-     .eq("id",row.id).eq("owner_vatra_id",Number(ownId)).select("id,pinned_at").maybeSingle();
-    if(error||!data)throw error||Error("Update not permitted");
-    row.pinned_at=data.pinned_at;
-    for(const item of [...state.photos,...state.previews])
-     if(item.id===row.id)item.pinned_at=data.pinned_at;
-    renderPhotoViewerMenu(row,state.albums.find(a=>a.id===row.album_id));
-    if(state.tab==="archive")await loadArchive();else if(state.tab==="albums")renderAlbumPane();else renderFeatured();
-    notify(value?t("Фотографію закріплено.","Photo pinned."):t("Закріплення знято.","Photo unpinned."),"success");
-   }catch(_){notify(t("Не вдалося змінити закріплення.","Could not update pin."));}
-  }
   async function refreshPhotoLists(){
    endSelection();await loadAlbums();
    if(state.tab==="archive")await loadArchive();
@@ -917,36 +887,6 @@
    dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();more.hidden=!hasMore;
    if(hasMore)void load();else grid.append(make("p","vatra-albums-hint-001",t("У цьому альбомі поки немає фотографій.","This album has no photos yet.")));
   }
-  async function chooseDestination(rows){
-   if(!isMine||state.busy||!rows.length||document.querySelector(".vatra-album-move-dialog-001[open]"))return;
-   const ranks={private:0,friends:1,public:2};
-   const sources=rows.map(row=>state.albums.find(a=>a.id===row.album_id));
-   if(sources.some(a=>!a))return;
-   const allowed=state.albums.filter(a=>!a.is_personal&&sources.every(source=>ranks[a.visibility]<=ranks[source.visibility])&&rows.some(row=>row.album_id!==a.id));
-   const dialog=make("dialog","ui-vatra-albums-dialog-001 vatra-album-move-dialog-001");
-   const box=make("div","ui-vatra-albums-form-001");
-   const title=make("h3","vatra-albums-dialog-title-001",t("Перемістити фотографії","Move photos"));
-   const note=make("p","vatra-albums-privacy-hint-001",t("Доступні альбоми з таким самим або суворішим рівнем приватності.","Available albums have the same or stricter privacy."));
-   const select=make("select","ui-vatra-albums-visibility-select-001");select.setAttribute("aria-label",title.textContent);
-   for(const album of allowed){const opt=make("option","vatra-albums-option-001",album.title);opt.value=album.id;select.append(opt);}
-   const actions=make("div","ui-vatra-albums-dialog-actions-001");
-   const cancel=button("vatra-albums-secondary-001",t("Скасувати","Cancel"),()=>dialog.close());
-   const save=button("vatra-albums-primary-001",t("Перемістити","Move"),async()=>{
-    if(state.busy||!allowed.some(a=>a.id===select.value))return;
-    const ids=rows.filter(row=>row.album_id!==select.value).map(row=>row.id);if(!ids.length)return;
-    state.busy=true;save.disabled=cancel.disabled=true;
-    try{const {data,error}=await client.from("album_photos").update({album_id:select.value,pinned_at:null})
-     .eq("owner_vatra_id",ownId).in("id",ids).select("id");
-     if(error||data?.length!==ids.length)throw Error("Move failed");
-     dialog.close();if(photoDialog.open)photoDialog.close();await refreshPhotoLists();notify(t("Фотографії переміщено.","Photos moved."),"success");
-    }catch(_){notify(t("Не вдалося перемістити фотографії.","Could not move photos."));}
-    finally{state.busy=false;save.disabled=cancel.disabled=false;}
-   });
-   save.disabled=!allowed.length;select.disabled=!allowed.length;
-   actions.append(cancel,save);box.append(title,note,select,actions);dialog.append(box);document.body.append(dialog);
-   dialog.addEventListener("cancel",event=>{if(state.busy)event.preventDefault();});
-   dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
-  }
   async function loadArchive(append=false){
    if(!isMine||archiveSection.hidden)return;const ticket=++archiveTicket;
    if(!append){archivedRows=[];archiveOffset=0;loading(archivePane);}
@@ -966,28 +906,27 @@
   }
   function decoratePhotoAction(el,kind){const icon=window.VATRA_POST_MEDIA?.photoMenuIcon(kind);if(icon){const label=make("span","vatra-photo-menu-label-001",el.textContent);el.replaceChildren(icon,label);}return el;}
   function photoActionButtons(row,album){
-   if(!row||!album)return [];
+   if(!row||!album||!isMine)return [];
    const items=[
-    [t("Завантажити","Download"),()=>void downloadPhoto(row),false],
-    [t("Перейти до альбому","Go to album"),()=>goToAlbum(album),false],
-    [t("Поділитися","Share"),()=>void sharePhoto(row,album),false]
+    [t("Вибрати","Select"),()=>selectPhoto(row),"select"],
+    [row.archived_at?t("Відновити","Restore"):t("Архівувати","Archive"),()=>void archivePhotos([row],!!row.archived_at),row.archived_at?"restore":"archive"],
+    [t("Видалити","Delete"),()=>void removePhoto(row),"trash"]
    ];
-   if(isMine)items.push(
-    [t("Зробити фотографією профілю","Make profile photo"),async()=>{
-     try{const {data,error}=await client.storage.from(BUCKET).download(row.media_path);if(error||!data)throw Error("Photo unavailable");if(photoDialog.open)photoDialog.close();await window.VATRA_USE_PHOTO_AS_AVATAR?.(data);}
-     catch(_){notify(t("Не вдалося відкрити фото.","Could not open photo."));}
-    },false],
-    [t("Перемістити","Move"),()=>void chooseDestination([row]),false],
-    [row.archived_at?t("Відновити","Restore"):t("Архівувати","Archive"),()=>void archivePhotos([row],!!row.archived_at),false],
-    [row.pinned_at?t("Відкріпити","Unpin"):t("Закріпити","Pin"),()=>void togglePin(row),false],
-    [t("Видалити","Delete"),()=>void removePhoto(row),true]
-   );
-   return items.map(([label,fn,danger],index)=>{
-    const kind=["download","album","share","avatar","move",row.archived_at?"restore":"archive","pin","trash"][index];
-    const item=decoratePhotoAction(button(danger?"vatra-album-photo-menu-danger-001":"vatra-album-photo-menu-item-001",label,fn),kind);
-    item.addEventListener("click",()=>{photoMore.open=false;});
-    return item;
-   }).filter((_,index)=>!album.is_personal||index!==1);
+   return items.map(([label,fn,kind])=>decoratePhotoAction(button(kind==="trash"?"vatra-album-photo-menu-danger-001":"vatra-album-photo-menu-item-001",label,fn),kind));
+  }
+  async function makeAlbumPhotoAvatar(row){
+   if(!isMine||state.busy||!row||!window.VATRA_USE_PHOTO_AS_AVATAR||!photoDialog.open||state.currentPhoto!==row)return;
+   const generation=signatureGeneration;
+   const active=()=>generation===signatureGeneration&&signatureViewer===String(userId||"")&&section.isConnected&&photoDialog.open&&state.currentPhoto===row;
+   if(!active())return;
+   state.busy=true;photoMore.open=false;
+   try{
+    const {data,error}=await client.storage.from(BUCKET).download(row.media_path);
+    if(error||!data)throw Error("Photo unavailable");
+    if(!active())return;
+    photoDialog.close();await window.VATRA_USE_PHOTO_AS_AVATAR(data);
+   }catch(_){if(generation===signatureGeneration)notify(t("Не вдалося відкрити фото.","Could not open photo."));}
+   finally{state.busy=false;}
   }
   async function storeAlbumPhoto(file,album,active){
    if(!active())throw Error("Session changed");
@@ -1035,7 +974,8 @@
    if(!isMine){photoMoreItems.replaceChildren();return;}
    const edit=button("vatra-album-photo-menu-item-001 vatra-album-viewer-edit-photo",t("Фоторедактор","Photo editor"),()=>void editAlbumPhoto(row,album));
    const original=button("vatra-album-photo-menu-item-001 vatra-album-viewer-open-original",t("Відкрити оригінал","Open original"),()=>{photoMore.open=false;void openAlbumOriginal();});
-   photoMoreItems.replaceChildren(edit,original);
+   const avatar=button("vatra-album-photo-menu-item-001 vatra-album-viewer-set-avatar",t("Зробити фотографією профілю","Make profile photo"),()=>void makeAlbumPhotoAvatar(row));
+   photoMoreItems.replaceChildren(edit,avatar,original);
   }
   function comparePhotos(a,b){
    const pinnedA=a.pinned_at?Date.parse(a.pinned_at):0;
@@ -1055,6 +995,7 @@
     const mark=button("vatra-album-select-photo-001","",()=>selectPhoto(photo));mark.dataset.vatraSelectPhoto=photo.id;mark.hidden=!selectionMode;mark.setAttribute("aria-label",t("Вибрати фотографію","Select photo"));mark.setAttribute("aria-pressed",String(selectedPhotos.has(photo.id)));wrap.append(mark);
    }
    if(photo.pinned_at)wrap.append(make("span","vatra-album-photo-pin-001",t("Закріплено","Pinned")));
+   if(!isMine)return wrap;
    const menu=make("details","ui-vatra-album-tile-menu-001");
    const trigger=make("summary","vatra-album-tile-menu-trigger-001","•••");
    trigger.setAttribute("aria-label",t("Дії з фотографією","Photo actions"));
@@ -1064,7 +1005,6 @@
     action.addEventListener("click",()=>{menu.open=false;});
     list.append(action);
    }
-   if(isMine)list.append(decoratePhotoAction(button("vatra-album-photo-menu-item-001",t("Вибрати декілька","Select multiple"),()=>{menu.open=false;selectPhoto(photo);}),"select"));
    menu.append(trigger,list);wrap.append(menu);
    window.VATRA_POST_MEDIA.bindPhotoTileMenu(menu,trigger);
    return wrap;
@@ -1303,11 +1243,8 @@
       const menu=make("details","ui-vatra-album-tile-menu-001"),trigger=make("summary","vatra-album-tile-menu-trigger-001","•••"),list=make("div","ui-vatra-album-tile-menu-items-001");
       trigger.setAttribute("aria-label",t("Дії з фотографією","Photo actions"));
       const dots=window.VATRA_POST_MEDIA?.photoMenuIcon("dots");if(dots)trigger.replaceChildren(dots);
-      const action=(label,fn)=>{const kind=label===t("Видалити","Delete")?"trash":label===t("Завантажити","Download")?"download":label===t("Вибрати декілька","Select multiple")?"select":"avatar";const item=decoratePhotoAction(button(kind==="trash"?"vatra-album-photo-menu-danger-001":"vatra-album-photo-menu-item-001",label,()=>{menu.open=false;void fn();}),kind);list.append(item);};
-      action(t("Завантажити","Download"),async()=>{try{const {data,error}=await client.storage.from("avatars").download(photo.path);if(error||!data)throw Error("Unavailable");const url=URL.createObjectURL(data),link=make("a","vatra-album-download-link-001");link.href=url;link.download=photo.path.split("/").pop();document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),20000);}catch(_){notify(t("Не вдалося завантажити фотографію.","Could not download photo."));}});
-      if(state.avatar?.path!==photo.path)action(t("Зробити фотографією профілю","Make profile photo"),()=>window.VATRA_SET_HISTORY_AVATAR?.(photo.path));
-      action(t("Відкрити фото профілю","Open profile photo"),()=>window.VATRA_OPEN_PROFILE_AVATAR?.(photo.path));
-      action(t("Вибрати декілька","Select multiple"),()=>selectPhoto(selectionRow));
+      const action=(label,fn)=>{const kind=label===t("Видалити","Delete")?"trash":label===t("Завантажити","Download")?"download":label===t("Вибрати","Select")?"select":"avatar";const item=decoratePhotoAction(button(kind==="trash"?"vatra-album-photo-menu-danger-001":"vatra-album-photo-menu-item-001",label,()=>{menu.open=false;void fn();}),kind);list.append(item);};
+      action(t("Вибрати","Select"),()=>selectPhoto(selectionRow));
       action(t("Видалити","Delete"),()=>deleteSelected([selectionRow]));
       menu.append(trigger,list);wrap.append(menu);
       window.VATRA_POST_MEDIA.bindPhotoTileMenu(menu,trigger);

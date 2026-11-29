@@ -6156,7 +6156,7 @@ try{
   assert.equal(await tileMenu.evaluate(el=>el.open),false,"Escape dismisses the photo tile menu");
   await profilePage.locator("#profile-tab-photos").hover();
   await galleryTiles.first().hover();await tileMenu.locator("summary").hover();
-  await tileMenu.getByRole("button",{name:language==="en"?"Select multiple":"Вибрати декілька",exact:true}).click();
+  await tileMenu.getByRole("button",{name:language==="en"?"Select":"Вибрати",exact:true}).click();
   await galleryTiles.nth(1).locator("[data-vatra-select-photo]").click();
   assert.equal(await profilePage.locator(".vatra-album-bulk-count-001").textContent(),language==="en"?"Selected: 2":"Вибрано: 2");
   await profilePage.locator(".vatra-album-bulk-more-001").click();
