@@ -104,6 +104,8 @@ jobs:
         run: node _development/tests/smoke/media-viewer-layout-smoke.mjs
       - name: Verify article content model and preview contract
         run: node _development/tests/smoke/article-model-smoke.mjs
+      - name: Verify staged authenticated article persistence adapter
+        run: node _development/tests/smoke/article-persistence-smoke.mjs
       - name: Verify photo album UI and private-media RLS design
         run: node _development/tests/smoke/photo-albums-smoke.mjs
       - name: Check canonical asset structure and direct page dependencies

@@ -86,7 +86,13 @@ begin
   update public.article_drafts set blocks=jsonb_build_array(jsonb_build_object('type','paragraph','text',repeat('x',200001))) where id=draft;
   raise exception 'Oversize draft accepted';
  exception when check_violation then null;end;
- pub:=public.vatra_publish_article_draft(draft);
+ if (select revision from public.article_drafts where id=draft)<>1 then raise exception 'Draft revision not advanced';end if;
+ begin
+  perform public.vatra_publish_article_draft(draft,0);
+  raise exception 'Stale revision published';
+ exception when serialization_failure then null;end;
+ if not exists(select 1 from public.article_drafts where id=draft) then raise exception 'Stale publish lost draft';end if;
+ pub:=public.vatra_publish_article_draft(draft,1);
  if exists(select 1 from public.article_drafts where id=draft) then raise exception 'Published draft retained';end if;
  if not exists(select 1 from public.articles where post_id=pub and title='Private draft' and blocks->0->>'text'='Private text') then raise exception 'Draft contents lost';end if;
  if not exists(select 1 from public.feed_posts where id=pub and visibility='friends' and not comments_enabled) then raise exception 'Draft settings lost';end if;

@@ -64,8 +64,20 @@ create table public.article_drafts (
  blocks jsonb not null default '[]'::jsonb check(public.vatra_article_text_valid(blocks,false)),
  visibility text not null default 'only_me' check(visibility in ('public','friends','only_me')),
  comments_enabled boolean not null default true,
+ revision bigint not null default 0 check(revision>=0),
  updated_at timestamptz not null default now()
 );
+create function public.vatra_article_draft_revision()
+returns trigger language plpgsql security invoker set search_path='' as $$
+begin
+ if tg_op='INSERT' then new.revision:=0; else new.revision:=old.revision+1; end if;
+ new.updated_at:=clock_timestamp();
+ return new;
+end;
+$$;
+revoke all on function public.vatra_article_draft_revision() from public,anon,authenticated;
+create trigger article_drafts_revision before insert or update on public.article_drafts
+ for each row execute function public.vatra_article_draft_revision();
 create index article_drafts_owner_updated_idx on public.article_drafts(user_id,updated_at desc,id);
 alter table public.article_drafts enable row level security;
 revoke all on public.article_drafts from public,anon,authenticated;
@@ -75,18 +87,19 @@ create policy article_drafts_own on public.article_drafts for all to authenticat
 create policy article_drafts_active on public.article_drafts as restrictive for all to authenticated
  using((select vatra_security_private.allowed())) with check((select vatra_security_private.allowed()));
 
-create function public.vatra_publish_article_draft(p_id uuid)
+create function public.vatra_publish_article_draft(p_id uuid,p_revision bigint default null)
 returns uuid language plpgsql security invoker set search_path='' as $$
 declare d public.article_drafts%rowtype; new_post uuid;
 begin
  select * into d from public.article_drafts where id=p_id and user_id=(select auth.uid()) for update;
  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
+ if p_revision is not null and d.revision<>p_revision then raise exception 'Draft changed' using errcode='40001'; end if;
  new_post:=public.vatra_publish_text_article(d.title,d.blocks,d.visibility,d.comments_enabled);
  delete from public.article_drafts where id=d.id and user_id=(select auth.uid());
  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
  return new_post;
 end;
 $$;
-revoke all on function public.vatra_publish_article_draft(uuid) from public,anon;
-grant execute on function public.vatra_publish_article_draft(uuid) to authenticated;
+revoke all on function public.vatra_publish_article_draft(uuid,bigint) from public,anon;
+grant execute on function public.vatra_publish_article_draft(uuid,bigint) to authenticated;
 commit;
