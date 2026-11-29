@@ -156,7 +156,9 @@ console.log("VATRA engagement: targeted invalidation, response scope and copy is
   observe(target,opts){this.opts=opts;}
   disconnect(){this.stopped=true;}
  }
- const make=(I,M)=>new Function("IntersectionObserver","MutationObserver","document",source+"return observeEngagementOnce;")(I,M,{documentElement:{}});
+ const timers=new Map();let seq=0;
+ const make=(I,M)=>new Function("IntersectionObserver","MutationObserver","document","setTimeout","clearTimeout",source+"return observeEngagementOnce;")(I,M,{documentElement:{}},(fn,ms)=>{assert.equal(ms,15000);timers.set(++seq,fn);return seq;},id=>timers.delete(id));
+ const expire=()=>{const [id,fn]=timers.entries().next().value;timers.delete(id);fn();};
  const watch=make(IO,MO);
  const cards=Array.from({length:100},()=>({isConnected:true}));
  watch(cards[0],[]);assert.equal(observers.length,0);
@@ -173,8 +175,12 @@ console.log("VATRA engagement: targeted invalidation, response scope and copy is
  assert.equal(io.targets.size,98);
  const detached={isConnected:false};
  watch(detached,[()=>calls.push("late")]);
- mo.cb([{removedNodes:[]}]);assert.ok(io.targets.has(detached));
- detached.isConnected=true;mo.cb([{removedNodes:[]}]);
+ mo.cb([{removedNodes:[]}]);assert.ok(io.targets.has(detached));assert.equal(timers.size,1);
+ const abandoned={isConnected:false};
+ watch(abandoned,[()=>assert.fail("Abandoned card must not hydrate")]);assert.equal(timers.size,2);
+ detached.isConnected=true;mo.cb([{removedNodes:[]}]);assert.equal(timers.size,1);
+ expire();assert.equal(io.targets.has(abandoned),false);
+ assert.equal(timers.size,0);
  io.cb([{target:detached,isIntersecting:true}]);assert.deepEqual(calls,[0,"late"]);
  cards.forEach(card=>{card.isConnected=false;});
  mo.cb([{removedNodes:cards}]);
@@ -187,5 +193,17 @@ console.log("VATRA engagement: targeted invalidation, response scope and copy is
  assert.deepEqual(calls,[0,"late","fresh"]);assert.ok(observers[1].stopped&&removals[1].stopped);
  make(undefined,undefined)(fresh,[()=>calls.push("fallback")]);
  assert.deepEqual(calls,[0,"late","fresh","fallback"]);
+ const neverMounted={isConnected:false};
+ watch(neverMounted,[()=>assert.fail("Never-mounted card must not hydrate")]);
+ assert.equal(timers.size,1);expire();
+ assert.ok(observers[2].stopped&&removals[2].stopped,"Last abandoned target releases both observers");
+ assert.equal(timers.size,0);
+ const noMutation=make(IO,undefined),connectedLate={isConnected:false};
+ noMutation(connectedLate,[()=>calls.push("late without mutation observer")]);
+ connectedLate.isConnected=true;expire();
+ assert.ok(observers[3].targets.has(connectedLate),"Connected targets survive deadline even without mutation observer");
+ observers[3].cb([{target:connectedLate,isIntersecting:true}]);
+ assert.equal(calls.at(-1),"late without mutation observer");
+ assert.ok(observers[3].stopped);
 }
 console.log("VATRA engagement: 100-card visibility pool, removal cleanup, late mount and fallback passed.");
