@@ -3,7 +3,7 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 const MIME={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"},MAX_PIXELS=16000000,MAX_BYTES=31457280;
 const presets={original:[0,0,0,0],carpathians:[3,12,18,-8],amber:[5,9,8,25],dawn:[12,-12,-10,12],midnight:[-12,18,-18,-20],mono:[0,14,-100,0]};
-const initial=()=>({filter:"original",strength:50,exposure:0,contrast:0,saturation:0,temperature:0,vignette:0,blur:"radial",blurAmount:0,radius:35,blurX:50,blurY:50,blurAngle:0,layers:[]});
+const initial=()=>({filter:"original",strength:50,exposure:0,contrast:0,saturation:0,temperature:0,vignette:0,sharpness:0,noise:0,blur:"radial",blurAmount:0,radius:35,blurX:50,blurY:50,blurAngle:0,layers:[]});
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const make=(tag,cls,label)=>{const e=document.createElement(tag);e.className=cls;if(label!==undefined)e.textContent=label;return e;};
 const button=(cls,label)=>{const b=make("button",cls,label);b.type="button";return b;};
@@ -23,6 +23,26 @@ function render(canvas,image,state,w,h){
    red=l+(red-l)*saturation+warm;green=l+(green-l)*saturation;blue=l+(blue-l)*saturation-warm;
    if(state.vignette){const n=i/4,x=(n%w+.5-w/2)/(w/2),y=(Math.floor(n/w)+.5-h/2)/(h/2),v=1-state.vignette/100*Math.min(1,(x*x+y*y)/2);red*=v;green*=v;blue*=v;}
    d[i]=red;d[i+1]=green;d[i+2]=blue;
+  }
+  ctx.putImageData(pixels,0,0);
+ }
+ if(state.sharpness||state.noise){
+  const pixels=ctx.getImageData(0,0,w,h),d=pixels.data;
+  // Read the unchanged neighborhood, not already modified output pixels.
+  const base=state.sharpness||state.noise<0?new Uint8ClampedArray(d):d;
+  const strength=state.sharpness/100,denoise=Math.max(0,-state.noise/100),grain=Math.max(0,state.noise/100)*32;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=(y*w+x)*4;if(!base[i+3])continue;
+   const left=x?i-4:i,right=x+1<w?i+4:i,up=y?i-w*4:i,down=y+1<h?i+w*4:i;
+   // Alpha-weighted neighbors prevent invisible colors from bleeding into edges.
+   const a=base[left+3],b=base[right+3],c=base[up+3],e=base[down+3],weight=a+b+c+e;
+   let hash=Math.imul(x+1,374761393)^Math.imul(y+1,668265263);
+   hash=Math.imul(hash^(hash>>>13),1274126177);
+   const g=grain?(((hash^(hash>>>16))>>>0)/4294967295*2-1)*grain:0;
+   for(let ch=0;ch<3;ch++){
+    const v=base[i+ch],mean=weight?(base[left+ch]*a+base[right+ch]*b+base[up+ch]*c+base[down+ch]*e)/weight:v;
+    d[i+ch]=v+(mean-v)*denoise+(v-mean)*strength+g;
+   }
   }
   ctx.putImageData(pixels,0,0);
  }
@@ -113,7 +133,8 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
     const names=[t("Оригінал","Original"),t("Карпати","Carpathians"),t("Бурштин","Amber"),t("Світанок","Dawn"),t("Ніч","Midnight"),t("Чорно-білий","Monochrome")];
     select(t("Фільтр","Filter"),Object.keys(presets).map((key,i)=>[key,names[i]]),state.filter,filter=>{set({filter});show();});adjust(t("Інтенсивність","Intensity"),"strength",0,100);
    }else if(tool==="color"){
-    for(const [key,label] of [["exposure",t("Експозиція","Exposure")],["contrast",t("Контрастність","Contrast")],["saturation",t("Насиченість","Saturation")],["temperature",t("Температура","Temperature")],["vignette",t("Віньєтка","Vignette")]])adjust(label,key,key==="vignette"?0:-100,100);
+    for(const [key,label] of [["exposure",t("Експозиція","Exposure")],["contrast",t("Контрастність","Contrast")],["saturation",t("Насиченість","Saturation")],["temperature",t("Температура","Temperature")],["vignette",t("Віньєтка","Vignette")],["sharpness",t("Різкість","Sharpness")],["noise",t("Шум","Noise")]])adjust(label,key,key==="vignette"||key==="sharpness"?0:-100,100);
+    controls.append(make("p","vatra-photo-editor-status-001",t("Шум: мінус — згладжування, плюс — зернистість.","Noise: negative reduces noise, positive adds grain.")));
    }else if(tool==="blur"){
     select(t("Тип розмиття","Blur type"),[["radial",t("Радіальне","Radial")],["linear",t("Лінійне","Linear")]],state.blur,blur=>{set({blur});show();});adjust(t("Інтенсивність","Intensity"),"blurAmount",0,100);adjust(t("Радіус","Radius"),"radius",5,90);
     adjust(t("Центр по горизонталі","Horizontal center"),"blurX",0,100);
