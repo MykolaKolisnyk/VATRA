@@ -3,7 +3,7 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 const MIME={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"},MAX_PIXELS=16000000,MAX_BYTES=31457280;
 const presets={original:[0,0,0,0],carpathians:[3,12,18,-8],amber:[5,9,8,25],dawn:[12,-12,-10,12],midnight:[-12,18,-18,-20],mono:[0,14,-100,0]};
-const initial=()=>({filter:"original",strength:50,exposure:0,contrast:0,saturation:0,temperature:0,vignette:0,blur:"radial",blurAmount:0,radius:35,layers:[]});
+const initial=()=>({filter:"original",strength:50,exposure:0,contrast:0,saturation:0,temperature:0,vignette:0,blur:"radial",blurAmount:0,radius:35,blurX:50,blurY:50,blurAngle:0,layers:[]});
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const make=(tag,cls,label)=>{const e=document.createElement(tag);e.className=cls;if(label!==undefined)e.textContent=label;return e;};
 const button=(cls,label)=>{const b=make("button",cls,label);b.type="button";return b;};
@@ -32,15 +32,18 @@ function render(canvas,image,state,w,h){
   const blurred=surface(w,h),bc=blurred.getContext("2d");bc.imageSmoothingQuality="high";bc.drawImage(small,0,0,w,h);
   bc.globalCompositeOperation="destination-in";
   const radius=state.radius/100,half=Math.min(w,h)/2;
+  const cx=w*state.blurX/100,cy=h*state.blurY/100;
   let gradient;
   if(state.blur==="radial"){
-   gradient=bc.createRadialGradient(w/2,h/2,half*radius*.7,w/2,h/2,half*Math.max(radius+.12,.8));
+   gradient=bc.createRadialGradient(cx,cy,half*radius*.7,cx,cy,half*Math.max(radius+.12,.8));
    gradient.addColorStop(0,"transparent");gradient.addColorStop(1,"#000");
   }else{
-   gradient=bc.createLinearGradient(0,0,0,h);
+   const angle=state.blurAngle*Math.PI/180,dx=-Math.sin(angle)*half,dy=Math.cos(angle)*half;
+   gradient=bc.createLinearGradient(cx-dx,cy-dy,cx+dx,cy+dy);
    gradient.addColorStop(0,"#000");gradient.addColorStop(.5-radius*.45,"transparent");gradient.addColorStop(.5+radius*.45,"transparent");gradient.addColorStop(1,"#000");
   }
-  bc.fillStyle=gradient;bc.fillRect(0,0,w,h);ctx.drawImage(blurred,0,0);
+  bc.fillStyle=gradient;bc.fillRect(0,0,w,h);
+  ctx.save();ctx.globalCompositeOperation="source-atop";ctx.drawImage(blurred,0,0);ctx.restore();
   small.width=small.height=blurred.width=blurred.height=1;
  }
  const scale=Math.min(w,h);
@@ -112,7 +115,10 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
    }else if(tool==="color"){
     for(const [key,label] of [["exposure",t("Експозиція","Exposure")],["contrast",t("Контрастність","Contrast")],["saturation",t("Насиченість","Saturation")],["temperature",t("Температура","Temperature")],["vignette",t("Віньєтка","Vignette")]])adjust(label,key,key==="vignette"?0:-100,100);
    }else if(tool==="blur"){
-    select(t("Тип розмиття","Blur type"),[["radial",t("Радіальне","Radial")],["linear",t("Лінійне","Linear")]],state.blur,blur=>set({blur}));adjust(t("Інтенсивність","Intensity"),"blurAmount",0,100);adjust(t("Радіус","Radius"),"radius",5,90);
+    select(t("Тип розмиття","Blur type"),[["radial",t("Радіальне","Radial")],["linear",t("Лінійне","Linear")]],state.blur,blur=>{set({blur});show();});adjust(t("Інтенсивність","Intensity"),"blurAmount",0,100);adjust(t("Радіус","Radius"),"radius",5,90);
+    adjust(t("Центр по горизонталі","Horizontal center"),"blurX",0,100);
+    adjust(t("Центр по вертикалі","Vertical center"),"blurY",0,100);
+    if(state.blur==="linear")adjust(t("Кут","Angle"),"blurAngle",-180,180);
    }else if(tool==="brush"){
     palette();slider(t("Товщина лінії","Line width"),size,1,50,n=>size=n);slider(t("Інтенсивність","Opacity"),opacity,1,100,n=>opacity=n);
    }else{
