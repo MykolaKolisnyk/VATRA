@@ -356,3 +356,22 @@ assert.ok(script.includes('state.uploadMode="personal-edit"')&&script.includes('
  assert.ok(menu.includes('photoMoreItems.replaceChildren(edit,original)')&&menu.includes('if(!isMine){photoMoreItems.replaceChildren();return;}')&&!menu.includes('photoActionButtons('),"Viewer must expose exactly editor and original; tile actions remain separate");
  assert.ok(script.includes('const photoDelete=button(')&&script.includes('await storeAlbumPhoto(edited,album,active)')&&script.includes('continueLabel:t("Зберегти копію","Save copy")'),"Plain footer delete and explicit non-destructive edited copy");
 }
+
+{
+ const start=script.indexOf("  let settle=null;"),end=script.indexOf("  const photoDialog=",start);
+ assert.ok(start>=0&&end>start);
+ const handlers={},buttons={},dialog={open:false,isConnected:true,showModal(){this.open=true;},close(){this.open=false;},addEventListener(type,fn){handlers[type]=fn;}};
+ const env={confirmDialog:dialog,confirmTitle:{},confirmNote:{},confirmCancel:{addEventListener(type,fn){buttons.cancel=fn;}},confirmDelete:{addEventListener(type,fn){buttons.delete=fn;}},section:{isConnected:true},signatureGeneration:0,signatureViewer:"viewer",userId:"viewer",cancelDeleteConfirmation:()=>{}};
+ runInNewContext(script.slice(start,end)+"\nglobalThis.ask=askDelete;",env);
+ const first=env.ask("Delete photo","Confirm");assert.ok(dialog.open);
+ assert.equal(await env.ask("Duplicate","Ignored"),false);
+ buttons.delete();assert.equal(await first,true);
+ const old=env.ask("Delete photo","Confirm");env.signatureGeneration++;env.signatureViewer="other";env.cancelDeleteConfirmation();
+ assert.equal(await old,false);assert.equal(dialog.open,false);assert.equal(await env.ask("Delete photo","Confirm"),false);
+ env.signatureViewer="viewer";
+ const closed=env.ask("Delete photo","Confirm");dialog.close();handlers.close();assert.equal(await closed,false);
+ const stale=env.ask("Delete photo","Confirm");env.signatureGeneration++;buttons.delete();assert.equal(await stale,false);
+ const fresh=env.ask("Delete photo","Confirm");buttons.cancel();assert.equal(await fresh,false);
+ env.section.isConnected=false;assert.equal(await env.ask("Delete photo","Confirm"),false);
+}
+console.log("VATRA album confirmations: duplicate rejection, external close, account switch and detached section passed.");

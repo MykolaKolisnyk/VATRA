@@ -194,10 +194,12 @@
   section.addEventListener("vatra:photo-tiles-rendered",()=>updateSelection());
   const signed=new Map(),pendingSignatures=new Map();
   let signatureGeneration=0,signatureViewer=String(userId||""),signatureQueue=new Map(),signatureScheduled=false;
+  let cancelDeleteConfirmation=()=>{};
   client.auth?.onAuthStateChange?.((event,session)=>{
    const viewer=String(session?.user?.id||"");
    if((event==="INITIAL_SESSION"||event==="SIGNED_IN"||event==="TOKEN_REFRESHED")&&viewer===signatureViewer)return;
    signatureViewer=viewer;signatureGeneration++;signed.clear();pendingSignatures.clear();
+   cancelDeleteConfirmation();
    for(const entry of signatureQueue.values())entry.reject(Error("Session changed"));
    signatureQueue.clear();
   });
@@ -416,15 +418,24 @@
   confirmActions.append(confirmCancel,confirmDelete);confirmDialog.append(confirmTitle,confirmNote,confirmActions);
   document.body.append(confirmDialog);
   let settle=null;
-  const resolveConfirm=answer=>{if(!settle)return;const cb=settle;settle=null;confirmDialog.close();cb(answer);};
+  const confirmationActive=generation=>generation===signatureGeneration&&signatureViewer===String(userId||"")&&section.isConnected;
+  const resolveConfirm=answer=>{
+   if(!settle)return;
+   const pending=settle;settle=null;
+   if(confirmDialog.open)confirmDialog.close();
+   pending.resolve(answer===true&&confirmationActive(pending.generation));
+  };
+  cancelDeleteConfirmation=()=>resolveConfirm(false);
   confirmCancel.addEventListener("click",()=>resolveConfirm(false));
   confirmDelete.addEventListener("click",()=>resolveConfirm(true));
   confirmDialog.addEventListener("cancel",e=>{e.preventDefault();resolveConfirm(false);});
+  confirmDialog.addEventListener("close",()=>{if(!confirmDialog.open)resolveConfirm(false);});
   function askDelete(titleText,note){
-   if(settle)return Promise.resolve(false);
+   const generation=signatureGeneration;
+   if(settle||!confirmationActive(generation)||!confirmDialog.isConnected)return Promise.resolve(false);
    confirmTitle.textContent=titleText;confirmNote.textContent=note;
-   confirmDialog.showModal();
-   return new Promise(resolve=>{settle=resolve;});
+   try{confirmDialog.showModal();}catch(_){return Promise.resolve(false);}
+   return new Promise(resolve=>{settle={resolve,generation};});
   }
   const photoDialog=make("dialog","vatra-post-media-viewer ui-vatra-album-viewer-001");
   const photoStage=make("div","vatra-post-media-viewer-frame ui-vatra-album-viewer-stage-001");
