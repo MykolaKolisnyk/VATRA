@@ -718,3 +718,42 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  assert.ok(runtime.includes('document.addEventListener("visibilitychange"')&&runtime.includes('video?.pause()'));
  console.log("VATRA vertical clips: swipe direction, stable pagination cursor, default viewer and visibility guard passed.");
 }
+
+{
+ const begin=source.indexOf(" const pendingMedia=new Map();"),end=source.indexOf(" async function mountGallery(",begin);
+ assert.ok(begin>=0&&end>begin);
+ const observers=[],mutations=[],microtasks=[],timers=new Map(),loaded=[],listeners=new Set();
+ let seq=0;
+ class IO{
+  constructor(cb,options){this.cb=cb;this.options=options;this.targets=new Set();observers.push(this);}
+  observe(target){this.targets.add(target);}
+  unobserve(target){this.targets.delete(target);}
+  disconnect(){this.targets.clear();this.closed=true;}
+ }
+ class MO{
+  constructor(cb){this.cb=cb;mutations.push(this);}
+  observe(){}
+  disconnect(){this.closed=true;}
+ }
+ const connection={effectiveType:"4g",saveData:false,
+  addEventListener(type,fn){assert.equal(type,"change");listeners.add(fn);},
+  removeEventListener(type,fn){assert.equal(type,"change");listeners.delete(fn);}};
+ const watch=new Function("IntersectionObserver","MutationObserver","document","navigator","queueMicrotask","setTimeout","clearTimeout",source.slice(begin,end)+"return watchMediaTarget;")(IO,MO,{documentElement:{}},{connection},fn=>microtasks.push(fn),fn=>{timers.set(++seq,fn);return seq;},id=>timers.delete(id));
+ const change=()=>[...listeners].forEach(fn=>fn());
+ const c={isConnected:true},d={isConnected:true};
+ watch(c,3,()=>loaded.push("c"));watch(d,3,()=>loaded.push("d"));microtasks.shift()();
+ assert.equal(observers[0].options.rootMargin,"440px 0px");assert.equal(listeners.size,1);
+ connection.saveData=true;change();
+ assert.equal(observers.length,2);assert.equal(observers[1].options.rootMargin,"0px");assert.ok(observers[0].closed);
+ observers[0].cb([{target:c,isIntersecting:true}]);assert.equal(loaded.length,0,"Stale wide observer cannot initiate a download");
+ observers[1].cb([{target:c,isIntersecting:true}]);assert.deepEqual(loaded,["c"]);
+ connection.saveData=false;change();
+ assert.equal(observers[2].options.rootMargin,"440px 0px");
+ observers[2].cb([{target:d,isIntersecting:true}]);assert.deepEqual(loaded,["c","d"]);
+ assert.equal(listeners.size,0);assert.ok(mutations[0].closed);
+ connection.effectiveType="2g";const e={isConnected:true};
+ watch(e,1,()=>loaded.push("e"));microtasks.shift()();assert.equal(loaded.length,2);
+ connection.effectiveType="4g";change();assert.deepEqual(loaded,["c","d","e"]);
+ assert.equal(listeners.size,0,"Connection listener must be released when the pool is empty");
+}
+console.log("VATRA media: dynamic network policy, stale callback guard and listener cleanup passed.");
