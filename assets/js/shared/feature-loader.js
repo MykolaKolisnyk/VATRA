@@ -9,7 +9,7 @@ const features=Object.freeze({
  composer:{css:"assets/css/posts/post-composer.css?rev=a1036096ca552c5ac0c7f51c0f58522441bdba94",js:"assets/js/posts/post-composer-ui.js?rev=f0d7d3846bb7804712992f96ec1e948dff5639c0",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gifts/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
  "profile-gallery":{js:"assets/js/profile/profile-gallery.js?rev=fc8eb43544c574ce6a1e9b3b38d1ce6877fdb9f1",key:"VATRA_PROFILE_GALLERY"},
- "cover-editor":{js:"assets/js/profile/profile-cover-editor.js?rev=95d2182c4b03c53a74e7b9ebdbc9761d585898b9",key:"VATRA_PROFILE_COVER_EDITOR"},
+ "cover-editor":{js:"assets/js/profile/profile-cover-editor.js?rev=2e235c801a28160a7cd594ef8a201fe1c26eebdf",key:"VATRA_PROFILE_COVER_EDITOR"},
  "avatar-editor":{js:"assets/js/profile/profile-avatar-editor.js?rev=b87e84cf18cc7efc4b876ed2177825579afe723a",key:"VATRA_PROFILE_AVATAR_EDITOR"},
  "photo-editor":{css:"assets/css/profile/photo-editor.css?rev=05c4630d4c372ce7640b4a75cc345f0c2e78314c",js:"assets/js/profile/photo-editor.js?rev=59a3f725100e9d3746baba14dcc5d0341eb6dbe1",key:"VATRA_PHOTO_EDITOR"},
  "cover-viewer":{js:"assets/js/profile/profile-cover-viewer.js?rev=76c58fa2ec10543ad3e015b57a4b53b4037b78ca",key:"VATRA_PROFILE_COVER_VIEWER"},
