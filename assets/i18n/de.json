@@ -4298,5 +4298,11 @@
   "М'який": "Weich",
   "Довільне": "Frei",
   "Автопокращення": "Automatisch verbessern",
-  "Автоматична корекція освітлення, контрасту та кольору.": "Automatische Anpassung von Helligkeit, Kontrast und Farbe."
+  "Автоматична корекція освітлення, контрасту та кольору.": "Automatische Anpassung von Helligkeit, Kontrast und Farbe.",
+  "Додати історію": "Story hinzufügen",
+  "Видалити історію": "Story löschen",
+  "Максимум 6 історій за раз.": "Bis zu 6 Storys gleichzeitig.",
+  "Опублікувати повторно": "Erneut veröffentlichen",
+  "Історію опубліковано.": "Story veröffentlicht.",
+  "Не вдалося видалити історію.": "Story konnte nicht gelöscht werden."
 }
