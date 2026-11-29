@@ -807,12 +807,21 @@ function appendAudience(container,level,isGroup=false){
  }
  async function togglePostLike({liked,count,userId,paint,persist}){
   const previous={liked,count},next={liked:!liked,count:Math.max(0,count+(liked?-1:1))};
-  paint(next);
-  try{
-   const result=await persist(liked);
+  return commitOptimisticEngagement(previous,next,paint,()=>persist(liked),result=>{
    if(result.error||(liked&&String(result.data?.liker_id)!==String(userId)))
     throw result.error||Error("Post like was not removed");
-  }catch(error){paint(previous);throw error;}
+  });
+ }
+ async function togglePostSave({stored,postId,paint,persist}){
+  return commitOptimisticEngagement(stored,!stored,paint,()=>persist(stored),result=>{
+   if(result.error||(stored&&String(result.data?.post_id)!==String(postId)))
+    throw result.error||Error("Saved post was not removed");
+  });
+ }
+ async function commitOptimisticEngagement(previous,next,paint,persist,verify){
+  paint(next);
+  try{verify(await persist());}
+  catch(error){paint(previous);throw error;}
   return next;
  }
  function mount(client,post,container,settings={}){
@@ -855,7 +864,7 @@ function appendAudience(container,level,isGroup=false){
     optionsPanel.prepend(saved);
     saved.addEventListener("click",()=>{optionsMenu.open=false;});
    }else row.append(saved);
-   let stored=!!snapshot?.viewer_saved,saveReady=!!snapshot,savePending=null;
+   let stored=!!snapshot?.viewer_saved,saveReady=!!snapshot,savePending=null,saveNeedsRefresh=false;
    const refresh=()=>{saved.setAttribute("aria-pressed",String(stored));
     const label=stored?tr("Прибрати зі збереженого","Remove from saved"):tr("Зберегти","Save");
     saved.querySelector("span").textContent=label;
@@ -864,13 +873,13 @@ function appendAudience(container,level,isGroup=false){
     if(saveReady)return Promise.resolve(true);
     if(savePending)return savePending;
     savePending=(async()=>{
-     const current=await initialSnapshot;
+     const current=saveNeedsRefresh?null:await initialSnapshot;
      if(current){stored=!!current.viewer_saved;saveReady=true;refresh();return true;}
      if(initialEngagement&&!retry)return false;
      const {data,error}=await client.from("post_saves").select("post_id")
       .eq("owner_vatra_id",ownId).eq("post_kind",kind).eq("post_id",post.id).maybeSingle();
      if(error)throw error;
-     stored=!!data;saveReady=true;refresh();return true;
+     stored=!!data;saveReady=true;saveNeedsRefresh=false;refresh();return true;
     })().catch(()=>false).finally(()=>{savePending=null;});
     return savePending;
    };
@@ -879,17 +888,19 @@ function appendAudience(container,level,isGroup=false){
    if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateSaved);
    else if(!snapshot)void hydrateSaved();
    saved.addEventListener("click",async()=>{
-    if(saved.disabled)return;saved.disabled=true;
+    if(saved.disabled)return;saved.disabled=true;feedback("");
     try{
-     if(!await hydrateSaved(true)&&!await hydrateSaved(true))throw Error("Save state unavailable");
-     const result=stored?await client.from("post_saves").delete()
-      .eq("owner_vatra_id",ownId).eq("post_kind",kind).eq("post_id",post.id)
-      .select("post_id").maybeSingle():
-      await client.from("post_saves").insert({owner_vatra_id:ownId,post_kind:kind,post_id:post.id});
-
-     if(result.error||(stored&&String(result.data?.post_id)!==String(post.id)))
-      throw result.error||Error("Saved post was not removed");
-     stored=!stored;refresh();invalidateEngagement(client,kind,post.id);feedback("");
+     if(!saveReady&&!await hydrateSaved(true)&&!await hydrateSaved(true))throw Error("Save state unavailable");
+     try{
+      await togglePostSave({stored,postId:post.id,
+       paint:value=>{stored=value;refresh();},
+       persist:wasStored=>wasStored?client.from("post_saves").delete()
+        .eq("owner_vatra_id",ownId).eq("post_kind",kind).eq("post_id",post.id)
+        .select("post_id").maybeSingle():
+        client.from("post_saves").insert({owner_vatra_id:ownId,post_kind:kind,post_id:post.id})
+      });
+     }catch(error){saveReady=false;saveNeedsRefresh=true;throw error;}
+     finally{invalidateEngagement(client,kind,post.id);}
     }catch(_){
      saved.title=tr("Не вдалося змінити збереження.","Could not update saved post.");
      feedback(tr("Не вдалося змінити збереження. Спробуйте ще раз.",
