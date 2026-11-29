@@ -294,12 +294,14 @@ function appendAudience(container,level,isGroup=false){
  }
 
 
- async function openPostEditor(client,post,ownId,onChange){
+ const photoEditRefresh=new WeakMap();
+ async function openPostEditor(client,post,ownId,onChange,replacement=null){
   if(document.querySelector(".ui-vatra-post-edit-dialog-001"))return;
   const api=window.VATRA_POST_MEDIA;if(!api)return;
   const original=Array.isArray(post.media_items)?post.media_items:[],legacy=post.media_path&&post.media_kind?{media_kind:post.media_kind,media_path:post.media_path}:null;
   const existing=original.length?original:legacy?[legacy]:[];
-  let entries=existing.map(item=>({item})),busy=false,paintTicket=0,composerUI=null;
+  let entries=existing.map(item=>replacement&&item.media_kind==="image"&&item.media_path===replacement.path?{file:replacement.file}:{item}),busy=false,paintTicket=0,composerUI=null;
+  if(replacement&&!entries.some(entry=>entry.file===replacement.file))return;
   const urls=new Set(),disabledBefore=new Map();
   const dialog=make("dialog","feed-compose-dialog ui-vatra-post-edit-dialog-001"),form=make("form","ui-vatra-post-edit-form-001");
   const field=(tag,cls,suffix,label)=>{const el=make(tag,cls,label);el.id="edit-compose-"+suffix;return el;};
@@ -445,6 +447,7 @@ function appendAudience(container,level,isGroup=false){
   if(!header)return null;
   const details=make("details","vatra-post-owner-menu ui-vatra-post-owner-menu-001");
   details.dataset.vatraPostOwnerMenu="";
+  if(typeof onChange==="function")photoEditRefresh.set(details,onChange);
   const summary=make("summary","vatra-post-owner-toggle vatra-post-owner-toggle-001");
   summary.setAttribute("aria-label",tr("Дії з публікацією","Post options"));
   summary.title=tr("Дії з публікацією","Post options");
@@ -1900,5 +1903,8 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     tr("Ця публікація недоступна.","This post is unavailable.")));
   }
  }
- window.VATRA_POST_INTERACTIONS={mount,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
+ window.VATRA_POST_INTERACTIONS={editPhoto(client,post,ownId,path,file,sourceMenu){
+  if(!client||!validUUID(post?.id)||!validId(ownId)||post.kind==="group"||String(post.author_vatra_id)!==String(ownId)||!(file instanceof File)||!file.type.startsWith("image/"))return;
+  return openPostEditor(client,post,ownId,photoEditRefresh.get(sourceMenu)||(()=>location.reload()),{path,file});
+ },mount,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
 })();

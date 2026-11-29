@@ -123,6 +123,8 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.64.1
           npx playwright install --with-deps chromium firefox webkit
+      - name: Verify VATRA photo editor rendering and export
+        run: node _development/tests/smoke/photo-editor-browser-smoke.mjs
       - name: Check external link dialog in Chromium Firefox WebKit
         run: node _development/tests/smoke/external-links-browser-smoke.mjs
       - name: Check VATRA Player controls in Chromium Firefox WebKit
@@ -253,6 +255,25 @@ jobs:
             for (const name of ["vatra-story-views-ci-fixture","vatra-story-reactions-staged","vatra-story-reactions-isolated-test"]) {
               await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
               console.log("VATRA story reactions: "+name+" passed");
+            }
+          } finally { await db.end(); }
+          NODE
+      - name: Verify staged post photo reporting on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          import {readFile} from "node:fs/promises";
+          const admin = new pg.Client({connectionString:process.env.DATABASE_URL});
+          await admin.connect();
+          try { await admin.query("CREATE DATABASE vatra_photo_reports_ci"); } finally { await admin.end(); }
+          const db = new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/vatra_photo_reports_ci"});
+          await db.connect();
+          try {
+            for(const name of ["vatra-story-views-ci-fixture","vatra-post-photo-reports-ci-fixture","vatra-post-photo-reports-staged","vatra-post-photo-reports-isolated-test"]){
+              await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
+              console.log("VATRA post photo reports: "+name+" passed");
             }
           } finally { await db.end(); }
           NODE
