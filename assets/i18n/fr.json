@@ -4201,8 +4201,7 @@
   "Адреса може перенаправити на інший сайт.": "L’adresse peut rediriger vers un autre site.",
   "Посилання може завантажити виконуваний файл.": "Le lien peut télécharger un fichier exécutable.",
   "Додати до чорного списку": "Ajouter à la liste de blocage",
-  "Посилання на профіль або VATRA ID": "Lien du profil ou identifiant VATRA"
-,
+  "Посилання на профіль або VATRA ID": "Lien du profil ou identifiant VATRA",
   "Комп’ютер": "Ordinateur",
   "Мобільний пристрій": "Appareil mobile",
   "Планшет": "Tablette",
@@ -4303,5 +4302,11 @@
   "Лише для себе": "Seulement moi",
   "Змінити мініатюру": "Modifier la miniature",
   "Вибрати": "Sélectionner",
-  "Стаття": "Article"
+  "Стаття": "Article",
+  "Додати історію": "Ajouter une story",
+  "Видалити історію": "Supprimer la story",
+  "Максимум 6 історій за раз.": "Jusqu’à 6 stories à la fois.",
+  "Опублікувати повторно": "Publier à nouveau",
+  "Історію опубліковано.": "Story publiée.",
+  "Не вдалося видалити історію.": "Impossible de supprimer la story."
 }

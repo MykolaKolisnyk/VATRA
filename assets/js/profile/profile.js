@@ -1507,12 +1507,15 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
    if(!list.children.length)empty("#profile-saved-empty",t("Поки нічого не збережено.","Nothing saved yet."));
   }catch(_){empty("#profile-saved-empty",t("Не вдалося завантажити збережене.","Could not load saved items."));}
  };
+ const archiveStoryBusy=new Set();
+ let archiveStoryGeneration=0;
+ client.auth?.onAuthStateChange?.(event=>{if(event!=="INITIAL_SESSION"&&event!=="TOKEN_REFRESHED")archiveStoryGeneration++;});
  const stories=async()=>{
   if(!isMine)return;
   const list=q("#profile-archive-stories-list"),note=q("#profile-archive-stories-empty");
   list.replaceChildren();note.hidden=true;
   try{
-   const {data,error}=await client.from("stories").select("id,body,theme,created_at,expires_at,media_kind,media_path")
+   const {data,error}=await client.from("stories").select("id,body,theme,created_at,expires_at,media_kind,media_path,visibility")
     .eq("author_vatra_id",ownId).lte("expires_at",new Date().toISOString())
     .order("created_at",{ascending:false}).limit(50);
    if(error)throw error;
@@ -1538,7 +1541,47 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
      void window.VATRA_POST_MEDIA?.renderStory(client,
       {...item,author_vatra_id:ownId},q("#profile-story-viewer-media"),false,true);
     });
-    article.append(view);
+    const publish=node("button","vatra-profile-restore-post-001",t("Опублікувати повторно","Publish again"));
+    const remove=node("button","vatra-profile-permanent-delete-001",t("Видалити назавжди","Delete permanently"));
+    publish.type=remove.type="button";
+    const execute=async(republish)=>{
+     if(archiveStoryBusy.has(item.id)||!article.isConnected)return;
+     archiveStoryBusy.add(item.id);publish.disabled=remove.disabled=true;
+     const generation=archiveStoryGeneration,active=()=>generation===archiveStoryGeneration&&article.isConnected;
+     let uploaded=null,inserted=false;
+     try{
+      if(!republish){
+       if(!await window.VATRA_PROFILE_CONFIRM({title:t("Видалити історію?","Delete story?"),description:t("Історію буде видалено для всіх без можливості відновлення.","The story will be deleted for everyone and cannot be restored."),action:t("Видалити","Delete")}))return;
+       if(!active())return;
+       const {data,error}=await client.from("stories").delete().eq("id",item.id).eq("author_vatra_id",ownId).lte("expires_at",new Date().toISOString()).select("id");
+       if(error||!data?.some(row=>row.id===item.id))throw Error("Delete failed");
+       if(item.media_path&&String(item.media_path).startsWith(String(ownId)+"/story-media/"))try{await window.VATRA_POST_MEDIA?.remove(client,item);}catch(_){}
+       if(active()){article.remove();if(!list.children.length)empty("#profile-archive-stories-empty",t("Історій в архіві ще немає.","No archived stories yet."));}
+      }else{
+       if(!["friends","public"].includes(item.visibility))throw Error("Unsupported audience");
+       if(item.media_path){
+        if(!String(item.media_path).startsWith(String(ownId)+"/story-media/")||!["image","video"].includes(item.media_kind))throw Error("Invalid media");
+        const {data,error}=await client.storage.from("stories").download(item.media_path);
+        if(error||!data||!active())throw Error("Media unavailable");
+        const filename=item.media_path.split("/").pop(),ext=filename.split(".").pop().toLowerCase();
+        const mime={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm"}[ext];
+        if(!mime||!mime.startsWith(item.media_kind+"/"))throw Error("Unsupported media");
+        uploaded=await window.VATRA_POST_MEDIA.uploadStory(client,ownId,new File([data],filename,{type:mime}));
+       }
+       if(!active())throw Error("Session changed");
+       const values={author_vatra_id:String(ownId),body:item.body||"",theme:item.theme||0,visibility:item.visibility,...(uploaded||{})};
+       const {error}=await client.from("stories").insert(values);
+       if(error)throw error;inserted=true;
+       if(active()){window.VATRA_TOAST?.show?.(t("Історію опубліковано.","Story published."),"success");location.reload();}
+      }
+     }catch(_){
+      if(uploaded&&!inserted)try{await window.VATRA_POST_MEDIA.remove(client,uploaded);}catch(_){}
+      if(active())window.VATRA_TOAST?.show?.(republish?t("Не вдалося опублікувати історію. Спробуйте ще раз.","Could not publish the story. Try again."):t("Не вдалося видалити історію.","Could not delete story."),"error");
+     }finally{archiveStoryBusy.delete(item.id);publish.disabled=remove.disabled=false;}
+    };
+    publish.addEventListener("click",()=>void execute(true));
+    remove.addEventListener("click",()=>void execute(false));
+    article.append(view,publish,remove);
    }
    if(!list.children.length)empty("#profile-archive-stories-empty",t("Історій в архіві ще немає.","No archived stories yet."));
   }catch(_){empty("#profile-archive-stories-empty",t("Не вдалося завантажити архів історій.","Could not load story archive."));}

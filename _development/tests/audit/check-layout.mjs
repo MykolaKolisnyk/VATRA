@@ -2075,7 +2075,10 @@ assert.ok(
  storyEditorRuntime.includes('if(insertError){const failure=Error("Story insert failed");')&&
  storyEditorRuntime.includes('throw failure;}inserted=true;')&&
  storyEditorRuntime.includes('if(uploaded&&!inserted)')&&
- storyEditorRuntime.indexOf('if(inserted){dialog.close();reset();try{onPublished?.();}')>storyEditorRuntime.indexOf('if(uploaded&&!inserted)')&&
+ storyEditorRuntime.indexOf('if(uploaded&&!inserted)')<storyEditorRuntime.indexOf('if(!inserted)break;')&&
+ storyEditorRuntime.indexOf('if(!inserted)break;')<storyEditorRuntime.indexOf('publishedAny=true;drafts.shift();')&&
+ storyEditorRuntime.indexOf('publishedAny=true;drafts.shift();')<storyEditorRuntime.indexOf('if(!drafts.length){dialog.close();return;}')&&
+ storyEditorRuntime.includes('const published=publishedAny;reset();if(published)try{onPublished?.();}')&&
  interactionsScript.includes("committed=true;")&&
  interactionsScript.includes("if(!committed)"),
  "Feed post, story and comment mutations must confirm persistence before cleanup");
