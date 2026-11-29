@@ -115,7 +115,7 @@ assert.ok(feed.includes("const engagement=feedDeadline(Promise.resolve().then(()
  feed.includes("engagementPromise:engagement")&&profile.includes("ownId,userId,engagementPromise:engagement"),
  "Feed and profile must pass a shared pending page snapshot instead of waiting before rendering cards");
 assert.ok(full.includes("const initialSnapshot=initialEngagement?Promise.resolve(initialEngagement)")&&
- full.includes("let current=likeNeedsRefresh?null:await initialSnapshot;")&&full.includes("const current=await initialSnapshot")&&
+ full.includes("let current=likeNeedsRefresh?null:await initialSnapshot;")&&full.includes("const current=saveNeedsRefresh?null:await initialSnapshot;")&&
  full.includes("if(!shell.isConnected||ticket!==socialTicket)return;"),
  "Like, save and social counts must reuse the page snapshot and ignore stale social refreshes");
 
@@ -232,3 +232,25 @@ console.log("VATRA engagement: 100-card visibility pool, removal cleanup, late m
  assert.ok(full.includes("if(like.disabled)return;")&&full.includes("likeReady=false;likeNeedsRefresh=true;")&&full.includes("finally{invalidateEngagement(client,kind,post.id);}"));
 }
 console.log("VATRA optimistic post likes: immediate paint, verified delete, exact rollback, and retry guards passed.");
+
+{
+ const begin=full.indexOf(" async function togglePostLike("),end=full.indexOf(" function mount(client,post,container,settings={})",begin);
+ assert.ok(begin>=0&&end>begin);
+ const toggle=new Function(full.slice(begin,end)+"return togglePostSave;")();
+ let state=false,finish,paints=0;
+ const paint=value=>{state=value;paints++;};
+ const pending=toggle({stored:false,postId:uuid,paint,persist:wasStored=>{assert.equal(wasStored,false);return new Promise(resolve=>{finish=resolve;});}});
+ assert.equal(state,true,"Saved state must paint before server response");assert.equal(paints,1);
+ finish({error:null});assert.equal(await pending,true);assert.equal(paints,1);
+ const remove=toggle({stored:true,postId:uuid,paint,persist:wasStored=>{assert.equal(wasStored,true);return new Promise(resolve=>{finish=resolve;});}});
+ const failed=assert.rejects(remove,/Saved post was not removed/);
+ assert.equal(state,false);finish({error:null,data:null});await failed;assert.equal(state,true);
+ await assert.rejects(toggle({stored:true,postId:uuid,paint,persist:async()=>({error:null,data:{post_id:"wrong"}})}),/Saved post was not removed/);
+ assert.equal(state,true);
+ await toggle({stored:true,postId:uuid,paint,persist:async()=>({error:null,data:{post_id:uuid}})});
+ assert.equal(state,false);
+ await assert.rejects(toggle({stored:false,postId:uuid,paint,persist:()=>Promise.reject(Error("offline"))}),/offline/);
+ assert.equal(state,false);
+ assert.ok(full.includes("if(saved.disabled)return;")&&full.includes("saveReady=false;saveNeedsRefresh=true;")&&full.includes("const current=saveNeedsRefresh?null:await initialSnapshot;"));
+}
+console.log("VATRA optimistic saved posts: immediate state, affected-row checks and exact rollback passed.");

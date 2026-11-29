@@ -4386,6 +4386,7 @@ try{
    return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
   });
   assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement_page")),"Retry after ambiguous like failure must read authoritative engagement");
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_saves")),"Retry after ambiguous save failure must read authoritative bookmark");
   assert.deepEqual(await feedProbe.evaluate(()=>window.__vatraReactionTest.deleted),[
    "post_likes","post_saves","post_comment_likes",
    "post_comment_likes","post_likes","post_saves"
