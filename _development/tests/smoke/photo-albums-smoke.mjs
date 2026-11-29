@@ -348,3 +348,11 @@ console.log("VATRA album viewer: icon-only like and standalone empty comments si
 console.log("VATRA albums: no virtual avatar album, latest active album cover and stable lazy target verified.");
 
 assert.ok(script.includes('state.uploadMode="personal-edit"')&&script.includes('state.uploadMode="album-edit"')&&script.includes('await window.VATRA_FEATURES.load("photo-editor")')&&script.includes('if(!edited||!active())return;')&&script.indexOf('files=editedFiles;')<script.indexOf('const progressRows=showUploadBatch(files);')&&script.includes('generation===signatureGeneration')&&css.includes('.vatra-albums-edit-upload[hidden]'),"Edited album uploads must preserve fast upload, cancel before storage writes, enforce the session boundary and keep an individual button style");
+
+{
+ const start=script.indexOf("  function renderPhotoViewerMenu("),end=script.indexOf("  function comparePhotos(",start);
+ assert.ok(start>=0&&end>start);
+ const menu=script.slice(start,end);
+ assert.ok(menu.includes('photoMoreItems.replaceChildren(edit,original)')&&menu.includes('if(!isMine){photoMoreItems.replaceChildren();return;}')&&!menu.includes('photoActionButtons('),"Viewer must expose exactly editor and original; tile actions remain separate");
+ assert.ok(script.includes('const photoDelete=button(')&&script.includes('await storeAlbumPhoto(edited,album,active)')&&script.includes('continueLabel:t("Зберегти копію","Save copy")'),"Plain footer delete and explicit non-destructive edited copy");
+}
