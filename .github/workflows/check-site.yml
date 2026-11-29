@@ -63,6 +63,8 @@ jobs:
         run: node _development/tests/smoke/retired-admin-presence-smoke.mjs
       - name: Check comment thread viewer cache
         run: node _development/tests/smoke/comment-page-cache-smoke.mjs
+      - name: Check post engagement cache and shared visibility pool
+        run: node _development/tests/smoke/engagement-cache-smoke.mjs
       - name: Check Feed cursor viewer cache
         run: node _development/tests/smoke/feed-page-cache-smoke.mjs
       - name: Check Feed friend/community subscription cache and retry
