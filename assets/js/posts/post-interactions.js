@@ -720,17 +720,53 @@ function appendAudience(container,level,isGroup=false){
  }
 
  const mediaPanels=new WeakMap();
+ const engagementTargets=new Map();
+ let engagementIntersection=null,engagementRemovalObserver=null;
+ function releaseEngagementTarget(shell){
+  const entry=engagementTargets.get(shell);
+  if(!entry)return null;
+  engagementTargets.delete(shell);
+  engagementIntersection?.unobserve(shell);
+  if(!engagementTargets.size){
+   engagementIntersection?.disconnect();engagementIntersection=null;
+   engagementRemovalObserver?.disconnect();engagementRemovalObserver=null;
+  }
+  return entry;
+ }
  function observeEngagementOnce(shell,tasks){
   if(!tasks.length)return;
   const run=()=>{for(const task of tasks)void task();};
   if(typeof IntersectionObserver!=="function"){run();return;}
-  let finished=false;
-  const observer=new IntersectionObserver(entries=>{
-   if(finished||!entries.some(entry=>entry.target===shell&&entry.isIntersecting))return;
-   finished=true;observer.disconnect();
-   if(shell.isConnected)run();
-  },{rootMargin:"220px"});
-  observer.observe(shell);
+  if(engagementTargets.has(shell))return;
+  if(!engagementIntersection){
+   const observer=new IntersectionObserver(entries=>{
+    if(engagementIntersection!==observer)return;
+    for(const item of entries){
+     const entry=engagementTargets.get(item.target);
+     if(!entry)continue;
+     if(item.target.isConnected)entry.connected=true;
+     else if(entry.connected){releaseEngagementTarget(item.target);continue;}
+     if(!item.isIntersecting||!item.target.isConnected)continue;
+     releaseEngagementTarget(item.target)?.run();
+    }
+   },{rootMargin:"220px"});
+   engagementIntersection=observer;
+  }
+  engagementTargets.set(shell,{run,connected:shell.isConnected});
+  engagementIntersection.observe(shell);
+  if(!engagementRemovalObserver&&typeof MutationObserver==="function"&&document.documentElement){
+   const observer=new MutationObserver(records=>{
+    if(engagementRemovalObserver!==observer)return;
+    const removed=[];
+    for(const record of records)for(const node of record.removedNodes)removed.push(node);
+    for(const [target,entry] of engagementTargets){
+     if(target.isConnected){entry.connected=true;continue;}
+     if(entry.connected||removed.some(node=>node===target||node.contains?.(target)))releaseEngagementTarget(target);
+    }
+   });
+   engagementRemovalObserver=observer;
+   observer.observe(document.documentElement,{childList:true,subtree:true});
+  }
  }
  function createCommentPager(panel,sentinel,canLoad,load){
   let observer=null,active=false,epoch=0;
