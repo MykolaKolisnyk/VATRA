@@ -2581,22 +2581,39 @@ function setupProfilePresence(client,targetId,ownId,signupGender){
   caption.hidden=false;caption.dataset.online="true";caption.removeAttribute("title");
   return;
  }
+ const lifecycle=new AbortController(),signal=lifecycle.signal;
+ let timer=null,pending=false,suspended=false;
+ const available=()=>!signal.aborted&&!suspended&&!document.hidden&&window.navigator?.onLine!==false;
  const refresh=async()=>{
+  if(pending||!available())return;
+  pending=true;
   try{
-
    const record=await window.VATRA_PRESENCE.load(client,targetId);
+   if(!available())return;
    const state=window.VATRA_PRESENCE.format(record,english);
    caption.textContent=state.online?t("У мережі","Online"):state.text||t("Статус мережі невідомий","Online status unavailable");
    if(state.date)window.VATRA_PRESENCE.appendDevice(caption,record?.device_type,english);
    caption.hidden=false;caption.dataset.online=String(state.online);
    caption.removeAttribute("title");
-  }catch(_){caption.textContent=t("Статус мережі невідомий","Online status unavailable");caption.dataset.online="false";caption.removeAttribute("title");}
+  }catch(_){
+   if(available()){caption.textContent=t("Статус мережі невідомий","Online status unavailable");caption.dataset.online="false";caption.removeAttribute("title");}
+  }finally{pending=false;}
  };
- void refresh();
-
- const timer=setInterval(()=>{if(!document.hidden)void refresh();},30000);
- const onVisible=()=>{if(!document.hidden)void refresh();};document.addEventListener("visibilitychange",onVisible);
- window.addEventListener("pagehide",()=>{clearInterval(timer);document.removeEventListener("visibilitychange",onVisible);},{once:true});
+ const pause=()=>{if(timer!==null){clearInterval(timer);timer=null;}};
+ const resume=()=>{
+  if(!available()||timer!==null)return;
+  timer=setInterval(()=>void refresh(),30000);
+  void refresh();
+ };
+ document.addEventListener("visibilitychange",()=>{if(available())resume();else pause();},{signal,passive:true});
+ window.addEventListener("offline",pause,{signal});
+ window.addEventListener("online",resume,{signal});
+ window.addEventListener("pagehide",event=>{
+  suspended=true;pause();
+  if(!event.persisted)lifecycle.abort();
+ },{signal});
+ window.addEventListener("pageshow",()=>{suspended=false;resume();},{signal});
+ resume();
 }
 
 
