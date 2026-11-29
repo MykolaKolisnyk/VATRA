@@ -500,7 +500,7 @@
     }
    }finally{photoLikeBusy=false;if(state.currentPhoto===photo)photoLike.disabled=false;}
   }
-  const photoDelete=addIcon(button("vatra-album-viewer-delete-001",t("Видалити","Delete"),()=>void removePhoto()),"trash");
+  const photoDelete=button("vatra-album-viewer-delete-001",t("Видалити","Delete"),()=>void removePhoto());
   const photoComments=addIcon(button("vatra-album-viewer-comments-001",t("Коментувати","Comment"),()=>commentsInput.focus()),"comments");
   const photoShare=button("vatra-album-viewer-share-001",t("Поділитися","Share"),()=>void sharePhoto(state.currentPhoto,state.albums.find(a=>a.id===state.currentPhoto?.album_id)));
   const photoDownload=button("vatra-album-viewer-download-001",t("Завантажити","Download"),()=>{if(photoViewerGeneration===signatureGeneration)void downloadPhoto(state.currentPhoto);});
@@ -957,9 +957,53 @@
     return item;
    }).filter((_,index)=>!album.is_personal||index!==1);
   }
+  async function storeAlbumPhoto(file,album,active){
+   if(!active())throw Error("Session changed");
+   const ext=file.type==="image/jpeg"?"jpg":file.type==="image/png"?"png":"webp";
+   const path=ownId+"/albums/"+album.id+"/"+crypto.randomUUID()+"."+ext;
+   const {error:uploadError}=await client.storage.from(BUCKET).upload(path,file,
+    {contentType:file.type,cacheControl:"120",upsert:false});
+   if(uploadError)throw uploadError;
+   if(!active()){
+    await client.storage.from(BUCKET).remove([path]).catch(()=>{});
+    throw Error("Session changed");
+   }
+   const {error:insertError}=await client.from("album_photos").insert({
+    album_id:album.id,owner_vatra_id:Number(ownId),media_path:path
+   });
+   if(insertError){
+    await client.storage.from(BUCKET).remove([path]).catch(()=>{});
+    throw insertError;
+   }
+  }
+  async function editAlbumPhoto(row,album){
+   if(!isMine||!row||!album||state.busy||!window.VATRA_FEATURES)return;
+   const generation=signatureGeneration;
+   const active=()=>generation===signatureGeneration&&signatureViewer===String(userId||"")&&section.isConnected&&photoDialog.open&&state.currentPhoto===row;
+   if(!active())return;
+   state.busy=true;photoMore.open=false;
+   try{
+    const [editor,result]=await Promise.all([window.VATRA_FEATURES.load("photo-editor"),client.storage.from(BUCKET).download(row.media_path)]);
+    if(!active())return;
+    const {data,error}=result;
+    if(error||!data||!["image/jpeg","image/png","image/webp"].includes(data.type)||!data.size||data.size>MAX_SIZE)throw Error("Photo unavailable");
+    const file=new File([data],row.media_path.split("/").pop(),{type:data.type});
+    const edited=await editor.open(file,{t,continueLabel:t("Зберегти копію","Save copy")});
+    if(!edited||edited===file||!active())return;
+    if(!["image/jpeg","image/png","image/webp"].includes(edited.type)||!edited.size||edited.size>MAX_SIZE)throw Error("Invalid edited photo");
+    await storeAlbumPhoto(edited,album,active);
+    if(!active())return;
+    photoDialog.close();
+    await refreshPhotoLists();
+    notify(t("Додано фотографій: ","Photos added: ")+1,"success");
+   }catch(_){if(generation===signatureGeneration)notify(t("Не вдалося додати фотографії.","Could not add photos."));}
+   finally{state.busy=false;}
+  }
   function renderPhotoViewerMenu(row,album){
-   const original=button("vatra-album-photo-menu-item-001",t("Відкрити оригінал","Open original"),()=>{photoMore.open=false;void openAlbumOriginal();});
-   photoMoreItems.replaceChildren(...(isMine?photoActionButtons(row,album).slice(1):[]),...(isMine?[original]:[]));
+   if(!isMine){photoMoreItems.replaceChildren();return;}
+   const edit=button("vatra-album-photo-menu-item-001 vatra-album-viewer-edit-photo",t("Фоторедактор","Photo editor"),()=>void editAlbumPhoto(row,album));
+   const original=button("vatra-album-photo-menu-item-001 vatra-album-viewer-open-original",t("Відкрити оригінал","Open original"),()=>{photoMore.open=false;void openAlbumOriginal();});
+   photoMoreItems.replaceChildren(edit,original);
   }
   function comparePhotos(a,b){
    const pinnedA=a.pinned_at?Date.parse(a.pinned_at):0;
@@ -1467,18 +1511,7 @@
      if(!active())throw Error("Session changed");
      const status=progressRows[index];
      status.textContent=t("Завантажується…","Uploading…");
-     const ext=file.type==="image/jpeg"?"jpg":file.type==="image/png"?"png":"webp";
-     const path=ownId+"/albums/"+album.id+"/"+crypto.randomUUID()+"."+ext;
-     const {error:uploadError}=await client.storage.from(BUCKET).upload(path,file,
-      {contentType:file.type,cacheControl:"120",upsert:false});
-     if(uploadError)throw uploadError;
-     const {error:insertError}=await client.from("album_photos").insert({
-      album_id:album.id,owner_vatra_id:Number(ownId),media_path:path
-     });
-     if(insertError){
-      await client.storage.from(BUCKET).remove([path]).catch(()=>{});
-      throw insertError;
-     }
+     await storeAlbumPhoto(file,album,active);
      status.textContent=t("Завантажено","Uploaded");
      done++;updateProgress();return true;
     };
