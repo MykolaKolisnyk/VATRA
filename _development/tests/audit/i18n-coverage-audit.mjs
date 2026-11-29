@@ -644,3 +644,13 @@ for(const code of ["uk","en","pl","de","fr","it","ka","bg"]){
   assert.ok(homeMarkup.includes('<meta name="description" content="'+meta.description+'">'));
  }
 }
+
+const photoEditorRuntime=await readFile("assets/js/profile/photo-editor.js","utf8");
+const photoEditorKeys=[...new Set([...photoEditorRuntime.matchAll(/\bt\(\s*("(?:\\.|[^"\\])*")\s*,\s*("(?:\\.|[^"\\])*")/g)].map(match=>JSON.parse(match[1])))];
+assert.ok(photoEditorKeys.length>=60,"Photo editor dynamic labels missing from audit");
+for(const code of ["en",...codes]){
+ const dictionary=code==="en"?en:await read(code);
+ for(const key of photoEditorKeys)assert.ok(typeof dictionary[key]==="string"&&dictionary[key].trim(),code+": missing photo editor translation: "+key);
+ assert.notEqual(dictionary["Інтенсивність"],dictionary["Непрозорість"],code+": opacity and intensity must be distinct controls");
+}
+console.log("VATRA photo editor: "+photoEditorKeys.length+" labels covered in seven non-Ukrainian locales.");

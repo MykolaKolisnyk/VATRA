@@ -110,7 +110,7 @@ function render(canvas,image,state,w,h){
  }
 }
 let active=false;
-async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,continueLabel=null}={}){
+async function open(file,{t=(uk,en)=>{const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang;return locale==="uk"?uk:locale==="en"?en:window.VATRA_LANGUAGE?.translate?.(uk)||uk;},continueLabel=null}={}){
  if(active)throw Error("Editor already open");
  if(!MIME[file?.type]||!file.size||file.size>MAX_BYTES)throw Error("Unsupported photo");
  active=true;let url=null,dialog=null,image=null,resize=null;
@@ -210,10 +210,10 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
     adjust(t("Центр по вертикалі","Vertical center"),"blurY",0,100);
     if(state.blur==="linear")adjust(t("Кут","Angle"),"blurAngle",-180,180);
    }else if(tool==="brush"){
-    palette();slider(t("Товщина лінії","Line width"),size,1,50,n=>size=n);slider(t("Інтенсивність","Opacity"),opacity,1,100,n=>opacity=n);
+    palette();slider(t("Товщина лінії","Line width"),size,1,50,n=>size=n);slider(t("Непрозорість","Opacity"),opacity,1,100,n=>opacity=n);
    }else{
     const text=make("textarea","vatra-photo-editor-text-input");text.maxLength=500;text.value=textValue;text.placeholder=t("Введіть текст","Enter text");text.setAttribute("aria-label",t("Текст","Text"));text.addEventListener("input",()=>{textValue=text.value;});controls.append(text);
-    select(t("Шрифт","Font"),[["classic",t("Класика","Classic")],["italic",t("Похилий","Italic")],["serif",t("Друкований","Serif")],["mono",t("Моноширинний","Monospace")]],font,v=>font=v);palette();slider(t("Розмір тексту","Text size"),textSize,2,30,n=>textSize=n);slider(t("Інтенсивність","Opacity"),opacity,1,100,n=>opacity=n);
+    select(t("Шрифт","Font"),[["classic",t("Класика","Classic")],["italic",t("Похилий","Italic")],["serif",t("Друкований","Serif")],["mono",t("Моноширинний","Monospace")]],font,v=>font=v);palette();slider(t("Розмір тексту","Text size"),textSize,2,30,n=>textSize=n);slider(t("Непрозорість","Opacity"),opacity,1,100,n=>opacity=n);
     const add=button("vatra-photo-editor-add-text",t("Додати текст","Add text"));add.addEventListener("click",()=>{if(!textValue.trim()||state.layers.length>=100)return;set({layers:[...state.layers,{kind:"text",text:textValue,font,color,size:textSize/100,opacity:opacity/100,x:.5,y:.5}]});textValue="";text.value="";});controls.append(add);
    }
   }
