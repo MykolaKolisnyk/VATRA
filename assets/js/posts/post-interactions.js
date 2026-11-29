@@ -824,6 +824,23 @@ function appendAudience(container,level,isGroup=false){
   catch(error){paint(previous);throw error;}
   return next;
  }
+ async function toggleCommentLike({ownLiked,count,commentId,paint,persist}){
+  const previous={liked:ownLiked,count},next={liked:!ownLiked,count:Math.max(0,count+(ownLiked?-1:1))};
+  return commitOptimisticEngagement(previous,next,paint,()=>persist(ownLiked),result=>{
+   if(result.error||(ownLiked&&String(result.data?.comment_id)!==String(commentId)))
+    throw result.error||Error("Comment like was not removed");
+  });
+ }
+ async function readCommentLikeState(client,commentId,userId){
+  const [mine,total]=await Promise.all([
+   client.from("post_comment_likes").select("comment_id").eq("comment_id",commentId).eq("liker_id",userId).maybeSingle(),
+   client.from("post_comment_likes").select("comment_id",{count:"exact",head:true}).eq("comment_id",commentId)
+  ]);
+  if(mine.error||total.error)throw mine.error||total.error;
+  if((mine.data&&String(mine.data.comment_id)!==String(commentId))||!Number.isSafeInteger(total.count)||total.count<0)
+   throw Error("Comment like state unavailable");
+  return {liked:!!mine.data,count:total.count};
+ }
  function mount(client,post,container,settings={}){
   const kind=post?.kind==="group"?"group":"person";
   if(!validUUID(post?.id)||!client||!container)return;
@@ -1229,7 +1246,7 @@ function appendAudience(container,level,isGroup=false){
     }catch(_){}
    })();
   };
-  function renderComment(item,people,ownLikes,rootId,isReply=false,initialReplyCount=0){
+  function renderComment(item,people,ownLikes,rootId,isReply=false,initialReplyCount=0,likeKnown=true){
    const id=String(item.author_vatra_id);
    const name=people.names.get(id)||tr("Користувач VATRA","VATRA user");
    const card=make("article","vatra-post-comment ui-vatra-post-comment-001 vatra-media-comment-row-001");
@@ -1361,7 +1378,8 @@ function appendAudience(container,level,isGroup=false){
    likeComment.type="button";likeComment.append(glyph("thumb"));
    const heartCount=make("span","vatra-post-comment-like-count-001");
    likeComment.append(heartCount);
-   let likeCount=Number(item.likes)||0,ownLiked=ownLikes.has(item.id);
+   let likeCount=Math.max(0,Number(item.likes)||0),ownLiked=ownLikes.has(item.id),likeNeedsRefresh=!likeKnown;
+   const viewer=commentPageState(client),generation=viewer.generation;
    const renderLike=()=>{
     heartCount.textContent=likeCount?String(likeCount):"";
     likeComment.setAttribute("aria-pressed",String(ownLiked));
@@ -1369,19 +1387,25 @@ function appendAudience(container,level,isGroup=false){
      tr("Подобається","Like"));
    };
    renderLike();likeComment.addEventListener("click",async()=>{
-    if(likeComment.disabled)return;likeComment.disabled=true;
+    if(likeComment.disabled||viewer.generation!==generation)return;likeComment.disabled=true;
+    const paint=state=>{ownLiked=state.liked;likeCount=state.count;renderLike();};
     try{
-     const result=ownLiked?
-      await client.from("post_comment_likes").delete()
-       .eq("comment_id",item.id).eq("liker_id",userId)
-       .select("comment_id").maybeSingle():
-      await client.from("post_comment_likes").insert({comment_id:item.id,liker_id:userId});
-     if(result.error||(ownLiked&&String(result.data?.comment_id)!==String(item.id)))
-      throw result.error||Error("Comment like was not removed");
-     ownLiked=!ownLiked;likeCount+=ownLiked?1:-1;renderLike();
-     if(ownLiked)window.VATRA_SOUNDS?.play?.("like");
-     invalidateComments(client,kind,post.id);
-    }catch(_){feedback(tr("Не вдалося змінити вподобання.","Could not update like."),true);}
+     if(likeNeedsRefresh){
+      const current=await readCommentLikeState(client,item.id,userId);
+      if(viewer.generation!==generation||!card.isConnected)return;
+      paint(current);likeNeedsRefresh=false;
+     }
+     try{
+      await toggleCommentLike({ownLiked,count:likeCount,commentId:item.id,paint,
+       persist:wasLiked=>wasLiked?client.from("post_comment_likes").delete()
+        .eq("comment_id",item.id).eq("liker_id",userId)
+        .select("comment_id").maybeSingle():
+        client.from("post_comment_likes").insert({comment_id:item.id,liker_id:userId})
+      });
+     }catch(error){likeNeedsRefresh=true;throw error;}
+     finally{invalidateComments(client,kind,post.id);}
+     if(ownLiked&&viewer.generation===generation)try{window.VATRA_SOUNDS?.play?.("like");}catch(_){}
+    }catch(_){if(viewer.generation===generation)feedback(tr("Не вдалося змінити вподобання.","Could not update like."),true);}
     finally{likeComment.disabled=false;}
    });
    actions.append(stamp,answer,link,likeComment);content.append(actions);
@@ -1420,7 +1444,7 @@ function appendAudience(container,level,isGroup=false){
       ]);
       const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
       if(!viewerCurrent()||replyReload)return;
-      for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true));
+      for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true,0,!likes?.error&&Array.isArray(likes?.data)));
       replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;
       repliesList.hidden=!open;moreReplies.hidden=!open||!replyHasMore;
      }catch(_){if(viewerCurrent())feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);}
@@ -1509,7 +1533,7 @@ function appendAudience(container,level,isGroup=false){
     for(const item of rows){
      const key=String(item.id);seen.add(key);
      fresh.push(previousRows.get(key)||
-      renderComment(item,people,mine,item.id,false,replyCounts.get(item.id)||0));
+      renderComment(item,people,mine,item.id,false,replyCounts.get(item.id)||0,!likes?.error&&Array.isArray(likes?.data)));
     }
     if(reset&&keepVisible){
 
@@ -1551,7 +1575,7 @@ function appendAudience(container,level,isGroup=false){
          .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle();
         if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),
-          found.parent_comment_id||found.id,!!found.parent_comment_id);
+          found.parent_comment_id||found.id,!!found.parent_comment_id,0,false);
          target.classList.add("is-linked-comment");entries.prepend(target);
         }
        }

@@ -4286,30 +4286,35 @@ try{
     userId="00000000-0000-4000-8000-000000000779";
    const host=document.createElement("div");host.id="vatra-reaction-integrity-test";
    document.body.append(host);
-   const state={postId,commentId,userId,allow:false,deleted:[],reads:[],liked:true,saved:true};
+   const state={postId,commentId,userId,allow:false,deleted:[],reads:[],liked:true,saved:true,commentLiked:true};
    window.__vatraReactionTest=state;
    const client={
     auth:{onAuthStateChange:()=>{}},
     from(table){
-     let operation="select";
+     let operation="select",countOnly=false;
      return {
       delete(){operation="delete";return this;},
-      select(){return this;},eq(){return this;},in(){return this;},is(){return this;},
+      select(columns,options){countOnly=options?.head===true;return this;},eq(){return this;},in(){return this;},is(){return this;},
       async maybeSingle(){
        if(operation==="select"){
         state.reads.push(table);
-        return {data:table==="post_saves"&&state.saved?{post_id:postId}:null,error:null};
+        return {data:table==="post_saves"&&state.saved?{post_id:postId}:table==="post_comment_likes"&&state.commentLiked?{comment_id:commentId}:null,error:null};
        }
        state.deleted.push(table);
        if(!state.allow)return {data:null,error:null};
        if(table==="post_likes")state.liked=false;
        if(table==="post_saves")state.saved=false;
+       if(table==="post_comment_likes")state.commentLiked=false;
        return {data:table==="post_likes"?{liker_id:userId}:
         table==="post_saves"?{post_id:postId}:
         table==="post_comment_likes"?{comment_id:commentId}:null,error:null};
       },
       then(resolve,reject){
-       return Promise.resolve({data:table==="post_comment_likes"&&operation==="select"?
+       if(countOnly&&table==="post_comment_likes"){
+        state.reads.push("comment_like_count");
+        return Promise.resolve({data:null,error:null,count:state.commentLiked?1:0}).then(resolve,reject);
+       }
+       return Promise.resolve({data:table==="post_comment_likes"&&operation==="select"&&state.commentLiked?
         [{comment_id:commentId}]:[],error:null,count:0}).then(resolve,reject);
       }
      };
@@ -4372,8 +4377,11 @@ try{
    .textContent()).trim(),"1");
   await feedProbe.evaluate(()=>{window.__vatraReactionTest.allow=true;});
   await commentHeart.click();
-  await feedProbe.waitForFunction(()=>document.querySelector(
-   ".vatra-post-comment-dialog .vatra-post-comment-like-001")?.getAttribute("aria-pressed")==="false");
+  await feedProbe.waitForFunction(()=>{
+   const button=document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001");
+   return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
+  });
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_comment_likes")&&window.__vatraReactionTest.reads.includes("comment_like_count")),"Failed comment unlike must reconcile viewer state and count before retry");
   await feedProbe.locator(".vatra-post-comment-dialog .vatra-post-comment-dialog-close-001").click();
   await reactLike.click();
   await feedProbe.waitForFunction(()=>{
