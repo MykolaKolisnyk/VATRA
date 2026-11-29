@@ -108,3 +108,7 @@ Service notices accept only explicitly declared codes. Detached or superseded di
 ## Public static cache boundaries
 
 The worker caches only the known static asset categories and explicit offline-shell paths. Authenticated header requests, byte-range requests, no-store requests and arbitrary query parameters bypass runtime caching. Runtime writes require a complete, non-redirected 200 response without private/no-store directives or sensitive Vary headers. Failed public revalidation attempts are throttled for one minute; the previous public snapshot remains usable during a network outage. The cache namespace is advanced to discard old entries. Fingerprint mismatches retain the existing network-response behavior but never enter the versioned cache. These are public asset cache safeguards, not an authorization mechanism.
+
+## Profile editor startup
+
+The owner editor still creates its navigation shell during profile initialization, but no longer renders the first group's controls or starts its preview observers until the editor is opened. Closing after confirming any unsaved changes clears the fields and lets the existing detached-preview observer cleanup run. Country labels lazily reuse one Intl.DisplayNames region formatter per active locale, replacing it when locale changes. The profile hero uses the existing card radius token (16px). No access policy, field validation or translation changes.
