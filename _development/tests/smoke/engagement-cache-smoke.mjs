@@ -115,7 +115,7 @@ assert.ok(feed.includes("const engagement=feedDeadline(Promise.resolve().then(()
  feed.includes("engagementPromise:engagement")&&profile.includes("ownId,userId,engagementPromise:engagement"),
  "Feed and profile must pass a shared pending page snapshot instead of waiting before rendering cards");
 assert.ok(full.includes("const initialSnapshot=initialEngagement?Promise.resolve(initialEngagement)")&&
- full.includes("let current=await initialSnapshot")&&full.includes("const current=await initialSnapshot")&&
+ full.includes("let current=likeNeedsRefresh?null:await initialSnapshot;")&&full.includes("const current=await initialSnapshot")&&
  full.includes("if(!shell.isConnected||ticket!==socialTicket)return;"),
  "Like, save and social counts must reuse the page snapshot and ignore stale social refreshes");
 
@@ -207,3 +207,28 @@ console.log("VATRA engagement: targeted invalidation, response scope and copy is
  assert.ok(observers[3].stopped);
 }
 console.log("VATRA engagement: 100-card visibility pool, removal cleanup, late mount and fallback passed.");
+
+{
+ const begin=full.indexOf(" async function togglePostLike("),end=full.indexOf(" function mount(client,post,container,settings={})",begin);
+ assert.ok(begin>=0&&end>begin);
+ const toggle=new Function(full.slice(begin,end)+"return togglePostLike;")();
+ const states=[],paint=state=>states.push({...state});
+ let finish,writes=0;
+ const pending=toggle({liked:false,count:3,userId:"7",paint,persist:wasLiked=>{assert.equal(wasLiked,false);writes++;return new Promise(resolve=>{finish=resolve;});}});
+ assert.deepEqual(states,[{liked:true,count:4}],"Optimistic paint precedes server response");
+ finish({error:null});assert.deepEqual(await pending,{liked:true,count:4});assert.equal(writes,1);assert.equal(states.length,1);
+ const unlike=toggle({liked:true,count:4,userId:"7",paint,persist:wasLiked=>{assert.ok(wasLiked);return new Promise(resolve=>{finish=resolve;});}});
+ const failed=assert.rejects(unlike,/Post like was not removed/);
+ assert.deepEqual(states.at(-1),{liked:false,count:3});
+ finish({error:null,data:null});await failed;assert.deepEqual(states.at(-1),{liked:true,count:4});
+ await assert.rejects(toggle({liked:true,count:4,userId:"7",paint,persist:async()=>({error:null,data:{liker_id:"8"}})}),/Post like was not removed/);
+ assert.deepEqual(states.at(-1),{liked:true,count:4});
+ await assert.rejects(toggle({liked:false,count:3,userId:"7",paint,persist:async()=>({error:Error("denied")})}),/denied/);
+ assert.deepEqual(states.at(-1),{liked:false,count:3});
+ await assert.rejects(toggle({liked:false,count:0,userId:"7",paint,persist:()=>Promise.reject(Error("offline"))}),/offline/);
+ assert.deepEqual(states.at(-1),{liked:false,count:0});
+ await toggle({liked:true,count:0,userId:"7",paint,persist:async()=>({error:null,data:{liker_id:"7"}})});
+ assert.deepEqual(states.at(-1),{liked:false,count:0});
+ assert.ok(full.includes("if(like.disabled)return;")&&full.includes("likeReady=false;likeNeedsRefresh=true;")&&full.includes("finally{invalidateEngagement(client,kind,post.id);}"));
+}
+console.log("VATRA optimistic post likes: immediate paint, verified delete, exact rollback, and retry guards passed.");
