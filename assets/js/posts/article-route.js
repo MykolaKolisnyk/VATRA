@@ -17,7 +17,7 @@ async function init(){
   if(!window.supabase?.createClient||!window.VATRA_FEATURES?.load)throw Error("Article dependencies unavailable");
   client=window.supabase.createClient(project,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}});
   const {data,error}=await deadline(client.auth.getUser());if(closed)return;
-  if(error)throw error;
+  if(error){if(error.name==="AuthSessionMissingError"||["session_expired","session_not_found","refresh_token_not_found","user_not_found"].includes(error.code)){location.replace(root.href);return;}throw error;}
   if(!data?.user?.id||!data.user.email_confirmed_at){location.replace(root.href);return;}
   const userId=data.user.id;
   subscription=client.auth.onAuthStateChange?.((event,session)=>{if(event==="SIGNED_OUT"||session?.user?.id&&session.user.id!==userId){cleanup();app.replaceChildren();location.replace(root.href);}})?.data?.subscription;
@@ -29,7 +29,7 @@ async function init(){
   if(closed)return;
   if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||Date.parse(state.data.blocked_until)>Date.now()))throw Error("Article account restricted");
   const module=await deadline(window.VATRA_FEATURES.load("article"),45000);if(closed)return;
-  dispose=module.mountRoute(app,{client,userId,owner,root:root.href,url:location.href,onPublished:id=>location.assign(module===window.VATRA_ARTICLE_UI?window.VATRA_ARTICLE_MODEL.permalink(id,root.href):new URL("article?id="+encodeURIComponent(id),root).href)});
+  dispose=module.mountRoute(app,{client,userId,owner,root:root.href,url:location.href,onPublished:id=>location.assign(window.VATRA_ARTICLE_MODEL.permalink(id,root.href))});
   status.hidden=true;
  }catch(_){if(!closed){app.replaceChildren();status.textContent=t[2];status.hidden=false;}}
 }

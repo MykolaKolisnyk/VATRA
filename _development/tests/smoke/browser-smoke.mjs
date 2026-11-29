@@ -5272,6 +5272,12 @@ try{
    "Album privacy must support public, friends and private");
   assert.equal(await profilePage.locator(".ui-vatra-albums-comments-select-001 option").count(),3,
    "Album discussions must support viewer permissions");
+  assert.equal(await profilePage.locator(".ui-vatra-albums-check-001").count(),0,"No redundant photo display checkbox");
+  const privacyTrigger=profilePage.locator(".vatra-select-trigger-vatra-album-visibility");
+  await privacyTrigger.waitFor({state:"visible"});
+  await privacyTrigger.click();
+  await profilePage.locator('.ui-select-options-vatra-album-visibility [data-value="friends"]').click();
+  assert.equal(await profilePage.locator(".ui-vatra-albums-visibility-select-001").inputValue(),"friends");
   await profilePage.locator(".ui-vatra-albums-title-input-001").fill("Моменти VATRA");
   await profilePage.locator(".ui-vatra-albums-dialog-actions-001 .vatra-albums-secondary-001").click();
   assert.equal(await profilePage.locator(".ui-vatra-albums-dialog-001").evaluate(el=>el.open),false,
@@ -6122,17 +6128,8 @@ try{
   // The album tab remembers its selection when returning to profile media.
   // Explicitly open Photos before testing the visible photo tiles.
   await profilePage.locator(".ui-vatra-albums-controls-001").getByRole("button",{name:language==="en"?"Photos":"Фотографії",exact:true}).click();
-  const editUploadButton=profilePage.locator(".vatra-albums-edit-upload");
-  if(await editUploadButton.isVisible()){
-   const chooser=profilePage.waitForEvent("filechooser");
-   await editUploadButton.click();
-   await (await chooser).setFiles({name:"cancel-album-edit.png",mimeType:"image/png",buffer:onePixelPng});
-   await profilePage.locator(".vatra-photo-editor").waitFor({state:"visible"});
-   await profilePage.locator(".vatra-photo-editor-cancel").click();
-   await profilePage.locator(".vatra-photo-editor").waitFor({state:"detached"});
-   await profilePage.waitForFunction(()=>!document.querySelector(".vatra-albums-edit-upload").disabled);
-   assert.equal(await profilePage.locator(".ui-vatra-album-upload-dialog-001").isVisible(),false,"Cancelling photo editing must not start the upload batch");
-  }
+  assert.equal(await profilePage.locator(".vatra-albums-edit-upload").count(),0,"Photos must have only the regular upload button");
+  assert.equal(await profilePage.locator(".ui-vatra-albums-source-group-001,.ui-vatra-albums-featured-head-001").count(),0,"No separate photo source headings");
   const galleryTiles=profilePage.locator("#profile-photo-gallery .profile-media-tile");
   const firstGalleryPhoto=galleryTiles.first().locator(".vatra-post-gallery-tile");
   await firstGalleryPhoto.waitFor({state:"visible"});
@@ -6157,7 +6154,11 @@ try{
   const tileMenu=galleryTiles.first().locator(".ui-vatra-album-tile-menu-001");
   await tileMenu.locator("summary").hover();
   await tileMenu.locator(".vatra-album-photo-menu-danger-001").waitFor({state:"visible"});
-  assert.equal(await tileMenu.locator(".vatra-photo-menu-icon-001").count(),6,"Photo menu has a centered SVG trigger and icons for all actions");
+  assert.equal(await tileMenu.locator(".vatra-photo-menu-icon-001").count(),4,"Post photo menu has one trigger and three action icons");
+  assert.equal(await tileMenu.locator("button").count(),3,"Post photo menu exposes only Select, Archive and Delete");
+  for(const name of language==="en"?["Select","Archive","Delete"]:["Вибрати","Архівувати","Видалити"]){
+   assert.equal(await tileMenu.getByRole("button",{name,exact:true}).count(),1);
+  }
   await tileMenu.locator(".vatra-album-photo-menu-danger-001").hover();
   assert.ok(await tileMenu.evaluate(el=>el.open),"Moving into the menu must not close it");
   await profilePage.locator("#profile-tab-photos").hover();
@@ -6167,7 +6168,7 @@ try{
   assert.equal(await tileMenu.evaluate(el=>el.open),false,"Escape dismisses the photo tile menu");
   await profilePage.locator("#profile-tab-photos").hover();
   await galleryTiles.first().hover();await tileMenu.locator("summary").hover();
-  await tileMenu.getByRole("button",{name:language==="en"?"Select multiple":"Вибрати декілька",exact:true}).click();
+  await tileMenu.getByRole("button",{name:language==="en"?"Select":"Вибрати",exact:true}).click();
   await galleryTiles.nth(1).locator("[data-vatra-select-photo]").click();
   assert.equal(await profilePage.locator(".vatra-album-bulk-count-001").textContent(),language==="en"?"Selected: 2":"Вибрано: 2");
   await profilePage.locator(".vatra-album-bulk-more-001").click();
