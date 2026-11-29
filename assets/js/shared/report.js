@@ -2,7 +2,9 @@
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
 const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id||""));
-const name=(path,kind,id)=>validId(id)&&typeof path==="string"&&new RegExp("^"+id+"/posts/[a-f0-9-]{36}[.](jpg|png|webp)$").test(path);
+const uuidPath="[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const postPath=(path,id)=>validId(id)&&typeof path==="string"&&new RegExp("^"+id+"/posts/"+uuidPath+"[.](jpg|png|webp)$").test(path);
+const albumPath=(path,id,albumId)=>typeof path==="string"&&new RegExp("^"+id+"/albums/"+albumId.toLowerCase()+"/"+uuidPath+"[.](jpg|jpeg|png|webp)$").test(path);
 const node=(tag,cls,copy)=>{const el=document.createElement(tag);el.className=cls;if(copy!==undefined)el.textContent=copy;return el;};
 const t=(uk,en)=>{const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";return locale==="uk"?uk:locale==="en"?en:window.VATRA_LANGUAGE?.translate?.(uk)||uk;};
  function photoReportPayload(target,reason,details=""){
@@ -10,8 +12,8 @@ const t=(uk,en)=>{const locale=window.VATRA_LANGUAGE?.locale||document.documentE
   const owner=String(target?.owner||""),viewer=String(target?.viewer||"");
   if(!validId(owner)||!validId(viewer)||owner===viewer||!reason||typeof reason!=="string"||reason.length>200)return null;
   const payload={target_vatra_id:owner,category:target.type==="album"?"specific_album":"specific_photo",reason,details:String(details).trim().slice(0,1500)};
-  if(target.type==="post"&&uuid(target.postId)&&name(target.path,"image",owner)){payload.post_id=target.postId;payload.photo_path=target.path;}
-  else if(target.type==="album-photo"&&uuid(target.albumId)&&uuid(target.photoId)&&typeof target.path==="string"&&target.path.startsWith(owner+"/albums/"+target.albumId+"/")&&/^[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/.test(target.path.split("/").pop())){payload.album_id=target.albumId;payload.album_photo_id=target.photoId;payload.photo_path=target.path;}
+  if(target.type==="post"&&uuid(target.postId)&&postPath(target.path,owner)){payload.post_id=target.postId;payload.photo_path=target.path;}
+  else if(target.type==="album-photo"&&uuid(target.albumId)&&uuid(target.photoId)&&albumPath(target.path,owner,target.albumId)){payload.album_id=target.albumId;payload.album_photo_id=target.photoId;payload.photo_path=target.path;}
   else if(target.type==="album"&&uuid(target.albumId))payload.album_id=target.albumId;
   else return null;
   return payload;

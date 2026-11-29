@@ -278,16 +278,20 @@ assert.ok(postMedia.includes("function configurePhotoFooter(")&&postMedia.includ
 
 {
  const report=await read("assets/js/shared/report.js");
- const source=report.slice(report.indexOf(" function photoReportPayload("),report.indexOf("function ensureDialog("));
- const context={};runInNewContext('const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id||""));const name=(path,kind,id)=>path.startsWith(id+"/posts/")&&path.endsWith(".jpg");'+source+";globalThis.payload=photoReportPayload;",context);
+ const context={window:{}};runInNewContext(report,context);
+ const payload=context.window.VATRA_REPORT.photoReportPayload;
  const uuid="10000000-0000-0000-0000-000000000001",photoId="20000000-0000-0000-0000-000000000001",file="00000000-0000-4000-8000-000000000001.jpg";
  const target={type:"post",owner:"101",viewer:"102",postId:uuid,path:"101/posts/"+file};
- assert.equal(context.payload(target,"Spam").post_id,uuid);
- assert.equal(context.payload({...target,viewer:"101"},"Spam"),null);
- assert.equal(context.payload({...target,postId:"bad"},"Spam"),null);
+ assert.equal(payload(target,"Spam").post_id,uuid);
+ assert.equal(payload({...target,viewer:"101"},"Spam"),null);
+ assert.equal(payload({...target,postId:"bad"},"Spam"),null);
+ assert.equal(payload({...target,path:"101/posts/"+"-".repeat(36)+".jpg"},"Spam"),null);
+ assert.equal(payload({...target,path:"101/posts/nested/"+file},"Spam"),null);
  const albumTarget={type:"album-photo",owner:"101",viewer:"102",albumId:uuid,photoId,path:"101/albums/"+uuid+"/"+file};
- assert.equal(context.payload(albumTarget,"Spam").album_photo_id,photoId);
- assert.equal(context.payload({...albumTarget,path:"102/albums/"+uuid+"/"+file},"Spam"),null);
- assert.equal(context.payload({type:"album",owner:"101",viewer:"102",albumId:uuid},"Spam").category,"specific_album");
+ assert.equal(payload(albumTarget,"Spam").album_photo_id,photoId);
+ assert.equal(payload({...albumTarget,path:"102/albums/"+uuid+"/"+file},"Spam"),null);
+ assert.equal(payload({...albumTarget,path:"101/albums/"+uuid+"/nested/"+file},"Spam"),null);
+ assert.equal(payload({...albumTarget,path:"101/albums/"+uuid+"/"+"-".repeat(36)+".jpg"},"Spam"),null);
+ assert.equal(payload({type:"album",owner:"101",viewer:"102",albumId:uuid},"Spam").category,"specific_album");
  assert.ok(report.includes('client.from("profile_reports").insert(data)')&&postMedia.includes('vatra-post-media-report-001')&&albums.includes('vatra-album-viewer-report-001')&&albums.includes('vatra-album-report-001')&&albums.includes('type:"album-photo"'),"Every visitor photo viewer and album must use the real shared report form");
 }
