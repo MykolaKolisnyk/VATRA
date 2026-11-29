@@ -73,3 +73,7 @@
   **оригінал → мініатюра → збережено у профілі**, без вигаданих
   байтових відсотків. Після успіху не потрібне повне перезавантаження:
   відправляється подія `vatra:profile-media-changed`.
+
+## Avatar viewer design refinement
+
+The owner footer shows the profile-photo label, Delete and Download; More exposes Photo editor (the existing avatar crop/publish workflow) and Open original. Visitors receive direct Download, Report and Open original actions, using the existing avatar-specific moderation path and authorized Storage downloads. Original files are preferred, with fallback only for an absent original. Existing photo-history navigation is unchanged. Older multi-value life-priority fields remain readable, but new choices use the native single-select model. The feed right rail hides its scrollbar while retaining vertical scrolling; this does not remove content or change permissions. The profile avatar ring is reduced from a 6px inset to 3px plus the existing outline. Small-avatar story propagation, album/post attachment reporting, general-purpose photo editing, and structured profile record forms are separate follow-ups.

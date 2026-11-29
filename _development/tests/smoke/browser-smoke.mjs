@@ -5480,7 +5480,7 @@ try{
   await profilePage.locator("#profile-avatar-next").click();
   assert.ok(/\/avatars\/654321\/avatar\/previous-profile(?:-original)?\.webp/.test(await profilePage.locator("#profile-media-viewer-image").getAttribute("src")));
   assert.equal(await profilePage.locator("#profile-avatar-gallery-count").textContent(),
-   (language==="en"?"Profile photo 2 of 2":"Фото профілю 2 із 2"),
+   (language==="en"?"Profile photo":"Фото профілю"),
    "Own photo captions should have no repeated name or decorative separator");
   await profilePage.waitForFunction(()=>{const photo=document.querySelector("#profile-media-viewer-image");return photo?.complete&&photo.naturalWidth>0;});
   const fullscreenAvatar=await profilePage.evaluate(()=>{
@@ -5493,6 +5493,12 @@ try{
    "Person tagging was removed from the photo viewer altogether");
   assert.equal(await profilePage.locator("#profile-photo-report").isVisible(),false,
    "Members cannot report their own avatar photo");
+  assert.ok(await profilePage.locator("#profile-photo-footer-download").isVisible(),"Download is a direct owner action");
+  assert.ok(await profilePage.locator("#profile-photo-footer-more").isVisible(),"Owner retains More");
+  await profilePage.locator("#profile-photo-footer-more").click();
+  assert.ok(await profilePage.locator("#profile-photo-footer-edit").isVisible(),"Photo editor is in More");
+  assert.ok(await profilePage.locator("#profile-photo-original").isVisible(),"Original is in More");
+  await profilePage.locator("#profile-photo-footer-more").click();
   assert.equal(await profilePage.locator("#profile-media-viewer-image").evaluate(el=>getComputedStyle(el).objectFit),"contain",
    "Portrait and landscape profile photos must preserve their aspect ratio");
   const arrowLayout=await profilePage.evaluate(()=>{
@@ -5940,10 +5946,11 @@ try{
   assert.equal(await profilePage.locator("#profile-editor-page-visibility, #profile-editor-page-visibility-native").count(),0,
    "Global profile visibility belongs exclusively in Settings");
   await profilePage.locator('.profile-editor-nav-link[data-group="personal"]').click();
-  for(const [key,values] of [["life_priorities",["Родина та діти","Здоров’я"]],["important_in_people",["Доброта та чесність","Вірність та надійність"]]]){
-   const group=profilePage.locator("#profile-editor-"+key);
-   for(const value of values)await group.locator('input[type="checkbox"]').filter({}).evaluateAll((nodes,v)=>{const check=nodes.find(el=>el.value===v);if(!check)throw Error("Missing option "+v);if(!check.checked)check.click();},value);
-   assert.equal(await group.locator("input:checked").count(),2);
+  for(const [key,options] of [["life_priorities",[["Родина та діти","Family and children"],["Здоров’я","Health"]]],["important_in_people",[["Доброта та чесність","Kindness and honesty"],["Вірність та надійність","Loyalty and reliability"]]]]){
+   for(const [uk,en] of options)await chooseProfileEditorOption("profile-editor-"+key,uk,language==="en"?en:uk);
+   const native=profilePage.locator("#profile-editor-"+key+"-native");
+   assert.equal(await native.inputValue(),options.at(-1)[0]);
+   assert.equal(await native.evaluate(el=>el.multiple),false);
   }
   await profilePage.locator('.profile-editor-nav-link[data-group="contacts"]').click();
   assert.equal(await profilePage.locator("#profile-editor-city").count(),0,"Residence city belongs with residence country, not contacts");
@@ -5969,9 +5976,9 @@ try{
   await profilePage.locator(".vatra-profile-editor-save-001").click();
   await profilePage.waitForFunction(()=>[...document.querySelectorAll(".vatra-toast-item--success.is-visible")].some(el=>/Зміни збережено|Changes saved/.test(el.textContent)));
   assert.equal(await profilePage.locator("#profile-editor-short_bio").inputValue(),"Тестова інформація");
-  for(const [key,values] of [["life_priorities",["Родина та діти","Здоров’я"]],["important_in_people",["Доброта та чесність","Вірність та надійність"]]]){
+  for(const [key,value] of [["life_priorities","Здоров’я"],["important_in_people","Вірність та надійність"]]){
    const stored=await profilePage.evaluate(key=>window.__profileDetailRows.find(row=>row.field_key===key)?.field_value,key);
-   assert.deepEqual(stored?.split(", "),values,"Multiple values are saved in the existing field format");
+   assert.equal(stored,value,"Only the last selected value is saved");
   }
   assert.equal(await profilePage.locator(".vatra-profile-editor-feedback-001").count(),0,
    "Profile editor must not construct a legacy feedback node");

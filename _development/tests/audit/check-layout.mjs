@@ -1460,7 +1460,7 @@ for(const page of ["feed","profile","communities","club","notifications","friend
   page+": Messenger navigation and profile contact must share the same vector geometry");
 }
 assert.ok(!iconProfileMarkup.includes('id="profile-visitor-story"')&&!profileBehavior.includes("visitorStory")&&
- profileBehavior.includes("visitorHasStory()")&&profileBehavior.includes('avatarTrigger.addEventListener("pointerenter"')&&profileBehavior.includes('photoButton.addEventListener("click",()=>openMedia("avatar"))')&&memberCss.includes("inset:-6px;box-shadow:0 0 0 1px #dbe3ef"),
+ profileBehavior.includes("visitorHasStory()")&&profileBehavior.includes('avatarTrigger.addEventListener("pointerenter"')&&profileBehavior.includes('photoButton.addEventListener("click",()=>openMedia("avatar"))')&&memberCss.includes("inset:-3px;box-shadow:0 0 0 1px #dbe3ef"),
  "Visitor stories use the full avatar target and the same continuous ring as ordinary profiles, never a separate play badge");
 const postActionSource=await read("assets/js/posts/post-interactions.js");
 const photoActionSource=await read("assets/js/posts/post-media.js");
@@ -1815,7 +1815,7 @@ assert.ok(
  detailsModule.includes('paragraph.hidden=!bio') &&
  detailsModule.includes('more.hidden=!additional.length&&!hasLongPreview') &&
  !detailsModule.includes('vatra-profile-detail-audience-') &&
- detailsModule.includes('lab.htmlFor=multiChoiceKeys.has(key)?inputId+"-0":inputId') &&
+ detailsModule.includes('lab.htmlFor=inputId')&&detailsModule.includes('const singlePriorityKeys=new Set(["life_priorities","important_in_people"])')&&detailsModule.includes('if(singlePriorityKeys.has(key))legacy.disabled=true') &&
  !detailsModule.includes('lab.prepend(svg(fieldIcons[key]') &&
  memberCss.includes('body.profile-page.feed-page:not(.community-page) .profile-info{') &&
  memberCss.includes('grid-template-columns:minmax(0,38%) minmax(0,1fr)'),
