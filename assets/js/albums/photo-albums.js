@@ -4,6 +4,7 @@
  const BUCKET="album-photos",PHOTO_LIMIT=8,MAX_SIZE=31457280;
  const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id||""));
  const validUUID=id=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(String(id||""));
+ const personalAlbums=albums=>albums.filter(album=>album.is_personal===true);
  const lang=()=>window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";
  const t=(uk,en)=>{const translated=window.VATRA_LANGUAGE?.translate?.(uk);return translated&&translated!==uk?translated:lang()==="en"?en:uk;};
  const make=(tag,cls,text)=>{
@@ -391,7 +392,7 @@
    if(!name||name.length>128){message.textContent=t("Вкажіть назву до 128 символів.","Enter a title up to 128 characters.");message.hidden=false;title.focus();return;}
    state.busy=true;save.disabled=true;message.hidden=true;
    const values={title:name,description:body,visibility:visibility.value,comments_mode:comments.value,
-    show_in_photos:true,updated_at:new Date().toISOString()};
+    show_in_photos:false,updated_at:new Date().toISOString()};
    try{
     const query=editing?client.from("photo_albums").update(values).eq("id",editing.id).eq("owner_vatra_id",ownId):
      client.from("photo_albums").insert({...values,owner_vatra_id:Number(ownId)});
@@ -1038,7 +1039,7 @@
    void window.VATRA_VERIFIED?.attach?.(client,photoAuthorName,targetId);
    if(!photoDialog.open)photoDialog.showModal();void loadPhotoLikes(row);void openComments(album,row);
    photoContent.querySelectorAll(".vatra-post-gallery-nav-prev,.vatra-post-gallery-nav-next,.vatra-post-gallery-counter-001").forEach(el=>el.remove());
-   const currentItems=()=>[...(state.tab==="archive"?archivedRows:state.tab==="albums"?state.photos:state.previews)].sort(comparePhotos);
+   const currentItems=()=>[...(state.tab==="archive"?archivedRows:state.tab==="albums"?state.photos.filter(item=>item.album_id===album.id):state.previews)].sort(comparePhotos);
    const hasMore=()=>state.tab==="archive"?archiveHasMore:state.tab==="albums"?state.photoHasMore:state.featuredHasMore;
    const index=currentItems().findIndex(item=>item.id===row.id);
    let stepping=false;
@@ -1262,7 +1263,7 @@
      next.disabled=state.avatarBusy;featured.append(next);
     }
    }
-   const selected=state.albums;
+   const selected=personalAlbums(state.albums);
    const albumsById=new Map(selected.map(a=>[a.id,a]));
    const photos=state.previews.filter(p=>albumsById.has(p.album_id)).sort(comparePhotos);
    for(const photo of photos){
@@ -1278,8 +1279,8 @@
   }
   async function loadFeaturedPage(append=false){
    if(state.featuredBusy)return;
-   const ids=state.albums.map(album=>album.id);
-   if(!ids.length){state.previews=[];state.featuredHasMore=false;renderFeatured();return;}
+   const ids=personalAlbums(state.albums).map(album=>album.id);
+   if(!ids.length){state.previews=[];state.featuredOffset=0;state.featuredHasMore=false;renderFeatured();return;}
    state.featuredBusy=true;
    const offset=append?state.featuredOffset:0;
    try{
@@ -1289,7 +1290,8 @@
      .range(offset,offset+FEATURED_LIMIT);
     if(error)throw error;
     const rows=(data||[]).slice(0,FEATURED_LIMIT);
-    state.previews=append?[...state.previews,...rows]:rows;
+    const allowed=new Set(personalAlbums(state.albums).map(album=>album.id));
+    state.previews=(append?[...state.previews,...rows]:rows).filter(row=>allowed.has(row.album_id));
     state.featuredOffset=offset+rows.length;
     state.featuredHasMore=(data||[]).length>FEATURED_LIMIT;
    }catch(_){if(!append)state.previews=[];}
