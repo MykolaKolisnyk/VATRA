@@ -375,3 +375,26 @@ assert.ok(script.includes('state.uploadMode="personal-edit"')&&script.includes('
  env.section.isConnected=false;assert.equal(await env.ask("Delete photo","Confirm"),false);
 }
 console.log("VATRA album confirmations: duplicate rejection, external close, account switch and detached section passed.");
+
+{
+ const start=script.indexOf("  function bindViewerMenu("),end=script.indexOf("  bindViewerMenu(photoDialog",start);
+ assert.ok(start>=0&&end>start);
+ const handlers={},inside={},outside={},menu={open:true,contains:target=>target===inside},trigger={focus(){this.focused=true;}};
+ const dialog={addEventListener(type,fn){handlers[type]=fn;}};
+ const env={};runInNewContext(script.slice(start,end)+"\nglobalThis.bind=bindViewerMenu;",env);
+ env.bind(dialog,menu,trigger);
+ handlers.pointerdown({target:inside});assert.equal(menu.open,true);
+ handlers.pointerdown({target:outside});assert.equal(menu.open,false);
+ menu.open=true;let prevented=false;handlers.cancel({preventDefault(){prevented=true;}});assert.equal(menu.open,false);assert.ok(prevented&&trigger.focused);
+ prevented=false;handlers.cancel({preventDefault(){prevented=true;}});assert.equal(prevented,false,"Second Escape closes native dialog");
+ menu.open=true;handlers.close();assert.equal(menu.open,false);
+}
+{
+ const start=script.indexOf("  async function readViewerQuery("),end=script.indexOf("  async function loadPhotoLikes(",start);
+ const env={signatureDeadline:async()=>{throw Error("timeout");}};
+ runInNewContext(script.slice(start,end)+"\nglobalThis.read=readViewerQuery;",env);
+ const controller=new AbortController();let signal;
+ await assert.rejects(env.read({abortSignal(value){signal=value;return this;}},controller),/timeout/);
+ assert.equal(signal,controller.signal);assert.equal(controller.signal.aborted,true);
+}
+console.log("VATRA album viewer: outside click, Escape, close and timed query cancellation passed.");
