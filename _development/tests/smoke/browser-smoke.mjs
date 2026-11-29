@@ -813,6 +813,7 @@ try{
     for(const viewport of viewports){
      for(const entry of entries){
       const view=await audit.newPage();
+      let releaseTranslation=()=>{};
       try{
        await view.setViewportSize(viewport);
        await view.addInitScript(({language,selectors})=>{
@@ -841,9 +842,10 @@ try{
         }));
        }
        if(language==="en"){
-        // Make the translation fetch deliberately slower than the reveal.
-        await view.route("**/assets/i18n/en.json",async route=>{
-         await new Promise(resolve=>setTimeout(resolve,1050));
+        // Hold the response until the pending-state assertion has sampled it.
+        const translationGate=new Promise(resolve=>{releaseTranslation=resolve;});
+        await view.route(url=>url.pathname.endsWith("/assets/i18n/en.json"),async route=>{
+         await translationGate;
          await route.continue();
         });
        }
@@ -867,7 +869,7 @@ try{
        await view.waitForFunction(()=>document.documentElement.lang===
         (window.localStorage.getItem("vatra-language")||"uk"),null,{timeout:7000});
        if(language==="en"){
-        // Assert the 300ms animation is STILL paused after 1+ seconds.
+        // The response remains held while the pending state is sampled.
         await view.waitForFunction(()=>document.documentElement.classList.contains("i18n-pending"));
         const pending=await view.locator(entry.selectors[0]).evaluate(node=>({
          playState:getComputedStyle(node).animationPlayState,
@@ -881,6 +883,7 @@ try{
          pending.pageHidden==="hidden"&&pending.ended===0&&
          (pending.splashPlayState===null||pending.splashPlayState==="running"),
          engine+" "+entry.path+" English must not finish an entrance behind translations: "+JSON.stringify(pending));
+        releaseTranslation();
        }
        await view.waitForFunction(()=>{
         const loading=document.querySelector("#vatra-auth-loading");
@@ -899,7 +902,7 @@ try{
         completed.every(record=>record.motion==="vatraAuthReveal"),
         engine+" "+language+" "+viewport.width+" "+entry.path+
         " entrance must complete visibly after translated/auth-ready content: "+JSON.stringify(completed));
-      }finally{await view.close();}
+      }finally{releaseTranslation();await view.close();}
      }
     }
    }finally{await audit.close();}
@@ -3193,6 +3196,12 @@ try{
       return {data:former?[{id:former.id}]:[],error:null};}
     }),
     insert:async item=>{
+     if(window.__feedStoryBatchTest){
+      const batch=window.__feedStoryBatchTest;
+      batch.attempts++;
+      if(batch.attempts===2)return {error:{message:"Mock story insert failure"}};
+      batch.saved.push(item.media_path);
+     }
      window.__feedMockStory={...item,id:"00000000-0000-4000-8000-000000000002",
       expires_at:"2099-12-31T23:59:59Z"};
      return {error:null};
@@ -4813,7 +4822,7 @@ try{
   await feedProbe.locator(".vatra-story-photo-reset-001").click();
   assert.equal(await feedProbe.locator(".vatra-story-photo-cover-001").getAttribute("aria-pressed"),"true");
   await feedProbe.locator(".vatra-story-tool-filters-001").click();
-  assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),6,"Every filter has a local visual preview");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),20,"Every filter has a local visual preview");
   await feedProbe.locator(".vatra-story-filter-001").nth(1).click();
   assert.equal(await feedProbe.locator(".vatra-story-filter-001").nth(1).getAttribute("aria-pressed"),"true");
   await feedProbe.locator(".vatra-story-undo-001").click();
@@ -4823,6 +4832,14 @@ try{
   assert.equal(await feedProbe.locator(".ui-vatra-story-sidebar-001").getAttribute("data-panel"),"overview");
   assert.ok(await feedProbe.locator("#feed-story-audience").isVisible(),"Story viewer styles must not hide editor audience controls");
   assert.ok(await feedProbe.locator("#feed-story-save").isVisible(),"Story viewer styles must not hide editor publication controls");
+  await feedProbe.locator(".vatra-story-draft-add-001").click();
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),2);
+  assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false");
+  await feedProbe.locator(".vatra-story-draft-item-001").first().click();
+  assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"true");
+  await feedProbe.locator(".vatra-story-draft-item-001").nth(1).click();
+  await feedProbe.locator(".vatra-story-draft-remove-001").click();
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),1);
   await feedProbe.locator("#feed-story-audience").selectOption("public");
   await feedProbe.locator("#feed-story-save").click();
   await feedProbe.waitForFunction(()=>!document.querySelector("#feed-story-dialog").open);
@@ -4831,6 +4848,25 @@ try{
    "Image-only story must persist media metadata");
   assert.equal(await feedProbe.evaluate(()=>window.__feedMockStory?.body),"",
    "Story captions are optional when media exists");
+  // A rejected second insert must leave only that draft available for retry.
+  await feedProbe.evaluate(()=>{window.__feedStoryBatchTest={attempts:0,saved:[],removalsBefore:window.__feedMockMediaRemovals};});
+  await openStoryComposer();
+  await feedProbe.locator("#feed-story-media").setInputFiles([
+   {name:"batch-first.png",mimeType:"image/png",buffer:onePixelPng},
+   {name:"batch-second.png",mimeType:"image/png",buffer:onePixelPng}
+  ]);
+  await feedProbe.waitForFunction(()=>document.querySelectorAll(".ui-vatra-story-draft-thumb-001").length===2&&!document.querySelector("#feed-story-save")?.disabled);
+  await feedProbe.locator("#feed-story-save").click();
+  await feedProbe.waitForFunction(()=>window.__feedStoryBatchTest.attempts===2&&!document.querySelector("#feed-story-save")?.disabled);
+  assert.equal(await feedProbe.locator("#feed-story-dialog").evaluate(el=>el.open),true,"A failed batch must keep the editor open");
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),1,"Only the failed draft remains");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-publish-progress-001").evaluate(el=>({value:el.value,max:el.max,hidden:el.hidden})).then(p=>p.value===1&&p.max===2&&p.hidden),true,"Progress counts only confirmed stories and hides on failure");
+  assert.equal(await feedProbe.evaluate(()=>window.__feedStoryBatchTest.saved.length),1);
+  assert.equal(await feedProbe.evaluate(()=>window.__feedMockMediaRemovals-window.__feedStoryBatchTest.removalsBefore),1,"Only the rejected upload is removed");
+  await feedProbe.locator("#feed-story-save").click();
+  await feedProbe.waitForFunction(()=>!document.querySelector("#feed-story-dialog").open);
+  assert.deepEqual(await feedProbe.evaluate(()=>({attempts:window.__feedStoryBatchTest.attempts,saved:window.__feedStoryBatchTest.saved.length,unique:new Set(window.__feedStoryBatchTest.saved).size})),{attempts:3,saved:2,unique:2},"Retry publishes the failed draft once, not the entire batch again");
+  await feedProbe.evaluate(()=>{delete window.__feedStoryBatchTest;});
   await openStoryComposer();
   assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"friends","New stories must reset to private friends-only visibility");
   assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false",
