@@ -4,7 +4,7 @@ import {runInNewContext} from "node:vm";
 import {randomUUID} from "node:crypto";
 const window={};
 for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/posts/"+name+".js","utf8"),{window,crypto:{randomUUID}});
-const {create,list}=window.VATRA_ARTICLE_PERSISTENCE;
+const {create,list,loadPublished}=window.VATRA_ARTICLE_PERSISTENCE;
 const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),calls=[];
 let failPublish=false;
 const client={
@@ -43,4 +43,17 @@ failPublish=true;await assert.rejects(a.publish(value("Final")),/publish failed/
 failPublish=false;assert.equal(await a.publish(value("Final")),post);assert.equal(rows.size,0);
 await assert.rejects(a.saveDraft(value("After publication")),/closed/);
 b.dispose();await assert.rejects(b.load(),/closed/);
+const controller=new AbortController();
+let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_vatra_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
+const readerClient={from(table){
+ assert.equal(table,"articles");reads++;
+ const q={select(fields){assert.equal(fields,"post_id,title,blocks,parent:feed_posts!inner(id,author_vatra_id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.equal(signal,controller.signal);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
+ return q;
+}};
+const published=await loadPublished(readerClient,post.toUpperCase(),{signal:controller.signal});
+assert.equal(published.postId,post);assert.equal(published.owner,"42");assert.equal(published.article.blocks[0].text,"Full text");assert.equal(published.article.comments_enabled,false);assert.equal(published.article.visibility,"friends");
+publishedRow={...publishedRow,parent:null};assert.equal(await loadPublished(readerClient,post),null);
+publishedRow=null;assert.equal(await loadPublished(readerClient,post),null);
+readError=new Error("Network unavailable");await assert.rejects(loadPublished(readerClient,post),/Network unavailable/);
+const before=reads;await assert.rejects(loadPublished(readerClient,"invalid"),/article-id/);assert.equal(reads,before);
 console.log("VATRA article persistence: serialized writes, owner scope, stale revision rejection, bounded listing and atomic publish contract");
