@@ -254,3 +254,38 @@ console.log("VATRA optimistic post likes: immediate paint, verified delete, exac
  assert.ok(full.includes("if(saved.disabled)return;")&&full.includes("saveReady=false;saveNeedsRefresh=true;")&&full.includes("const current=saveNeedsRefresh?null:await initialSnapshot;"));
 }
 console.log("VATRA optimistic saved posts: immediate state, affected-row checks and exact rollback passed.");
+
+{
+ const begin=full.indexOf(" async function commitOptimisticEngagement("),end=full.indexOf(" function mount(client,post,container,settings={})",begin);
+ assert.ok(begin>=0&&end>begin);
+ const {toggleCommentLike,readCommentLikeState}=new Function(full.slice(begin,end)+"return {toggleCommentLike,readCommentLikeState};")();
+ let state,finish;
+ const paint=value=>{state=value;};
+ const pending=toggleCommentLike({ownLiked:false,count:2,commentId:uuid,paint,persist:wasLiked=>{assert.equal(wasLiked,false);return new Promise(resolve=>{finish=resolve;});}});
+ assert.deepEqual(state,{liked:true,count:3});
+ finish({error:null});await pending;
+ await assert.rejects(toggleCommentLike({ownLiked:true,count:3,commentId:uuid,paint,persist:async()=>({data:null,error:null})}),/Comment like was not removed/);
+ assert.deepEqual(state,{liked:true,count:3});
+ await assert.rejects(toggleCommentLike({ownLiked:true,count:3,commentId:uuid,paint,persist:async()=>({data:{comment_id:"wrong"},error:null})}),/Comment like was not removed/);
+ assert.deepEqual(state,{liked:true,count:3});
+ await assert.rejects(toggleCommentLike({ownLiked:false,count:2,commentId:uuid,paint,persist:()=>Promise.reject(Error("offline"))}),/offline/);
+ assert.deepEqual(state,{liked:false,count:2});
+ await toggleCommentLike({ownLiked:true,count:0,commentId:uuid,paint,persist:async()=>({data:{comment_id:uuid},error:null})});
+ assert.deepEqual(state,{liked:false,count:0});
+ let total=4,mine={comment_id:uuid},failure=null;
+ const calls=[];
+ const client={from(table){
+  assert.equal(table,"post_comment_likes");
+  const q={select(column,options){calls.push([column,options]);return q;},eq(key,value){calls.push([key,value]);return q;},
+   maybeSingle:async()=>({data:mine,error:failure}),
+   then(resolve,reject){return Promise.resolve({count:total,error:null}).then(resolve,reject);}};
+  return q;
+ }};
+ assert.deepEqual(await readCommentLikeState(client,uuid,"viewer"),{liked:true,count:4});
+ assert.ok(calls.some(([key,value])=>key==="liker_id"&&value==="viewer"));
+ assert.ok(calls.some(([key,value])=>key==="comment_id"&&value?.head===true&&value?.count==="exact"));
+ total=null;await assert.rejects(readCommentLikeState(client,uuid,"viewer"),/Comment like state unavailable/);
+ total=4;failure=Error("denied");await assert.rejects(readCommentLikeState(client,uuid,"viewer"),/denied/);
+ assert.ok(full.includes("if(likeComment.disabled||viewer.generation!==generation)return;")&&full.includes("if(viewer.generation!==generation||!card.isConnected)return;"));
+}
+console.log("VATRA optimistic comment likes: immediate paint, verified delete, rollback, scoped reconciliation and session guards passed.");
