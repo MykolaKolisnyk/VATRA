@@ -28,13 +28,11 @@ function render(canvas,image,state,w,h){
  }
  if(state.sharpness||state.noise){
   const pixels=ctx.getImageData(0,0,w,h),d=pixels.data;
-  // Read the unchanged neighborhood, not already modified output pixels.
   const base=state.sharpness||state.noise<0?new Uint8ClampedArray(d):d;
   const strength=state.sharpness/100,denoise=Math.max(0,-state.noise/100),grain=Math.max(0,state.noise/100)*32;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const i=(y*w+x)*4;if(!base[i+3])continue;
    const left=x?i-4:i,right=x+1<w?i+4:i,up=y?i-w*4:i,down=y+1<h?i+w*4:i;
-   // Alpha-weighted neighbors prevent invisible colors from bleeding into edges.
    const a=base[left+3],b=base[right+3],c=base[up+3],e=base[down+3],weight=a+b+c+e;
    let hash=Math.imul(x+1,374761393)^Math.imul(y+1,668265263);
    hash=Math.imul(hash^(hash>>>13),1274126177);
@@ -126,12 +124,35 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
   function palette(){
    const label=make("label","ui-vatra-photo-editor-color-001",t("Колір","Color")),input=make("input","vatra-photo-editor-color-input-001");input.type="color";input.value=color;input.addEventListener("input",()=>{color=input.value;});label.append(input);controls.append(label);
   }
+  const filterPreviews=new Map();
+  function filterPreview(key){
+   if(filterPreviews.has(key))return filterPreviews.get(key);
+   const ratio=Math.min(1,112/Math.max(w,h)),tw=Math.max(1,Math.round(w*ratio)),th=Math.max(1,Math.round(h*ratio));
+   const preview=surface(tw,th);preview.className="vatra-photo-editor-filter-preview-001";
+   preview.setAttribute("aria-hidden","true");
+   render(preview,image,{...initial(),filter:key,strength:100},tw,th);
+   filterPreviews.set(key,preview);return preview;
+  }
   function show(){
    controls.replaceChildren();for(const el of tabs.children)el.setAttribute("aria-pressed",String(el.dataset.tool===tool));
    canvas.dataset.tool=tool;
    if(tool==="filters"){
     const names=[t("Оригінал","Original"),t("Карпати","Carpathians"),t("Бурштин","Amber"),t("Світанок","Dawn"),t("Ніч","Midnight"),t("Чорно-білий","Monochrome")];
-    select(t("Фільтр","Filter"),Object.keys(presets).map((key,i)=>[key,names[i]]),state.filter,filter=>{set({filter});show();});adjust(t("Інтенсивність","Intensity"),"strength",0,100);
+    const grid=make("div","ui-vatra-photo-editor-filter-grid-001");
+    grid.setAttribute("role","group");grid.setAttribute("aria-label",t("Фільтри","Filters"));
+    controls.append(make("p","vatra-photo-editor-filter-note-001",t("Попередній перегляд фільтрів зі 100% інтенсивністю","Filter previews at 100% intensity")),grid);
+    Object.keys(presets).forEach((key,i)=>{
+     const b=button("vatra-photo-editor-filter-001");b.dataset.filter=key;
+     b.setAttribute("aria-pressed",String(state.filter===key));
+     b.append(filterPreview(key),make("span","vatra-photo-editor-filter-name-001",names[i]));
+     b.addEventListener("click",()=>{
+      if(state.filter===key||busy)return;
+      set({filter:key});
+      for(const el of grid.children)el.setAttribute("aria-pressed",String(el.dataset.filter===key));
+     });
+     grid.append(b);
+    });
+    adjust(t("Інтенсивність","Intensity"),"strength",0,100);
    }else if(tool==="color"){
     for(const [key,label] of [["exposure",t("Експозиція","Exposure")],["contrast",t("Контрастність","Contrast")],["saturation",t("Насиченість","Saturation")],["temperature",t("Температура","Temperature")],["vignette",t("Віньєтка","Vignette")],["sharpness",t("Різкість","Sharpness")],["noise",t("Шум","Noise")]])adjust(label,key,key==="vignette"||key==="sharpness"?0:-100,100);
     controls.append(make("p","vatra-photo-editor-status-001",t("Шум: мінус — згладжування, плюс — зернистість.","Noise: negative reduces noise, positive adds grain.")));
@@ -169,7 +190,7 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
   for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,()=>{drag=null;});
   show();sync();render(canvas,image,state,pw,ph);
   return await new Promise((resolve)=>{
-   const finish=value=>{if(settled)return;settled=true;if(frame)cancelAnimationFrame(frame);if(dialog.open)dialog.close();canvas.width=canvas.height=1;resolve(value);};
+   const finish=value=>{if(settled)return;settled=true;if(frame)cancelAnimationFrame(frame);if(dialog.open)dialog.close();canvas.width=canvas.height=1;for(const preview of filterPreviews.values())preview.width=preview.height=1;filterPreviews.clear();resolve(value);};
    close.addEventListener("click",()=>{if(!busy)finish(null);});cancel.addEventListener("click",()=>{if(!busy)finish(null);});
    dialog.addEventListener("cancel",e=>{e.preventDefault();if(!busy)finish(null);});dialog.addEventListener("close",()=>finish(null));
    done.addEventListener("click",async()=>{
