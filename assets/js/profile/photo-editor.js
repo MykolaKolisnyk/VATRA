@@ -65,7 +65,7 @@ let active=false;
 async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,continueLabel=null}={}){
  if(active)throw Error("Editor already open");
  if(!MIME[file?.type]||!file.size||file.size>MAX_BYTES)throw Error("Unsupported photo");
- active=true;let url=null,dialog=null,image=null;
+ active=true;let url=null,dialog=null,image=null,resize=null;
  try{
   url=URL.createObjectURL(file);image=new Image();image.src=url;await image.decode();
   const w=image.naturalWidth,h=image.naturalHeight;if(!w||!h||w*h>MAX_PIXELS||Math.max(w,h)>8192)throw Error("Photo dimensions exceed editor limit");
@@ -124,7 +124,8 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
   for(const [key,label] of tools){const b=button("vatra-photo-editor-tool-001",label);b.dataset.tool=key;b.addEventListener("click",()=>{tool=key;show();});tabs.append(b);}
   undo.addEventListener("click",()=>{if(!past.length||busy)return;future.push(state);state=past.pop();show();schedule();sync();});
   redo.addEventListener("click",()=>{if(!future.length||busy)return;past.push(state);state=future.pop();show();schedule();sync();});
-  const changeZoom=delta=>{zoom=clamp(zoom+delta,.5,3);canvas.style.width=(zoom*100)+"%";zoomText.textContent=Math.round(zoom*100)+"%";};
+  const fitZoom=()=>{const fit=Math.min(stage.clientWidth,stage.clientHeight*w/h,w);if(fit>0)canvas.style.width=Math.round(fit*zoom)+"px";zoomText.textContent=Math.round(zoom*100)+"%";};
+  const changeZoom=delta=>{zoom=clamp(zoom+delta,.5,3);fitZoom();};
   minus.addEventListener("click",()=>changeZoom(-.25));plus.addEventListener("click",()=>changeZoom(.25));
   const point=e=>{const r=canvas.getBoundingClientRect();return [clamp((e.clientX-r.left)/r.width,0,1),clamp((e.clientY-r.top)/r.height,0,1)];};
   canvas.addEventListener("pointerdown",e=>{
@@ -148,7 +149,7 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
     if(busy)return;busy=true;dialog.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=true);
     status.textContent=t("Збереження…","Saving…");let out=null;
     try{
-     if(!past.length&&state.layers.length===0){finish(file);return;}
+     if(JSON.stringify(state)===JSON.stringify(initial())){finish(file);return;}
      await new Promise(requestAnimationFrame);
      out=surface(w,h);render(out,image,state,w,h);
      const blob=await new Promise(resolve=>out.toBlob(resolve,file.type,.96));
@@ -157,9 +158,9 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
     }catch(_){status.textContent=t("Не вдалося зберегти фото. Спробуйте ще раз.","Could not save photo. Try again.");dialog.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=false);busy=false;sync();}
     finally{if(out)out.width=out.height=1;}
    });
-   dialog.showModal();
+   dialog.showModal();fitZoom();if(typeof ResizeObserver!=="undefined"){resize=new ResizeObserver(fitZoom);resize.observe(stage);}
   });
- }finally{dialog?.remove();if(url)URL.revokeObjectURL(url);if(image)image.src="";active=false;}
+ }finally{resize?.disconnect();dialog?.remove();if(url)URL.revokeObjectURL(url);if(image)image.src="";active=false;}
 }
 window.VATRA_PHOTO_EDITOR=Object.freeze({open});
 })();
