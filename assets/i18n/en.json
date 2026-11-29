@@ -4162,5 +4162,9 @@
   "Максимум 6 історій за раз.": "Up to 6 stories at once.",
   "Опублікувати повторно": "Publish again",
   "Історію опубліковано.": "Story published.",
-  "Не вдалося видалити історію.": "Could not delete story."
+  "Не вдалося видалити історію.": "Could not delete story.",
+  "Для всіх": "Everyone",
+  "Лише для себе": "Only me",
+  "Змінити мініатюру": "Change thumbnail",
+  "Вибрати": "Select"
 }

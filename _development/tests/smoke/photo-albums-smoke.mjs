@@ -36,7 +36,7 @@ for(const marker of [
  'album_photos").insert','album_photos").delete','photo_album_comments").insert',
  'photo_album_comments").delete','show_in_photos','visibility','comments_mode',
  'createSignedUrl(path,120)','upload(path,file,','remove([row.media_path])',
- 'window.VATRA_OPEN_PROFILE_AVATAR','navigator.clipboard.writeText(albumUrl(album.id))',
+ 'window.VATRA_OPEN_PROFILE_AVATAR',
  'const requested=photoParams.get("album")'
 ]){
  assert.ok(script.includes(marker),"Album implementation missing core function: "+marker);
@@ -158,8 +158,8 @@ assert.ok(
  script.includes('ui-vatra-post-media-side-001 ui-vatra-album-photo-side-001')&&
  script.includes("photoSide.append(commentsBox)")&&
  script.includes('t("Завантажити","Download")')&&
- script.includes('t("Перейти до альбому","Go to album")')&&
- script.includes('t("Закріпити","Pin")')&&
+ script.includes('t("Вибрати","Select")')&&
+ script.includes('t("Архівувати","Archive")')&&
  script.includes('t("Видалити","Delete")')&&
  script.includes('ui-vatra-album-tile-menu-001')&&
  script.includes('photoActionButtons(photo,album)')&&
@@ -242,9 +242,9 @@ assert.ok(script.includes("selectedPhotos=new Map()")&&script.includes("selectPh
 
 const photoActions=await readFile("_development/supabase/migrations/20261124065500_avatar_photo_descriptions.sql","utf8");
 assert.ok(photoActions.includes("on update cascade on delete cascade")&&photoActions.includes("Moving a photo must not expand its audience")&&photoActions.includes("vatra_album_photos_archive_visibility"),"Logical moves preserve discussion and never widen the audience; archive is owner-only");
-assert.ok(script.includes("chooseDestination")&&script.includes("loadArchive")&&script.includes('update({album_id:select.value,pinned_at:null})'),"Photo move and archive must use owner-scoped writes");
+assert.ok(script.includes("loadArchive")&&script.includes('client.from("album_photos").update({archived_at:restore?null:new Date().toISOString()})'),"Photo archive retains owner-scoped writes");
 
-assert.ok(gallery.includes("vatra:select-post-photo")&&script.includes('source:"avatar"')&&script.includes("downloadSource(row)")&&script.includes("bulkMove.hidden=bulkArchive.hidden=mixed")&&script.includes("deleteSelected"),"Mixed source selection must allow safe source-specific deletion");
+assert.ok(gallery.includes("vatra:select-post-photo")&&script.includes('source:"avatar"')&&script.includes("downloadSource(row)")&&script.includes("bulkMenu.append(bulkDownload,bulkDelete)")&&script.includes("deleteSelected"),"Mixed source selection must allow safe source-specific deletion");
 
 assert.ok(media.includes("photoNavigation")&&gallery.includes("items:photoEntries")&&gallery.includes("loadMore:()=>load(true)")&&script.includes("photoNavigation(photoContent"),"All photo viewers must navigate their source gallery");
 assert.ok(script.includes("if(!await window.VATRA_POST_MEDIA.removeGallery(")&&script.includes("if(removed.error)throw removed.error;"),"Photo deletion must report Storage cleanup failures instead of false success");
@@ -302,7 +302,7 @@ console.log("VATRA profile gallery: retry routing, quick tab reuse and mutation 
  const html=await readFile("profile.html","utf8");
  const css=await readFile("assets/css/albums/photo-albums.css","utf8");
  const login=await readFile("assets/css/log-in/log-in.css","utf8");
- assert.ok(gallery.includes('new URL("id"+targetId+"?post="'),"Gallery must link to the author's profile publication");
+ assert.ok(gallery.includes('action("Вибрати","Select",selectPhoto)')&&gallery.includes('action("Архівувати","Archive",()=>archiveFromPhoto(post))')&&gallery.includes('action("Видалити","Delete"')&&!gallery.includes('action("Перейти до публікації"'),"Post photo tile menu contains only Select, Archive and Delete");
  assert.ok(profile.includes('if(focusPost)query=query.eq("id",focusPost)')&&profile.includes('?.("posts")'),"Profile deep link must select the publication tab and fetch the exact post");
  for(const id of ["messenger","gift","hide-news","post-notice","story-notice","remove-friend"])assert.ok(html.includes('id="profile-'+id+'"'));
  assert.ok(profile.includes("friendAction.hidden=accepted;messenger.hidden=false;gift.hidden=!accepted;"));
@@ -347,13 +347,13 @@ console.log("VATRA album viewer: icon-only like and standalone empty comments si
 }
 console.log("VATRA albums: no virtual avatar album, latest active album cover and stable lazy target verified.");
 
-assert.ok(script.includes('state.uploadMode="personal-edit"')&&script.includes('state.uploadMode="album-edit"')&&script.includes('await window.VATRA_FEATURES.load("photo-editor")')&&script.includes('if(!edited||!active())return;')&&script.indexOf('files=editedFiles;')<script.indexOf('const progressRows=showUploadBatch(files);')&&script.includes('generation===signatureGeneration')&&css.includes('.vatra-albums-edit-upload[hidden]'),"Edited album uploads must preserve fast upload, cancel before storage writes, enforce the session boundary and keep an individual button style");
+assert.ok(!script.includes('state.uploadMode="personal-edit"')&&!script.includes('state.uploadMode="album-edit"')&&script.includes('await storeAlbumPhoto(file,album,active)')&&script.includes('generation===signatureGeneration')&&!css.includes('.vatra-albums-edit-upload'),"One upload action; existing editor remains available in viewer");
 
 {
  const start=script.indexOf("  function renderPhotoViewerMenu("),end=script.indexOf("  function comparePhotos(",start);
  assert.ok(start>=0&&end>start);
  const menu=script.slice(start,end);
- assert.ok(menu.includes('photoMoreItems.replaceChildren(edit,original)')&&menu.includes('if(!isMine){photoMoreItems.replaceChildren();return;}')&&!menu.includes('photoActionButtons('),"Viewer must expose exactly editor and original; tile actions remain separate");
+ assert.ok(menu.includes('photoMoreItems.replaceChildren(edit,avatar,original)')&&menu.includes('if(!isMine){photoMoreItems.replaceChildren();return;}')&&!menu.includes('photoActionButtons('),"Viewer must expose editor, profile photo and original; tile actions remain separate");
  assert.ok(script.includes('const photoDelete=button(')&&script.includes('await storeAlbumPhoto(edited,album,active)')&&script.includes('continueLabel:t("Зберегти копію","Save copy")'),"Plain footer delete and explicit non-destructive edited copy");
 }
 
@@ -398,3 +398,30 @@ console.log("VATRA album confirmations: duplicate rejection, external close, acc
  assert.equal(signal,controller.signal);assert.equal(controller.signal.aborted,true);
 }
 console.log("VATRA album viewer: outside click, Escape, close and timed query cancellation passed.");
+
+{
+ const start=gallery.indexOf("async function archivePhotoPost("),end=gallery.indexOf("function mount(",start);
+ assert.ok(start>=0&&end>start);
+ const env={};runInNewContext(gallery.slice(start,end)+"\nglobalThis.archive=archivePhotoPost;",env);
+ const calls=[];const id="00000000-0000-4000-8000-000000000001";
+ const query={update(value){calls.push(["update",value]);return this;},eq(...args){calls.push(["eq",...args]);return this;},is(...args){calls.push(["is",...args]);return this;},select(...args){calls.push(["select",...args]);return this;},async maybeSingle(){return {data:{id},error:null};}};
+ const client={from(table){calls.push(["from",table]);return query;}};
+ assert.equal(await env.archive(client,{id,author_vatra_id:2},1),false);
+ assert.equal(calls.length,0,"Never archive another user's post");
+ assert.equal(await env.archive(client,{id:"invalid",author_vatra_id:1},1),false);
+ assert.equal(await env.archive(client,{id,author_vatra_id:1},1),true);
+ assert.equal(calls[0][1],"feed_posts");assert.equal(calls[1][1].pinned_at,null);assert.ok(Number.isFinite(Date.parse(calls[1][1].archived_at)));
+ assert.deepEqual(calls.slice(2),[["eq","id",id],["eq","author_vatra_id",1],["is","archived_at",null],["select","id"]]);
+ assert.ok(gallery.includes('action("Архівувати","Archive",()=>archiveFromPhoto(post))')&&script.includes('client.from("album_photos").update({archived_at:restore?null:new Date().toISOString()})'),"Post photo archives its source post; album photo uses photo archive");
+}
+
+assert.ok(!script.includes('Фотографії користувача й альбомів')&&!script.includes('ui-vatra-albums-source-group-001')&&css.includes('display:contents')&&script.includes('albumsById.get(photo.album_id)'),"One visual gallery with indexed album lookup");
+
+{
+ const start=script.indexOf("  function photoActionButtons("),end=script.indexOf("  async function makeAlbumPhotoAvatar(",start);
+ const menu=script.slice(start,end);
+ assert.ok(start>=0&&end>start&&menu.includes('t("Вибрати","Select")')&&menu.includes('t("Архівувати","Archive")')&&menu.includes('t("Видалити","Delete")')&&!menu.includes('t("Поділитися","Share")')&&!menu.includes('t("Перемістити","Move")'),"Owner tile menu is limited to requested three actions");
+ assert.ok(script.includes('await window.VATRA_USE_PHOTO_AS_AVATAR(data)')&&script.includes('bulkMenu.append(bulkDownload,bulkDelete)')&&!script.includes('const bulkMove=')&&!script.includes('const bulkArchive='),"Use existing avatar editor; bulk only downloads and deletes");
+}
+
+assert.ok(!script.includes('showInPhotos')&&!script.includes('Показувати фотографії у вкладці')&&script.includes('state.albums.map(album=>album.id)')&&script.includes('feature.wireSelects([visibility,comments])')&&script.includes('show_in_photos:true'),"Album privacy uses the canonical dropdown; authorized photos are shown without a separate display toggle");
