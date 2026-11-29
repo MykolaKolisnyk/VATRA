@@ -5980,6 +5980,26 @@ try{
    const stored=await profilePage.evaluate(key=>window.__profileDetailRows.find(row=>row.field_key===key)?.field_value,key);
    assert.equal(stored,value,"Only the last selected value is saved");
   }
+  await profilePage.locator('.profile-editor-nav-link[data-group="education"]').click();
+  const educationTabs=profilePage.locator(".vatra-profile-editor-education-tab-001");
+  assert.equal(await educationTabs.count(),2);
+  assert.equal(await educationTabs.first().getAttribute("aria-pressed"),"true");
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.equal(await profilePage.locator("#profile-editor-school").isVisible(),true);
+  assert.equal(await profilePage.locator("#profile-editor-university").count(),0);
+  await profilePage.locator("#profile-editor-school").fill("Temporary school");
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await educationTabs.last().click();
+  assert.equal(await educationTabs.last().getAttribute("aria-pressed"),"true");
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.equal(await profilePage.locator("#profile-editor-university").isVisible(),true);
+  assert.equal(await profilePage.locator("#profile-editor-school").count(),0);
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await educationTabs.first().click();
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.notEqual(await profilePage.locator("#profile-editor-school").inputValue(),"Temporary school","Cancelled education draft must not persist");
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await profilePage.locator('.profile-editor-nav-link[data-group="profile"]').click();
   assert.equal(await profilePage.locator(".vatra-profile-editor-feedback-001").count(),0,
    "Profile editor must not construct a legacy feedback node");
    await profilePage.locator(".vatra-toast-item--success.is-visible").last().waitFor({state:"visible"});
