@@ -113,3 +113,6 @@ VATRA is designed for production scalability and security independently of subsc
 The shared photo editor is loaded on demand from the profile avatar viewer. It renders bounded-size previews locally, exports at original pixel dimensions, and passes edited output to the existing avatar crop workflow while keeping the untouched original. This first integration creates a new profile photo rather than modifying historical photo records. Album, post, cover and article integrations remain separate work. No stickers or automatic beautification.
 
 The shared lazy feature loader bounds both stylesheet and script waits at 15 seconds, removes unsuccessful elements, releases event handlers and timers, and allows retry without duplicating successful dependency downloads. This is a failure-recovery bound, not a measured speed improvement.
+
+
+Public-name lookup retains its existing per-client cache, 48-ID batch size and RLS-scoped fallback. At most three batches are dispatched concurrently per current session generation; waiting batches are discarded on account change. Already-started old-session requests may finish but cannot populate the new cache. This is a concurrency bound, not a measured production speedup.
