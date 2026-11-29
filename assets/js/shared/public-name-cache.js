@@ -1,7 +1,7 @@
 (() => {
  "use strict";
  const caches=new WeakMap();
- const TTL=90_000,MISSING_TTL=15_000,MAX_ENTRIES=256,MAX_BATCH=48;
+ const TTL=90_000,MISSING_TTL=15_000,MAX_ENTRIES=256,MAX_BATCH=48,MAX_ACTIVE_BATCHES=3;
  const EDGE_COOLDOWN_KEY="vatra-public-names-edge-retry-at-v1";
  const TAB_KEY="vatra:public-names:tab:v1",TAB_TTL=30000;
  const viewerId=value=>typeof value==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value)?value.toLowerCase():null;
@@ -29,6 +29,7 @@
   state.generation++;
   state.rows.clear();
   state.queued.clear();
+  state.active=0;
   for(const entry of state.pending.values())entry.reject(Error("Session changed while loading public names"));
   state.pending.clear();
   state.revision=state.persistedRevision=0;
@@ -36,7 +37,7 @@
  const stateFor=client=>{
   let state=caches.get(client);
   if(state)return state;
-  state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0,retryRemoteAt:edgeRetryAt(),viewer:null,revision:0,persistedRevision:0};
+  state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,active:0,generation:0,retryRemoteAt:edgeRetryAt(),viewer:null,revision:0,persistedRevision:0};
   caches.set(client,state);
   if(typeof client.auth?.onAuthStateChange==="function"){
    client.auth.onAuthStateChange(event=>{
@@ -120,6 +121,44 @@
   const allowed=new Set(ids);
   return (data||[]).filter(validName).filter(row=>allowed.has(validId(row.vatra_id)));
  }
+ function schedule(client,state){
+  if(state.scheduled||!state.queued.size||state.active>=MAX_ACTIVE_BATCHES)return;
+  state.scheduled=true;
+  void Promise.resolve().then(()=>{
+   state.scheduled=false;
+   const generation=state.generation;
+   while(state.active<MAX_ACTIVE_BATCHES&&state.queued.size){
+    const batch=[];
+    for(const pair of state.queued){
+     batch.push(pair);state.queued.delete(pair[0]);
+     if(batch.length===MAX_BATCH)break;
+    }
+    state.active++;
+    void (async()=>{
+     try{
+      const data=await fetchMissing(client,batch.map(([id])=>id),state,generation);
+      if(state.generation!==generation)return;
+      const found=new Map(data.map(row=>[validId(row.vatra_id),row]));
+      for(const [key,waiting] of batch){
+       if(state.pending.get(key)!==waiting)continue;
+       const value=found.get(key);
+       const row=value?{vatra_id:Number(key),display_name:value.display_name,
+        ...(typeof value.verified==="boolean"?{verified:value.verified}:{})}:null;
+       remember(state,key,row);
+       state.pending.delete(key);waiting.resolve(row);
+      }
+     }catch(error){
+      for(const [key,waiting] of batch){
+       if(state.pending.get(key)!==waiting)continue;
+       state.pending.delete(key);waiting.reject(error);
+      }
+     }finally{
+      if(state.generation===generation){state.active--;schedule(client,state);}
+     }
+    })();
+   }
+  });
+ }
  function enqueue(client,state,id){
   const existing=state.pending.get(id);
   if(existing)return existing.promise;
@@ -127,37 +166,7 @@
   entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
   state.pending.set(id,entry);
   state.queued.set(id,entry);
-  if(!state.scheduled){
-   state.scheduled=true;
-   void Promise.resolve().then(()=>{
-    state.scheduled=false;
-    const generation=state.generation,queued=[...state.queued];
-    state.queued.clear();
-    for(let i=0;i<queued.length;i+=MAX_BATCH){
-     const batch=queued.slice(i,i+MAX_BATCH);
-     void (async()=>{
-      try{
-       const data=await fetchMissing(client,batch.map(([id])=>id),state,generation);
-       if(state.generation!==generation)return;
-       const found=new Map(data.map(row=>[validId(row.vatra_id),row]));
-       for(const [key,waiting] of batch){
-        if(state.pending.get(key)!==waiting)continue;
-        const value=found.get(key);
-        const row=value?{vatra_id:Number(key),display_name:value.display_name,
-         ...(typeof value.verified==="boolean"?{verified:value.verified}:{})}:null;
-        remember(state,key,row);
-        state.pending.delete(key);waiting.resolve(row);
-       }
-      }catch(error){
-       for(const [key,waiting] of batch){
-        if(state.pending.get(key)!==waiting)continue;
-        state.pending.delete(key);waiting.reject(error);
-       }
-      }
-     })();
-    }
-   });
-  }
+  schedule(client,state);
   return entry.promise;
  }
  async function get(client,ids){

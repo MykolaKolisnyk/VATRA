@@ -274,3 +274,29 @@ console.log("VATRA identity: concurrent name snapshots, verification single-flig
  assert.equal(sql,0,"Old session must not initiate a fallback query after sign-out");
 }
 console.log("VATRA names: same-turn batching, queued auth cancellation and stale fallback suppression passed.");
+
+{
+ const names=build();let auth,active=0,peak=0,reads=0;
+ const requests=[];
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},from:()=>({select:()=>({in:(_,ids)=>{
+  reads++;active++;peak=Math.max(peak,active);
+  return new Promise(resolve=>requests.push(()=>{active--;resolve({data:ids.map(id=>({vatra_id:Number(id),display_name:"Member "+id})),error:null});}));
+ }})})};
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const groups=Array.from({length:4},(_,i)=>names.get(client,Array.from({length:120},(_,j)=>i*120+j+1)));
+ await tick();assert.equal(reads,3,"At most three concurrent name batches");
+ for(let i=0;i<10;i++){assert.ok(requests.length);requests.shift()();await tick();}
+ const complete=await Promise.all(groups);
+ assert.equal(reads,10);assert.equal(peak,3);assert.equal(active,0);
+ assert.ok(complete.every(result=>!result.error&&result.data.length===120));
+ const stale=Array.from({length:2},(_,i)=>names.get(client,Array.from({length:120},(_,j)=>1000+i*120+j)));
+ await tick();assert.equal(reads,13);
+ auth("SIGNED_OUT");
+ assert.ok((await Promise.all(stale)).every(result=>result.error));
+ const fresh=names.get(client,[9999]);await tick();assert.equal(reads,14);
+ const finishFresh=requests.pop();finishFresh();
+ assert.equal((await fresh).data[0].vatra_id,9999);
+ while(requests.length)requests.shift()();
+ await tick();assert.equal(reads,14,"Queued old-session batches never start");
+}
+console.log("VATRA names: bounded batch concurrency, queue cancellation and new-session recovery passed.");
