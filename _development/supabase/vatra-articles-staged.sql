@@ -76,7 +76,7 @@ create policy article_drafts_active on public.article_drafts as restrictive for 
  using((select vatra_security_private.allowed())) with check((select vatra_security_private.allowed()));
 
 create function public.vatra_publish_article_draft(p_id uuid)
-returns uuid language plpgsql security invoker set search_path='' as $
+returns uuid language plpgsql security invoker set search_path='' as $$
 declare d public.article_drafts%rowtype; new_post uuid;
 begin
  select * into d from public.article_drafts where id=p_id and user_id=(select auth.uid()) for update;
@@ -86,7 +86,7 @@ begin
  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
  return new_post;
 end;
-$;
+$$;
 revoke all on function public.vatra_publish_article_draft(uuid) from public,anon;
 grant execute on function public.vatra_publish_article_draft(uuid) to authenticated;
 commit;

@@ -6,7 +6,7 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const member=/^[1-9][0-9]{0,18}$/;
 const audiences=new Set(["public","friends","only_me"]);
 const textTypes=new Set(["paragraph","heading","quote","list"]);
-const count=value=>Array.from(value).length;
+const count=value=>{let n=0;for(const _ of value)n++;return n;};
 function text(value,max){
  if(typeof value!=="string"||value.length>max*2||count(value)>max)throw Error("article-text-limit");
  return value;

@@ -21,57 +21,59 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
  const input=m.normalize(initial||m.fromPost("","only_me",true),owner);
  if(input.cover||input.blocks.some(b=>!types.includes(b.type)))throw Error("Article media editor unavailable");
- const form=make("form","vatra-article-editor-001");
- const head=make("header","ui-vatra-article-editor-head-001");
- head.append(make("h1","vatra-article-editor-heading-001",t[0]));
- const status=make("p","vatra-article-editor-status-001");status.setAttribute("role","status");
+ const form=make("form","vatra-article-editor");
+ const head=make("header","ui-vatra-article-editor-head");
+ head.append(make("h1","vatra-article-editor-heading",t[0]));
+ const status=make("p","vatra-article-editor-status");status.setAttribute("role","status");
  head.append(status);
- const fields=make("fieldset","ui-vatra-article-editor-fields-001");
- const title=make("input","vatra-article-editor-title-001");title.placeholder=t[1];title.setAttribute("aria-label",t[1]);title.maxLength=m.TITLE_LIMIT*2;title.value=input.title;
- const blocks=make("div","ui-vatra-article-editor-blocks-001");
- const add=button("vatra-article-add-block-001","+ "+t[6]);
- const footer=make("footer","ui-vatra-article-editor-footer-001");
- const audienceLabel=make("label","ui-vatra-article-audience-label-001",t[10]);
- const audience=make("select","vatra-article-audience-001");
- for(const [i,key] of ["public","friends","only_me"].entries()){const o=make("option","vatra-article-audience-option-001",t[11+i]);o.value=key;audience.append(o);}
+ const fields=make("fieldset","ui-vatra-article-editor-fields");
+ const title=make("input","vatra-article-editor-title");title.placeholder=t[1];title.setAttribute("aria-label",t[1]);title.maxLength=m.TITLE_LIMIT*2;title.value=input.title;
+ const blocks=make("div","ui-vatra-article-editor-blocks");
+ const add=button("vatra-article-add-block","+ "+t[6]);
+ const footer=make("footer","ui-vatra-article-editor-footer");
+ const audienceLabel=make("label","ui-vatra-article-audience-label",t[10]);
+ const audience=make("select","vatra-article-audience");
+ for(const [i,key] of ["public","friends","only_me"].entries()){const o=make("option","vatra-article-audience-option",t[11+i]);o.value=key;audience.append(o);}
  audience.value=input.visibility;audienceLabel.append(audience);
- const commentLabel=make("label","ui-vatra-article-comments-label-001");
- const comments=make("input","vatra-article-comments-checkbox-001");comments.type="checkbox";comments.checked=input.comments_enabled;commentLabel.append(comments,document.createTextNode(t[14]));
- const draft=button("vatra-article-save-draft-001",t[15]),submit=button("vatra-article-publish-001",t[16]);submit.type="submit";
- const counter=make("output","vatra-article-counter-001");
+ const commentLabel=make("label","ui-vatra-article-comments-label");
+ const comments=make("input","vatra-article-comments-checkbox");comments.type="checkbox";comments.checked=input.comments_enabled;commentLabel.append(comments,document.createTextNode(t[14]));
+ const draft=button("vatra-article-save-draft",t[15]),submit=button("vatra-article-publish",t[16]);submit.type="submit";
+ const counter=make("output","vatra-article-counter");
  footer.append(audienceLabel,commentLabel,counter,draft,submit);
  fields.append(title,blocks,add,footer);form.append(head,fields);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null;
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,total=0;
+ const count=value=>{let n=0;for(const _ of value)n++;return n;};
+ const updateCounter=()=>{counter.value=total+" / "+m.ARTICLE_LIMIT;};
  const read=()=>m.normalize({title:title.value,blocks:rows.map(r=>({type:r.kind.value,text:r.text.value})),cover:null,visibility:audience.value,comments_enabled:comments.checked},owner);
  function refresh(){
-  counter.value=rows.reduce((n,r)=>n+Array.from(r.text.value).length,0)+" / "+m.ARTICLE_LIMIT;
+  updateCounter();
   rows.forEach((r,i)=>{r.up.disabled=i===0;r.down.disabled=i===rows.length-1;r.remove.disabled=rows.length===1;});
   add.disabled=rows.length>=m.BLOCK_LIMIT;
  }
  function changed(){
   if(disposed||published)return;
-  revision++;refresh();clearTimeout(timer);
+  revision++;clearTimeout(timer);
   timer=setTimeout(()=>{void persist();},1000);
  }
  function insert(block,focus=false){
-  const row=make("section","ui-vatra-article-block-001");
-  const toolbar=make("div","ui-vatra-article-block-tools-001");
-  const kind=make("select","vatra-article-block-kind-001");kind.setAttribute("aria-label",t[6]);
-  types.forEach((key,i)=>{const opt=make("option","vatra-article-block-option-001",t[i+2]);opt.value=key;kind.append(opt);});kind.value=block.type;
-  const up=button("vatra-article-block-up-001","↑"),down=button("vatra-article-block-down-001","↓"),remove=button("vatra-article-block-remove-001","×");
+  const row=make("section","ui-vatra-article-block");
+  const toolbar=make("div","ui-vatra-article-block-tools");
+  const kind=make("select","vatra-article-block-kind");kind.setAttribute("aria-label",t[6]);
+  types.forEach((key,i)=>{const opt=make("option","vatra-article-block-option",t[i+2]);opt.value=key;kind.append(opt);});kind.value=block.type;
+  const up=button("vatra-article-block-up","↑"),down=button("vatra-article-block-down","↓"),remove=button("vatra-article-block-remove","×");
   up.setAttribute("aria-label",t[7]);down.setAttribute("aria-label",t[8]);remove.setAttribute("aria-label",t[9]);
-  const text=make("textarea","vatra-article-block-text-001");text.rows=4;text.value=block.text;text.setAttribute("aria-label",t[types.indexOf(block.type)+2]);text.maxLength=m.ARTICLE_LIMIT*2;
+  const text=make("textarea","vatra-article-block-text");text.rows=4;text.value=block.text;text.setAttribute("aria-label",t[types.indexOf(block.type)+2]);text.maxLength=m.ARTICLE_LIMIT*2;
   toolbar.append(kind,up,down,remove);row.append(toolbar,text);blocks.append(row);
-  const item={row,kind,text,up,down,remove};rows.push(item);
-  const move=delta=>{const i=rows.indexOf(item),j=i+delta;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]];if(delta<0)rows[i].row.before(row);else rows[i].row.after(row);changed();(delta<0?up:down).focus();};
+  const item={row,kind,text,up,down,remove,length:count(text.value)};rows.push(item);total+=item.length;
+  const move=delta=>{const i=rows.indexOf(item),j=i+delta;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]];if(delta<0)rows[i].row.before(row);else rows[i].row.after(row);refresh();changed();(delta<0?up:down).focus();};
   up.addEventListener("click",()=>move(-1));down.addEventListener("click",()=>move(1));
-  remove.addEventListener("click",()=>{if(rows.length===1)return;const i=rows.indexOf(item);rows.splice(i,1);row.remove();changed();rows[Math.min(i,rows.length-1)].text.focus();});
-  kind.addEventListener("change",()=>{text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",changed);
-  if(focus)text.focus();refresh();
+  remove.addEventListener("click",()=>{if(rows.length===1)return;const i=rows.indexOf(item);rows.splice(i,1);total-=item.length;row.remove();refresh();changed();rows[Math.min(i,rows.length-1)].text.focus();});
+  kind.addEventListener("change",()=>{text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{const length=count(text.value);total+=length-item.length;item.length=length;updateCounter();changed();});
+  if(focus)text.focus();
  }
- (input.blocks.length?input.blocks:[{type:"paragraph",text:""}]).forEach(b=>insert(b));
+ (input.blocks.length?input.blocks:[{type:"paragraph",text:""}]).forEach(b=>insert(b));refresh();
  title.addEventListener("input",changed);audience.addEventListener("change",changed);comments.addEventListener("change",changed);
- add.addEventListener("click",()=>{if(rows.length<m.BLOCK_LIMIT){insert({type:"paragraph",text:""},true);changed();}});
+ add.addEventListener("click",()=>{if(rows.length<m.BLOCK_LIMIT){insert({type:"paragraph",text:""},true);refresh();changed();}});
  async function persist(){
   clearTimeout(timer);if(disposed||busy||published||revision===savedRevision)return;
   if(pending){await pending;return persist();}
@@ -98,18 +100,18 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:true});m.permalink(postId,root);
  if(data.cover||data.blocks.some(b=>!types.includes(b.type)))throw Error("Article media reader unavailable");
- const shell=make("article","vatra-article-reader-001"),head=make("header","ui-vatra-article-reader-head-001");
- head.append(make("h1","vatra-article-reader-title-001",data.title));
- head.append(make("p","vatra-article-reader-byline-001",[author,date].filter(Boolean).join(" · ")));
- const body=make("div","ui-vatra-article-reader-content-001");
+ const shell=make("article","vatra-article-reader"),head=make("header","ui-vatra-article-reader-head");
+ head.append(make("h1","vatra-article-reader-title",data.title));
+ head.append(make("p","vatra-article-reader-byline",[author,date].filter(Boolean).join(" · ")));
+ const body=make("div","ui-vatra-article-reader-content");
  for(const b of data.blocks){
-  if(b.type==="list"){const ul=make("ul","vatra-article-reader-list-001");for(const line of b.text.split("\n").filter(Boolean))ul.append(make("li","vatra-article-reader-list-item-001",line));body.append(ul);}
-  else body.append(make(b.type==="heading"?"h2":b.type==="quote"?"blockquote":"p","vatra-article-reader-"+b.type+"-001",b.text));
+  if(b.type==="list"){const ul=make("ul","vatra-article-reader-list");for(const line of b.text.split("\n").filter(Boolean))ul.append(make("li","vatra-article-reader-list-item",line));body.append(ul);}
+  else body.append(make(b.type==="heading"?"h2":b.type==="quote"?"blockquote":"p","vatra-article-reader-"+b.type,b.text));
  }
  shell.append(head,body);
  let cleanup=null,disposed=false,loading=false,loaded=false;
  if(data.comments_enabled&&typeof mountComments==="function"){
-  const toggle=button("vatra-article-comments-toggle-001",t[20]),panel=make("section","ui-vatra-article-comments-panel-001");
+  const toggle=button("vatra-article-comments-toggle",t[20]),panel=make("section","ui-vatra-article-comments-panel");
   panel.hidden=true;toggle.setAttribute("aria-expanded","false");shell.append(toggle,panel);
   toggle.addEventListener("click",async()=>{
    const opening=panel.hidden;panel.hidden=!opening;toggle.setAttribute("aria-expanded",String(opening));toggle.textContent=opening?t[21]:t[20];
@@ -124,9 +126,9 @@ function mountReader(container,{article,owner,postId,root,author="",date="",moun
 function mountPreview(container,{id,root,title,excerpt}){
  const url=model().permalink(id,root);
  if(typeof title!=="string"||!title.trim()||typeof excerpt!=="string")throw Error("Invalid article preview");
- const link=make("a","vatra-article-preview-001");link.href=url;
- link.append(make("strong","vatra-article-preview-title-001",Array.from(title).slice(0,200).join("")),
-  make("p","vatra-article-preview-excerpt-001",Array.from(excerpt).slice(0,280).join("")));
+ const link=make("a","vatra-article-preview");link.href=url;
+ link.append(make("strong","vatra-article-preview-title",Array.from(title).slice(0,200).join("")),
+  make("p","vatra-article-preview-excerpt",Array.from(excerpt).slice(0,280).join("")));
  container.append(link);return link;
 }
 window.VATRA_ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview});
