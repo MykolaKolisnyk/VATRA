@@ -895,7 +895,8 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   return connection?.saveData===true||["slow-2g","2g","3g"].includes(connection?.effectiveType);
  }
  let mediaIntersection=null,mediaMountObserver=null;
- let mediaScanQueued=false;
+ let mediaConnection=null,mediaMargin=null,mediaScanQueued=false;
+ const mediaPolicyChanged=()=>scanMediaTargets();
  function removeMediaTarget(slot){
   const entry=pendingMedia.get(slot);
   if(!entry)return;
@@ -903,8 +904,9 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   clearTimeout(entry.timer);
   pendingMedia.delete(slot);
   if(!pendingMedia.size){
-   mediaIntersection?.disconnect();mediaIntersection=null;
+   mediaIntersection?.disconnect();mediaIntersection=null;mediaMargin=null;
    mediaMountObserver?.disconnect();mediaMountObserver=null;
+   mediaConnection?.removeEventListener?.("change",mediaPolicyChanged);mediaConnection=null;
   }
  }
  function startMediaTarget(slot){
@@ -914,6 +916,11 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   if(slot.isConnected)void entry.load();
  }
  function scanMediaTargets(){
+  const constrained=mediaConnectionConstrained(),margin=constrained?"0px":"440px 0px";
+  if(mediaIntersection&&mediaMargin!==margin){
+   mediaIntersection.disconnect();mediaIntersection=null;mediaMargin=null;
+   for(const entry of pendingMedia.values())entry.observed=false;
+  }
   for(const [slot,entry] of pendingMedia){
    if(!slot.isConnected){
     if(entry.observed)removeMediaTarget(slot);
@@ -921,14 +928,18 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     continue;
    }
    if(entry.observed)continue;
-   clearTimeout(entry.timer);
-   if((entry.priority<=2&&!mediaConnectionConstrained())||typeof IntersectionObserver!=="function"){
+   clearTimeout(entry.timer);entry.timer=null;
+   if((entry.priority<=2&&!constrained)||typeof IntersectionObserver!=="function"){
     startMediaTarget(slot);continue;
    }
-   if(!mediaIntersection)mediaIntersection=new IntersectionObserver(entries=>{
-    for(const item of entries)
-     if(item.isIntersecting||item.intersectionRatio>0)startMediaTarget(item.target);
-   },{rootMargin:mediaConnectionConstrained()?"0px":"440px 0px",threshold:0});
+   if(!mediaIntersection){
+    const observer=new IntersectionObserver(entries=>{
+     if(mediaIntersection!==observer)return;
+     for(const item of entries)
+      if(item.isIntersecting||item.intersectionRatio>0)startMediaTarget(item.target);
+    },{rootMargin:margin,threshold:0});
+    mediaIntersection=observer;mediaMargin=margin;
+   }
    entry.observed=true;mediaIntersection.observe(slot);
   }
  }
@@ -936,6 +947,10 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   if(pendingMedia.has(slot))return;
   const entry={priority,load,observed:false,timer:null};
   pendingMedia.set(slot,entry);
+  if(!mediaConnection&&typeof navigator!=="undefined"){
+   mediaConnection=navigator.connection||null;
+   mediaConnection?.addEventListener?.("change",mediaPolicyChanged);
+  }
   if(mediaScanQueued)return;
   mediaScanQueued=true;
   queueMicrotask(()=>{
