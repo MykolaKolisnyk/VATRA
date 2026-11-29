@@ -730,7 +730,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
    mediaFooterDownload.className="vatra-post-media-footer-download-001";
    mediaFooterDownload.textContent=document.documentElement.lang==="en"?"Download":"Завантажити";
    mediaFooterDownload.addEventListener("click",async()=>{
-    const image=mediaDialogContent.querySelector("img"),source=image?.currentSrc||image?.src;
+    const image=mediaDialogContent.querySelector("img:not(.vatra-photo-slide-outgoing-001)"),source=image?.currentSrc||image?.src;
     if(!source||mediaFooterDownload.disabled)return;
     mediaFooterDownload.disabled=true;
     try{
@@ -1451,8 +1451,11 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
      }catch(_){tab.close();window.VATRA_TOAST?.show?.(tr("Не вдалося відкрити фото.","Could not open photo."),"error");}
      finally{original.disabled=false;}
     };
-    mediaFooterActions.append(original);
-    if(mine&&settings.removePhoto){mediaFooterDelete.hidden=false;mediaFooterDelete.onclick=()=>settings.removePhoto(post,item);}
+    if(mine){
+     const more=mediaFooterActions.querySelector(".vatra-post-media-set-avatar-001");
+     if(more)more.append(original);else mediaFooterActions.append(original);
+    }else mediaFooterActions.append(original);
+    if(mine&&settings.removePost){mediaFooterDelete.hidden=false;mediaFooterDelete.onclick=()=>settings.removePost(post);}
    }else{host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
   }catch(_){host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
  }

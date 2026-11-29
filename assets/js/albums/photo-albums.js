@@ -156,6 +156,23 @@
    finally{state.busy=false;}
    notify(failed?t("Не всі фотографії видалено.","Not all photos were deleted."):t("Фотографію видалено.","Photo deleted."),failed?"error":"success");
   }
+  async function deleteWholePhotoPost(id){
+   if(!isMine||state.busy||!validUUID(id))return;
+   state.busy=true;
+   try{
+    if(!await askDelete(t("Видалити публікацію?","Delete post?"),t("Буде видалено всю публікацію та її фотографії.","The entire post and its photos will be deleted.")))return;
+    const {data:post,error}=await client.from("feed_posts").delete().eq("id",id).eq("author_vatra_id",ownId).select("id,media_kind,media_path,media_items").maybeSingle();
+    if(error||!post)throw Error("Post unavailable");
+    const items=Array.isArray(post.media_items)?post.media_items:[];
+    const media=[...items,...(post.media_path?[{media_kind:post.media_kind,media_path:post.media_path}]:[])];
+    const removed=await window.VATRA_POST_MEDIA.removeGallery(client,media);
+    const viewer=document.querySelector("#vatra-post-media-viewer");if(viewer?.open)viewer.close();
+    window.dispatchEvent(new Event("vatra:profile-media-changed"));await refreshPhotoLists();
+    notify(removed?t("Публікацію видалено.","Post deleted."):t("Публікацію видалено, але не вдалося очистити всі файли.","Post deleted, but some files could not be removed."),removed?"success":"error");
+   }catch(_){notify(t("Не вдалося видалити публікацію.","Could not delete post."),"error");}
+   finally{state.busy=false;}
+  }
+  document.addEventListener("vatra:delete-whole-photo-post",event=>{if(isMine)void deleteWholePhotoPost(event.detail?.post_id);});
   document.addEventListener("vatra:delete-post-photo",event=>{const row=event.detail;if(isMine&&row?.source==="post"&&row.media_path?.startsWith(ownId+"/posts/")&&validUUID(row.post_id))void deleteSelected([row]);});
   for(const panel of [section,archiveSection])panel.addEventListener("keydown",event=>{if(event.key==="Escape"){for(const menu of queryPhotoElements(".ui-vatra-album-tile-menu-001[open]"))menu.open=false;bulkMore.open=false;}});
   document.addEventListener("pointerdown",event=>{for(const menu of queryPhotoElements(".ui-vatra-album-tile-menu-001[open],.vatra-album-bulk-menu-001[open]"))if(!menu.contains(event.target))menu.open=false;});
