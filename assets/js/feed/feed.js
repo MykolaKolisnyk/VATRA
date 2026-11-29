@@ -1111,7 +1111,7 @@
    window.VATRA_PUBLIC_NAMES?.bindViewer?.(client,user.id);
 
    const headerName=Array.from((typeof metadata.first_name==="string"&&metadata.first_name.trim()?metadata.first_name.trim():displayName.trim().split(/\s+/)[0])||"VATRA").slice(0,28).join("");
-   window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,initials:initials(displayName),id:vatraId});
+   window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,fullName:displayName,initials:initials(displayName),id:vatraId});
    window.VATRA_AVATAR?.applyRemembered(q("#feed-header-avatar"),user.email);
     if(vatraId){
     void loadAvatars([vatraId]).catch(()=>{});

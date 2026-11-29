@@ -86,7 +86,7 @@
     const sourceFace=menu.querySelector("#feed-header-avatar");
     const sourceName=menu.querySelector("#feed-menu-name");
     const syncIdentity=()=>{
-     name.textContent=sourceName?.textContent?.trim()||"VATRA";
+     name.textContent=sourceName?.dataset.vatraAccountFullName||sourceName?.textContent?.trim()||"VATRA";
      const hasPhoto=!!sourceFace?.classList.contains("has-photo");
      face.classList.toggle("has-photo",hasPhoto);
      face.style.backgroundImage=hasPhoto?sourceFace.style.backgroundImage:"";
@@ -96,7 +96,7 @@
     if(typeof MutationObserver!=="undefined"){
      const identityObserver=new MutationObserver(syncIdentity);
      if(sourceFace)identityObserver.observe(sourceFace,{attributes:true,attributeFilter:["class","style"],childList:true,characterData:true,subtree:true});
-     if(sourceName)identityObserver.observe(sourceName,{childList:true,characterData:true,subtree:true});
+     if(sourceName)identityObserver.observe(sourceName,{attributes:true,attributeFilter:["data-vatra-account-full-name"],childList:true,characterData:true,subtree:true});
     }
     menu.addEventListener("toggle",()=>{if(menu.open)syncIdentity();});
    }else dropdown.prepend(manage);

@@ -135,7 +135,7 @@ async function start(init){
   const first=(Array.from(nameParts[0]||"V")[0]||"V");
   const last=nameParts.length>1?(Array.from(nameParts[nameParts.length-1])[0]||""):"";
   const avatar=(first+last).toLocaleUpperCase(locale);
-  window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,initials:avatar});
+  window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,fullName:cleanName,initials:avatar});
   window.VATRA_AVATAR?.applyRemembered($("#feed-header-avatar"),user.email);
   const {data:account}=await client.from("accounts").select("vatra_id").eq("user_id",user.id).maybeSingle();
   const ownId=account?.vatra_id==null?null:String(account.vatra_id);
