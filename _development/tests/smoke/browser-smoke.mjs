@@ -5499,9 +5499,13 @@ try{
   assert.ok(await profilePage.locator("#profile-photo-footer-download").isVisible(),"Download is a direct owner action");
   assert.ok(await profilePage.locator("#profile-photo-footer-more").isVisible(),"Owner retains More");
   await profilePage.locator("#profile-photo-footer-more").click();
+  assert.equal(await profilePage.locator("#profile-photo-footer-more").getAttribute("aria-expanded"),"true","More must open on click");
+  await profilePage.locator("#profile-photo-footer-edit").waitFor({state:"visible",timeout:5000});
+  await profilePage.locator("#profile-photo-original").waitFor({state:"visible",timeout:5000});
   assert.ok(await profilePage.locator("#profile-photo-footer-edit").isVisible(),"Photo editor is in More");
   assert.ok(await profilePage.locator("#profile-photo-original").isVisible(),"Original is in More");
   await profilePage.locator("#profile-photo-footer-more").click();
+  assert.equal(await profilePage.locator("#profile-photo-footer-more").getAttribute("aria-expanded"),"false");
   assert.equal(await profilePage.locator("#profile-media-viewer-image").evaluate(el=>getComputedStyle(el).objectFit),"contain",
    "Portrait and landscape profile photos must preserve their aspect ratio");
   const arrowLayout=await profilePage.evaluate(()=>{
