@@ -424,4 +424,26 @@ assert.ok(!script.includes('Фотографії користувача й ал�
  assert.ok(script.includes('await window.VATRA_USE_PHOTO_AS_AVATAR(data)')&&script.includes('bulkMenu.append(bulkDownload,bulkDelete)')&&!script.includes('const bulkMove=')&&!script.includes('const bulkArchive='),"Use existing avatar editor; bulk only downloads and deletes");
 }
 
-assert.ok(!script.includes('showInPhotos')&&!script.includes('Показувати фотографії у вкладці')&&script.includes('state.albums.map(album=>album.id)')&&script.includes('feature.wireSelects([visibility,comments])')&&script.includes('show_in_photos:true'),"Album privacy uses the canonical dropdown; authorized photos are shown without a separate display toggle");
+assert.ok(!script.includes('showInPhotos')&&!script.includes('Показувати фотографії у вкладці')&&script.includes('const personalAlbums=albums=>albums.filter(album=>album.is_personal===true)')&&script.includes('const ids=personalAlbums(state.albums).map(album=>album.id)')&&script.includes('const selected=personalAlbums(state.albums)')&&script.includes('show_in_photos:false,updated_at:')&&script.includes('feature.wireSelects([visibility,comments])')&&script.includes('show_in_photos:true'),"Only personal-album photos appear in ordinary photos; regular albums are separate");
+
+{
+ const helper=script.split("\n").find(line=>line.includes("const personalAlbums=albums=>"));
+ const start=script.indexOf("  async function loadFeaturedPage("),end=script.indexOf("  async function loadAvatarPage(",start);
+ assert.ok(helper&&start>=0&&end>start);
+ const state={albums:[{id:"personal",is_personal:true},{id:"named",is_personal:false}],previews:[],featuredOffset:0,featuredBusy:false,featuredHasMore:false,tab:"photos"};
+ const requests=[];let rows=[{id:"own",album_id:"personal"},{id:"other",album_id:"named"}];
+ const client={from(table){const query={select(){return this;},in(field,ids){requests.push([table,field,Array.from(ids)]);return this;},is(){return this;},order(){return this;},async range(from,to){requests.push([from,to]);return {data:rows,error:null};}};return query;}};
+ const env={state,client,FEATURED_LIMIT:12,renderFeatured(){}};
+ runInNewContext(helper+"\n"+script.slice(start,end)+"\nglobalThis.load=loadFeaturedPage;",env);
+ await env.load();
+ assert.deepEqual(requests[0],["album_photos","album_id",["personal"]],"Do not fetch named-album photos in ordinary gallery");
+ assert.deepEqual(Array.from(state.previews,row=>row.id),["own"],"Unexpected named-album rows cannot reach ordinary viewer");
+ assert.equal(state.featuredOffset,2,"Pagination advances by server rows, not filtered rows");
+ rows=[{id:"next",album_id:"personal"}];await env.load(true);
+ assert.deepEqual(requests[3],[2,14]);
+ assert.deepEqual(Array.from(state.previews,row=>row.id),["own","next"]);
+ state.albums=[{id:"named",is_personal:false}];const before=requests.length;await env.load();
+ assert.equal(requests.length,before,"No album photo request without a personal album");
+ assert.equal(state.previews.length,0);assert.equal(state.featuredOffset,0);assert.equal(state.featuredHasMore,false);
+ assert.ok(script.includes('state.photos.filter(item=>item.album_id===album.id)'),"Named album viewer must not step into a different album");
+}
