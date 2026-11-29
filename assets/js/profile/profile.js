@@ -148,11 +148,11 @@
  };
  const citiesForCountry=code=>countryCodes.includes(code)?countryCities[code]:[];
 
- const multiChoiceKeys=new Set(["life_priorities","important_in_people"]);
+ const singlePriorityKeys=new Set(["life_priorities","important_in_people"]);
  const splitChoices=value=>[...new Set(String(value||"").split(/[,;\n]+/).map(part=>part.trim()).filter(Boolean))];
  const choiceLabel=(key,value)=>{
   const label=part=>{const match=choices[key]?.find(pair=>pair.includes(part));return match?tr(match[0],match[1]):part;};
-  return multiChoiceKeys.has(key)?splitChoices(value).map(label).join(", "):label(value);
+  return singlePriorityKeys.has(key)?splitChoices(value).map(label).join(", "):label(value);
  };
  const audiences=[
   ["public","Для всіх","Everyone"],
@@ -800,23 +800,6 @@
      for(const input of [city,street,name])input.addEventListener("input",()=>{city.setCustomValidity("");street.setCustomValidity("");});
      foot.append(cancel,commit);form.append(head,body,foot);d.append(form);document.body.append(d);d.showModal();city.focus();
     });
-   }else if(multiChoiceKeys.has(key)){
-    const selected=new Set(splitChoices(current.value).map(value=>choices[key].find(pair=>pair.includes(value))?.[0]||value));
-    const list=make("div","ui-profile-editor-multi-choice-001");list.id=inputId;list.setAttribute("role","group");list.setAttribute("aria-label",tr(uk,en));
-    lab.id=inputId+"-label";list.setAttribute("aria-labelledby",lab.id);
-    const options=[...choices[key],...[...selected].filter(value=>!choices[key].some(pair=>pair[0]===value)).map(value=>[value,value])];
-    readValue=()=>[...selected].join(", ");
-    for(const [index,pair] of options.entries()){
-     const option=make("label","vatra-profile-editor-multi-option-001");
-     const check=make("input","ui-profile-editor-multi-check-001");check.type="checkbox";check.id=inputId+"-"+index;check.value=pair[0];check.checked=selected.has(pair[0]);
-     option.append(check,make("span","vatra-profile-editor-multi-label-001",lang(pair)));
-     check.addEventListener("change",()=>{
-      if(check.checked)selected.add(pair[0]);else selected.delete(pair[0]);
-      if(readValue().length>1000){selected.delete(pair[0]);check.checked=false;}
-      update();
-     });list.append(option);
-    }
-    control.append(list);
    }else if(key==="languages"){
     const {standardLanguageNames,languageValue,languages}=getLanguageCatalog();
     const selectedLanguages=[...new Set(current.value.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean).map(value=>languageCodes.includes(value.toLowerCase())?languageValue(value.toLowerCase())||value:value))];
@@ -873,7 +856,11 @@
     if(menu){
      input.append(opt("",tr("Не вибрано","Not selected")));
      for(const pair of menu)input.append(opt(pair[0],key==="country"?pair[1]:lang(pair)));
-     if(key!=="country"&&selectedValue&&!menu.some(pair=>pair[0]===selectedValue))input.append(opt(selectedValue,key==="relationship"?relationshipLabel(selectedValue,profileGender):choiceLabel(key,selectedValue)));
+     if(key!=="country"&&selectedValue&&!menu.some(pair=>pair[0]===selectedValue)){
+      const legacy=opt(selectedValue,key==="relationship"?relationshipLabel(selectedValue,profileGender):choiceLabel(key,selectedValue));
+      if(singlePriorityKeys.has(key))legacy.disabled=true;
+      input.append(legacy);
+     }
     }else{
      if(kind==="long")input.rows=3;
      else input.type=["mobile_phone","additional_phone"].includes(key)?"tel":"text";
@@ -912,7 +899,7 @@
      control.append(input);input.addEventListener(menu?"change":"input",()=>update());
     if(menu)enhanceEditorSelect(input);else if(key==="city")enhanceCityInput(input);
    }
-   if(!settlementType)lab.htmlFor=multiChoiceKeys.has(key)?inputId+"-0":inputId;
+   if(!settlementType)lab.htmlFor=inputId;
    const labelGroup=make("div","ui-profile-editor-field-label-group-001");labelGroup.append(lab);
    if(settlementType){
     labelGroup.append(settlementType);
@@ -1005,7 +992,7 @@
   form.addEventListener("submit",async event=>{
    event.preventDefault();closeEditorMenu();if(save.disabled)return;
    for(const [key,uk,en,kind] of groups.flatMap(group=>group.fields)){
-    if(key==="address"||key==="country"||key==="relationship"||key==="languages"||choices[key]||multiChoiceKeys.has(key))continue;
+    if(key==="address"||key==="country"||key==="relationship"||key==="languages"||choices[key])continue;
     const value=normalizedField(draft.get(key)).value,previous=normalizedField(saved.get(key)).value,limit=profileFieldLimit(key,kind);
     if(value!==previous&&value.length>limit){note(tr(uk,en)+": "+value.length+" / "+limit);return;}
    }
@@ -2670,7 +2657,9 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
  const galleryDates=new Map();
  const photoContent=q("#profile-photo-content"),photoCanvas=q("#profile-photo-canvas");
  const photoFooter=q("#profile-photo-footer"),footerShare=q("#profile-photo-footer-share");
- const footerMore=q("#profile-photo-footer-more");
+ const footerMore=q("#profile-photo-footer-more"),moreWrap=footerMore.parentElement;
+ const footerDownload=q("#profile-photo-footer-download"),footerEdit=q("#profile-photo-footer-edit");
+ const footerActions=moreWrap.parentElement;
  const footerReport=q("#profile-photo-report");
  const footerMenu=q("#profile-photo-footer-menu"),originalLink=q("#profile-photo-original");
  const setCurrent=q("#profile-photo-set-current"),tagMarkers=q("#profile-photo-tag-markers");
@@ -2702,6 +2691,32 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
  mediaDialog.addEventListener("click",event=>{if(!event.target.closest?.(".ui-profile-photo-more-wrap-001"))closeMore();});
  footerShare.addEventListener("click",()=>{closeMore();q("#profile-photo-share").click();});
  originalLink.addEventListener("click",closeMore);
+ let avatarSourceBusy=false;
+ async function useSelectedAvatarSource(edit=false){
+  if(avatarSourceBusy||!canViewPhoto||!mediaDialog.open||pendingAvatarUndo||(edit&&!canEdit))return;
+  const path=gallery[galleryIndex],ticket=galleryEpoch;
+  if(!path||!getPublicPath(path,"avatar"))return;
+  avatarSourceBusy=true;footerDownload.disabled=footerEdit.disabled=true;closeMore();
+  try{
+   const storage=client.storage.from("avatars"),source=path.replace(/\.(jpe?g|png|webp)$/i,"-original.$1");
+   let result=await storage.download(source);
+   if(result.error&&(String(result.error.status||result.error.statusCode||"")==="404"||/not found|does not exist|No such file/i.test(String(result.error.message||""))))result=await storage.download(path);
+   if(result.error||!(result.data instanceof Blob))throw result.error||Error("Photo unavailable");
+   if(!mediaDialog.open||galleryEpoch!==ticket||gallery[galleryIndex]!==path||!canViewPhoto)return;
+   if(edit){
+    if(!canEdit)return;
+    const blob=fileTypes[result.data.type]?result.data:new Blob([result.data],{type:avatarType(path)});
+    mediaDialog.close();await window.VATRA_USE_PHOTO_AS_AVATAR?.(blob);
+   }else{
+    const url=URL.createObjectURL(result.data),link=node("a","vatra-profile-photo-download-link-001");
+    link.href=url;link.download=path.split("/").pop()||"photo.jpg";document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),20000);
+   }
+  }catch(_){status(t("Не вдалося завантажити фотографію.","Could not download photo."),true);}
+  finally{avatarSourceBusy=false;footerDownload.disabled=footerEdit.disabled=false;}
+ }
+ footerDownload.addEventListener("click",()=>void useSelectedAvatarSource());
+ footerEdit.addEventListener("click",()=>void useSelectedAvatarSource(true));
  footerReport.addEventListener("click",()=>{
   closeMore();
   if(isMine||locked||!mediaDialog.open)return;
@@ -3199,14 +3214,17 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   prevPhoto.hidden=nextPhoto.hidden=gallery.length<2;
   prevPhoto.disabled=galleryIndex===0;nextPhoto.disabled=galleryIndex>=gallery.length-1;
   galleryToolbar.hidden=false;
-  galleryCount.textContent=gallery.length===1?photoTitle:
-   photoTitle+" "+(galleryIndex+1)+t(" із "," of ")+gallery.length;
+  galleryCount.textContent=photoTitle;
   galleryDelete.hidden=!canEdit;
   footerReport.hidden=isMine||locked;
-  setCurrent.hidden=!canEdit||current||!mediaDialog.dataset.fromPhotos;
-  footerShare.hidden=isMine;q("#profile-photo-share").hidden=isMine;
-  footerShare.textContent=t("Поділитися","Share");
-  footerReport.textContent=t("Поскаржитися на фото","Report photo");
+  setCurrent.hidden=true;
+  footerShare.hidden=true;q("#profile-photo-share").hidden=isMine;
+  moreWrap.hidden=!canEdit;footerEdit.hidden=!canEdit;footerDownload.hidden=locked;
+  if(canEdit){footerMenu.append(footerEdit,originalLink);originalLink.setAttribute("role","menuitem");}
+  else{footerActions.append(footerReport,originalLink);originalLink.removeAttribute("role");footerReport.removeAttribute("role");}
+  footerDownload.textContent=t("Завантажити","Download");
+  footerEdit.textContent=t("Фоторедактор","Photo editor");
+  footerReport.textContent=t("Поскаржитися","Report");
   galleryDelete.textContent=t("Видалити","Delete");
   footerMore.firstChild.textContent=t("Більше ","More ");
   setCurrent.textContent=t("Зробити фотографією профілю","Make profile photo");
