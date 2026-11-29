@@ -1178,14 +1178,8 @@ let photoActionGeneration=0;
      counter.hidden=media.length<2;
      prev.addEventListener("click",()=>{if(index>0){index--;void render(-1);}});
      next.addEventListener("click",()=>{if(index<media.length-1){index++;void render(1);}});
-     const currentVideo=mediaDialogContent.querySelector("video");
-     if(currentVideo){currentVideo.pause();currentVideo.removeAttribute("src");currentVideo.load();}
-     const finishSlide=beginPhotoSlide(mediaDialogContent,mediaDialogContent.querySelector("img:not(.vatra-photo-slide-outgoing-001)"),item.media_kind==="image"?direction:0);
-     const ghost=mediaDialogContent.querySelector(".vatra-photo-slide-outgoing-001");
-     mediaDialogContent.replaceChildren(element,...(ghost?[ghost]:[]),prev,next,counter);
-     configurePhotoFooter(client,post,item.media_path,container,item.media_kind);
-     if(item.media_kind==="video")window.VATRA_PLAYER?.attach(element,{mode:"viewer"});
-     if(item.media_kind==="image")watchPhotoViewer(mediaDialog,mediaDialogContent,element,finishSlide);
+     openFullMedia(url,item.media_kind,container,post,client,false,direction,item.media_path);
+     mediaDialogContent.append(prev,next,counter);
     }catch(_){}
    };
    mediaDialog.addEventListener("keydown",event=>{

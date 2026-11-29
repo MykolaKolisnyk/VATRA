@@ -3980,6 +3980,11 @@ try{
   await feedViewer.waitFor({state:"visible"});
   assert.equal(await feedViewer.locator(".vatra-media-description-copy-001").textContent(),"FeedAlpha","Single attachment shows the post text");
   assert.equal(await feedViewer.locator(".vatra-media-description-edit-001").isVisible(),false,"Visitor cannot edit another member’s photo description");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-delete-001").isVisible(),false,"Visitor cannot delete another member's post");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-download-001").isVisible(),true,"Visitor can download the selected photo");
+  assert.equal(await feedViewer.locator(".vatra-post-media-original-001").isVisible(),true,"Visitor has direct original-photo action");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-open-post-001").isVisible(),false,"Photo viewer does not show redundant Go to post");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-share-001").isVisible(),false,"Photo viewer does not show the post share action");
   assert.equal(await feedViewer.locator(".vatra-post-gallery-nav-next:visible,.vatra-post-gallery-nav-prev:visible,.vatra-post-gallery-counter-001:visible").count(),0,"Single post photo has no gallery navigation");
   await feedProbe.keyboard.press("ArrowRight");
   assert.equal(await feedViewer.locator(".ui-vatra-post-media-author-001 .feed-post-name").textContent(),"FeedAlpha");
