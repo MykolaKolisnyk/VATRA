@@ -720,6 +720,30 @@ function appendAudience(container,level,isGroup=false){
  }
 
  const mediaPanels=new WeakMap();
+ function createCommentPager(panel,sentinel,canLoad,load){
+  let observer=null,active=false,epoch=0;
+  const check=()=>{
+   if(active&&panel.isConnected&&!panel.hidden&&canLoad()&&sentinel.getBoundingClientRect().top<innerHeight+350)load();
+  };
+  return {
+   start(){
+    if(active)return;
+    active=true;const version=++epoch;
+    if(typeof IntersectionObserver==="function"){
+     observer=new IntersectionObserver(items=>{
+      if(active&&version===epoch&&panel.isConnected&&!panel.hidden&&canLoad()&&items.some(item=>item.isIntersecting))load();
+     },{rootMargin:"320px 0px"});
+     observer.observe(sentinel);
+    }else document.addEventListener("scroll",check,{capture:true,passive:true});
+   },
+   stop(){
+    if(!active)return;
+    active=false;epoch++;
+    if(observer){observer.disconnect();observer=null;}
+    else document.removeEventListener("scroll",check,true);
+   }
+  };
+ }
  function mount(client,post,container,settings={}){
   const kind=post?.kind==="group"?"group":"person";
   if(!validUUID(post?.id)||!client||!container)return;
@@ -1474,9 +1498,11 @@ function appendAudience(container,level,isGroup=false){
   }
 
 
+  const pager=createCommentPager(panel,sentinel,()=>canLoadMore&&!busy,()=>void loadComments(false));
+  const showComments=()=>{void loadComments(true,entries.children.length>0);pager.start();};
   let commentDialog=null;
   const openComments=()=>{
-   if(settings.inlineComments){panel.hidden=!panel.hidden;commentsButton.setAttribute("aria-expanded",String(!panel.hidden));if(panel.hidden)hideMenus();else void loadComments(true,entries.children.length>0);return;}
+   if(settings.inlineComments){panel.hidden=!panel.hidden;commentsButton.setAttribute("aria-expanded",String(!panel.hidden));if(panel.hidden){pager.stop();hideMenus();}else showComments();return;}
    if(commentDialog?.open)return;
    const card=container.closest(".feed-post-card")||container;
    if(!card.parentNode)return;
@@ -1509,7 +1535,7 @@ function appendAudience(container,level,isGroup=false){
     viewport?.removeEventListener("resize",reposition);
     viewport?.removeEventListener("scroll",reposition);
     composer.insertBefore(popovers,fileInput);
-    panel.hidden=true;commentsButton.setAttribute("aria-expanded","false");
+    panel.hidden=true;pager.stop();commentsButton.setAttribute("aria-expanded","false");
     if(marker.parentNode)marker.parentNode.replaceChild(card,marker);
     else if(card.isConnected)card.remove();
     dialog.remove();commentDialog=null;
@@ -1523,27 +1549,13 @@ function appendAudience(container,level,isGroup=false){
    close.addEventListener("click",dismiss);
    dialog.addEventListener("click",event=>{if(event.target===dialog)dismiss();});
    dialog.showModal();content.scrollTop=0;close.focus({preventScroll:true});
-   void loadComments(true,entries.children.length>0);
+   showComments();
   };
   commentsButton.addEventListener("click",openComments);
   if(new URLSearchParams(location.search).get("comment")&&
    new URLSearchParams(location.search).get("post")===post.id)
    queueMicrotask(openComments);
   more.addEventListener("click",()=>void loadComments(false));
-  if(typeof IntersectionObserver!=="undefined"){
-   const observer=new IntersectionObserver(items=>{
-    if(items.some(item=>item.isIntersecting)&&canLoadMore&&!busy&&!panel.hidden)
-     void loadComments(false);
-   },{rootMargin:"320px 0px"});
-   observer.observe(sentinel);
-  }else{
-   const check=()=>{
-    if(canLoadMore&&!busy&&!panel.hidden&&sentinel.getBoundingClientRect().top<innerHeight+350)
-     void loadComments(false);
-   };
-   document.addEventListener("scroll",check,{passive:true});
-   panel.addEventListener("scroll",check,{passive:true});
-  }
   async function publishComment(){
    hideMenus();
    const body=input.value.trim(),file=chosenFile;
@@ -1743,9 +1755,9 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   mediaPanels.set(container,(side,description)=>{
    if(!shell.isConnected||commentDialog?.open)return null;
    const marker=make("span","ui-vatra-media-actions-origin-001");marker.hidden=true;shell.before(marker);
-   const wasHidden=panel.hidden;side.append(shell);if(description)row.after(description);row.classList.add("vatra-media-actions-unified-001");panel.hidden=false;commentsButton.setAttribute("aria-expanded","true");side.closest("dialog")?.append(popovers);void loadComments(true,entries.children.length>0);
+   const wasHidden=panel.hidden;side.append(shell);if(description)row.after(description);row.classList.add("vatra-media-actions-unified-001");panel.hidden=false;commentsButton.setAttribute("aria-expanded","true");side.closest("dialog")?.append(popovers);showComments();
    const avoidNested=e=>{if(e.target.closest(".vatra-post-comments-toggle-001")){e.preventDefault();e.stopImmediatePropagation();}};side.addEventListener("click",avoidNested,true);
-   return ()=>{description?.remove();side.removeEventListener("click",avoidNested,true);hideMenus();row.classList.remove("vatra-media-actions-unified-001");composer.insertBefore(popovers,fileInput);panel.hidden=wasHidden;commentsButton.setAttribute("aria-expanded",String(!wasHidden));if(marker.isConnected)marker.replaceWith(shell);else shell.remove();};
+   return ()=>{description?.remove();side.removeEventListener("click",avoidNested,true);hideMenus();row.classList.remove("vatra-media-actions-unified-001");composer.insertBefore(popovers,fileInput);panel.hidden=wasHidden;commentsButton.setAttribute("aria-expanded",String(!wasHidden));if(wasHidden||!marker.isConnected)pager.stop();if(marker.isConnected)marker.replaceWith(shell);else shell.remove();};
   });
   if(settings.inlineComments)openComments();
  }
