@@ -94,5 +94,40 @@ do $$ declare aid uuid; begin
   raise exception 'Duplicate album report accepted';
  exception when unique_violation then null;end;
 end $$;
+-- Album reports must keep the same authorization boundaries as post reports.
+do $ declare viewer int; begin
+ foreach viewer in array array[1,4,5] loop
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000'||viewer,false);
+  begin
+   insert into public.profile_reports(target_vatra_id,category,reason,album_id) values(101,'specific_album','Denied','20000000-0000-0000-0000-000000000001');
+   raise exception 'Self, blocked or disabled album report accepted: %',viewer;
+  exception when insufficient_privilege then null;end;
+  begin
+   insert into public.profile_reports(target_vatra_id,category,reason,album_id,album_photo_id,photo_path) values(101,'specific_photo','Denied','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','101/albums/20000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000001.jpg');
+   raise exception 'Self, blocked or disabled album photo report accepted: %',viewer;
+  exception when insufficient_privilege then null;end;
+ end loop;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,album_id) values(999,'specific_album','Forged owner','20000000-0000-0000-0000-000000000001');
+  raise exception 'Forged album owner accepted';
+ exception when insufficient_privilege then null;end;
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,album_id,album_photo_id,photo_path) values(101,'specific_photo','Wrong album','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000003','101/albums/20000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000003.jpg');
+  raise exception 'Photo from another album accepted';
+ exception when insufficient_privilege then null;end;
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,album_id,resolution) values(101,'specific_album','Forged resolution','20000000-0000-0000-0000-000000000001','resolved');
+  raise exception 'Client resolved its own album report';
+ exception when insufficient_privilege then null;end;
+end $;
 reset role;
-do $$ begin if (select count(*) from public.profile_reports)<>6 then raise exception 'Unexpected final report count';end if;end $$;
+set role anon;
+do $ begin
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,album_id) values(101,'specific_album','Anon','20000000-0000-0000-0000-000000000001');
+  raise exception 'Anonymous album report accepted';
+ exception when insufficient_privilege then null;end;
+end $;
+reset role;
+do $ begin if (select count(*) from public.profile_reports)<>6 then raise exception 'Unexpected final report count';end if;end $;
