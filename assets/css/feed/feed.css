@@ -3575,3 +3575,6 @@ body.feed-page .vatra-create-menu-item-001{display:flex;align-items:center;gap:1
 body.feed-page .vatra-create-menu-item-001:hover,body.feed-page .vatra-create-menu-item-001:focus-visible{background:#f1f5ff;color:var(--blue)}
 body.feed-page .vatra-create-menu-item-001 svg{width:20px;height:20px;flex:none;color:var(--blue)}
 @media(prefers-reduced-motion:reduce){body.feed-page .vatra-create-menu-trigger-001 .ui-create-menu-chevron-001{transition:none}}
+
+/* Small feed author avatars: 1px separation, 2px active-story ring. */
+body.feed-page:not(.profile-page):not(.community-page) .feed-post-card .feed-post-avatar.has-active-story{box-shadow:0 0 0 1px var(--vatra-card-background,#fff),0 0 0 3px #655be4}
