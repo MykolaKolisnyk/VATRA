@@ -722,10 +722,16 @@ function appendAudience(container,level,isGroup=false){
  const mediaPanels=new WeakMap();
  const engagementTargets=new Map();
  let engagementIntersection=null,engagementRemovalObserver=null;
+ const ENGAGEMENT_MOUNT_TIMEOUT=15000;
+ function markEngagementConnected(entry){
+  entry.connected=true;
+  if(entry.timer!==null){clearTimeout(entry.timer);entry.timer=null;}
+ }
  function releaseEngagementTarget(shell){
   const entry=engagementTargets.get(shell);
   if(!entry)return null;
   engagementTargets.delete(shell);
+  if(entry.timer!==null)clearTimeout(entry.timer);
   engagementIntersection?.unobserve(shell);
   if(!engagementTargets.size){
    engagementIntersection?.disconnect();engagementIntersection=null;
@@ -744,7 +750,7 @@ function appendAudience(container,level,isGroup=false){
     for(const item of entries){
      const entry=engagementTargets.get(item.target);
      if(!entry)continue;
-     if(item.target.isConnected)entry.connected=true;
+     if(item.target.isConnected)markEngagementConnected(entry);
      else if(entry.connected){releaseEngagementTarget(item.target);continue;}
      if(!item.isIntersecting||!item.target.isConnected)continue;
      releaseEngagementTarget(item.target)?.run();
@@ -752,7 +758,14 @@ function appendAudience(container,level,isGroup=false){
    },{rootMargin:"220px"});
    engagementIntersection=observer;
   }
-  engagementTargets.set(shell,{run,connected:shell.isConnected});
+  const entry={run,connected:shell.isConnected,timer:null};
+  engagementTargets.set(shell,entry);
+  if(!entry.connected)entry.timer=setTimeout(()=>{
+   if(engagementTargets.get(shell)!==entry)return;
+   entry.timer=null;
+   if(shell.isConnected)markEngagementConnected(entry);
+   else releaseEngagementTarget(shell);
+  },ENGAGEMENT_MOUNT_TIMEOUT);
   engagementIntersection.observe(shell);
   if(!engagementRemovalObserver&&typeof MutationObserver==="function"&&document.documentElement){
    const observer=new MutationObserver(records=>{
@@ -760,7 +773,7 @@ function appendAudience(container,level,isGroup=false){
     const removed=[];
     for(const record of records)for(const node of record.removedNodes)removed.push(node);
     for(const [target,entry] of engagementTargets){
-     if(target.isConnected){entry.connected=true;continue;}
+     if(target.isConnected){markEngagementConnected(entry);continue;}
      if(entry.connected||removed.some(node=>node===target||node.contains?.(target)))releaseEngagementTarget(target);
     }
    });
