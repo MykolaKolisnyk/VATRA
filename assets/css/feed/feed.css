@@ -3578,3 +3578,12 @@ body.feed-page .vatra-create-menu-item-001 svg{width:20px;height:20px;flex:none;
 
 /* Small feed author avatars: 1px separation, 2px active-story ring. */
 body.feed-page:not(.profile-page):not(.community-page) .feed-post-card .feed-post-avatar.has-active-story{box-shadow:0 0 0 1px var(--vatra-card-background,#fff),0 0 0 3px #655be4}
+
+/* VATRA account identity: existing session avatar and name, never a username. */
+body.feed-page .ui-vatra-account-profile-group-001{gap:8px;padding:10px 6px 14px}
+body.feed-page .ui-vatra-account-profile-group-001 .vatra-account-panel-identity-001{flex-direction:column;justify-content:center;gap:9px;padding:12px 8px 8px;text-align:center;border-radius:14px;color:inherit}
+body.feed-page .vatra-account-panel-identity-001 > svg,
+body.feed-page .vatra-account-panel-identity-001 > .vatra-account-profile-label-001{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body.feed-page .ui-vatra-account-panel-avatar-001{display:grid;place-items:center;flex:none;width:68px;height:68px;border-radius:50%;background-color:#eaf1ff;background-size:cover;background-position:center;background-repeat:no-repeat;color:#426cbb;font:700 24px/1 Onest,system-ui,sans-serif}
+body.feed-page .vatra-account-panel-name-001{max-width:100%;overflow-wrap:anywhere;font:720 17px/1.35 Onest,system-ui,sans-serif}
+body.feed-page .ui-vatra-account-profile-group-001 > .vatra-account-manage-001{justify-content:center;min-height:42px;border:1px solid currentColor;border-radius:12px;padding:8px;gap:6px;text-align:center}

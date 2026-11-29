@@ -78,6 +78,27 @@
    if(profile){
     const group=make("div","ui-vatra-account-profile-group-001");
     profile.before(group);group.append(profile,manage);
+    const face=make("span","ui-vatra-account-panel-avatar-001");
+    face.setAttribute("aria-hidden","true");
+    const name=make("span","vatra-account-panel-name-001");
+    profile.classList.add("vatra-account-panel-identity-001");
+    profile.prepend(face);profile.append(name);
+    const sourceFace=menu.querySelector("#feed-header-avatar");
+    const sourceName=menu.querySelector("#feed-menu-name");
+    const syncIdentity=()=>{
+     name.textContent=sourceName?.textContent?.trim()||"VATRA";
+     const hasPhoto=!!sourceFace?.classList.contains("has-photo");
+     face.classList.toggle("has-photo",hasPhoto);
+     face.style.backgroundImage=hasPhoto?sourceFace.style.backgroundImage:"";
+     face.textContent=hasPhoto?"":sourceFace?.textContent?.trim()||"V";
+    };
+    syncIdentity();
+    if(typeof MutationObserver!=="undefined"){
+     const identityObserver=new MutationObserver(syncIdentity);
+     if(sourceFace)identityObserver.observe(sourceFace,{attributes:true,attributeFilter:["class","style"],childList:true,characterData:true,subtree:true});
+     if(sourceName)identityObserver.observe(sourceName,{childList:true,characterData:true,subtree:true});
+    }
+    menu.addEventListener("toggle",()=>{if(menu.open)syncIdentity();});
    }else dropdown.prepend(manage);
   }
   const support=dropdown.querySelector(".feed-menu-support"),settings=dropdown.querySelector(".feed-menu-settings-link");
