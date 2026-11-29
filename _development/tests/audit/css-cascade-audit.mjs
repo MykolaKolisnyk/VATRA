@@ -60,11 +60,43 @@ function assetIdentity(source,file){
 }
 assert.equal(assetIdentity("./assets/js/shared/core.js?rev=old","feed.html"),assetIdentity("assets/js/shared/core.js?rev=new#fragment","feed.html"));
 assert.notEqual(assetIdentity("https://cdn.example/script.js?v=1","feed.html"),assetIdentity("https://cdn.example/script.js?v=2","feed.html"));
+function resourceImports(html){
+ const tags=/<(?:!--[\s\S]*?-->|[a-z][a-z0-9:-]*(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>)/gi;
+ const scripts=[],styles=[];
+ for(let token;(token=tags.exec(html));){
+  const tag=token[0];
+  const name=tag.match(/^<([a-z][a-z0-9:-]*)/i)?.[1]?.toLowerCase();
+  if(!name)continue;
+  if(name==="script"||name==="link"){
+   const attrs=new Map();
+   const body=tag.slice(name.length+1,-1);
+   const attribute=/(?:^|\s)([^\s=/"'<>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+   for(const a of body.matchAll(attribute)){
+    const key=a[1].toLowerCase();
+    if(!attrs.has(key))attrs.set(key,a[2]??a[3]??a[4]??"");
+   }
+   if(name==="script"&&attrs.get("src"))scripts.push(attrs.get("src"));
+   if(name==="link"&&attrs.get("href")&&attrs.get("rel")?.toLowerCase().split(/\s+/).includes("stylesheet"))styles.push(attrs.get("href"));
+  }
+  if(["script","style","textarea","title","xmp","iframe","noembed","noframes"].includes(name)){
+   const closing=new RegExp("</"+name+"\\s*>","gi");closing.lastIndex=tags.lastIndex;
+   const end=closing.exec(html);tags.lastIndex=end?closing.lastIndex:html.length;
+  }
+ }
+ return {scripts,styles};
+}
+const importFixture="<!-- <script src=\"ignored.js\"></script> --><SCRIPT data-src=\"ignored.js\" SRC=assets/js/a.js?rev=1></SCRIPT><script src='assets/js/a.js?rev=2'></script><link HREF='assets/css/a.css?rev=1' REL='alternate Stylesheet'><LINK rel=stylesheet href=assets/css/a.css?rev=2><link data-rel=stylesheet href=ignored.css><div title='<script src=\"ignored.js\">'></div><script>const s='<link rel=\"stylesheet\" href=\"ignored.css\">';</script><style>p:after{content:'<script src=\"ignored.js\">'}</style>";
+const fixtureImports=resourceImports(importFixture);
+assert.deepEqual(fixtureImports.scripts,["assets/js/a.js?rev=1","assets/js/a.js?rev=2"]);
+assert.deepEqual(fixtureImports.styles,["assets/css/a.css?rev=1","assets/css/a.css?rev=2"]);
+assert.equal(new Set(fixtureImports.scripts.map(s=>assetIdentity(s,"feed.html"))).size,1);
+assert.equal(new Set(fixtureImports.styles.map(s=>assetIdentity(s,"feed.html"))).size,1);
 const htmlFiles=(await readdir(".")).filter(x=>x.endsWith(".html"));
 for(const file of htmlFiles){
  const html=await readFile(file,"utf8");
- const scripts=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/g)].map(m=>assetIdentity(m[1],file));
- const styles=[...html.matchAll(/<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["']([^"']+)["']/g)].map(m=>assetIdentity(m[1],file));
+ const imports=resourceImports(html);
+ const scripts=imports.scripts.map(s=>assetIdentity(s,file));
+ const styles=imports.styles.map(s=>assetIdentity(s,file));
  assert.equal(scripts.length,new Set(scripts).size,file+": duplicate JavaScript import");
  assert.equal(styles.length,new Set(styles).size,file+": duplicate CSS import");
 }
