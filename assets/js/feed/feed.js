@@ -273,6 +273,8 @@
   const avatar=node("a","feed-avatar feed-post-avatar vatra-feed-post-avatar-001 feed-post-profile-avatar",initials(memberName(authorId)));
   avatar.href=new URL("id"+authorId,home).href;
   applyAvatar(avatar,authorId);
+  avatar.dataset.vatraStoryAuthor=authorId;
+  paintFeedStoryRing(avatar);
   avatar.setAttribute("aria-label",t("Відкрити профіль VATRA ID ","Open profile VATRA ID ")+authorId);
   const identity=node("div","feed-post-author ui-feed-post-author-001");
   const name=node("a","feed-post-name vatra-feed-post-name-001 feed-post-profile-link",memberName(authorId));
@@ -698,6 +700,30 @@
   window.addEventListener("resize",updateStoryArrow,{passive:true});
  }
  let storyPreviewObserver=null,storyLoadGeneration=0,storySequence=[],viewSequence=[],viewIndex=-1;
+ let storyRingExpirations=new Map(),storyRingTimer=null;
+ function collectStoryRingExpirations(sequence,now=Date.now()){
+  const authors=new Map();
+  for(const story of sequence){
+   const id=String(story.author_vatra_id||""),until=Date.parse(story.expires_at);
+   if(!/^[1-9][0-9]{0,18}$/.test(id)||!(until>now))continue;
+   authors.set(id,Math.max(authors.get(id)||0,until));
+  }
+  return authors;
+ }
+ function paintFeedStoryRing(avatar){
+  avatar.classList.toggle("has-active-story",(storyRingExpirations.get(avatar.dataset.vatraStoryAuthor)||0)>Date.now());
+ }
+ function refreshFeedStoryRings(){
+  if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}
+  storyRingExpirations=collectStoryRingExpirations(storySequence);
+  const root=q("#feed-posts");
+  if(!root)return;
+  for(const avatar of root.querySelectorAll(".feed-post-avatar[data-vatra-story-author]"))paintFeedStoryRing(avatar);
+  if(storyRingExpirations.size){
+   const next=Math.min(...storyRingExpirations.values());
+   storyRingTimer=setTimeout(refreshFeedStoryRings,Math.max(1,next-Date.now()));
+  }
+ }
  let storyOpenTicket=0;
  const storyLive=story=>!!story&&Date.parse(story.expires_at)>Date.now();
  const storyWide=matchMedia("(min-width:900px)");
@@ -765,7 +791,7 @@
    const sequence=items.flatMap(item=>groups.get(String(item.author_vatra_id)).slice().reverse());
    const authorIds=items.map(x=>x.author_vatra_id);
    const metadata=Promise.allSettled([feedDeadline(loadPublicNames(authorIds),4000),feedDeadline(loadAvatars(authorIds),4000)]);
-   holder.replaceChildren();storySequence=sequence;
+   holder.replaceChildren();storySequence=sequence;refreshFeedStoryRings();
    const renderedStories=[];
    const pendingPreviews=new Map();
    const observer=typeof IntersectionObserver==="function"?new IntersectionObserver(entries=>{
@@ -824,7 +850,7 @@
     if(current&&dialog?.open)q("#feed-story-view-heading").textContent=memberName(String(current.author_vatra_id));
    }).catch(error=>reportFeedFailure("story metadata",error));
   }catch(error){
-   if(generation===storyLoadGeneration){storyPreviewObserver?.disconnect();storyPreviewObserver=null;reportFeedFailure("stories",error);holder.replaceChildren();storySequence=[];if(storyRail){storyRail.hidden=true;storyRail.classList.add("is-empty");}}
+   if(generation===storyLoadGeneration){storyPreviewObserver?.disconnect();storyPreviewObserver=null;reportFeedFailure("stories",error);holder.replaceChildren();storySequence=[];refreshFeedStoryRings();if(storyRail){storyRail.hidden=true;storyRail.classList.add("is-empty");}}
   }finally{if(generation===storyLoadGeneration){holder.setAttribute("aria-busy","false");requestAnimationFrame(updateStoryArrow);}}
  }
  function bindCreateMenu(){
@@ -987,7 +1013,7 @@
     if(result.error||!result.data?.some(row=>String(row.id)===String(story.id)))throw result.error||Error("Story not deleted");
     if(story.media_path)try{await window.VATRA_POST_MEDIA?.remove(client,story);}catch(_){}
     storyConfirm.close();if(storyViewer.open)storyViewer.close();
-    storySequence=storySequence.filter(item=>item.id!==story.id);
+    storySequence=storySequence.filter(item=>item.id!==story.id);refreshFeedStoryRings();
     message(t("Історію видалено.","Story deleted."),"success");void loadStories();
    }catch(_){storyConfirm.close();if(storyViewer.open)storyViewer.close();message(t("Не вдалося видалити історію. Спробуйте ще раз.","Could not delete the story. Try again."));}
    finally{pendingStoryDelete=null;storyAccept.disabled=storyDelete.disabled=false;}
@@ -1065,6 +1091,14 @@
     window.location.replace(new URL("./",location.href).href);return;
    }
    user=data.user;
+   client.auth.onAuthStateChange?.((event,session)=>{
+    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+    if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==user.id)){
+     storyLoadGeneration++;storySequence=[];refreshFeedStoryRings();
+    }
+   });
+   window.addEventListener("pagehide",()=>{if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}});
+   window.addEventListener("pageshow",event=>{if(event.persisted)refreshFeedStoryRings();});
    const metadata=user.user_metadata||{};
    const parts=[metadata.first_name,metadata.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim());
    displayName=parts.join(" ")||String(metadata.full_name||"").trim()||t("Мій акаунт","My account");
