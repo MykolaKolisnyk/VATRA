@@ -4889,13 +4889,16 @@ try{
   assert.equal((await manageAccount.locator(".vatra-account-id-label-001").textContent()).trim(),"ID");
   const accountRowGeometry=await accountProfileGroup.evaluate(group=>{
    const profile=group.querySelector(".feed-account-profile"),manage=group.querySelector(".vatra-account-manage-001");
-   const box=el=>el.getBoundingClientRect();
-   return {rowX:Math.abs(box(profile).left-box(manage).left),height:Math.abs(box(profile).height-box(manage).height),
-    textX:Math.abs(box(profile.querySelector("svg")).left-box(manage.querySelector(".vatra-account-manage-label-001")).left),
-    brandGap:Math.abs(box(manage.querySelector(".ui-vatra-account-id-brand-001")).left-box(manage.querySelector(".vatra-account-manage-label-001")).right-8),
-    brandOrder:Math.max(0,box(manage.querySelector(".vatra-account-manage-label-001")).right-box(manage.querySelector(".ui-vatra-account-id-brand-001")).left)};
+   const avatar=profile.querySelector(".ui-vatra-account-panel-avatar-001"),name=profile.querySelector(".vatra-account-panel-name-001");
+   const box=el=>el.getBoundingClientRect(),center=el=>box(el).left+box(el).width/2;
+   const label=manage.querySelector(".vatra-account-manage-label-001"),brand=manage.querySelector(".ui-vatra-account-id-brand-001");
+   return {avatarSize:box(avatar).width,avatarHeight:box(avatar).height,avatarCenter:Math.abs(center(avatar)-center(profile)),
+    nameCenter:Math.abs(center(name)-center(profile)),nameBelowAvatar:box(name).top>=box(avatar).bottom,
+    manageBelowName:box(manage).top>=box(name).bottom,rowX:Math.abs(box(profile).left-box(manage).left),
+    brandGap:box(brand).left-box(label).right,manageCenter:Math.abs((box(label).left+box(brand).right)/2-center(manage)),
+    nameMatches:name.textContent===(document.querySelector("#feed-menu-name")?.dataset.vatraAccountFullName||document.querySelector("#feed-menu-name")?.textContent?.trim()||"VATRA")};
   });
-  assert.ok(Object.values(accountRowGeometry).every(value=>value<2),"Account management label and VATRA ID brand must be adjacent: "+JSON.stringify(accountRowGeometry));
+  assert.ok(accountRowGeometry.avatarSize>=64&&Math.abs(accountRowGeometry.avatarSize-accountRowGeometry.avatarHeight)<2&&accountRowGeometry.avatarCenter<2&&accountRowGeometry.nameCenter<2&&accountRowGeometry.nameBelowAvatar&&accountRowGeometry.manageBelowName&&accountRowGeometry.rowX<2&&accountRowGeometry.brandGap>=0&&accountRowGeometry.brandGap<=10&&accountRowGeometry.manageCenter<2&&accountRowGeometry.nameMatches,"Centered account identity, full name and management button must match the new design: "+JSON.stringify(accountRowGeometry));
   assert.deepEqual(await manageAccount.locator(":scope > span").evaluateAll(nodes=>nodes.map(node=>node.className)),["vatra-account-manage-label-001","ui-vatra-account-id-brand-001"]);
   assert.equal(await manageAccount.locator(".ui-vatra-account-id-brand-001 > .vatra-account-id-label-001").count(),1);
   assert.deepEqual(await accountPanel.locator(":scope > a").evaluateAll(links=>links.map(link=>link.classList.contains("feed-menu-support")?"support":link.classList.contains("feed-menu-settings-link")?"settings":link.classList.contains("feed-menu-documents-link")?"documents":"unexpected")),["support","settings","documents"],
