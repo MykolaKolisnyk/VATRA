@@ -191,3 +191,30 @@ console.log("VATRA comments: targeted mutation invalidation, pending reader isol
  assert.equal(scope.repliesList.rows.length,0,"Old-session rows cannot render after metadata requests");
 }
 console.log("VATRA replies: collapse during read and queued refresh passed.");
+
+{
+ const source=full.slice(full.indexOf(" function createCommentPager("),full.indexOf(" function mount(client,post,container,settings={})"));
+ for(const supported of [true,false]){
+  const observers=[],listeners=new Set();
+  const document={addEventListener(type,cb,opts){assert.equal(type,"scroll");assert.ok(opts.capture&&opts.passive);listeners.add(cb);},
+   removeEventListener(type,cb,capture){assert.equal(type,"scroll");assert.equal(capture,true);listeners.delete(cb);}};
+  class IO{constructor(fn){this.fn=fn;observers.push(this);}observe(node){this.node=node;}disconnect(){this.disconnected=true;}}
+  const make=new Function("IntersectionObserver","document","innerHeight",source+"return createCommentPager;")(supported?IO:undefined,document,800);
+  const panel={hidden:true,isConnected:true},sentinel={getBoundingClientRect(){return {top:100};}};
+  let loads=0,ready=true;
+  const pager=make(panel,sentinel,()=>ready,()=>loads++);
+  assert.equal(observers.length+listeners.size,0,"Closed posts must not allocate pagination observers or scroll listeners");
+  panel.hidden=false;pager.start();pager.start();
+  assert.equal(supported?observers.length:listeners.size,1);
+  const tick=()=>supported?observers.at(-1).fn([{isIntersecting:true}]):[...listeners].forEach(fn=>fn());
+  tick();assert.equal(loads,1);
+  ready=false;tick();assert.equal(loads,1);ready=true;
+  panel.isConnected=false;tick();assert.equal(loads,1);panel.isConnected=true;
+  const old=observers.at(-1);panel.hidden=true;pager.stop();pager.stop();
+  assert.ok(supported?old.disconnected:!listeners.size);
+  panel.hidden=false;pager.start();
+  if(supported){old.fn([{isIntersecting:true}]);assert.equal(loads,1,"Ignore stale observer callbacks");}
+  tick();assert.equal(loads,2,"Reopening restores pagination");pager.stop();
+ }
+}
+console.log("VATRA comment pagination: lazy allocation, fallback capture, cleanup and reopen passed.");
