@@ -206,5 +206,31 @@ function mountWorkspace(container,{client,userId,owner,initial=null,onPublished=
  mode(false);if(initial)void open(null,initial);else void load(true);
  return Object.freeze({dispose(){disposed=true;epoch++;clearEditor();shell.remove();}});
 }
-window.VATRA_ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview,mountWorkspace});
+const readerUnavailable={
+ uk:"Стаття недоступна.",en:"Article unavailable.",pl:"Artykuł niedostępny.",de:"Artikel nicht verfügbar.",fr:"Article indisponible.",it:"Articolo non disponibile.",ka:"სტატია მიუწვდომელია.",bg:"Статията не е достъпна."
+};
+function mountPublished(container,{client,postId,root,mountComments}){
+ const p=window.VATRA_ARTICLE_PERSISTENCE;
+ if(!container||!p?.loadPublished)throw Error("Article reader unavailable");
+ const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",t=workspaceWords[locale]||workspaceWords.uk;
+ const shell=make("section","vatra-article-workspace"),status=make("p","vatra-article-workspace-status"),retry=button("vatra-article-draft-retry",t[7]),body=make("div","ui-vatra-article-workspace-editor");
+ status.setAttribute("role","status");retry.hidden=true;shell.append(status,retry,body);container.replaceChildren(shell);
+ let disposed=false,controller=null,cleanup=null;
+ async function load(){
+  if(disposed||controller)return;
+  const current=new AbortController();controller=current;status.textContent=t[5];retry.hidden=true;body.setAttribute("aria-busy","true");
+  try{
+   const result=await p.loadPublished(client,postId,{signal:current.signal});
+   if(disposed||current.signal.aborted)return;
+   if(!result){status.textContent=readerUnavailable[locale]||readerUnavailable.uk;return;}
+   cleanup=mountReader(body,{...result,root,mountComments});status.textContent="";
+  }catch(_){
+   if(!disposed&&!current.signal.aborted){status.textContent=readerUnavailable[locale]||readerUnavailable.uk;retry.hidden=false;}
+  }finally{if(controller===current){controller=null;body.removeAttribute("aria-busy");}}
+ }
+ retry.addEventListener("click",()=>void load());
+ void load();
+ return ()=>{disposed=true;controller?.abort();cleanup?.();shell.remove();};
+}
+window.VATRA_ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview,mountWorkspace,mountPublished});
 })();
