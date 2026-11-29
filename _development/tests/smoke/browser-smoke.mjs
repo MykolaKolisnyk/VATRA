@@ -4852,11 +4852,12 @@ try{
    {name:"batch-first.png",mimeType:"image/png",buffer:onePixelPng},
    {name:"batch-second.png",mimeType:"image/png",buffer:onePixelPng}
   ]);
-  await feedProbe.waitForFunction(()=>document.querySelectorAll(".vatra-story-draft-thumb-001").length===2&&!document.querySelector("#feed-story-save")?.disabled);
+  await feedProbe.waitForFunction(()=>document.querySelectorAll(".ui-vatra-story-draft-thumb-001").length===2&&!document.querySelector("#feed-story-save")?.disabled);
   await feedProbe.locator("#feed-story-save").click();
   await feedProbe.waitForFunction(()=>window.__feedStoryBatchTest.attempts===2&&!document.querySelector("#feed-story-save")?.disabled);
   assert.equal(await feedProbe.locator("#feed-story-dialog").evaluate(el=>el.open),true,"A failed batch must keep the editor open");
   assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),1,"Only the failed draft remains");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-publish-progress-001").evaluate(el=>({value:el.value,max:el.max,hidden:el.hidden})).then(p=>p.value===1&&p.max===2&&p.hidden),true,"Progress counts only confirmed stories and hides on failure");
   assert.equal(await feedProbe.evaluate(()=>window.__feedStoryBatchTest.saved.length),1);
   assert.equal(await feedProbe.evaluate(()=>window.__feedMockMediaRemovals-window.__feedStoryBatchTest.removalsBefore),1,"Only the rejected upload is removed");
   await feedProbe.locator("#feed-story-save").click();
