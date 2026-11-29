@@ -84,7 +84,7 @@ Each runtime and stylesheet has one canonical path. Shared resources remain in `
 | `js/media/` | `vatra-player.js` |
 | `js/notifications/` | `notifications.js` |
 | `js/onboarding/` | `onboarding.js` |
-| `js/posts/` | `comment-picker.js`, `post-composer-ui.js`, `post-interactions.js`, `post-media.js` |
+| `js/posts/` | `article-model.js`, `comment-picker.js`, `post-composer-ui.js`, `post-interactions.js`, `post-media.js` |
 | `js/profile/` | `profile-avatar-comment-row.js`, `profile-avatar-editor.js`, `profile-cover-editor.js`, `profile-cover-viewer.js`, `profile-gallery.js`, `profile.js` |
 | `js/recovery/` | `recovery.js` |
 | `js/settings/` | `settings.js` |
@@ -109,3 +109,5 @@ The shared `core.css` declares the semantic section palette on `body.vatra-secti
 ## Production architecture policy
 
 VATRA is designed for production scalability and security independently of subscription tier. The current free development environment is not an architectural limit. Preserve RLS, authorization, data isolation, bounded request concurrency and resilient failure handling at every scale. Enable infrastructure capabilities based on verified operational readiness, measured load and security requirements; do not introduce temporary tier-specific workarounds or remove product features to fit development quotas. A later subscription upgrade must not itself require rewriting application logic; infrastructure sizing and deployment configuration remain separate concerns.
+
+The article model is staged and not loaded by any public page until the database access contract and article routes are integrated. It contains no network requests or HTML execution. The proposed article limit is 200,000 Unicode code points; server-side enforcement is still required.
