@@ -134,10 +134,35 @@ async function open(file,{t=(uk,en)=>{const locale=window.VATRA_LANGUAGE?.locale
   footer.append(undo,redo,minus,zoomText,plus,status,cancel,done);dialog.append(header,main,footer);document.body.append(dialog);
   let state=initial(),past=[],future=[],tool="home",toolSnapshot=null,zoom=1,frame=0,busy=false,settled=false,drag=null,cropDrag=null;
   let color="#ffffff",size=5,opacity=100,textValue="",font="classic",textSize=8;
-  const tools=[["crop",t("Обрізка","Crop"),"crop"],["filters",t("Фільтри","Filters"),"filters"],["text",t("Текст","Text"),"text"],["brush",t("Пензель","Brush"),"brush"],["blur",t("Розмиття","Blur"),"blur"],["color",t("Корекція кольору","Color correction"),"color"]];
+  const tools=[["auto",t("Автопокращення","Auto enhance"),"auto"],["crop",t("Обрізка","Crop"),"crop"],["filters",t("Фільтри","Filters"),"filters"],["text",t("Текст","Text"),"text"],["brush",t("Пензель","Brush"),"brush"],["blur",t("Розмиття","Blur"),"blur"],["color",t("Корекція кольору","Color correction"),"color"]];
   const toolIcon=key=>{const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");svg.setAttribute("class","vatra-photo-editor-tool-icon");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("fill","none");svg.setAttribute("stroke","currentColor");svg.setAttribute("stroke-width","1.7");svg.setAttribute("stroke-linecap","round");svg.setAttribute("stroke-linejoin","round");svg.setAttribute("aria-hidden","true");
-   p.setAttribute("d",{crop:"M6 3v15h15M3 6h15v15",filters:"M10 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12m4 0a6 6 0 1 1 0 12",text:"M3 19 9 5l6 14M5 15h8m4-3c5-3 6 0 6 2v5m0-4c-6-2-7 5-1 4",brush:"m13 14 7-9c2-3-1-4-3-2l-9 9m5 2c1 4-2 7-8 7l1-4c-1-4 4-6 7-3Z",blur:"M12 3v3m0 12v3M3 12h3m12 0h3M7 7l1 1m8 8 1 1M7 17l1-1m8-8 1-1M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",color:"M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-7 0v6"}[key]);svg.append(p);return svg;};
+   p.setAttribute("d",{auto:"m4 20 12-12 4 4L8 24M14 3v4m-2-2h4m5-3v4m-2-2h4M4 8v4m-2-2h4",crop:"M6 3v15h15M3 6h15v15",filters:"M10 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12m4 0a6 6 0 1 1 0 12",text:"M3 19 9 5l6 14M5 15h8m4-3c5-3 6 0 6 2v5m0-4c-6-2-7 5-1 4",brush:"m13 14 7-9c2-3-1-4-3-2l-9 9m5 2c1 4-2 7-8 7l1-4c-1-4 4-6 7-3Z",blur:"M12 3v3m0 12v3M3 12h3m12 0h3M7 7l1 1m8 8 1 1M7 17l1-1m8-8 1-1M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6",color:"M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-7 0v6"}[key]);svg.append(p);return svg;};
   const scratch=surface(1,1);
+  let autoTarget=null,autoAmount=0;
+  function analyzePhoto(){
+   if(autoTarget)return autoTarget;
+   const k=Math.min(1,112/Math.max(w,h)),sample=surface(Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k)));
+   try{
+    const ctx=sample.getContext("2d",{willReadFrequently:true});ctx.drawImage(image,0,0,sample.width,sample.height);
+    const d=ctx.getImageData(0,0,sample.width,sample.height).data;
+    let sum=0,sumSq=0,weight=0,saturation=0;
+    for(let i=0;i<d.length;i+=4){const a=d[i+3]/255;if(!a)continue;const l=.2126*d[i]+.7152*d[i+1]+.0722*d[i+2];sum+=l*a;sumSq+=l*l*a;weight+=a;saturation+=(Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]))*a;}
+    if(!weight)return autoTarget={exposure:0,contrast:0,saturation:0};
+    const mean=sum/weight,spread=Math.sqrt(Math.max(0,sumSq/weight-mean*mean)),chroma=saturation/weight;
+    autoTarget={exposure:Math.round(clamp(100*Math.log2(128/Math.max(12,mean)),-35,45)),contrast:Math.round(clamp((55-spread)*.65,-12,25)),saturation:chroma<6?0:Math.round(clamp((60-chroma)*.2,-8,12))};
+    return autoTarget;
+   }finally{sample.width=sample.height=1;}
+  }
+  function syncAutoAmount(){
+   const target=analyzePhoto(),base=toolSnapshot.state,keys=["exposure","contrast","saturation"];
+   const key=keys.sort((a,b)=>Math.abs(target[b]-base[b])-Math.abs(target[a]-base[a]))[0],delta=target[key]-base[key];
+   autoAmount=delta?clamp(Math.round((state[key]-base[key])/delta*100),0,100):0;
+  }
+  function applyAuto(amount){
+   autoAmount=amount;const target=analyzePhoto(),base=toolSnapshot.state,patch={};
+   for(const key of ["exposure","contrast","saturation"])patch[key]=Math.round(base[key]+(target[key]-base[key])*amount/100);
+   state={...state,...patch};schedule();
+  }
   const uncropped=()=>({...state,cropRatio:"free",cropWidth:100,cropHeight:100});
   function displayState(){return tool==="crop"?uncropped():state;}
   function cropToDisplay(x,y){
@@ -196,7 +221,10 @@ async function open(file,{t=(uk,en)=>{const locale=window.VATRA_LANGUAGE?.locale
    done.textContent=tool==="home"?(continueLabel||t("Зберегти","Save")):t("Готово","Done");
    if(tool==="home"){paintCrop();return;}
    controls.append(make("h3","vatra-photo-editor-section-title",tools.find(item=>item[0]===tool)?.[1]||""));
-   if(tool==="filters"){
+   if(tool==="auto"){
+    controls.append(make("p","vatra-photo-editor-auto-note",t("Автоматична корекція освітлення, контрасту та кольору.","Automatic adjustment of lighting, contrast and color.")));
+    slider(t("Інтенсивність","Intensity"),autoAmount,0,100,applyAuto,true);
+   }else if(tool==="filters"){
     const names=[t("Оригінал","Original"),t("Карпати","Carpathians"),t("Бурштин","Amber"),t("Світанок","Dawn"),t("Ніч","Midnight"),t("Чорно-білий","Monochrome"),t("Полонина","Meadow"),t("Туман","Mist"),t("Захід сонця","Sunset"),t("Океан","Ocean"),t("Льон","Linen"),t("Плівка","Film"),t("Сепія","Sepia"),t("Іній","Frost"),t("Вишня","Cherry"),t("Срібло","Silver"),t("Мед","Honey"),t("Гроза","Storm"),t("Весна","Spring"),t("М'який","Soft")];
     const grid=make("div","ui-vatra-photo-editor-filter-grid");
     grid.setAttribute("role","group");grid.setAttribute("aria-label",t("Фільтри","Filters"));
@@ -244,11 +272,11 @@ async function open(file,{t=(uk,en)=>{const locale=window.VATRA_LANGUAGE?.locale
     const add=button("vatra-photo-editor-add-text",t("Додати текст","Add text"));add.addEventListener("click",()=>{if(!textValue.trim()||state.layers.length>=100)return;set({layers:[...state.layers,{kind:"text",text:textValue,font,color,size:textSize/100,opacity:opacity/100,x:.5,y:.5}]});textValue="";text.value="";});controls.append(add);
    }
   }
-  function enterTool(key){if(busy||tool!=="home")return;toolSnapshot={state,past:past.slice(),future:future.slice()};tool=key;show();schedule();}
+  function enterTool(key){if(busy||tool!=="home")return;toolSnapshot={state,past:past.slice(),future:future.slice()};tool=key;if(key==="auto"){autoAmount=75;set({});applyAuto(autoAmount);}show();schedule();}
   function leaveTool(apply){if(tool==="home")return;if(!apply&&toolSnapshot){({state,past,future}=toolSnapshot);}toolSnapshot=null;tool="home";cropDrag=null;drag=null;show();schedule();sync();}
   for(const [key,label,icon] of tools){const b=button("vatra-photo-editor-tool");b.dataset.tool=key;b.append(toolIcon(icon),make("span","vatra-photo-editor-tool-label",label));b.addEventListener("click",()=>enterTool(key));tabs.append(b);}
-  undo.addEventListener("click",()=>{if(!past.length||busy)return;future.push(state);state=past.pop();show();schedule();sync();});
-  redo.addEventListener("click",()=>{if(!future.length||busy)return;past.push(state);state=future.pop();show();schedule();sync();});
+  undo.addEventListener("click",()=>{if(!past.length||busy)return;future.push(state);state=past.pop();if(tool==="auto")syncAutoAmount();show();schedule();sync();});
+  redo.addEventListener("click",()=>{if(!future.length||busy)return;past.push(state);state=future.pop();if(tool==="auto")syncAutoAmount();show();schedule();sync();});
   const fitZoom=()=>{const fit=Math.min(stage.clientWidth,stage.clientHeight*canvas.width/canvas.height,canvas.width/ratio);if(fit>0)canvas.style.width=Math.round(fit*zoom)+"px";zoomText.textContent=Math.round(zoom*100)+"%";};
   const changeZoom=delta=>{zoom=clamp(zoom+delta,.5,3);fitZoom();};
   minus.addEventListener("click",()=>changeZoom(-.25));plus.addEventListener("click",()=>changeZoom(.25));

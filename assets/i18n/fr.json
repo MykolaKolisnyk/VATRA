@@ -4296,5 +4296,7 @@
   "Гроза": "Orage",
   "Весна": "Printemps",
   "М'який": "Doux",
-  "Довільне": "Libre"
+  "Довільне": "Libre",
+  "Автопокращення": "Amélioration automatique",
+  "Автоматична корекція освітлення, контрасту та кольору.": "Ajustement automatique de la luminosité, du contraste et des couleurs."
 }

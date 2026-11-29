@@ -4296,5 +4296,7 @@
   "Гроза": "Temporale",
   "Весна": "Primavera",
   "М'який": "Morbido",
-  "Довільне": "Libero"
+  "Довільне": "Libero",
+  "Автопокращення": "Miglioramento automatico",
+  "Автоматична корекція освітлення, контрасту та кольору.": "Regolazione automatica di luminosità, contrasto e colore."
 }

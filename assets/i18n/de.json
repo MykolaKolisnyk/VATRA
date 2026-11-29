@@ -4296,5 +4296,7 @@
   "Гроза": "Gewitter",
   "Весна": "Frühling",
   "М'який": "Weich",
-  "Довільне": "Frei"
+  "Довільне": "Frei",
+  "Автопокращення": "Automatisch verbessern",
+  "Автоматична корекція освітлення, контрасту та кольору.": "Automatische Anpassung von Helligkeit, Kontrast und Farbe."
 }

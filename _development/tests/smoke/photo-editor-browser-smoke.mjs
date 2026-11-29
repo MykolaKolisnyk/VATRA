@@ -13,8 +13,15 @@ try{
   window.result=undefined;VATRA_PHOTO_EDITOR.open(source).then(value=>window.result=value);
  });
  await page.locator(".vatra-photo-editor").waitFor();
- assert.equal(await page.locator(".vatra-photo-editor-tool").count(),6);
+ assert.equal(await page.locator(".vatra-photo-editor-tool").count(),7);
  const enter=async name=>{if(await page.locator(".vatra-photo-editor").getAttribute("data-tool")!=="home")await page.locator(".vatra-photo-editor-done").click();await page.locator('.vatra-photo-editor-tool[data-tool="'+name+'"]').click();};
+ const waitFrame=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ await enter("auto");await waitFrame();
+ const autoPixel=()=>page.locator(".vatra-photo-editor-canvas").evaluate(c=>Array.from(c.getContext("2d").getImageData(10,10,1,1).data));
+ const enhanced=await autoPixel();assert.notDeepEqual(enhanced,[192,96,48,255]);
+ await page.locator(".vatra-photo-editor-cancel").click();await waitFrame();assert.deepEqual(await autoPixel(),[192,96,48,255]);
+ await enter("auto");await page.getByRole("slider",{name:"Інтенсивність",exact:true}).fill("0");await waitFrame();assert.deepEqual(await autoPixel(),[192,96,48,255]);
+ await page.locator(".vatra-photo-editor-cancel").click();await waitFrame();
  await enter("filters");
  const pixel=()=>page.locator(".vatra-photo-editor-canvas").evaluate(c=>Array.from(c.getContext("2d").getImageData(10,10,1,1).data));
  const original=await pixel();

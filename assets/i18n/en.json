@@ -4154,5 +4154,7 @@
   "Гроза": "Storm",
   "Весна": "Spring",
   "М'який": "Soft",
-  "Довільне": "Free"
+  "Довільне": "Free",
+  "Автопокращення": "Auto enhance",
+  "Автоматична корекція освітлення, контрасту та кольору.": "Automatic adjustment of lighting, contrast and color."
 }
