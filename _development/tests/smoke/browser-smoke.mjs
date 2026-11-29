@@ -5376,7 +5376,7 @@ try{
    inset:getComputedStyle(el,"::before").top,
    border:getComputedStyle(el.querySelector("#profile-avatar")).borderTopColor
   }));
-  assert.equal(activeRing.inset,"-6px","Active story fills the same six-pixel outer rim as an ordinary avatar");
+  assert.equal(activeRing.inset,"-3px","Active story uses the reduced three-pixel outer rim");
   assert.equal(await profilePage.locator("#profile-visitor-story").count(),0,"No separate visitor story badge");
   assert.equal(activeRing.kind,null,
    "A member with an uploaded photo must never be treated as a system portrait");
