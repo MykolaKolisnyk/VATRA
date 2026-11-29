@@ -40,5 +40,40 @@ try{
  await page.locator(".vatra-photo-editor-cancel-001").click();
  await page.waitForFunction(()=>window.result===null);
  assert.equal(await page.locator(".vatra-photo-editor-001").count(),0);
+ // Use a high-frequency, partially transparent image to verify actual blur pixels.
+ await page.evaluate(async()=>{
+  const c=document.createElement("canvas");c.width=160;c.height=100;
+  const g=c.getContext("2d");
+  for(let x=8;x<160;x+=2){g.fillStyle=x%4===0?"#fff":"#000";g.fillRect(x,0,2,100);}
+  const blob=await new Promise(resolve=>c.toBlob(resolve,"image/png"));
+  window.result=undefined;
+  VATRA_PHOTO_EDITOR.open(new File([blob],"pattern.png",{type:"image/png"})).then(v=>window.result=v);
+ });
+ await page.locator(".vatra-photo-editor-001").waitFor();
+ await page.locator('[data-tool="blur"].vatra-photo-editor-tool-001').click();
+ const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const pixels=()=>page.locator(".vatra-photo-editor-canvas-001").evaluate(c=>Array.from(c.getContext("2d").getImageData(0,0,c.width,c.height).data));
+ const intensity=page.getByRole("slider",{name:"Інтенсивність",exact:true});
+ const horizontal=page.getByRole("slider",{name:"Центр по горизонталі",exact:true});
+ const vertical=page.getByRole("slider",{name:"Центр по вертикалі",exact:true});
+ const unblurred=await pixels();
+ await intensity.fill("80");await settle();const centered=await pixels();
+ assert.notDeepEqual(centered,unblurred);
+ await horizontal.fill("25");await vertical.fill("30");await settle();const moved=await pixels();
+ assert.notDeepEqual(moved,centered);
+ await page.locator(".vatra-photo-editor-undo-001").click();await settle();
+ assert.equal(await vertical.inputValue(),"50");
+ await page.locator(".vatra-photo-editor-redo-001").click();await settle();
+ assert.deepEqual(await pixels(),moved);
+ await page.locator(".vatra-photo-editor-select-001").selectOption("linear");await settle();
+ const linear=await pixels();
+ const angle=page.getByRole("slider",{name:"Кут",exact:true});
+ await angle.fill("90");await settle();const rotated=await pixels();
+ assert.notDeepEqual(rotated,linear);
+ // The blurred layer must not extend the alpha coverage of the original.
+ for(let i=3;i<rotated.length;i+=4)assert.equal(rotated[i],unblurred[i]);
+ await page.locator(".vatra-photo-editor-cancel-001").click();
+ await page.waitForFunction(()=>window.result===null);
+ console.log("VATRA photo editor: adjustable blur focus, angle, history and alpha verified");
  console.log("VATRA photo editor: tools, history, text, brush, original-size export and cancel passed");
 }finally{await browser.close();}
