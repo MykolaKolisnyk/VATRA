@@ -3037,3 +3037,8 @@ body.profile-page .ui-profile-editor-settlement-type-001[hidden]{display:none!im
 
 /* Photo viewer actions: visitor buttons are direct, owner extras remain in More. */
 body.profile-page .ui-profile-photo-more-wrap-001[hidden],body.profile-page .vatra-profile-photo-footer-download-001[hidden],body.profile-page .vatra-profile-photo-footer-edit-001[hidden]{display:none!important}
+
+body.profile-page .ui-profile-editor-education-tabs-001{display:flex;flex-wrap:wrap;gap:6px;width:100%;padding-bottom:10px;border-bottom:1px solid #e4eaf3}
+body.profile-page .vatra-profile-editor-education-tab-001{border:1px solid transparent;border-radius:8px;background:transparent;color:#647895;min-height:36px;padding:7px 11px;font:600 13px/1.4 Onest,system-ui,sans-serif;cursor:pointer;text-align:left}
+body.profile-page .vatra-profile-editor-education-tab-001[aria-pressed="true"]{background:#edf3ff;color:var(--vatra-action-primary,#2861d8);border-color:#dce6f8}
+body.profile-page .vatra-profile-editor-education-tab-001:focus-visible{outline:2px solid var(--vatra-action-primary,#2861d8);outline-offset:2px}
