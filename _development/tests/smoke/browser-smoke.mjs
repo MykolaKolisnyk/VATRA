@@ -6152,7 +6152,11 @@ try{
   const tileMenu=galleryTiles.first().locator(".ui-vatra-album-tile-menu-001");
   await tileMenu.locator("summary").hover();
   await tileMenu.locator(".vatra-album-photo-menu-danger-001").waitFor({state:"visible"});
-  assert.equal(await tileMenu.locator(".vatra-photo-menu-icon-001").count(),6,"Photo menu has a centered SVG trigger and icons for all actions");
+  assert.equal(await tileMenu.locator(".vatra-photo-menu-icon-001").count(),4,"Post photo menu has one trigger and three action icons");
+  assert.equal(await tileMenu.locator("button").count(),3,"Post photo menu exposes only Select, Archive and Delete");
+  for(const name of language==="en"?["Select","Archive","Delete"]:["Вибрати","Архівувати","Видалити"]){
+   assert.equal(await tileMenu.getByRole("button",{name,exact:true}).count(),1);
+  }
   await tileMenu.locator(".vatra-album-photo-menu-danger-001").hover();
   assert.ok(await tileMenu.evaluate(el=>el.open),"Moving into the menu must not close it");
   await profilePage.locator("#profile-tab-photos").hover();
