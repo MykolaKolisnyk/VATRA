@@ -1,11 +1,11 @@
 -- Staged operation for isolated tests only. Do not apply to production.
 begin;
-create function public.vatra_article_text_valid(blocks jsonb)
+create function public.vatra_article_text_valid(blocks jsonb, require_content boolean default true)
 returns boolean language plpgsql immutable security invoker set search_path='' as $$
 declare b jsonb; total integer:=0; has_text boolean:=false; v text;
 begin
  if blocks is null or jsonb_typeof(blocks) is distinct from 'array' then return false; end if;
- if jsonb_array_length(blocks) not between 1 and 1000 or octet_length(blocks::text)>1500000 then return false; end if;
+ if jsonb_array_length(blocks)>1000 or octet_length(blocks::text)>1500000 then return false; end if;
  for b in select value from jsonb_array_elements(blocks) loop
   if jsonb_typeof(b) is distinct from 'object' then return false; end if;
   if not coalesce(b->>'type' in ('paragraph','heading','quote','list'),false) or jsonb_typeof(b->'text') is distinct from 'string' then return false; end if;
@@ -14,11 +14,11 @@ begin
   if total>200000 then return false; end if;
   has_text:=has_text or v ~ '[^[:space:]]';
  end loop;
- return has_text;
+ return not require_content or has_text;
 end;
 $$;
-revoke all on function public.vatra_article_text_valid(jsonb) from public,anon;
-grant execute on function public.vatra_article_text_valid(jsonb) to authenticated;
+revoke all on function public.vatra_article_text_valid(jsonb,boolean) from public,anon;
+grant execute on function public.vatra_article_text_valid(jsonb,boolean) to authenticated;
 
 create table public.articles (
  post_id uuid primary key references public.feed_posts(id) on delete cascade,
@@ -57,4 +57,36 @@ end;
 $$;
 revoke all on function public.vatra_publish_text_article(text,jsonb,text,boolean) from public,anon;
 grant execute on function public.vatra_publish_text_article(text,jsonb,text,boolean) to authenticated;
+create table public.article_drafts (
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid not null default auth.uid() references public.accounts(user_id) on delete cascade,
+ title text not null default '' check(char_length(title)<=200),
+ blocks jsonb not null default '[]'::jsonb check(public.vatra_article_text_valid(blocks,false)),
+ visibility text not null default 'only_me' check(visibility in ('public','friends','only_me')),
+ comments_enabled boolean not null default true,
+ updated_at timestamptz not null default now()
+);
+create index article_drafts_owner_updated_idx on public.article_drafts(user_id,updated_at desc,id);
+alter table public.article_drafts enable row level security;
+revoke all on public.article_drafts from public,anon,authenticated;
+grant select,insert,update,delete on public.article_drafts to authenticated;
+create policy article_drafts_own on public.article_drafts for all to authenticated
+ using(user_id=(select auth.uid())) with check(user_id=(select auth.uid()));
+create policy article_drafts_active on public.article_drafts as restrictive for all to authenticated
+ using((select vatra_security_private.allowed())) with check((select vatra_security_private.allowed()));
+
+create function public.vatra_publish_article_draft(p_id uuid)
+returns uuid language plpgsql security invoker set search_path='' as $
+declare d public.article_drafts%rowtype; new_post uuid;
+begin
+ select * into d from public.article_drafts where id=p_id and user_id=(select auth.uid()) for update;
+ if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
+ new_post:=public.vatra_publish_text_article(d.title,d.blocks,d.visibility,d.comments_enabled);
+ delete from public.article_drafts where id=d.id and user_id=(select auth.uid());
+ if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
+ return new_post;
+end;
+$;
+revoke all on function public.vatra_publish_article_draft(uuid) from public,anon;
+grant execute on function public.vatra_publish_article_draft(uuid) to authenticated;
 commit;
