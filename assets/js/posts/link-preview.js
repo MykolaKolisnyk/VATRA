@@ -32,8 +32,9 @@ function metadata(result,link){
  if(!title&&!description)return null;
  return {url:link.destination,domain:link.domain,title,description};
 }
-function controller({resolve,onChange,base,delay=350}){
+function controller({resolve,onChange,base,delay=350,timeoutMs=8000}){
  if(typeof resolve!=="function"||typeof onChange!=="function")throw TypeError("link preview callbacks required");
+ const deadline=Number.isFinite(timeoutMs)?Math.max(10,Math.min(30000,timeoutMs)):8000;
  let timer=null,abort=null,sequence=0,current=null,dismissed=null,closed=false;
  const cache=new Map();
  const CACHE_LIMIT=8,CACHE_TTL=120000;
@@ -66,17 +67,19 @@ function controller({resolve,onChange,base,delay=350}){
   const ticket=sequence;
   timer=setTimeout(async()=>{
    timer=null;
-   const request=new AbortController();abort=request;
+   const request=new AbortController();abort=request;let timedOut=false;
+   const stop=new Promise((_,reject)=>request.signal.addEventListener("abort",()=>reject(Error("Preview request aborted")),{once:true}));
+   const expiry=setTimeout(()=>{timedOut=true;request.abort();},deadline);
    try{
-    const result=await resolve(link.requestUrl,{signal:request.signal});
+    const result=await Promise.race([Promise.resolve().then(()=>{if(request.signal.aborted)throw Error("Preview request aborted");return resolve(link.requestUrl,{signal:request.signal});}),stop]);
     if(closed||ticket!==sequence||request.signal.aborted)return;
     const latest=current;
     const preview=metadata(result,latest);
     if(preview)remember(latest,preview);
     onChange(preview?{state:"ready",preview}:{state:"fallback",link:latest});
    }catch(_){
-    if(!closed&&ticket===sequence&&!request.signal.aborted)onChange({state:"fallback",link:current});
-   }finally{if(abort===request)abort=null;}
+    if(!closed&&ticket===sequence&&(timedOut||!request.signal.aborted))onChange({state:"fallback",link:current});
+   }finally{clearTimeout(expiry);if(abort===request)abort=null;}
   },delay);
  }
  return Object.freeze({

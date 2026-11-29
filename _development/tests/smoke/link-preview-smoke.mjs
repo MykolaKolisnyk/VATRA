@@ -57,6 +57,16 @@ assert.equal(cacheRequests.length,2);
 for(let i=0;i<9;i++){cacheController.update("https://example.com/item"+i);await tick();}
 cacheController.update("https://example.com/a");await tick();assert.equal(cacheRequests.length,12);
 cacheController.dispose();
+const timeoutEvents=[],timeoutRequests=[];
+const bounded=controller({base,delay:0,timeoutMs:20,onChange:v=>timeoutEvents.push(v),resolve:(url,{signal})=>new Promise(resolve=>timeoutRequests.push({url,signal,resolve}))});
+bounded.update("https://example.com/hung");
+await new Promise(resolve=>setTimeout(resolve,80));
+assert.equal(timeoutEvents.at(-1).state,"fallback","A stalled metadata resolver must not leave the preview loading forever");
+assert.equal(timeoutRequests[0].signal.aborted,true);
+timeoutRequests[0].resolve({requestUrl:timeoutRequests[0].url,title:"Late metadata"});await tick();
+assert.equal(timeoutEvents.at(-1).state,"fallback","Expired results cannot overwrite the fallback");
+bounded.retry();await tick();assert.equal(timeoutRequests.length,2);
+bounded.dispose();assert.equal(timeoutRequests[1].signal.aborted,true);
 const {validatePreview}=window.VATRA_LINK_PREVIEW;
 const stored={url:link.destination,title:" Stored\n title ",description:"Description",domain:"spoof.example",image:"https://evil.example/pixel"};
 const verified=validatePreview(stored,"Привіт "+link.destination,base);
