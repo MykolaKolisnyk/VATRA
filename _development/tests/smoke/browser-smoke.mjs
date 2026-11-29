@@ -4794,6 +4794,8 @@ try{
   await openStoryComposer();
   await feedProbe.locator("#feed-story-dialog").waitFor({state:"visible"});
   assert.equal(await feedProbe.locator("#feed-story-dialog").evaluate(el=>el.open),true);
+  assert.deepEqual(await feedProbe.locator("#feed-story-dialog").evaluate(el=>({background:getComputedStyle(el).backgroundColor,scheme:getComputedStyle(el).colorScheme})),{background:"rgb(255, 255, 255)",scheme:"light"},"Story editor must respect the current light-only VATRA design");
+  assert.equal(await feedProbe.locator(".vatra-story-tool-filters-001").isDisabled(),true,"Photo tools are disabled until artwork exists");
   await feedProbe.locator("#feed-story-cancel").click();
   assert.equal(await feedProbe.locator("#feed-story-dialog").evaluate(el=>el.open),false);
   // Image-only stories can be published without the old mandatory text field.
@@ -4832,11 +4834,14 @@ try{
   assert.equal(await feedProbe.locator(".ui-vatra-story-sidebar-001").getAttribute("data-panel"),"overview");
   assert.ok(await feedProbe.locator("#feed-story-audience").isVisible(),"Story viewer styles must not hide editor audience controls");
   assert.ok(await feedProbe.locator("#feed-story-save").isVisible(),"Story viewer styles must not hide editor publication controls");
+  await feedProbe.locator("#feed-story-audience").selectOption("public");
   await feedProbe.locator(".vatra-story-draft-add-001").click();
   assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),2);
+  assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"friends","Each new draft defaults to friends");
   assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false");
   await feedProbe.locator(".vatra-story-draft-item-001").first().click();
   assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"true");
+  assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"public","Switching drafts retains their separate audience");
   await feedProbe.locator(".vatra-story-draft-item-001").nth(1).click();
   await feedProbe.locator(".vatra-story-draft-remove-001").click();
   assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),1);
@@ -5466,6 +5471,7 @@ try{
   for(const name of ["story-views.js","story-view-progress.js","story-reactions.js"])
    assert.equal(await profilePage.locator('script[data-vatra-lazy-script*="'+name+'"]').count(),1,"Live story runtime loads exactly once on demand");
   assert.equal(await profilePage.locator("#profile-story-viewer").evaluate(el=>el.open),true);
+  assert.equal(await profilePage.locator("#profile-story-viewer").evaluate(el=>getComputedStyle(el).colorScheme),"light","Story viewer chrome must remain light");
   assert.equal((await profilePage.locator("#profile-story-viewer-text").textContent()).trim(),
    "Моя тестова історія");
   assert.equal(await profilePage.locator("#profile-story-viewer-close svg").count(),1);
