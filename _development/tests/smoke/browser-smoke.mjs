@@ -5759,7 +5759,9 @@ try{
   assert.deepEqual(await coverPixels(),beforeEffects,"Cancelling effects preserves the existing crop pixels");
   assert.equal(await profilePage.locator("#profile-cover-crop-zoom").inputValue(),"1.5");
   await coverEffects.click();await profilePage.locator(".vatra-photo-editor").waitFor({state:"visible"});
+  await profilePage.locator('.vatra-photo-editor-tool[data-tool="filters"]').click();
   await profilePage.locator('[data-filter="mono"].vatra-photo-editor-filter').click();
+  await profilePage.locator(".vatra-photo-editor-done").click();
   await profilePage.locator(".vatra-photo-editor-done").click();
   await profilePage.locator(".vatra-photo-editor").waitFor({state:"detached"});
   await profilePage.waitForFunction(()=>!document.querySelector(".vatra-profile-cover-photo-editor").disabled);
