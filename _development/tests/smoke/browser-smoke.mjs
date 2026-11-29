@@ -3787,7 +3787,7 @@ try{
   assert.ok(postFrame.open&&Math.abs(postFrame.w-postFrame.vw)<=2&&Math.abs(postFrame.h-postFrame.vh)<=2&&Math.abs(postFrame.x)<=2&&Math.abs(postFrame.y)<=2,
    "Photo viewer must fill the entire viewport regardless of image aspect ratio: "+JSON.stringify(postFrame));
   assert.equal(postFrame.caption,
-   language==="en"?"Photo from a post":"Фото з публікації",
+   language==="en"?"Photograph from a post":"Фотографія з публікації",
    "Own post photos must not repeat the owner's name or a decorative separator");
   assert.equal(postFrame.rootGutter,"auto","Root scrollbar gutter must not reserve a vertical stripe beside post photos");
   assert.equal(postFrame.imageFit,"contain","Post photos must preserve original proportions");
@@ -3980,6 +3980,11 @@ try{
   await feedViewer.waitFor({state:"visible"});
   assert.equal(await feedViewer.locator(".vatra-media-description-copy-001").textContent(),"FeedAlpha","Single attachment shows the post text");
   assert.equal(await feedViewer.locator(".vatra-media-description-edit-001").isVisible(),false,"Visitor cannot edit another member’s photo description");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-delete-001").isVisible(),false,"Visitor cannot delete another member's post");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-download-001").isVisible(),true,"Visitor can download the selected photo");
+  assert.equal(await feedViewer.locator(".vatra-post-media-original-001").isVisible(),true,"Visitor has direct original-photo action");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-open-post-001").isVisible(),false,"Photo viewer does not show redundant Go to post");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-share-001").isVisible(),false,"Photo viewer does not show the post share action");
   assert.equal(await feedViewer.locator(".vatra-post-gallery-nav-next:visible,.vatra-post-gallery-nav-prev:visible,.vatra-post-gallery-counter-001:visible").count(),0,"Single post photo has no gallery navigation");
   await feedProbe.keyboard.press("ArrowRight");
   assert.equal(await feedViewer.locator(".ui-vatra-post-media-author-001 .feed-post-name").textContent(),"FeedAlpha");
@@ -5607,8 +5612,9 @@ try{
   assert.equal(await profilePage.locator("#profile-cover-photo").isVisible(),true,"Cancellation must preserve the existing cover");
 
   await profilePage.locator("#profile-avatar-plus").hover();
-  assert.equal(await profilePage.locator("#profile-avatar-story-delete").isVisible(),true,
-   "The profile owner must be able to delete the active story");
+  assert.equal(await profilePage.locator("#profile-avatar-story-delete").isVisible(),false,
+   "Story deletion belongs in the story viewer");
+  assert.deepEqual(await profilePage.locator("#profile-avatar-menu button:not([hidden])").evaluateAll(nodes=>nodes.map(el=>el.id)),["profile-add-story","profile-avatar-story","profile-avatar-change","profile-avatar-area","profile-avatar-remove"],"Owner menu follows the active story action order");
   await profilePage.locator("#profile-avatar-story").click();
   await profilePage.locator("#profile-story-viewer").waitFor({state:"visible",timeout:15000});
   assert.equal(await profilePage.locator("#profile-story-viewer-delete").isVisible(),false,"Owner actions start closed");
@@ -5720,6 +5726,22 @@ try{
    "Choosing a new cover must load the cover crop editor once");
   assert.equal(await profilePage.locator("#profile-cover-crop-panel").isVisible(),true);
   await profilePage.locator("#profile-cover-crop-zoom").evaluate(el=>{el.value="1.5";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  const coverEffects=profilePage.locator(".vatra-profile-cover-photo-editor");
+  const coverPixels=()=>profilePage.locator("#profile-cover-crop-canvas").evaluate(c=>Array.from(c.getContext("2d").getImageData(10,10,1,1).data));
+  const beforeEffects=await coverPixels();
+  await coverEffects.click();await profilePage.locator(".vatra-photo-editor").waitFor({state:"visible"});
+  await profilePage.locator(".vatra-photo-editor-cancel").click();
+  await profilePage.locator(".vatra-photo-editor").waitFor({state:"detached"});
+  await coverEffects.waitFor({state:"visible"});
+  assert.deepEqual(await coverPixels(),beforeEffects,"Cancelling effects preserves the existing crop pixels");
+  assert.equal(await profilePage.locator("#profile-cover-crop-zoom").inputValue(),"1.5");
+  await coverEffects.click();await profilePage.locator(".vatra-photo-editor").waitFor({state:"visible"});
+  await profilePage.locator('[data-filter="mono"].vatra-photo-editor-filter').click();
+  await profilePage.locator(".vatra-photo-editor-done").click();
+  await profilePage.locator(".vatra-photo-editor").waitFor({state:"detached"});
+  await profilePage.waitForFunction(()=>!document.querySelector(".vatra-profile-cover-photo-editor").disabled);
+  assert.notDeepEqual(await coverPixels(),beforeEffects,"Accepted effects update the cover crop source");
+  assert.equal(await profilePage.locator("#profile-cover-crop-zoom").inputValue(),"1.5","Color edits preserve crop zoom");
   await profilePage.locator("#profile-cover-edit-step").click();
   await profilePage.locator("#profile-cover-preview-panel").waitFor({state:"visible"});
   const previewRatio=()=>profilePage.locator("#profile-cover-preview-image").evaluate(el=>el.width/el.height);
@@ -6016,7 +6038,7 @@ try{
    await profilePage.locator(selector).click();
    const menu=profilePage.locator("#profile-owner-media-menu");await menu.waitFor({state:"visible"});
    assert.ok(await menu.evaluate(el=>el.classList.contains("is-compact")),"Editor media menu is compact");
-   if(action==="profile-avatar-change")assert.ok((await menu.locator("[data-action]").evaluateAll(nodes=>nodes.map(el=>el.dataset.action))).every(key=>["profile-avatar-change","profile-avatar-remove"].includes(key)),"Editor avatar menu has only photo actions");
+   if(action==="profile-avatar-change")assert.deepEqual(await menu.locator("[data-action]").evaluateAll(nodes=>nodes.map(el=>el.dataset.action)),["profile-avatar-change","profile-avatar-area","profile-avatar-remove"],"Editor avatar menu has only photo actions");
    const [chooser]=await Promise.all([profilePage.waitForEvent("filechooser",{timeout:10000}),menu.locator('[data-action="'+action+'"]').click()]);
    assert.equal(await chooser.element().getAttribute("id"),inputId,"Media menu action opens the existing file picker");
   }
@@ -6081,6 +6103,17 @@ try{
   // The album tab remembers its selection when returning to profile media.
   // Explicitly open Photos before testing the visible photo tiles.
   await profilePage.locator(".ui-vatra-albums-controls-001").getByRole("button",{name:language==="en"?"Photos":"Фотографії",exact:true}).click();
+  const editUploadButton=profilePage.locator(".vatra-albums-edit-upload");
+  if(await editUploadButton.isVisible()){
+   const chooser=profilePage.waitForEvent("filechooser");
+   await editUploadButton.click();
+   await (await chooser).setFiles({name:"cancel-album-edit.png",mimeType:"image/png",buffer:onePixelPng});
+   await profilePage.locator(".vatra-photo-editor").waitFor({state:"visible"});
+   await profilePage.locator(".vatra-photo-editor-cancel").click();
+   await profilePage.locator(".vatra-photo-editor").waitFor({state:"detached"});
+   await profilePage.waitForFunction(()=>!document.querySelector(".vatra-albums-edit-upload").disabled);
+   assert.equal(await profilePage.locator(".ui-vatra-album-upload-dialog-001").isVisible(),false,"Cancelling photo editing must not start the upload batch");
+  }
   const galleryTiles=profilePage.locator("#profile-photo-gallery .profile-media-tile");
   const firstGalleryPhoto=galleryTiles.first().locator(".vatra-post-gallery-tile");
   await firstGalleryPhoto.waitFor({state:"visible"});

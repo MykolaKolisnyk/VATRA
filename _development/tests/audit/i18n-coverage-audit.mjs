@@ -162,7 +162,7 @@ assert.ok(postMediaRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")&&
 // Read labels from actual post media controls, including aria and error strings.
 const postMediaKeys=[...new Set([...postMediaRuntime.matchAll(/\b(?:tr|translate)\(\s*("(?:\\.|[^"\\])*")\s*,\s*("(?:\\.|[^"\\])*")\s*\)/g)]
  .map(match=>JSON.parse(match[1])))];
-assert.equal(postMediaKeys.length,52,"Post media runtime includes retry, photo zoom, shared description and original-photo controls");
+assert.equal(postMediaKeys.length,51,"Post media runtime includes retry, photo zoom, shared description and original-photo controls");
 for(const key of ["Фотографія з публікації","Відкрити оригінал"])assert.ok(postMediaKeys.includes(key),"Missing photo viewer label: "+key);
 for(const key of ["Редагувати опис","Введіть опис","Зберегти","Скасувати","Показати більше","Показати менше"])assert.ok(postMediaKeys.includes(key),"Missing description label: "+key);
 for(const key of ["Масштаб фотографії","Наблизити","Віддалити","Показати менше"])assert.ok(postMediaKeys.includes(key),"Missing zoom label: "+key);
@@ -607,7 +607,7 @@ for(const code of codes){
  assert.deepEqual(missing,[],code+": shared source key coverage must be complete");
  const covered=dynamicKeys.length;
  // Bulgarian shares these correctly translated words with Ukrainian.
- const identicalLocaleKeys=code==="bg"?new Set(["Звук","Село","Селище"]):new Set();
+ const identicalLocaleKeys=code==="bg"?new Set(["Звук","Село","Селище","Текст","Карпати","Ширина","Температура","Шум","Шрифт"]):new Set();
  const untranslated=dynamicKeys.filter(key=>dictionary[key].trim()===key.trim()&&!identicalLocaleKeys.has(key));
  assert.ok(untranslated.length<=8,
   code+": unexpectedly many shared phrases remain in Ukrainian: "+untranslated.join(" | "));
@@ -644,3 +644,13 @@ for(const code of ["uk","en","pl","de","fr","it","ka","bg"]){
   assert.ok(homeMarkup.includes('<meta name="description" content="'+meta.description+'">'));
  }
 }
+
+const photoEditorRuntime=await readFile("assets/js/profile/photo-editor.js","utf8");
+const photoEditorKeys=[...new Set([...photoEditorRuntime.matchAll(/\bt\(\s*("(?:\\.|[^"\\])*")\s*,\s*("(?:\\.|[^"\\])*")/g)].map(match=>JSON.parse(match[1])))];
+assert.ok(photoEditorKeys.length>=60,"Photo editor dynamic labels missing from audit");
+for(const code of ["en",...codes]){
+ const dictionary=code==="en"?en:await read(code);
+ for(const key of photoEditorKeys)assert.ok(typeof dictionary[key]==="string"&&dictionary[key].trim(),code+": missing photo editor translation: "+key);
+ assert.notEqual(dictionary["Інтенсивність"],dictionary["Непрозорість"],code+": opacity and intensity must be distinct controls");
+}
+console.log("VATRA photo editor: "+photoEditorKeys.length+" labels covered in seven non-Ukrainian locales.");

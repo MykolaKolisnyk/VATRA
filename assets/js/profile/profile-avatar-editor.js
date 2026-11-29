@@ -15,9 +15,9 @@ function mount({client,ownId,userId,q,t,status,fileAvatar,fileTypes,uploadImage,
   for(const [cx,cy] of [[x,y],[x+size,y],[x,y+size],[x+size,y+size]])ctx.fillRect(cx-4,cy-4,8,8);
  };
  const closeStep=(from,to)=>{transitioning=true;from.close();to.showModal();transitioning=false;};
- const startCrop=async file=>{if(parentBusy()||finishing||cropLoading||crop.open||finish.open)return;
+ const startCrop=async (file,original=file)=>{if(parentBusy()||finishing||cropLoading||crop.open||finish.open)return;
   if(!fileTypes[file?.type]||!file?.size||file.size>31457280){status(t("Оберіть JPEG, PNG або WebP до 30 МБ.","Choose a JPEG, PNG or WebP under 30 MB."),true);fileAvatar.value="";return;}
-  cropLoading=true;release();sourceFile=file;sourceMime=file.type;const img=new Image();const url=URL.createObjectURL(file);sourceURL=url;
+  cropLoading=true;release();sourceFile=original;sourceMime=file.type;const img=new Image();const url=URL.createObjectURL(file);sourceURL=url;
   try{img.src=url;await img.decode();if(sourceURL!==url)return;source=img;const ratio=Math.min(1,720/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));const size=Math.min(canvas.width,canvas.height);selection={x:(canvas.width-size)/2,y:(canvas.height-size)/2,size};zoom.value="1";q("#profile-avatar-publish-post").checked=false;q("#profile-avatar-publish-story").checked=false;draw();crop.showModal();}catch(_){release();status(t("Не вдалося відкрити фото.","Could not open photo."),true);}
   finally{cropLoading=false;}
  };

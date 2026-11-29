@@ -110,6 +110,10 @@ The shared `core.css` declares the semantic section palette on `body.vatra-secti
 
 VATRA is designed for production scalability and security independently of subscription tier. The current free development environment is not an architectural limit. Preserve RLS, authorization, data isolation, bounded request concurrency and resilient failure handling at every scale. Enable infrastructure capabilities based on verified operational readiness, measured load and security requirements; do not introduce temporary tier-specific workarounds or remove product features to fit development quotas. A later subscription upgrade must not itself require rewriting application logic; infrastructure sizing and deployment configuration remain separate concerns.
 
+The shared photo editor is loaded on demand from the profile avatar viewer. It renders bounded-size previews locally, exports at original pixel dimensions, and passes edited output to the existing avatar crop workflow while keeping the untouched original. This first integration creates a new profile photo rather than modifying historical photo records. Album, post, cover and article integrations remain separate work. No stickers or automatic beautification.
+
+The shared lazy feature loader bounds both stylesheet and script waits at 15 seconds, removes unsuccessful elements, releases event handlers and timers, and allows retry without duplicating successful dependency downloads. This is a failure-recovery bound, not a measured speed improvement.
+
 The article model is staged and not loaded by any public page until the database access contract and article routes are integrated. It contains no network requests or HTML execution. The proposed article limit is 200,000 Unicode code points; server-side enforcement is still required.
 
 Staged article UI uses an injected authenticated persistence adapter, text-only rendering, eight localized label sets, deferred comment mounting and a dedicated stylesheet. No production route is enabled until the full storage, draft, media and interaction contracts are implemented and reviewed.
@@ -117,5 +121,3 @@ Staged article UI uses an injected authenticated persistence adapter, text-only 
 Staged article persistence uses an authenticated client and owner-scoped queries, bounded metadata-only draft listing (30 default, 50 maximum), serialized writes, server-maintained draft revisions and conditional updates. Publishing checks the saved revision inside the locked transaction. A real public route and production migration remain gated; the adapter contract is tested with an isolated client double, and SQL authorization/revisions are tested on disposable PostgreSQL.
 
 The staged article workspace reuses the existing editor, persistence adapter and stylesheet. Draft list pages contain at most 30 metadata records; the selected draft alone loads full text. Leaving a modified editor or a converted post requires successful save; failed saves retain the current editor. The workspace is not yet attached to a production route.
-
-The shared lazy feature loader bounds both stylesheet and script waits at 15 seconds, removes unsuccessful elements, releases event handlers and timers, and allows retry without duplicating successful dependency downloads. This is a failure-recovery bound, not a measured speed improvement.
