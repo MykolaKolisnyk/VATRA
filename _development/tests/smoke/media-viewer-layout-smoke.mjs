@@ -135,7 +135,7 @@ assert.ok(
  postCss.includes("min-height:68px;")&&
  postCss.includes("grid-template-columns:32px minmax(0,1fr)!important")&&
  postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-001,.ui-profile-photo-footer-001){")&&
- postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-actions-001 > button,.ui-profile-photo-footer-actions-001 button,.ui-profile-photo-footer-actions-001 a){")&&
+ postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-actions-001 > button,.ui-vatra-post-media-footer-actions-001 > a,.ui-profile-photo-footer-actions-001 button,.ui-profile-photo-footer-actions-001 a){")&&
  postCss.includes("body.feed-page :is(.ui-vatra-post-media-side-001 .vatra-post-comment-list,.profile-avatar-engagement .profile-photo-comments){")&&
  !profileCss.includes("body.profile-page .profile-photo-info{")&&
  !profileCss.includes("body.profile-page .profile-photo-actions{")&&
