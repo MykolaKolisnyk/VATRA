@@ -3,11 +3,34 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 const MIME={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"},MAX_PIXELS=16000000,MAX_BYTES=31457280;
 const presets={original:[0,0,0,0],carpathians:[3,12,18,-8],amber:[5,9,8,25],dawn:[12,-12,-10,12],midnight:[-12,18,-18,-20],mono:[0,14,-100,0]};
-const initial=()=>({filter:"original",strength:50,exposure:0,contrast:0,saturation:0,temperature:0,vignette:0,sharpness:0,noise:0,blur:"radial",blurAmount:0,radius:35,blurX:50,blurY:50,blurAngle:0,layers:[]});
+const initial=()=>({filter:"original",strength:50,exposure:0,contrast:0,saturation:0,temperature:0,vignette:0,sharpness:0,noise:0,blur:"radial",blurAmount:0,radius:35,blurX:50,blurY:50,blurAngle:0,cropRatio:"free",cropWidth:100,cropHeight:100,cropScale:100,cropX:50,cropY:50,rotation:0,flipX:false,flipY:false,layers:[]});
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const make=(tag,cls,label)=>{const e=document.createElement(tag);e.className=cls;if(label!==undefined)e.textContent=label;return e;};
 const button=(cls,label)=>{const b=make("button",cls,label);b.type="button";return b;};
 const surface=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c;};
+const cropRatios={"1:1":1,"4:5":4/5,"16:9":16/9,"9:16":9/16,"3:2":3/2};
+function cropRect(state,w,h){
+ let cw=w*state.cropWidth/100,ch=h*state.cropHeight/100;
+ const ratio=cropRatios[state.cropRatio];
+ if(ratio){cw=Math.min(w,h*ratio)*state.cropScale/100;ch=cw/ratio;}
+ const width=clamp(Math.round(cw),1,w),height=clamp(Math.round(ch),1,h);
+ return {x:Math.round((w-width)*state.cropX/100),y:Math.round((h-height)*state.cropY/100),width,height};
+}
+function geometry(state,w,h){
+ const rect=cropRect(state,w,h),swap=state.rotation%180!==0;
+ return {...rect,outWidth:swap?rect.height:rect.width,outHeight:swap?rect.width:rect.height};
+}
+function transformed(state,w,h){
+ const g=geometry(state,w,h);
+ return g.width!==w||g.height!==h||state.rotation!==0||state.flipX||state.flipY;
+}
+function drawTransformed(canvas,source,state,w,h){
+ const g=geometry(state,w,h);
+ canvas.width=g.outWidth;canvas.height=g.outHeight;
+ const ctx=canvas.getContext("2d",{willReadFrequently:true});
+ ctx.translate(g.outWidth/2,g.outHeight/2);ctx.rotate(state.rotation*Math.PI/180);ctx.scale(state.flipX?-1:1,state.flipY?-1:1);
+ ctx.drawImage(source,g.x,g.y,g.width,g.height,-g.width/2,-g.height/2,g.width,g.height);
+}
 function render(canvas,image,state,w,h){
  canvas.width=w;canvas.height=h;const ctx=canvas.getContext("2d",{willReadFrequently:true});
  ctx.drawImage(image,0,0,w,h);
@@ -108,8 +131,14 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
   footer.append(undo,redo,minus,zoomText,plus,status,cancel,done);dialog.append(header,main,footer);document.body.append(dialog);
   let state=initial(),past=[],future=[],tool="filters",zoom=1,frame=0,busy=false,settled=false,drag=null;
   let color="#ffffff",size=5,opacity=100,textValue="",font="classic",textSize=8;
-  const tools=[["filters",t("Фільтри","Filters")],["text",t("Текст","Text")],["brush",t("Пензель","Brush")],["blur",t("Розмиття","Blur")],["color",t("Корекція кольору","Color correction")]];
-  const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(!settled)render(canvas,image,state,pw,ph);});};
+  const tools=[["filters",t("Фільтри","Filters")],["text",t("Текст","Text")],["brush",t("Пензель","Brush")],["blur",t("Розмиття","Blur")],["color",t("Корекція кольору","Color correction")],["crop",t("Кадрування","Crop")]];
+  const scratch=surface(1,1);
+  function renderPreview(){
+   if(transformed(state,pw,ph)){render(scratch,image,state,pw,ph);drawTransformed(canvas,scratch,state,pw,ph);}
+   else{render(canvas,image,state,pw,ph);scratch.width=scratch.height=1;}
+   fitZoom();
+  }
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(!settled)renderPreview();});};
   const remember=()=>{past.push(state);if(past.length>24)past.shift();future=[];sync();};
   const sync=()=>{undo.disabled=!past.length||busy;redo.disabled=!future.length||busy;};
   const set=patch=>{remember();state={...state,...patch};schedule();sync();};
@@ -119,7 +148,7 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
    let before=null;input.addEventListener("input",()=>{if(commit&&before===null)before=state;const n=Number(input.value);out.textContent=String(n);apply(n);});
    input.addEventListener("change",()=>{if(before){past.push(before);if(past.length>24)past.shift();future=[];before=null;sync();}});
   }
-  const adjust=(label,key,min=-100,max=100)=>slider(label,state[key],min,max,n=>{state={...state,[key]:n};schedule();},true);
+  const adjust=(label,key,min=-100,max=100)=>{slider(label,state[key],min,max,n=>{state={...state,[key]:n};schedule();},true);controls.lastElementChild.classList.add("ui-vatra-photo-editor-control-"+key.replace(/[A-Z]/g,c=>"-"+c.toLowerCase()));};
   function select(label,values,current,apply){
    const wrapper=make("label","ui-vatra-photo-editor-select",label),el=make("select","vatra-photo-editor-select");
    for(const [key,name] of values){const option=make("option","vatra-photo-editor-option",name);option.value=key;el.append(option);}
@@ -157,6 +186,21 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
      grid.append(b);
     });
     adjust(t("Інтенсивність","Intensity"),"strength",0,100);
+   }else if(tool==="crop"){
+    select(t("Пропорції","Aspect ratio"),[["free",t("Вільні","Free")],...Object.keys(cropRatios).map(key=>[key,key])],state.cropRatio,cropRatio=>{if(cropRatio!==state.cropRatio){set({cropRatio});show();}});
+    controls.lastElementChild.classList.add("ui-vatra-photo-editor-crop-ratio");
+    if(state.cropRatio==="free"){adjust(t("Ширина","Width"),"cropWidth",10,100);adjust(t("Висота","Height"),"cropHeight",10,100);}
+    else adjust(t("Розмір області","Crop size"),"cropScale",10,100);
+    adjust(t("Положення по горизонталі","Horizontal position"),"cropX",0,100);
+    adjust(t("Положення по вертикалі","Vertical position"),"cropY",0,100);
+    const actions=make("div","ui-vatra-photo-editor-transform-actions");
+    const action=(key,label,patch,pressed)=>{const b=button("vatra-photo-editor-"+key,label);if(pressed!==undefined)b.setAttribute("aria-pressed",String(pressed));b.addEventListener("click",()=>{set(patch());show();});actions.append(b);};
+    action("rotate-left",t("Повернути ліворуч","Rotate left"),()=>({rotation:(state.rotation+270)%360}));
+    action("rotate-right",t("Повернути праворуч","Rotate right"),()=>({rotation:(state.rotation+90)%360}));
+    action("flip-horizontal",t("Віддзеркалити горизонтально","Flip horizontally"),()=>({flipX:!state.flipX}),state.flipX);
+    action("flip-vertical",t("Віддзеркалити вертикально","Flip vertically"),()=>({flipY:!state.flipY}),state.flipY);
+    action("reset-crop",t("Скинути кадрування","Reset crop"),()=>({cropRatio:"free",cropWidth:100,cropHeight:100,cropScale:100,cropX:50,cropY:50,rotation:0,flipX:false,flipY:false}));
+    controls.append(actions);
    }else if(tool==="color"){
     for(const [key,label] of [["exposure",t("Експозиція","Exposure")],["contrast",t("Контрастність","Contrast")],["saturation",t("Насиченість","Saturation")],["temperature",t("Температура","Temperature")],["vignette",t("Віньєтка","Vignette")],["sharpness",t("Різкість","Sharpness")],["noise",t("Шум","Noise")]])adjust(label,key,key==="vignette"||key==="sharpness"?0:-100,100);
     controls.append(make("p","vatra-photo-editor-status",t("Шум: мінус — згладжування, плюс — зернистість.","Noise: negative reduces noise, positive adds grain.")));
@@ -176,10 +220,16 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
   for(const [key,label] of tools){const b=button("vatra-photo-editor-tool",label);b.dataset.tool=key;b.addEventListener("click",()=>{tool=key;show();});tabs.append(b);}
   undo.addEventListener("click",()=>{if(!past.length||busy)return;future.push(state);state=past.pop();show();schedule();sync();});
   redo.addEventListener("click",()=>{if(!future.length||busy)return;past.push(state);state=future.pop();show();schedule();sync();});
-  const fitZoom=()=>{const fit=Math.min(stage.clientWidth,stage.clientHeight*w/h,w);if(fit>0)canvas.style.width=Math.round(fit*zoom)+"px";zoomText.textContent=Math.round(zoom*100)+"%";};
+  const fitZoom=()=>{const fit=Math.min(stage.clientWidth,stage.clientHeight*canvas.width/canvas.height,canvas.width/ratio);if(fit>0)canvas.style.width=Math.round(fit*zoom)+"px";zoomText.textContent=Math.round(zoom*100)+"%";};
   const changeZoom=delta=>{zoom=clamp(zoom+delta,.5,3);fitZoom();};
   minus.addEventListener("click",()=>changeZoom(-.25));plus.addEventListener("click",()=>changeZoom(.25));
-  const point=e=>{const r=canvas.getBoundingClientRect();return [clamp((e.clientX-r.left)/r.width,0,1),clamp((e.clientY-r.top)/r.height,0,1)];};
+  const point=e=>{
+   const r=canvas.getBoundingClientRect(),g=geometry(state,pw,ph);
+   const dx=clamp((e.clientX-r.left)/r.width,0,1)*g.outWidth-g.outWidth/2,dy=clamp((e.clientY-r.top)/r.height,0,1)*g.outHeight-g.outHeight/2;
+   const angle=state.rotation*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+   const x=(dx*c+dy*s)*(state.flipX?-1:1)+g.width/2+g.x,y=(-dx*s+dy*c)*(state.flipY?-1:1)+g.height/2+g.y;
+   return [clamp(x/pw,0,1),clamp(y/ph,0,1)];
+  };
   canvas.addEventListener("pointerdown",e=>{
    if(busy||drag||e.button!==0)return;const p=point(e);
    if(tool==="brush"&&state.layers.length<100){
@@ -194,21 +244,23 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
   for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,()=>{drag=null;});
   show();sync();render(canvas,image,state,pw,ph);
   return await new Promise((resolve)=>{
-   const finish=value=>{if(settled)return;settled=true;if(frame)cancelAnimationFrame(frame);if(dialog.open)dialog.close();canvas.width=canvas.height=1;for(const preview of filterPreviews.values())preview.width=preview.height=1;filterPreviews.clear();resolve(value);};
+   const finish=value=>{if(settled)return;settled=true;if(frame)cancelAnimationFrame(frame);if(dialog.open)dialog.close();canvas.width=canvas.height=scratch.width=scratch.height=1;for(const preview of filterPreviews.values())preview.width=preview.height=1;filterPreviews.clear();resolve(value);};
    close.addEventListener("click",()=>{if(!busy)finish(null);});cancel.addEventListener("click",()=>{if(!busy)finish(null);});
    dialog.addEventListener("cancel",e=>{e.preventDefault();if(!busy)finish(null);});dialog.addEventListener("close",()=>finish(null));
    done.addEventListener("click",async()=>{
     if(busy)return;busy=true;dialog.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=true);
-    status.textContent=t("Збереження…","Saving…");let out=null;
+    status.textContent=t("Збереження…","Saving…");let out=null,full=null;
     try{
      if(JSON.stringify(state)===JSON.stringify(initial())){finish(file);return;}
      await new Promise(requestAnimationFrame);
-     out=surface(w,h);render(out,image,state,w,h);
+     out=surface(1,1);
+     if(transformed(state,w,h)){full=surface(w,h);render(full,image,state,w,h);drawTransformed(out,full,state,w,h);full.width=full.height=1;full=null;}
+     else render(out,image,state,w,h);
      const blob=await new Promise(resolve=>out.toBlob(resolve,file.type,.96));
      if(!blob||blob.type!==file.type||blob.size>MAX_BYTES)throw Error("Encoding failed");
      finish(new File([blob],"vatra-edited."+MIME[blob.type],{type:blob.type}));
     }catch(_){status.textContent=t("Не вдалося зберегти фото. Спробуйте ще раз.","Could not save photo. Try again.");dialog.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=false);busy=false;sync();}
-    finally{if(out)out.width=out.height=1;}
+    finally{if(out)out.width=out.height=1;if(full)full.width=full.height=1;}
    });
    dialog.showModal();fitZoom();if(typeof ResizeObserver!=="undefined"){resize=new ResizeObserver(fitZoom);resize.observe(stage);}
   });

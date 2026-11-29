@@ -13,7 +13,7 @@ try{
   window.result=undefined;VATRA_PHOTO_EDITOR.open(source).then(value=>window.result=value);
  });
  await page.locator(".vatra-photo-editor").waitFor();
- assert.equal(await page.locator(".vatra-photo-editor-tool").count(),5);
+ assert.equal(await page.locator(".vatra-photo-editor-tool").count(),6);
  const pixel=()=>page.locator(".vatra-photo-editor-canvas").evaluate(c=>Array.from(c.getContext("2d").getImageData(10,10,1,1).data));
  const original=await pixel();
  const filters=page.locator(".vatra-photo-editor-filter");
@@ -118,5 +118,30 @@ try{
  const exported=await page.evaluate(async()=>{const bitmap=await createImageBitmap(result);const c=document.createElement("canvas");c.width=bitmap.width;c.height=bitmap.height;const g=c.getContext("2d");g.drawImage(bitmap,0,0);bitmap.close();return Array.from(g.getImageData(0,0,c.width,c.height).data);});
  assert.deepEqual(exported,grainPixels);
  console.log("VATRA photo editor: sharpness, noise reduction, repeatable grain, transparency and export verified");
+ await page.evaluate(async()=>{
+  const c=document.createElement("canvas");c.width=120;c.height=80;const g=c.getContext("2d");
+  g.fillStyle="#f00";g.fillRect(0,0,60,80);g.fillStyle="#00f";g.fillRect(60,0,60,80);
+  const blob=await new Promise(resolve=>c.toBlob(resolve,"image/png"));window.result=undefined;
+  VATRA_PHOTO_EDITOR.open(new File([blob],"crop.png",{type:"image/png"})).then(v=>window.result=v);
+ });
+ await page.locator(".vatra-photo-editor").waitFor();
+ await page.locator('[data-tool="crop"].vatra-photo-editor-tool').click();
+ const dims=()=>page.locator(".vatra-photo-editor-canvas").evaluate(c=>[c.width,c.height]);
+ await page.locator(".vatra-photo-editor-select").selectOption("1:1");await settle();assert.deepEqual(await dims(),[80,80]);
+ await page.locator(".vatra-photo-editor-select").selectOption("free");
+ await page.getByRole("slider",{name:"Ширина",exact:true}).fill("50");await settle();assert.deepEqual(await dims(),[60,80]);
+ await page.getByRole("slider",{name:"Положення по горизонталі",exact:true}).fill("0");await settle();
+ assert.deepEqual((await sample(5,5)).slice(0,3),[255,0,0]);
+ await page.getByRole("slider",{name:"Положення по горизонталі",exact:true}).fill("50");await settle();
+ assert.deepEqual((await sample(5,5)).slice(0,3),[255,0,0]);
+ await page.locator(".vatra-photo-editor-flip-horizontal").click();await settle();assert.deepEqual((await sample(5,5)).slice(0,3),[0,0,255]);
+ await page.locator(".vatra-photo-editor-rotate-right").click();await settle();assert.deepEqual(await dims(),[80,60]);
+ await page.locator(".vatra-photo-editor-undo").click();await settle();assert.deepEqual(await dims(),[60,80]);
+ await page.locator(".vatra-photo-editor-redo").click();await settle();assert.deepEqual(await dims(),[80,60]);
+ const cropPixels=await pixels();
+ await page.locator(".vatra-photo-editor-done").click();await page.waitForFunction(()=>window.result instanceof File);
+ const cropResult=await page.evaluate(async()=>{const b=await createImageBitmap(result),c=document.createElement("canvas");c.width=b.width;c.height=b.height;const g=c.getContext("2d");g.drawImage(b,0,0);b.close();return {dims:[c.width,c.height],pixels:Array.from(g.getImageData(0,0,c.width,c.height).data)};});
+ assert.deepEqual(cropResult.dims,[80,60]);assert.deepEqual(cropResult.pixels,cropPixels);
+ console.log("VATRA photo editor: crop aspect, positioning, mirror, rotation, history and exact export verified");
  console.log("VATRA photo editor: tools, history, text, brush, original-size export and cancel passed");
 }finally{await browser.close();}
