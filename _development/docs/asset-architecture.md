@@ -109,3 +109,5 @@ The shared `core.css` declares the semantic section palette on `body.vatra-secti
 ## Production architecture policy
 
 VATRA is designed for production scalability and security independently of subscription tier. The current free development environment is not an architectural limit. Preserve RLS, authorization, data isolation, bounded request concurrency and resilient failure handling at every scale. Enable infrastructure capabilities based on verified operational readiness, measured load and security requirements; do not introduce temporary tier-specific workarounds or remove product features to fit development quotas. A later subscription upgrade must not itself require rewriting application logic; infrastructure sizing and deployment configuration remain separate concerns.
+
+The shared lazy feature loader bounds both stylesheet and script waits at 15 seconds, removes unsuccessful elements, releases event handlers and timers, and allows retry without duplicating successful dependency downloads. This is a failure-recovery bound, not a measured speed improvement.
