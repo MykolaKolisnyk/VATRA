@@ -384,3 +384,33 @@ for(const html of [profileHtml,feedHtml])for(const name of ["story-views","story
  assert.equal(timers.size,0);
 }
 console.log("VATRA lazy styles: shared pending CSS, dependency retry, bounded timeout and recovery passed.");
+
+{
+ const elements=[],timers=new Map();let nextId=0;
+ const window={},document={
+  currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
+  querySelectorAll(){return [];},
+  createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){this.removed=true;}};},
+  head:{append(el){elements.push(el);}}
+ };
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ runInNewContext(loader,{window,document,URL,Promise,Error,
+  setTimeout(fn,ms){assert.equal(ms,15000);timers.set(++nextId,fn);return nextId;},clearTimeout(id){timers.delete(id);}});
+ const first=window.VATRA_FEATURES.load("cover-editor");
+ assert.strictEqual(first,window.VATRA_FEATURES.load("cover-editor"));
+ await tick();
+ assert.equal(elements.length,1);assert.equal(timers.size,1);
+ const staleLoad=elements[0].onload;
+ const rejected=assert.rejects(first,/feature timed out/);
+ [...timers.values()][0]();await rejected;
+ assert.equal(elements[0].removed,true);assert.equal(elements[0].onload,null);assert.equal(timers.size,0);
+ const retry=window.VATRA_FEATURES.load("cover-editor");
+ await tick();assert.equal(elements.length,2);assert.equal(timers.size,1);
+ staleLoad();assert.equal(timers.size,1,"Late callback must not affect the active retry");
+ window.VATRA_PROFILE_COVER_EDITOR={mount(){}};
+ elements[1].onload();await retry;
+ assert.equal(timers.size,0);assert.equal(elements[1].onerror,null);
+ await window.VATRA_FEATURES.load("cover-editor");
+ assert.equal(elements.length,2,"Successful retry must be reused");
+}
+console.log("VATRA lazy scripts: shared request, bounded timeout, late callback isolation and retry passed.");
