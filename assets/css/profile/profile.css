@@ -2020,7 +2020,7 @@ body.profile-page.feed-page:not(.community-page) .profile-avatar-wrap{
  width:146px;height:146px;margin:-54px 0 0
 }
 body.profile-page .profile-avatar-wrap::before{
- inset:-6px;box-shadow:0 0 0 1px #dbe3ef
+ inset:-3px;box-shadow:0 0 0 1px #dbe3ef
 }
 body.profile-page.feed-page:not(.community-page) .profile-avatar-wrap .profile-avatar{
  width:100%;height:100%;margin:0!important;border:2px solid #fff!important;
@@ -3034,3 +3034,6 @@ body.profile-page button[data-settlement-label]::after{content:"";flex:none;widt
 body.profile-page button[data-settlement-label]:hover,body.profile-page button[data-settlement-label][aria-expanded="true"]{color:#2861d8;text-decoration:underline;text-underline-offset:3px}
 body.profile-page button[data-settlement-label]:focus-visible{outline:2px solid #507ae8;outline-offset:3px;border-radius:3px}
 body.profile-page .ui-profile-editor-settlement-type-001[hidden]{display:none!important}
+
+/* Photo viewer actions: visitor buttons are direct, owner extras remain in More. */
+body.profile-page .ui-profile-photo-more-wrap-001[hidden],body.profile-page .vatra-profile-photo-footer-download-001[hidden],body.profile-page .vatra-profile-photo-footer-edit-001[hidden]{display:none!important}
