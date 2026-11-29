@@ -934,6 +934,7 @@
    }finally{trigger.disabled=false;trigger.removeAttribute("aria-busy");}
   };
   q("#feed-compose-open").addEventListener("click",()=>void open());
+  q("#feed-create-menu-article")?.addEventListener("click",()=>location.assign(new URL("article",home).href));
   q("#feed-compose-cancel").addEventListener("click",()=>dialog.close());
   const updateCounter=()=>{counter.textContent=text.value.length+" / "+POST_LIMIT;counter.hidden=text.value.length<POST_LIMIT*0.9;};
   text.addEventListener("input",updateCounter);updateCounter();

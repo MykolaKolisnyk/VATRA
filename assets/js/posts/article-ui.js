@@ -234,7 +234,7 @@ function mountPublished(container,{client,postId,root,mountComments}){
 }
 function mountRoute(container,{client,userId,owner,root,url,initial=null,onPublished,mountComments}){
  const route=new URL(url,root),base=new URL(root);
- if(route.origin!==base.origin||route.pathname!==new URL("article",base).pathname)throw Error("Article route unavailable");
+ if(route.origin!==base.origin||![new URL("article",base).pathname,new URL("article.html",base).pathname].includes(route.pathname))throw Error("Article route unavailable");
  const ids=route.searchParams.getAll("id");
  if(ids.length>1||ids.length===1&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(ids[0]))throw Error("Invalid article ID");
  if(ids.length===1)return mountPublished(container,{client,postId:ids[0],root,mountComments});
