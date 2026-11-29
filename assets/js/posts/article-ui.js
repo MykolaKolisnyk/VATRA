@@ -189,6 +189,8 @@ function mountWorkspace(container,{client,userId,owner,initial=null,onPublished=
     clearEditor();lock(false);mode(false);void load(true);onPublished(postId);
    }});
    mode(true);status.textContent="";
+   // Persist converted post content immediately, even before the first edit.
+   if(converted)void editor.save();
   }catch(_){if(!disposed&&epoch===ticket){clearEditor();status.textContent=t[6];mode(false);retry.hidden=false;}}
   finally{if(!disposed&&epoch===ticket)lock(false);}
  }

@@ -76,6 +76,8 @@ try{
  await page.locator(".vatra-article-draft-item").waitFor();
  assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).title),"Оновлено");
  await page.evaluate(()=>{workspace.dispose();workspace=VATRA_ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42",initial:VATRA_ARTICLE_MODEL.fromPost("Перенесений допис","friends",false)});});
+ await page.waitForFunction(()=>workspaceWrites.at(-1)?.blocks[0]?.text==="Перенесений допис");
+ assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).visibility),"friends","Converted post is saved immediately with original audience");
  assert.equal(await page.locator(".vatra-article-block-text").inputValue(),"Перенесений допис");
  await page.locator(".vatra-article-workspace-back").click();
  await page.locator(".vatra-article-draft-item").waitFor();
