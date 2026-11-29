@@ -5272,6 +5272,12 @@ try{
    "Album privacy must support public, friends and private");
   assert.equal(await profilePage.locator(".ui-vatra-albums-comments-select-001 option").count(),3,
    "Album discussions must support viewer permissions");
+  assert.equal(await profilePage.locator(".ui-vatra-albums-check-001").count(),0,"No redundant photo display checkbox");
+  const privacyTrigger=profilePage.locator(".vatra-select-trigger-vatra-album-visibility");
+  await privacyTrigger.waitFor({state:"visible"});
+  await privacyTrigger.click();
+  await profilePage.locator('.ui-select-options-vatra-album-visibility [data-value="friends"]').click();
+  assert.equal(await profilePage.locator(".ui-vatra-albums-visibility-select-001").inputValue(),"friends");
   await profilePage.locator(".ui-vatra-albums-title-input-001").fill("Моменти VATRA");
   await profilePage.locator(".ui-vatra-albums-dialog-actions-001 .vatra-albums-secondary-001").click();
   assert.equal(await profilePage.locator(".ui-vatra-albums-dialog-001").evaluate(el=>el.open),false,

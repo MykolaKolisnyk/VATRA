@@ -423,3 +423,5 @@ assert.ok(!script.includes('Фотографії користувача й ал�
  assert.ok(start>=0&&end>start&&menu.includes('t("Вибрати","Select")')&&menu.includes('t("Архівувати","Archive")')&&menu.includes('t("Видалити","Delete")')&&!menu.includes('t("Поділитися","Share")')&&!menu.includes('t("Перемістити","Move")'),"Owner tile menu is limited to requested three actions");
  assert.ok(script.includes('await window.VATRA_USE_PHOTO_AS_AVATAR(data)')&&script.includes('bulkMenu.append(bulkDownload,bulkDelete)')&&!script.includes('const bulkMove=')&&!script.includes('const bulkArchive='),"Use existing avatar editor; bulk only downloads and deletes");
 }
+
+assert.ok(!script.includes('showInPhotos')&&!script.includes('Показувати фотографії у вкладці')&&script.includes('state.albums.map(album=>album.id)')&&script.includes('feature.wireSelects([visibility,comments])')&&script.includes('show_in_photos:true'),"Album privacy uses the canonical dropdown; authorized photos are shown without a separate display toggle");

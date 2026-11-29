@@ -336,7 +336,8 @@
   formX.setAttribute("aria-label",t("Закрити","Close"));
   formHeader.append(formTitle,formX);
   function labeled(label,field){
-   const wrap=make("label","ui-vatra-albums-field-001");
+   const wrap=make(field.tagName==="SELECT"?"div":"label","ui-vatra-albums-field-001");
+   if(field.tagName==="SELECT")field.setAttribute("aria-label",label);
    wrap.append(make("span","vatra-albums-field-label-001",label),field);
    return wrap;
   }
@@ -346,16 +347,14 @@
   description.maxLength=512;description.rows=3;
   const visibility=make("select","ui-vatra-albums-visibility-select-001");
   const comments=make("select","ui-vatra-albums-comments-select-001");
+  visibility.id="vatra-album-visibility";comments.id="vatra-album-comments";
   const options=(select,items)=>items.forEach(([value,label])=>{
    const option=make("option","vatra-albums-option-001",label);option.value=value;select.append(option);
   });
-  options(visibility,[["public",t("Учасники VATRA","VATRA users")],
-   ["friends",t("Мої друзі","My friends")],["private",t("Лише я","Only me")]]);
-  options(comments,[["everyone",t("Усі, хто бачить альбом","Anyone who can view the album")],
-   ["friends",t("Тільки друзі","Friends only")],["off",t("Вимкнені","Off")]]);
-  const showWrap=make("label","ui-vatra-albums-check-wrap-001");
-  const showInPhotos=make("input","ui-vatra-albums-check-001");showInPhotos.type="checkbox";showInPhotos.checked=true;
-  showWrap.append(showInPhotos,make("span","vatra-albums-check-label-001",t("Показувати фотографії у вкладці «Фотографії»","Show photos in the Photos tab")));
+  options(visibility,[["public",t("Для всіх","Everyone")],
+   ["friends",t("Для друзів","Friends only")],["private",t("Лише для себе","Only me")]]);
+  options(comments,[["everyone",t("Для всіх","Everyone")],
+   ["friends",t("Для друзів","Friends only")],["off",t("Вимкнути коментарі","Disable comments")]]);
   const hint=make("p","vatra-albums-privacy-hint-001",t("Приватність застосовується до альбому й усіх його фотографій.","Privacy applies to the album and all its photos."));
   const message=make("p","vatra-albums-form-error-001");message.hidden=true;
   const formFooter=make("div","ui-vatra-albums-dialog-actions-001");
@@ -364,10 +363,11 @@
   save.type="submit";formFooter.append(cancel,save);
   form.append(formHeader,labeled(t("Назва альбому","Album name"),title),
    labeled(t("Опис (необов'язково)","Description (optional)"),description),
-   labeled(t("Хто бачить альбом","Who can see the album"),visibility),
-   labeled(t("Коментарі","Comments"),comments),showWrap,hint,message,formFooter);
+   labeled(t("Приватність","Privacy"),visibility),
+   labeled(t("Коментарі","Comments"),comments),hint,message,formFooter);
   formDialog.append(form);document.body.append(formDialog);
   formDialog.addEventListener("click",e=>{if(e.target===formDialog)formDialog.close();});
+  formDialog.addEventListener("close",()=>{if(!formDialog.open&&visibility.classList.contains("vatra-select-native"))window.VATRA_FORM_SELECT?.close();});
   let editing=null;
   function editAlbum(album){
    if(!isMine||state.busy)return;
@@ -375,10 +375,15 @@
    formTitle.textContent=album?t("Налаштування альбому","Album settings"):t("Новий альбом","New album");
    title.value=album?.title||"";description.value=album?.description||"";
    visibility.value=album?.visibility||"public";comments.value=album?.comments_mode||"everyone";
-   showInPhotos.checked=album?.show_in_photos??true;
+   for(const select of [visibility,comments])select.dispatchEvent(new Event("change",{bubbles:true}));
    save.textContent=album?t("Зберегти","Save"):t("Створити альбом","Create album");
    message.hidden=true;message.textContent="";
    formDialog.showModal();title.focus();
+   if(!visibility.classList.contains("vatra-select-native")){
+    void window.VATRA_FEATURES.load("form-select").then(feature=>{
+     if(formDialog.open&&formDialog.isConnected)feature.wireSelects([visibility,comments]);
+    }).catch(()=>{}); // Native fields remain usable if the optional UI fails.
+   }
   }
   form.addEventListener("submit",async event=>{
    event.preventDefault();if(state.busy)return;
@@ -386,7 +391,7 @@
    if(!name||name.length>128){message.textContent=t("Вкажіть назву до 128 символів.","Enter a title up to 128 characters.");message.hidden=false;title.focus();return;}
    state.busy=true;save.disabled=true;message.hidden=true;
    const values={title:name,description:body,visibility:visibility.value,comments_mode:comments.value,
-    show_in_photos:showInPhotos.checked,updated_at:new Date().toISOString()};
+    show_in_photos:true,updated_at:new Date().toISOString()};
    try{
     const query=editing?client.from("photo_albums").update(values).eq("id",editing.id).eq("owner_vatra_id",ownId):
      client.from("photo_albums").insert({...values,owner_vatra_id:Number(ownId)});
@@ -1156,8 +1161,8 @@
    const titleBox=make("div","ui-vatra-albums-detail-copy-001");
    titleBox.append(make("h3","vatra-albums-detail-title-001",album.title));
    if(album.description)titleBox.append(make("p","vatra-albums-detail-description-001",album.description));
-   titleBox.append(make("span","vatra-albums-detail-privacy-001",album.visibility==="private"?t("Лише я","Only me"):
-    album.visibility==="friends"?t("Для друзів","Friends"):t("Для учасників VATRA","VATRA users")));
+   titleBox.append(make("span","vatra-albums-detail-privacy-001",album.visibility==="private"?t("Лише для себе","Only me"):
+    album.visibility==="friends"?t("Для друзів","Friends only"):t("Для всіх","Everyone")));
    const actions=make("div","ui-vatra-albums-detail-actions-001");
    const commentBtn=addIcon(button("vatra-albums-icon-button-001",t("Коментарі альбому","Album comments"),()=>void openComments(album,null)),"comments");
    actions.append(commentBtn);
@@ -1257,7 +1262,7 @@
      next.disabled=state.avatarBusy;featured.append(next);
     }
    }
-   const selected=state.albums.filter(a=>a.show_in_photos);
+   const selected=state.albums;
    const albumsById=new Map(selected.map(a=>[a.id,a]));
    const photos=state.previews.filter(p=>albumsById.has(p.album_id)).sort(comparePhotos);
    for(const photo of photos){
@@ -1273,7 +1278,7 @@
   }
   async function loadFeaturedPage(append=false){
    if(state.featuredBusy)return;
-   const ids=state.albums.filter(album=>album.show_in_photos).map(album=>album.id);
+   const ids=state.albums.map(album=>album.id);
    if(!ids.length){state.previews=[];state.featuredHasMore=false;renderFeatured();return;}
    state.featuredBusy=true;
    const offset=append?state.featuredOffset:0;
