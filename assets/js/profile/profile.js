@@ -1852,6 +1852,7 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
   const photo=node("span","profile-friend-portrait vatra-profile-friend-portrait-"+id);
   photo.setAttribute("aria-hidden","true");
   window.VATRA_AVATAR?.fallback(photo,member.state||"default");
+  if(!member.state)window.VATRA_AVATAR?.trackStory?.(client,photo,id);
   if(member.avatar&&!member.state){
    window.VATRA_AVATAR?.clearFallback(photo);
    photo.style.backgroundImage="url("+JSON.stringify(member.avatar)+")";
@@ -2735,7 +2736,12 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
    if(edit){
     if(!canEdit)return;
     const blob=fileTypes[result.data.type]?result.data:new Blob([result.data],{type:avatarType(path)});
-    mediaDialog.close();await window.VATRA_USE_PHOTO_AS_AVATAR?.(blob);
+    const original=new File([blob],"profile-photo."+fileTypes[blob.type],{type:blob.type});
+    const editor=await window.VATRA_FEATURES.load("photo-editor");
+    if(!mediaDialog.open||galleryEpoch!==ticket||gallery[galleryIndex]!==path||!canEdit)return;
+    mediaDialog.close();
+    const edited=await editor.open(original,{t,continueLabel:t("Далі","Next")});
+    if(edited&&canEdit)await startAvatarEditor(edited,original);
    }else{
     const url=URL.createObjectURL(result.data),link=node("a","vatra-profile-photo-download-link-001");
     link.href=url;link.download=path.split("/").pop()||"photo.jpg";document.body.append(link);link.click();link.remove();
@@ -2815,15 +2821,17 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
  const repositionAvatarMenu=()=>{if(avatarWrap.classList.contains("is-menu-open"))positionAvatarMenu();};
  window.addEventListener("resize",repositionAvatarMenu,{passive:true});window.addEventListener("scroll",repositionAvatarMenu,{passive:true});window.visualViewport?.addEventListener("resize",repositionAvatarMenu,{passive:true});
  const scheduleMenuClose=()=>{clearTimeout(menuTimer);menuTimer=setTimeout(()=>{if(!avatarMenu.matches(":hover")&&!(canEdit?plus:avatarTrigger).matches(":hover")&&!avatarMenu.contains(document.activeElement))closeAvatarMenu();},280);};
+ const avatarArea=q("#profile-avatar-area");
  const syncAvatarMenu=()=>{
   const hasPhoto=!!photoURLs.avatar,hasStory=!!activeStory;
   avatarWrap.classList.toggle("has-active-story",hasStory);
   avatarMenu.hidden=!canViewPhoto||(!canEdit&&!hasStory);if(avatarMenu.hidden)closeAvatarMenu();
   photoButton.hidden=!canViewPhoto||canEdit||!hasPhoto||!hasStory;
   storyButton.hidden=!canViewPhoto||!hasStory;
-  deleteStoryButton.hidden=!hasStory||!isMine||!activeStory?.id;
-  addStory.hidden=!canEdit;changePhoto.hidden=!canEdit;removePhoto.hidden=!canEdit||!hasPhoto;
-  const changeLabel=changePhoto.querySelector("span");changeLabel.textContent=hasPhoto?t("Змінити фото","Change photo"):t("Завантажити фото","Upload photo");
+  deleteStoryButton.hidden=true;
+  addStory.hidden=!canEdit;changePhoto.hidden=!canEdit;removePhoto.hidden=!canEdit||!hasPhoto;avatarArea.hidden=!canEdit||!hasPhoto;
+  addStory.querySelector("span").textContent=hasStory?t("Нова історія","New story"):t("Додати історію","Add story");
+  const changeLabel=changePhoto.querySelector("span");changeLabel.textContent=hasPhoto?t("Змінити фотографію","Change photograph"):t("Завантажити фото","Upload photo");
   avatarTrigger.disabled=!canViewPhoto||(!hasPhoto&&!hasStory&&!canEdit);
   avatarTrigger.setAttribute("aria-haspopup",hasStory&&!canEdit?"menu":hasPhoto||hasStory?"dialog":"menu");
   avatarTrigger.setAttribute("aria-label",hasStory&&!canEdit?t("Дії з аватаром та історією","Avatar and story actions"):hasPhoto?t("Відкрити фото профілю","Open profile photo"):hasStory?t("Переглянути історію","View story"):t("Дії з фото профілю","Profile photo actions"));
@@ -3781,7 +3789,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
    if(hasCover){ownerItem("crop",t("Область відображення","Display area"),()=>void reopenCoverEditor());ownerItem("trash",t("Видалити","Delete"),()=>void removeCover());}
   }else{
    for(const source of avatarMenu.querySelectorAll("button:not([hidden])")){
-     if(anchor.classList.contains("vatra-profile-editor-avatar-change-001")&&!["profile-avatar-change","profile-avatar-remove"].includes(source.id))continue;
+     if(anchor.classList.contains("vatra-profile-editor-avatar-change-001")&&!["profile-avatar-change","profile-avatar-area","profile-avatar-remove"].includes(source.id))continue;
     const label=source.querySelector("span")?.textContent||source.getAttribute("aria-label")||source.textContent;
     ownerItem(source.id,label,()=>source.click(),source);
    }
@@ -3813,6 +3821,21 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
  window.addEventListener("resize",()=>{if(ownerAnchor)positionOwnerMenu();},{passive:true});
  const coverOwned=path=>typeof path==="string"&&path.startsWith(ownId+"/cover/")&&!/-original\./.test(path)&&/\.(jpe?g|png|webp)$/i.test(path);
  const coverOriginal=path=>path.replace(/\.(jpe?g|png|webp)$/i,"-original.$1");
+ const reopenAvatarArea=async()=>{
+  const path=saved?.avatar_path;if(!canEdit||mediaBusy()||!path||!path.startsWith(ownId+"/avatar/"))return;
+  coverSourceLoading=true;let file=null;
+  try{
+   const storage=client.storage.from("avatars"),original=path.replace(/\.(jpe?g|png|webp)$/i,"-original.$1");
+   let result=await storage.download(original);
+   if(result.error&&(/not found|does not exist|no such file/i.test(String(result.error.message||""))||String(result.error.status||result.error.statusCode)==="404"))result=await storage.download(path);
+   if(result.error||!(result.data instanceof Blob)||saved?.avatar_path!==path)return;
+   const mime=fileTypes[result.data.type]?result.data.type:avatarType(path);
+   file=new File([result.data],"avatar-source."+fileTypes[mime],{type:mime});
+  }catch(_){status(t("Не вдалося відкрити фото.","Could not open photo."),true);}
+  finally{coverSourceLoading=false;}
+  if(file&&saved?.avatar_path===path)await startAvatarEditor(file);
+ };
+ avatarArea.addEventListener("click",()=>{closeAvatarMenu();void reopenAvatarArea();});
  const reopenCoverEditor=async()=>{
   const path=saved?.cover_path;if(!canEdit||mediaBusy()||!coverOwned(path))return;
   coverSourceLoading=true;let file=null;
@@ -3844,7 +3867,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   }catch(_){status(cleared?t("Обкладинку прибрано з профілю, але не вдалося очистити файли.","Cover removed from the profile, but file cleanup failed."):t("Не вдалося видалити обкладинку.","Could not delete the cover."),true);}
   finally{uploading=false;coverChange.disabled=false;}
  };
- const startAvatarEditor=async file=>{
+ const startAvatarEditor=async (file,original=file)=>{
   if(!file||avatarFeaturePending||uploading||coverSourceLoading||coverFeaturePending||coverEditor?.busy()||coverDialog.open)return;
   avatarFeaturePending=true;
   try{
@@ -3854,7 +3877,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
      encodeProfileCrop,clamp,canvasPoint,
      parentBusy:()=>uploading||coverFeaturePending||coverEditor?.busy()||coverDialog.open});
    }
-   await avatarEditor.start(file);
+   await avatarEditor.start(file,original);
   }catch(_){
    status(t("Не вдалося відкрити редактор аватара.","Could not open avatar editor."),true);
    fileAvatar.value="";

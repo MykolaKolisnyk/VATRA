@@ -18,6 +18,11 @@ body.profile-page :is(.vatra-albums-primary-001,.vatra-albums-direct-upload-001,
 }
 body.profile-page :is(.vatra-albums-primary-001,.vatra-albums-direct-upload-001){background:#376bcb;color:white;box-shadow:0 5px 14px #325db52d}
 body.profile-page :is(.vatra-albums-primary-001,.vatra-albums-direct-upload-001):hover{background:#285aba}
+body.profile-page .vatra-albums-edit-upload{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 16px;border:0;border-radius:10px;background:#eef2f8;color:#42638b;font:720 13px/1.4 Onest,system-ui,sans-serif;cursor:pointer}
+body.profile-page .vatra-albums-edit-upload:hover{background:#dfeaf9}
+body.profile-page .vatra-albums-edit-upload:disabled{opacity:.58;cursor:wait}
+body.profile-page .vatra-albums-edit-upload[hidden]{display:none}
+body.profile-page .vatra-albums-detail-edit-upload{max-width:100%}
 body.profile-page .vatra-albums-secondary-001{background:#eef2f8;color:#42638b}
 body.profile-page .vatra-albums-secondary-001:hover{background:#dfeaf9}
 body.profile-page .vatra-albums-danger-001{background:#c74359;color:#fff}

@@ -5,9 +5,10 @@ function mount({q,t,status,fileCover,photoURLs,fileTypes,uploadImage,encodeProfi
  const coverDialog=q("#profile-cover-edit-dialog"),coverCanvas=q("#profile-cover-crop-canvas"),coverZoom=q("#profile-cover-crop-zoom");
  const coverCropPanel=q("#profile-cover-crop-panel"),coverPreviewPanel=q("#profile-cover-preview-panel"),coverPreviewCanvas=q("#profile-cover-preview-image");
  const coverStep=q("#profile-cover-edit-step"),coverSave=q("#profile-cover-edit-save"),coverClose=q("#profile-cover-edit-close");
+ const coverEffects=document.createElement("button");coverEffects.type="button";coverEffects.className="vatra-profile-cover-photo-editor";coverEffects.textContent=t("Фоторедактор","Photo editor");coverStep.before(coverEffects);
  const coverDesktop=q("#profile-cover-preview-desktop"),coverMobile=q("#profile-cover-preview-mobile"),coverCard=q("#profile-cover-preview-card");
  const desktopRatio=2000/580,mobileRatio=390/185;
- let coverSource=null,coverSourceFile=null,coverSourceURL=null,coverSelection=null,coverDrag=null,coverLoading=false,coverSaving=false,coverPreviewing=false,coverSourceMime="image/webp";
+ let coverSource=null,coverSourceFile=null,coverSourceURL=null,coverSelection=null,coverDrag=null,coverLoading=false,coverSaving=false,coverEditing=false,coverPreviewing=false,coverSourceMime="image/webp";
  const coverNote=text=>{if(text)status(text,true);};
  const coverRelease=()=>{if(coverSourceURL)URL.revokeObjectURL(coverSourceURL);coverSourceURL=null;coverSource=coverSourceFile=coverSelection=coverDrag=null;fileCover.value="";coverCanvas.width=coverCanvas.height=1;coverPreviewCanvas.width=coverPreviewCanvas.height=1;};
  const cropLimit=()=>Math.min(coverCanvas.width,coverCanvas.height*desktopRatio);
@@ -56,13 +57,13 @@ function mount({q,t,status,fileCover,photoURLs,fileTypes,uploadImage,encodeProfi
  };
  const selectCoverDevice=mobile=>{coverCard.dataset.device=mobile?"mobile":"desktop";coverDesktop.setAttribute("aria-pressed",String(!mobile));coverMobile.setAttribute("aria-pressed",String(mobile));paintCoverPreview();};
  const showCoverStep=show=>{
-  coverPreviewing=show;coverCropPanel.hidden=show;coverPreviewPanel.hidden=!show;
+  coverPreviewing=show;coverCropPanel.hidden=show;coverPreviewPanel.hidden=!show;coverEffects.hidden=show;
   q("#profile-cover-edit-title").textContent=show?t("Попередній перегляд","Preview"):t("Редагування обкладинки","Edit cover");
   coverStep.textContent=show?t("Повернутися до редагування","Back to editing"):t("Попередній перегляд","Preview");
   if(show)selectCoverDevice(false);else drawCover();
  };
  const startCoverCrop=async file=>{
-  if(isAvatarBusy()||coverLoading||coverSaving||coverDialog.open)return;
+  if(isAvatarBusy()||coverLoading||coverSaving||coverEditing||coverDialog.open)return;
   if(!fileTypes[file?.type]||!file?.size||file.size>31457280){status(t("Оберіть JPEG, PNG або WebP до 30 МБ.","Choose a JPEG, PNG or WebP under 30 MB."),true);fileCover.value="";return;}
   coverRelease();coverSourceFile=file;coverSourceMime=file.type;coverLoading=true;const img=new Image(),url=URL.createObjectURL(file);coverSourceURL=url;
   try{img.src=url;await img.decode();if(coverSourceURL!==url)return;coverSource=img;const scale=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight));
@@ -70,13 +71,41 @@ function mount({q,t,status,fileCover,photoURLs,fileTypes,uploadImage,encodeProfi
    const w=cropLimit();coverSelection={width:w,x:(coverCanvas.width-w)/2,y:(coverCanvas.height-w/desktopRatio)/2};coverZoom.value="1";coverNote("");showCoverStep(false);coverDialog.showModal();drawCover();
   }catch(_){coverRelease();status(t("Не вдалося відкрити обкладинку.","Could not open cover image."),true);}finally{coverLoading=false;}
  };
- coverStep.addEventListener("click",()=>{if(!coverSaving)showCoverStep(!coverPreviewing);});
+ coverEffects.addEventListener("click",async()=>{
+  if(coverEditing||coverSaving||coverLoading||!coverDialog.open||!coverSourceFile||isAvatarBusy())return;
+  coverEditing=true;const source=coverSourceFile,previousURL=coverSourceURL;
+  coverEffects.disabled=coverStep.disabled=coverSave.disabled=coverClose.disabled=coverZoom.disabled=true;
+  let nextURL=null;
+  try{
+   const editor=await window.VATRA_FEATURES.load("photo-editor");
+   if(!coverDialog.open||coverSourceURL!==previousURL)return;
+   const edited=await editor.open(source,{t,continueLabel:t("Далі","Next")});
+   if(!edited||edited===source||!coverDialog.open||coverSourceURL!==previousURL)return;
+   if(!fileTypes[edited.type]||!edited.size||edited.size>31457280)throw Error("Unsupported edited cover");
+   nextURL=URL.createObjectURL(edited);
+   const img=new Image();img.src=nextURL;await img.decode();
+   if(!coverDialog.open||coverSourceURL!==previousURL)return;
+   const sameDimensions=img.naturalWidth===coverSource.naturalWidth&&img.naturalHeight===coverSource.naturalHeight;
+   const scale=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight));
+   coverSource=img;coverSourceFile=edited;coverSourceMime=edited.type;coverSourceURL=nextURL;nextURL=null;
+   URL.revokeObjectURL(previousURL);
+   coverCanvas.width=Math.max(1,Math.round(img.naturalWidth*scale));coverCanvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+   if(!sameDimensions){const w=cropLimit();coverSelection={width:w,x:(coverCanvas.width-w)/2,y:(coverCanvas.height-w/desktopRatio)/2};}
+   drawCover();
+  }catch(_){coverNote(t("Не вдалося відкрити обкладинку.","Could not open cover image."));}
+  finally{
+   if(nextURL)URL.revokeObjectURL(nextURL);
+   coverEditing=false;coverEffects.disabled=coverStep.disabled=coverSave.disabled=coverClose.disabled=coverZoom.disabled=false;
+   if(coverDialog.open)coverEffects.focus({preventScroll:true});
+  }
+ });
+ coverStep.addEventListener("click",()=>{if(!coverSaving&&!coverEditing)showCoverStep(!coverPreviewing);});
  coverDesktop.addEventListener("click",()=>selectCoverDevice(false));coverMobile.addEventListener("click",()=>selectCoverDevice(true));
- coverClose.addEventListener("click",()=>{if(!coverSaving)coverDialog.close();});
- coverDialog.addEventListener("cancel",e=>{if(coverSaving)e.preventDefault();});
+ coverClose.addEventListener("click",()=>{if(!coverSaving&&!coverEditing)coverDialog.close();});
+ coverDialog.addEventListener("cancel",e=>{if(coverSaving||coverEditing)e.preventDefault();});
  coverDialog.addEventListener("close",()=>{if(!coverDialog.open&&!coverSaving)coverRelease();});
  coverZoom.addEventListener("input",()=>{if(!coverSelection)return;const w=cropLimit()/Number(coverZoom.value),old=coverSelection.width;coverSelection={width:w,x:coverSelection.x+(old-w)/2,y:coverSelection.y+(old-w)/(2*desktopRatio)};drawCover();});
- coverCanvas.addEventListener("pointerdown",e=>{if(!coverSelection||!e.isPrimary||e.button!==0)return;e.preventDefault();const p=canvasPoint(coverCanvas,e),{x,y,width:w}=coverSelection,h=w/desktopRatio,hit=15*coverCanvas.width/Math.max(1,coverCanvas.getBoundingClientRect().width);
+ coverCanvas.addEventListener("pointerdown",e=>{if(coverEditing||coverSaving||!coverSelection||!e.isPrimary||e.button!==0)return;e.preventDefault();const p=canvasPoint(coverCanvas,e),{x,y,width:w}=coverSelection,h=w/desktopRatio,hit=15*coverCanvas.width/Math.max(1,coverCanvas.getBoundingClientRect().width);
   const corner=[[x,y,-1,-1],[x+w,y,1,-1],[x,y+h,-1,1],[x+w,y+h,1,1]].find(([cx,cy])=>Math.hypot(p.x-cx,p.y-cy)<=hit);
   coverDrag={id:e.pointerId,p,start:{...coverSelection},corner};coverCanvas.setPointerCapture(e.pointerId);
  });
@@ -85,17 +114,17 @@ function mount({q,t,status,fileCover,photoURLs,fileTypes,uploadImage,encodeProfi
   else coverSelection={width:w,x:x+dx,y:y+dy};drawCover();
  });
  for(const event of ["pointerup","pointercancel","lostpointercapture"])coverCanvas.addEventListener(event,()=>{coverDrag=null;});
- coverCanvas.addEventListener("keydown",e=>{if(!coverSelection)return;const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!delta)return;e.preventDefault();coverSelection.x+=delta[0]*(e.shiftKey?20:5);coverSelection.y+=delta[1]*(e.shiftKey?20:5);drawCover();});
+ coverCanvas.addEventListener("keydown",e=>{if(coverEditing||coverSaving||!coverSelection)return;const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!delta)return;e.preventDefault();coverSelection.x+=delta[0]*(e.shiftKey?20:5);coverSelection.y+=delta[1]*(e.shiftKey?20:5);drawCover();});
  coverSave.addEventListener("click",async()=>{
-  if(!coverSource||!coverSelection||coverSaving||isAvatarBusy())return;coverSaving=true;coverSave.disabled=coverStep.disabled=coverClose.disabled=true;coverNote("");
+  if(!coverSource||!coverSelection||coverSaving||coverEditing||isAvatarBusy())return;coverSaving=true;coverEffects.disabled=coverSave.disabled=coverStep.disabled=coverClose.disabled=true;coverNote("");
   try{const rect=readCoverRect();
    const file=await encodeProfileCrop(coverSource,rect,2000,580,"profile-cover",coverSourceMime);
    if(!await uploadImage(file,"cover",coverSourceFile))return;
    coverDialog.close();coverRelease();status(t("Обкладинку профілю змінено.","Profile cover updated."));
   }catch(_){coverNote(t("Не вдалося зберегти обкладинку. Спробуйте ще раз.","Could not save cover. Try again."));}
-  finally{coverSaving=false;coverSave.disabled=coverStep.disabled=coverClose.disabled=false;}
+  finally{coverSaving=false;coverEffects.disabled=coverSave.disabled=coverStep.disabled=coverClose.disabled=false;}
  });
- return Object.freeze({start:startCoverCrop,busy:()=>coverLoading||coverSaving||coverDialog.open});
+ return Object.freeze({start:startCoverCrop,busy:()=>coverLoading||coverSaving||coverEditing||coverDialog.open});
 
 }
 window.VATRA_PROFILE_COVER_EDITOR=Object.freeze({mount});

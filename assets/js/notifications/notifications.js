@@ -1003,7 +1003,7 @@ async function pageBoot(){
    el.textContent=t(el.dataset.socialUk,el.dataset.socialEn);
   const displayName=String(user.user_metadata?.first_name||user.user_metadata?.full_name||"VATRA").trim();
   const avatar=pick("#feed-header-avatar");
-  window.VATRA_AVATAR?.setHeader({email:user.email,name:displayName.split(/\s+/)[0].slice(0,28),fullName:([user.user_metadata?.first_name,user.user_metadata?.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim()).join(" ")||String(user.user_metadata?.full_name||"").trim()),
+  window.VATRA_AVATAR?.setHeader({client:clientRef,email:user.email,name:displayName.split(/\s+/)[0].slice(0,28),fullName:([user.user_metadata?.first_name,user.user_metadata?.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim()).join(" ")||String(user.user_metadata?.full_name||"").trim()),
    initials:displayName.slice(0,1).toLocaleUpperCase(),id});
   if(avatar)window.VATRA_AVATAR?.applyRemembered(avatar,user.email);
   const headerId=pick("#feed-header-id");if(headerId)headerId.textContent="VATRA ID "+id;

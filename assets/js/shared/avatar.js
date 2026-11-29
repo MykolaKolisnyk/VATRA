@@ -218,7 +218,7 @@ function storyState(client){
  };
  client.auth.onAuthStateChange((event,session)=>{
   const viewer=String(session?.user?.id||"");
-  if(event==="INITIAL_SESSION"&&state.viewer===null){state.viewer=viewer;if(!viewer)clear();return;}
+  if(state.viewer===null&&(event==="INITIAL_SESSION"||event==="SIGNED_IN")){state.viewer=viewer;if(!viewer)clear();else scheduleStories(client,state);return;}
   if(viewer&&viewer===state.viewer&&(event==="SIGNED_IN"||event==="TOKEN_REFRESHED"))return;
   state.viewer=viewer;clear();
  });
@@ -232,19 +232,19 @@ function storyState(client){
 }
 function paintStories(state,now){
  for(const [node,id] of state.nodes){
-  if(!node.isConnected){state.nodes.delete(node);continue;}
+  if(!node.isConnected){node.classList.remove("vatra-avatar-story-ring");state.nodes.delete(node);continue;}
   const row=state.rows.get(id);
   const unavailable=["blocked","deleted","not-found"].includes(node.dataset.vatraAvatarState);
   node.classList.toggle("vatra-avatar-story-ring",!unavailable&&!!row&&row.until>now&&row.refresh>now);
  }
 }
 function scheduleStories(client,state){
- if(state.scheduled||state.suspended||document.hidden||state.viewer==="")return;
+ if(state.scheduled||state.suspended||document.hidden||!state.viewer)return;
  state.scheduled=true;
  queueMicrotask(()=>{state.scheduled=false;void refreshStories(client,state);});
 }
 async function refreshStories(client,state){
- if(state.suspended||document.hidden||state.viewer==="")return;
+ if(state.suspended||document.hidden||!state.viewer)return;
  clearTimeout(state.timer);state.timer=null;
  const now=Date.now(),generation=state.generation;
  paintStories(state,now);
@@ -271,6 +271,7 @@ async function refreshStories(client,state){
  };
  for(let i=0;i<missing.length;i+=STORY_BATCH_SIZE){
   if(state.generation!==generation||state.suspended)break;
+  if(document.hidden){for(const id of missing.slice(i))state.pending.delete(id);break;}
   await work(missing.slice(i,i+STORY_BATCH_SIZE));
  }
  if(state.generation!==generation||state.suspended||document.hidden)return;

@@ -14,11 +14,14 @@ const node=()=>({dataset:{},isConnected:true,classes:new Set(),classList:null});
 function el(){const n=node();n.classList={remove(k){n.classes.delete(k);},toggle(k,on){if(on)n.classes.add(k);else n.classes.delete(k);}};return n;}
 const a=el(),b=el(),c=el(),ring="vatra-avatar-story-ring",tick=()=>new Promise(resolve=>setImmediate(resolve));
 env.track(client,a,"42");env.track(client,b,"42");env.track(client,c,"43");
+await tick();assert.equal(requests.length,0,"No query before authenticated session");
+listeners[0]("INITIAL_SESSION",{user:{id:"viewer"}});
 await tick();assert.equal(requests.length,1);assert.deepEqual(requests[0].ids,["42","43"]);
 requests[0].resolve({data:[{author_vatra_id:42,expires_at:new Date(now+1000).toISOString()},{author_vatra_id:99,expires_at:new Date(now+10000).toISOString()}],error:null});
 await tick();assert.ok(a.classes.has(ring)&&b.classes.has(ring));assert.ok(!c.classes.has(ring));
 const d=el();env.track(client,d,"42");await tick();assert.equal(requests.length,1);assert.ok(d.classes.has(ring));
-now+=1001;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();}await tick();assert.ok(!a.classes.has(ring)&&!d.classes.has(ring));
+b.isConnected=false;
+now+=1001;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();}await tick();assert.ok(!a.classes.has(ring)&&!b.classes.has(ring)&&!d.classes.has(ring));
 const e=el();env.track(client,e,"44");await tick();assert.equal(requests.length,2);
 listeners[0]("SIGNED_OUT",null);requests[1].resolve({data:[{author_vatra_id:44,expires_at:new Date(now+10000).toISOString()}]});await tick();
 assert.ok(!e.classes.has(ring));assert.equal(timers.size,0);
