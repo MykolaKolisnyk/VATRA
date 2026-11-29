@@ -453,8 +453,8 @@ body.profile-page .ui-vatra-album-comments-dialog-001 .vatra-media-empty-unified
 body.profile-page .ui-vatra-album-comments-dialog-001 .vatra-media-empty-icon-unified-001{display:block;flex:none;width:46px;height:46px;color:#96a7be}
 body.profile-page .ui-vatra-album-comments-dialog-001 .vatra-album-comments-empty-text-001{margin:0;font:inherit;color:inherit}
 
-body.profile-page :is(.vatra-album-viewer-download-001,.vatra-album-viewer-original-001){border:0;background:transparent;color:#e7eaf1;padding:8px;cursor:pointer;font:650 12px Onest,system-ui,sans-serif;white-space:nowrap;border-radius:7px}
-body.profile-page :is(.vatra-album-viewer-download-001,.vatra-album-viewer-original-001):hover{background:#ffffff1b;color:#fff}
+body.profile-page :is(.vatra-album-viewer-download-001,.vatra-album-viewer-report-001,.vatra-album-viewer-original-001){border:0;background:transparent;color:#e7eaf1;padding:8px;cursor:pointer;font:650 12px Onest,system-ui,sans-serif;white-space:nowrap;border-radius:7px}
+body.profile-page :is(.vatra-album-viewer-download-001,.vatra-album-viewer-report-001,.vatra-album-viewer-original-001):hover{background:#ffffff1b;color:#fff}
 body.profile-page .ui-vatra-album-viewer-bottom-001 > [hidden]{display:none!important}
 
 body.profile-page .ui-vatra-albums-form-001 :is(.vatra-select-trigger-vatra-album-visibility,.vatra-select-trigger-vatra-album-comments){box-sizing:border-box;width:100%;min-height:41px;padding:10px 32px 10px 12px;border:1px solid #dbe4f0;border-radius:10px;background-color:#fff;color:#304763;font:500 13px/1.5 Onest,system-ui,sans-serif}

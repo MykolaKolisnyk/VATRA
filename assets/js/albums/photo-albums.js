@@ -533,6 +533,11 @@
    }catch(_){tab.close();notify(t("Не вдалося відкрити фото.","Could not open photo."));}
    finally{originalBusy=false;}
   }
+  const photoReport=button("vatra-album-viewer-report-001",t("Поскаржитися","Report"),()=>{
+   const row=state.currentPhoto,generation=signatureGeneration;
+   if(isMine||!row||!photoDialog.open||photoViewerGeneration!==generation)return;
+   window.VATRA_POST_MEDIA?.openPhotoReport(client,{type:"album-photo",owner:targetId,viewer:ownId,albumId:row.album_id,photoId:row.id,path:row.media_path},{active:()=>photoDialog.open&&state.currentPhoto===row&&signatureGeneration===generation});
+  });photoReport.hidden=isMine||!validId(ownId);
   const photoOriginal=button("vatra-album-viewer-original-001",t("Відкрити оригінал","Open original"),()=>void openAlbumOriginal());
   const photoMore=make("details","ui-vatra-album-photo-menu-001");
   const photoMoreTrigger=make("summary","vatra-album-photo-menu-trigger-001",t("Більше","More"));
@@ -552,7 +557,7 @@
   photoComments.hidden=true;
   photoDelete.hidden=!isMine;photoActions.append(photoLike,photoActionShare,photoComments);
   photoShare.hidden=true;photoMore.hidden=!isMine;photoOriginal.hidden=isMine;
-  photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoMore,photoOriginal);
+  photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoReport,photoMore,photoOriginal);
   photoStage.append(photoClose,photoContent,photoBottom);
   const photoCaptionEditor=window.VATRA_POST_MEDIA.mediaDescription({kind:"album-photo",limit:300,translate:t,onSave:async caption=>{
    const row=state.currentPhoto;if(!isMine||!row)throw Error("Not permitted");
@@ -1166,6 +1171,7 @@
    const actions=make("div","ui-vatra-albums-detail-actions-001");
    const commentBtn=addIcon(button("vatra-albums-icon-button-001",t("Коментарі альбому","Album comments"),()=>void openComments(album,null)),"comments");
    actions.append(commentBtn);
+   if(!isMine&&validId(ownId))actions.append(button("vatra-albums-icon-button-001 vatra-album-report-001",t("Поскаржитися","Report"),()=>{const generation=signatureGeneration;window.VATRA_POST_MEDIA?.openPhotoReport(client,{type:"album",owner:targetId,viewer:ownId,albumId:album.id},{active:()=>section.isConnected&&state.selected===album.id&&generation===signatureGeneration});}));
    if(isMine){
     actions.append(addIcon(button("vatra-albums-icon-button-001",t("Редагувати","Edit"),()=>editAlbum(album)),"edit"),
      addIcon(button("vatra-albums-icon-button-001",t("Додати фотографії","Add photos"),()=>{state.uploadMode="album";uploadInput.click();}),"upload"),

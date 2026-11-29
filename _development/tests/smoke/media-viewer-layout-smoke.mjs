@@ -272,6 +272,21 @@ assert.ok(postMedia.includes('authorName.split(/\\s+/)[0]')&&postMedia.includes(
 }
 
 assert.ok(postMedia.includes("finish(image);"),"Ready photos and controls must not wait for asynchronous matte detection");
-assert.ok(albums.includes('photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoMore,photoOriginal)')&&albums.includes('photoMore.hidden=!isMine;photoOriginal.hidden=isMine')&&albums.includes('const url=await signedUrl(row.media_path)')&&albums.includes('signatureGeneration!==generation')&&postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&postMedia.includes('const href=await signed(client,"image",path)')&&postMedia.includes('state.version===version'),"Photo gallery original actions must use authorized signing and guard stale viewer state");
+assert.ok(albums.includes('photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoReport,photoMore,photoOriginal)')&&albums.includes('photoMore.hidden=!isMine;photoOriginal.hidden=isMine')&&albums.includes('const url=await signedUrl(row.media_path)')&&albums.includes('signatureGeneration!==generation')&&postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&postMedia.includes('const href=await signed(client,"image",path)')&&postMedia.includes('state.version===version'),"Photo gallery original actions must use authorized signing and guard stale viewer state");
 
 assert.ok(postMedia.includes("function configurePhotoFooter(")&&postMedia.includes("photoActionGeneration")&&postMedia.includes("sourceMenu&&kind!==\"image\"")&&postMedia.includes("VATRA_POST_INTERACTIONS.editPhoto"),"Photo viewer must have a dedicated owner menu, current-photo guard and actual editor handoff");
+
+{
+ const source=postMedia.slice(postMedia.indexOf(" function photoReportPayload("),postMedia.indexOf(" function openPhotoReport("));
+ const context={};runInNewContext('const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id||""));const name=(path,kind,id)=>path.startsWith(id+"/posts/")&&path.endsWith(".jpg");'+source+";globalThis.payload=photoReportPayload;",context);
+ const uuid="10000000-0000-0000-0000-000000000001",photoId="20000000-0000-0000-0000-000000000001",file="00000000-0000-4000-8000-000000000001.jpg";
+ const target={type:"post",owner:"101",viewer:"102",postId:uuid,path:"101/posts/"+file};
+ assert.equal(context.payload(target,"Spam").post_id,uuid);
+ assert.equal(context.payload({...target,viewer:"101"},"Spam"),null);
+ assert.equal(context.payload({...target,postId:"bad"},"Spam"),null);
+ const albumTarget={type:"album-photo",owner:"101",viewer:"102",albumId:uuid,photoId,path:"101/albums/"+uuid+"/"+file};
+ assert.equal(context.payload(albumTarget,"Spam").album_photo_id,photoId);
+ assert.equal(context.payload({...albumTarget,path:"102/albums/"+uuid+"/"+file},"Spam"),null);
+ assert.equal(context.payload({type:"album",owner:"101",viewer:"102",albumId:uuid},"Spam").category,"specific_album");
+ assert.ok(postMedia.includes('client.from("profile_reports").insert(payload)')&&postMedia.includes('vatra-post-media-report-001')&&albums.includes('vatra-album-viewer-report-001')&&albums.includes('vatra-album-report-001')&&albums.includes('type:"album-photo"'),"Every visitor photo viewer and album must use the real shared report form");
+}

@@ -699,8 +699,52 @@ let photoActionGeneration=0;
   photoActionGeneration++;
   mediaFooterActions?.querySelector(".vatra-post-media-photo-more-001")?.remove();
   mediaFooterActions?.querySelector(".vatra-post-media-original-001")?.remove();
+  mediaFooterActions?.querySelector(".vatra-post-media-report-001")?.remove();
   mediaFooterDelete.onclick=null;
  }
+
+ function photoReportPayload(target,reason,details=""){
+  const uuid=v=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+  const owner=String(target?.owner||""),viewer=String(target?.viewer||"");
+  if(!validId(owner)||!validId(viewer)||owner===viewer||!reason||typeof reason!=="string"||reason.length>200)return null;
+  const payload={target_vatra_id:owner,category:target.type==="album"?"specific_album":"specific_photo",reason,details:String(details).trim().slice(0,1500)};
+  if(target.type==="post"&&uuid(target.postId)&&name(target.path,"image",owner)){payload.post_id=target.postId;payload.photo_path=target.path;}
+  else if(target.type==="album-photo"&&uuid(target.albumId)&&uuid(target.photoId)&&typeof target.path==="string"&&target.path.startsWith(owner+"/albums/"+target.albumId+"/")&&/^[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/.test(target.path.split("/").pop())){payload.album_id=target.albumId;payload.album_photo_id=target.photoId;payload.photo_path=target.path;}
+  else if(target.type==="album"&&uuid(target.albumId))payload.album_id=target.albumId;
+  else return null;
+  return payload;
+ }
+ function openPhotoReport(client,target,{active=()=>true}={}){
+  const reasons=[["Спам","Spam"],["Образи або цькування","Harassment or bullying"],["Насильство чи жорстокість","Violence or gore"],["Відверте зображення","Nudity or sexual content"],["Порушення авторських прав","Copyright infringement"],["Шахрайство чи обман","Scam or fraud"],["Інша причина","Another reason"]];
+  if(!client||!active()||!photoReportPayload(target,reasons[0][0])||document.querySelector(".vatra-photo-report-dialog-001[open]"))return;
+  const create=(tag,cls,copy)=>{const e=document.createElement(tag);e.className=cls;if(copy!==undefined)e.textContent=copy;return e;};
+  const dialog=create("dialog","vatra-photo-report-dialog-001"),title=create("h2","vatra-photo-report-title-001",target.type==="album"?tr("Поскаржитися на альбом","Report album"):tr("Поскаржитися на фото","Report photo"));
+  title.id="vatra-photo-report-title";dialog.setAttribute("aria-labelledby",title.id);
+  const form=create("form","ui-vatra-photo-report-form-001"),fieldset=create("fieldset","ui-vatra-photo-report-reasons-001");
+  fieldset.append(create("legend","vatra-photo-report-legend-001",tr("Причина скарги","Report category")));
+  for(const [uk,en] of reasons){const label=create("label","ui-vatra-photo-report-choice-001"),radio=create("input","vatra-photo-report-radio-001");radio.type="radio";radio.name="reason";radio.value=uk;radio.required=true;label.append(radio,create("span","vatra-photo-report-reason-001",tr(uk,en)));fieldset.append(label);}
+  const label=create("label","vatra-photo-report-details-label-001",tr("Додаткова інформація (необов’язково)","Additional details (optional)")),details=create("textarea","vatra-photo-report-details-001");details.id="vatra-photo-report-details";label.htmlFor=details.id;details.maxLength=1500;details.rows=3;
+  const status=create("p","vatra-photo-report-status-001");status.setAttribute("role","status");
+  const actions=create("div","ui-vatra-photo-report-actions-001"),cancel=create("button","vatra-photo-report-cancel-001",tr("Скасувати","Cancel")),submit=create("button","vatra-photo-report-submit-001",tr("Надіслати скаргу","Submit report"));cancel.type="button";submit.type="submit";actions.append(cancel,submit);
+  form.append(fieldset,label,details,status,actions);dialog.append(title,form);document.body.append(dialog);let pending=false;
+  cancel.onclick=()=>{if(!pending)dialog.close();};
+  dialog.addEventListener("cancel",event=>{if(pending)event.preventDefault();});
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  form.addEventListener("submit",async event=>{
+   event.preventDefault();if(pending)return;
+   const payload=photoReportPayload(target,form.querySelector("input:checked")?.value,details.value);
+   if(!payload||!active()){status.textContent=tr("Не вдалося надіслати скаргу. Спробуйте ще раз.","Could not submit the report. Please retry.");return;}
+   pending=true;fieldset.disabled=details.disabled=cancel.disabled=submit.disabled=true;status.textContent="";
+   try{
+    const {error}=await client.from("profile_reports").insert(payload);
+    if(error)throw error;
+    dialog.close();window.VATRA_TOAST?.show?.(tr("Скаргу надіслано для перевірки. Дякуємо, що допомагаєте підтримувати безпеку VATRA.","Your report was submitted for review. Thank you for helping keep VATRA safe."),"success");
+   }catch(error){status.textContent=error?.code==="23505"?tr("Ви вже надсилали таку скаргу.","You've already sent this report."):tr("Не вдалося надіслати скаргу. Спробуйте ще раз.","Could not submit the report. Please retry.");}
+   finally{pending=false;fieldset.disabled=details.disabled=cancel.disabled=submit.disabled=false;}
+  });
+  dialog.showModal();
+ }
+
  function configurePhotoFooter(client,post,path,container,kind){
   clearPhotoFooter();
   const owner=String(container?.dataset.vatraMediaOwnerId||post?.author_vatra_id||"");
@@ -753,7 +797,13 @@ let photoActionGeneration=0;
     panel.append(edit);
    }
    original.classList.add("vatra-post-owner-action");panel.append(original);more.append(trigger,panel);mediaFooterActions.append(more);
-  }else mediaFooterActions.append(original);
+  }else{
+   const target={type:"post",owner,viewer,postId:post?.id,path};
+   if(post?.kind!=="group"&&container?.dataset.postKind!=="group"&&photoReportPayload(target,"Spam")){
+    const report=button("vatra-post-media-report-001",tr("Поскаржитися","Report"));report.onclick=()=>openPhotoReport(client,target,{active:current});mediaFooterActions.append(report);
+   }
+   mediaFooterActions.append(original);
+  }
   mediaFooterActions.prepend(mediaFooterDelete,mediaFooterDownload);
  }
  function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false,direction=0,photoPath=null){
@@ -1483,5 +1533,5 @@ let photoActionGeneration=0;
    }else{host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
   }catch(_){host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
  }
- window.VATRA_POST_MEDIA={mediaDescription,beginPhotoSlide,clearPhotoSlide,watchPhotoViewer,bindPicker,bindGalleryPicker,validateGallery,upload,uploadClip,clipPathValid,uploadGallery,removeGallery,uploadStory,remove,mount,clearStory,openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory,linkifyHashtags,collapsibleBody,signed};
+ window.VATRA_POST_MEDIA={openPhotoReport,photoReportPayload,mediaDescription,beginPhotoSlide,clearPhotoSlide,watchPhotoViewer,bindPicker,bindGalleryPicker,validateGallery,upload,uploadClip,clipPathValid,uploadGallery,removeGallery,uploadStory,remove,mount,clearStory,openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory,linkifyHashtags,collapsibleBody,signed};
 })();

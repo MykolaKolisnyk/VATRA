@@ -67,3 +67,32 @@ do $$ begin
  if (select count(*) from public.profile_reports)<>3 then raise exception 'Unexpected report count';end if;
  if not exists(select 1 from public.profile_reports where post_id='10000000-0000-0000-0000-000000000001') then raise exception 'Moderation reference lost';end if;
 end $$;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+insert into public.profile_reports(target_vatra_id,category,reason,album_id) values (101,'specific_album','Spam','20000000-0000-0000-0000-000000000001');
+insert into public.profile_reports(target_vatra_id,category,reason,album_id,album_photo_id,photo_path) values
+ (101,'specific_photo','Spam','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','101/albums/20000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000001.jpg'),
+ (101,'specific_photo','Spam','20000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000003','101/albums/20000000-0000-0000-0000-000000000003/00000000-0000-4000-8000-000000000003.jpg');
+do $$ declare aid uuid; begin
+ for aid in select unnest(array['20000000-0000-0000-0000-000000000002'::uuid,'20000000-0000-0000-0000-000000000003'::uuid]) loop
+  begin
+   insert into public.profile_reports(target_vatra_id,category,reason,album_id) values(101,'specific_album','Denied',aid);
+   raise exception 'Private or personal album report accepted';
+  exception when insufficient_privilege then null;end;
+ end loop;
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,album_id,album_photo_id,photo_path) values(101,'specific_photo','Denied','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000002','101/albums/20000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000002.jpg');
+  raise exception 'Archived photo accepted';
+ exception when insufficient_privilege then null;end;
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,album_id,album_photo_id,photo_path) values(101,'specific_photo','Forged','20000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','101/albums/20000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000099.jpg');
+  raise exception 'Forged path accepted';
+ exception when insufficient_privilege then null;end;
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,album_id) values(101,'specific_album','Spam','20000000-0000-0000-0000-000000000001');
+  raise exception 'Duplicate album report accepted';
+ exception when unique_violation then null;end;
+end $$;
+reset role;
+do $$ begin if (select count(*) from public.profile_reports)<>6 then raise exception 'Unexpected final report count';end if;end $$;

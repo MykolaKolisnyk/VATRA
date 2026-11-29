@@ -3609,3 +3609,20 @@ body.feed-page .ui-vatra-account-panel-avatar-001.vatra-avatar-story-ring{outlin
 body.feed-page .vatra-friends-portrait.vatra-avatar-story-ring:not(:focus-visible){outline-width:3px}
 body.feed-page .vatra-comment-avatar.vatra-avatar-story-ring:not(:focus-visible){outline-width:1.5px}
 body.feed-page .profile-friend-portrait.vatra-avatar-story-ring{outline-width:2px}
+
+.vatra-photo-report-dialog-001{box-sizing:border-box;width:min(460px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #dce5f2;border-radius:16px;padding:22px;background:#fff;color:#243650;font:14px/1.5 Onest,system-ui,sans-serif}
+.vatra-photo-report-dialog-001::backdrop{background:#10172699}
+.vatra-photo-report-title-001{margin:0 0 14px;font-size:20px}
+.ui-vatra-photo-report-form-001,.ui-vatra-photo-report-reasons-001{display:grid;gap:9px}
+.ui-vatra-photo-report-reasons-001{margin:0;padding:0;border:0}
+.vatra-photo-report-legend-001{font-weight:650;margin-bottom:8px}
+.ui-vatra-photo-report-choice-001{display:flex;align-items:center;gap:9px;cursor:pointer}
+.vatra-photo-report-details-001{box-sizing:border-box;width:100%;border:1px solid #dce5f2;border-radius:9px;padding:9px;font:inherit;resize:vertical}
+.vatra-photo-report-status-001{margin:0;color:#b33b51}
+.vatra-photo-report-status-001:empty{display:none}
+.ui-vatra-photo-report-actions-001{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.vatra-photo-report-cancel-001,.vatra-photo-report-submit-001{min-height:40px;padding:8px 15px;border:0;border-radius:9px;font:650 14px Onest,system-ui,sans-serif;cursor:pointer}
+.vatra-photo-report-cancel-001{background:#edf2f9;color:#365888}
+.vatra-photo-report-submit-001{background:#2861d8;color:#fff}
+.vatra-photo-report-dialog-001 :is(button,input,textarea):focus-visible{outline:2px solid #7298dc;outline-offset:2px}
+.vatra-photo-report-dialog-001 button:disabled{opacity:.6;cursor:default}
