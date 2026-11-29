@@ -64,7 +64,7 @@ assert.ok(
 assert.ok(
  postMedia.includes('ui-vatra-post-media-footer-001')&&
  postMedia.includes('restoreOwnerMenu?.()')&&
- postMedia.includes('tr("Фото з публікації","Photo from a post")')&&
+ postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&
  postInteractions.includes('optionsPanel.prepend(saved)')&&
  postInteractions.includes('row.append(like,commentsButton,share);shell.append(row)')&&
  !postInteractions.includes('row.append(like,commentsButton,share,saved)')&&
@@ -135,7 +135,7 @@ assert.ok(
  postCss.includes("min-height:68px;")&&
  postCss.includes("grid-template-columns:32px minmax(0,1fr)!important")&&
  postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-001,.ui-profile-photo-footer-001){")&&
- postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-actions-001 > button,.ui-profile-photo-footer-actions-001 button,.ui-profile-photo-footer-actions-001 a){")&&
+ postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-actions-001 > button,.ui-vatra-post-media-footer-actions-001 > a,.ui-profile-photo-footer-actions-001 button,.ui-profile-photo-footer-actions-001 a){")&&
  postCss.includes("body.feed-page :is(.ui-vatra-post-media-side-001 .vatra-post-comment-list,.profile-avatar-engagement .profile-photo-comments){")&&
  !profileCss.includes("body.profile-page .profile-photo-info{")&&
  !profileCss.includes("body.profile-page .profile-photo-actions{")&&
@@ -272,4 +272,6 @@ assert.ok(postMedia.includes('authorName.split(/\\s+/)[0]')&&postMedia.includes(
 }
 
 assert.ok(postMedia.includes("finish(image);"),"Ready photos and controls must not wait for asynchronous matte detection");
-assert.ok(albums.includes('photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoMore,photoOriginal)')&&albums.includes('photoMore.hidden=!isMine;photoOriginal.hidden=isMine')&&albums.includes('const url=await signedUrl(row.media_path)')&&albums.includes('signatureGeneration!==generation')&&postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&postMedia.includes('const href=await signed(client,"image",item.media_path)')&&postMedia.includes('state.version!==version'),"Photo gallery original actions must use authorized signing and guard stale viewer state");
+assert.ok(albums.includes('photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoMore,photoOriginal)')&&albums.includes('photoMore.hidden=!isMine;photoOriginal.hidden=isMine')&&albums.includes('const url=await signedUrl(row.media_path)')&&albums.includes('signatureGeneration!==generation')&&postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&postMedia.includes('const href=await signed(client,"image",path)')&&postMedia.includes('state.version===version'),"Photo gallery original actions must use authorized signing and guard stale viewer state");
+
+assert.ok(postMedia.includes("function configurePhotoFooter(")&&postMedia.includes("photoActionGeneration")&&postMedia.includes("sourceMenu&&kind!==\"image\"")&&postMedia.includes("VATRA_POST_INTERACTIONS.editPhoto"),"Photo viewer must have a dedicated owner menu, current-photo guard and actual editor handoff");

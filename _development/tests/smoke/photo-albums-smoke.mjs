@@ -130,7 +130,13 @@ assert.ok(
  script.includes('commentsList.prepend(pending)')&&
  script.includes('commentsList.prepend(commentRow')===false&&
  script.includes('const PAGE_SIZE=18,FEATURED_LIMIT=12')&&
- gallery.includes("openPostPhoto(client,post,item,{ownId,userId,items:photoEntries,removePhoto,hasMore:()=>hasMore,loadMore:()=>load(true)})")&&
+ gallery.includes("openPostPhoto(client,post,item,{ownId,userId,items:photoEntries,removePost:post=>document.dispatchEvent")&&
+ gallery.includes('new CustomEvent("vatra:delete-whole-photo-post",{detail:{post_id:post.id}})')&&
+ gallery.includes("hasMore:()=>hasMore,loadMore:()=>load(true)")&&
+ media.includes("mediaFooterDelete.onclick=()=>settings.removePost(post)")&&
+ script.includes('document.addEventListener("vatra:delete-whole-photo-post"')&&
+ script.includes('if(isMine)void deleteWholePhotoPost(event.detail?.post_id)')&&
+ script.includes('client.from("feed_posts").delete().eq("id",id).eq("author_vatra_id",ownId)')&&
  profile.includes("window.VATRA_OPEN_PROFILE_AVATAR=path=>")&&
  media.includes("openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory"),
  "Source-aware photographs, direct uploads, per-photo interactions and incremental loading must remain intact"
@@ -340,3 +346,5 @@ console.log("VATRA album viewer: icon-only like and standalone empty comments si
  assert.ok(script.includes("async function refreshPhotoLists(){\n   endSelection();await loadAlbums();"),"Media mutations must refresh album summaries");
 }
 console.log("VATRA albums: no virtual avatar album, latest active album cover and stable lazy target verified.");
+
+assert.ok(script.includes('state.uploadMode="personal-edit"')&&script.includes('state.uploadMode="album-edit"')&&script.includes('await window.VATRA_FEATURES.load("photo-editor")')&&script.includes('if(!edited||!active())return;')&&script.indexOf('files=editedFiles;')<script.indexOf('const progressRows=showUploadBatch(files);')&&script.includes('generation===signatureGeneration')&&css.includes('.vatra-albums-edit-upload[hidden]'),"Edited album uploads must preserve fast upload, cancel before storage writes, enforce the session boundary and keep an individual button style");

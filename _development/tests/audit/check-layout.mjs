@@ -2403,7 +2403,10 @@ assert.ok(profileScript.includes('const originalPath=originalExt?')&&
  "Profile media keeps full originals separate from selected avatar and 2000x580 cover thumbnails");
 assert.ok(memberProfileMarkup.includes('id="profile-avatar-story-delete"')&&
  profileScript.includes('client.from("stories").delete()')&&
- profileScript.includes('deleteStoryButton.hidden=!hasStory||!isMine||!activeStory?.id;')&&
+ profileScript.includes('deleteStoryButton.hidden=true;')&&
+ profileScript.includes('storyMenu.hidden=storyViewerDelete.hidden=!canEdit||!activeStory.id;')&&
+ profileScript.includes('if(!canEdit||!activeStory?.id||deleteStoryButton.disabled)return;')&&
+ profileScript.includes('.eq("id",removingId).eq("author_vatra_id",ownId).select("id")')&&
  !profileScript.includes('remove([previous])')&&
  !sharedCss.includes('border-radius:0 14px 14px 14px'),
  "Only the owner deletes a story; previous profile photos are preserved");
@@ -2633,7 +2636,7 @@ assert.ok(landing.includes('class="vatra-home-link-08"')&&
 // Persistent regression: no duplicate stylesheet variants, and saved-login
 // navigation occupies the top action row rather than a trailing form row.
 const cssFiles=await assetFiles("assets/css",".css");
-assert.deepEqual(cssFiles.sort(),["albums/photo-albums.css","clips/clips.css","communities/communities.css","create-account/create-account.css","errors/maintenance.css","errors/not-found.css","errors/offline.css","feed/feed.css","friends/friends.css","gifts/gifts.css","legal/legal.css","log-in/log-in.css","marketplace/marketplace.css","media/vatra-player.css","onboarding/onboarding.css","posts/link-preview.css","posts/post-composer.css","profile/profile.css","recovery/recovery.css","settings/settings.css","shared/base.css","shared/core.css","shared/external-links.css","shared/form-select.css","shared/guest-view.css","stories/story-editor.css","stories/story-viewer.css","verify/verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
+assert.deepEqual(cssFiles.sort(),["albums/photo-albums.css","clips/clips.css","communities/communities.css","create-account/create-account.css","errors/maintenance.css","errors/not-found.css","errors/offline.css","feed/feed.css","friends/friends.css","gifts/gifts.css","legal/legal.css","log-in/log-in.css","marketplace/marketplace.css","media/vatra-player.css","onboarding/onboarding.css","posts/link-preview.css","posts/post-composer.css","profile/photo-editor.css","profile/profile.css","recovery/recovery.css","settings/settings.css","shared/base.css","shared/core.css","shared/external-links.css","shared/form-select.css","shared/guest-view.css","stories/story-editor.css","stories/story-viewer.css","verify/verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
 const javascriptFiles=await assetFiles("assets/js",".js");
 assert.ok(!javascriptFiles.includes("create-menu.js")&&!cssFiles.includes("create-menu.css"),"Create menu must be integrated into feed assets");
 for(const route of ["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"]){const markup=await read(route+".html");assert.ok(!markup.includes("assets/js/create-menu.js")&&!markup.includes("assets/css/create-menu.css"),route+" must not request deleted standalone menu assets");}

@@ -73,7 +73,7 @@ function mount({client,targetId,ownId,userId,q,node,t,home}){
         if(trigger.classList.contains("vatra-feed-post-media-open-001")&&!trigger.querySelector("img"))return;
         event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
         if(tile.closest(".vatra-album-selection-active-001")){tile.querySelector("[data-vatra-select-photo]")?.click();return;}
-        void window.VATRA_POST_MEDIA?.openPostPhoto(client,post,item,{ownId,userId,items:photoEntries,removePhoto,hasMore:()=>hasMore,loadMore:()=>load(true)});
+        void window.VATRA_POST_MEDIA?.openPostPhoto(client,post,item,{ownId,userId,items:photoEntries,removePost:post=>document.dispatchEvent(new CustomEvent("vatra:delete-whole-photo-post",{detail:{post_id:post.id}})),hasMore:()=>hasMore,loadMore:()=>load(true)});
        },true);
       }
       if(settings.clip){
