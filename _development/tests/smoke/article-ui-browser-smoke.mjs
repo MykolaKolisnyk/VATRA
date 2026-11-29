@@ -83,5 +83,23 @@ try{
  assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).comments_enabled),false);
  await page.evaluate(()=>workspace.dispose());
  assert.equal(await page.locator(".vatra-article-workspace").count(),0);
+ await page.evaluate(id=>{
+  window.readerRequests=0;window.readerSignal=null;window.readerResolve=null;
+  window.VATRA_ARTICLE_PERSISTENCE={loadPublished(client,postId,{signal}){readerRequests++;readerSignal=signal;if(readerRequests===1)return Promise.reject(Error("Offline"));return new Promise(resolve=>{readerResolve=resolve;});}};
+  window.closeReader=VATRA_ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});
+ },id);
+ await page.locator(".vatra-article-draft-retry").waitFor({state:"visible"});
+ await page.locator(".vatra-article-draft-retry").click();
+ await page.waitForFunction(()=>readerRequests===2&&readerResolve!==null);
+ await page.evaluate(id=>readerResolve({postId:id,owner:"42",article:{title:"Published article",blocks:[{type:"paragraph",text:"Full article body"}],cover:null,visibility:"friends",comments_enabled:false}}),id);
+ await page.locator(".vatra-article-reader-title").waitFor();
+ assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"Published article");
+ assert.equal(await page.locator(".vatra-article-reader-paragraph").textContent(),"Full article body");
+ assert.equal(await page.locator(".vatra-article-comments-toggle").count(),0);
+ await page.evaluate(id=>{closeReader();closeReader=VATRA_ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});},id);
+ await page.waitForFunction(()=>readerRequests===3);
+ await page.evaluate(()=>{closeReader();readerResolve(null);});
+ assert.equal(await page.evaluate(()=>readerSignal.aborted),true);
+ assert.equal(await page.locator("#app > *").count(),0);
  console.log("VATRA article UI: workspace, save-before-leave, failed save retention, conversion and disposal passed.");
 }finally{await browser.close();}
