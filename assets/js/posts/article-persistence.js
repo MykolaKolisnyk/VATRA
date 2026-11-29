@@ -60,5 +60,19 @@ async function list(client,userId,{limit=30,offset=0}={}){
  const {data,error}=await client.from("article_drafts").select(summaryFields).eq("user_id",userId).order("updated_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+limit-1);
  if(error)throw error;return data||[];
 }
-window.VATRA_ARTICLE_PERSISTENCE=Object.freeze({create,list});
+async function loadPublished(client,postId,{signal}={}){
+ const m=window.VATRA_ARTICLE_MODEL;
+ if(!m||!client||typeof postId!=="string"||!uuid.test(postId))throw Error("article-id");
+ const id=postId.toLowerCase();
+ let query=client.from("articles").select("post_id,title,blocks,parent:feed_posts!inner(id,author_vatra_id,visibility,comments_enabled)").eq("post_id",id);
+ if(signal)query=query.abortSignal(signal);
+ const {data,error}=await query.maybeSingle();
+ if(error)throw error;
+ if(!data||data.post_id!==id||data.parent?.id!==id)return null;
+ const owner=data.parent.author_vatra_id;
+ if(typeof owner!=="string"&&!Number.isSafeInteger(owner))throw Error("article-owner");
+ const article=m.normalize({title:data.title,blocks:data.blocks,cover:null,visibility:data.parent.visibility,comments_enabled:data.parent.comments_enabled},String(owner),{publish:true});
+ return {postId:id,owner:String(owner),article};
+}
+window.VATRA_ARTICLE_PERSISTENCE=Object.freeze({create,list,loadPublished});
 })();
