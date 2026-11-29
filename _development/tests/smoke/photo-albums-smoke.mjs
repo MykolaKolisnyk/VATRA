@@ -398,3 +398,19 @@ console.log("VATRA album confirmations: duplicate rejection, external close, acc
  assert.equal(signal,controller.signal);assert.equal(controller.signal.aborted,true);
 }
 console.log("VATRA album viewer: outside click, Escape, close and timed query cancellation passed.");
+
+{
+ const start=gallery.indexOf("async function archivePhotoPost("),end=gallery.indexOf("function mount(",start);
+ assert.ok(start>=0&&end>start);
+ const env={};runInNewContext(gallery.slice(start,end)+"\nglobalThis.archive=archivePhotoPost;",env);
+ const calls=[];const id="00000000-0000-4000-8000-000000000001";
+ const query={update(value){calls.push(["update",value]);return this;},eq(...args){calls.push(["eq",...args]);return this;},is(...args){calls.push(["is",...args]);return this;},select(...args){calls.push(["select",...args]);return this;},async maybeSingle(){return {data:{id},error:null};}};
+ const client={from(table){calls.push(["from",table]);return query;}};
+ assert.equal(await env.archive(client,{id,author_vatra_id:2},1),false);
+ assert.equal(calls.length,0,"Never archive another user's post");
+ assert.equal(await env.archive(client,{id:"invalid",author_vatra_id:1},1),false);
+ assert.equal(await env.archive(client,{id,author_vatra_id:1},1),true);
+ assert.equal(calls[0][1],"feed_posts");assert.equal(calls[1][1].pinned_at,null);assert.ok(Number.isFinite(Date.parse(calls[1][1].archived_at)));
+ assert.deepEqual(calls.slice(2),[["eq","id",id],["eq","author_vatra_id",1],["is","archived_at",null],["select","id"]]);
+ assert.ok(gallery.includes('action("Архівувати","Archive",()=>archiveFromPhoto(post))')&&script.includes('client.from("album_photos").update({archived_at:restore?null:new Date().toISOString()})'),"Post photo archives its source post; album photo uses photo archive");
+}

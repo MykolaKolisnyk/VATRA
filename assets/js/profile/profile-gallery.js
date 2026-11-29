@@ -1,7 +1,24 @@
 (()=>{
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
+async function archivePhotoPost(client,post,ownId){
+ const owner=String(ownId||"");
+ if(!/^[1-9][0-9]{0,18}$/.test(owner)||String(post?.author_vatra_id)!==owner||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(post?.id||"")))return false;
+ const {data,error}=await client.from("feed_posts").update({archived_at:new Date().toISOString(),pinned_at:null})
+  .eq("id",post.id).eq("author_vatra_id",ownId).is("archived_at",null).select("id").maybeSingle();
+ return !error&&data?.id===post.id;
+}
 function mount({client,targetId,ownId,userId,q,node,t,home}){
+ const archivingPosts=new Set();
+ async function archiveFromPhoto(post){
+  if(String(targetId)!==String(ownId)||archivingPosts.has(post.id))return;
+  archivingPosts.add(post.id);
+  try{
+   if(!await archivePhotoPost(client,post,ownId))throw Error("Archive failed");
+   window.dispatchEvent(new Event("vatra:profile-media-changed"));
+  }catch(_){window.VATRA_TOAST?.show?.(t("Не вдалося архівувати публікацію.","Could not archive post."),"error");}
+  finally{archivingPosts.delete(post.id);}
+ }
  for(const settings of [
   {kind:"image",tab:"#profile-tab-photos",list:"#profile-photo-gallery",empty:"#profile-photos-empty",more:"#profile-photos-more"},
   {kind:"video",tab:"#profile-tab-videos",list:"#profile-video-gallery",empty:"#profile-videos-empty",more:"#profile-videos-more"},
@@ -56,11 +73,9 @@ function mount({client,targetId,ownId,userId,q,node,t,home}){
         const details=node("details","ui-vatra-album-tile-menu-001"),trigger=node("summary","vatra-album-tile-menu-trigger-001","•••"),menu=node("div","ui-vatra-album-tile-menu-items-001");
         trigger.setAttribute("aria-label",t("Дії з фотографією","Photo actions"));
         const dots=window.VATRA_POST_MEDIA?.photoMenuIcon("dots");if(dots)trigger.replaceChildren(dots);
-        const action=(uk,en,handler)=>{const key={"Download":"download","Go to post":"post","Make profile photo":"avatar","Select multiple":"select","Delete":"trash"}[en];const button=node("button",key==="trash"?"vatra-album-photo-menu-danger-001":"vatra-album-photo-menu-item-001");button.type="button";const label=node("span","vatra-photo-menu-label-001",t(uk,en));const icon=window.VATRA_POST_MEDIA?.photoMenuIcon(key);if(icon)button.append(icon);button.append(label);button.onclick=()=>{details.open=false;void handler();};menu.append(button);};
-        action("Завантажити","Download",async()=>{try{const {data,error}=await client.storage.from("post-images").download(item.media_path);if(error||!data)throw Error("Unavailable");const url=URL.createObjectURL(data),link=node("a","vatra-album-download-link-001");link.href=url;link.download=item.media_path.split("/").pop();document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),20000);}catch(_){window.VATRA_TOAST?.show?.(t("Не вдалося завантажити фотографію.","Could not download photo."),"error");}});
-        action("Перейти до публікації","Go to post",()=>location.assign(new URL("id"+targetId+"?post="+encodeURIComponent(post.id),home)));
-        action("Зробити фотографією профілю","Make profile photo",async()=>{try{const {data,error}=await client.storage.from("post-images").download(item.media_path);if(error||!data)throw Error("Unavailable");await window.VATRA_USE_PHOTO_AS_AVATAR?.(data);}catch(_){window.VATRA_TOAST?.show?.(t("Не вдалося відкрити фото.","Could not open photo."),"error");}});
-        action("Вибрати декілька","Select multiple",selectPhoto);
+        const action=(uk,en,handler)=>{const key={"Download":"download","Go to post":"post","Make profile photo":"avatar","Select":"select","Archive":"archive","Delete":"trash"}[en];const button=node("button",key==="trash"?"vatra-album-photo-menu-danger-001":"vatra-album-photo-menu-item-001");button.type="button";const label=node("span","vatra-photo-menu-label-001",t(uk,en));const icon=window.VATRA_POST_MEDIA?.photoMenuIcon(key);if(icon)button.append(icon);button.append(label);button.onclick=()=>{details.open=false;void handler();};menu.append(button);};
+        action("Вибрати","Select",selectPhoto);
+        action("Архівувати","Archive",()=>archiveFromPhoto(post));
         action("Видалити","Delete",()=>removePhoto(post,item));
         details.append(trigger,menu);tile.append(details);
         window.VATRA_POST_MEDIA?.bindPhotoTileMenu?.(details,trigger);
