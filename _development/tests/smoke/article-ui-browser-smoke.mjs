@@ -101,5 +101,19 @@ try{
  await page.evaluate(()=>{closeReader();readerResolve(null);});
  assert.equal(await page.evaluate(()=>readerSignal.aborted),true);
  assert.equal(await page.locator("#app > *").count(),0);
+ await page.evaluate(id=>{
+  const root="https://example.com/VATRA/",app=document.querySelector("#app"),options={client:{},root};
+  for(const url of ["https://evil.example/VATRA/article","feed","article?id=invalid","article?id="+id+"&id="+id]){
+   let rejected=false;try{VATRA_ARTICLE_UI.mountRoute(app,{...options,url});}catch(_){rejected=true;}
+   if(!rejected)throw Error("Invalid route accepted");
+  }
+  window.routeDispose=VATRA_ARTICLE_UI.mountRoute(app,{...options,url:"article?id="+id});
+ },id);
+ await page.waitForFunction(()=>readerRequests===4);
+ await page.evaluate(id=>readerResolve({postId:id,owner:"42",article:{title:"Route article",blocks:[{type:"paragraph",text:"Route content"}],cover:null,visibility:"public",comments_enabled:false}}),id);
+ await page.locator(".vatra-article-reader-title").waitFor();
+ assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"Route article");
+ await page.evaluate(()=>routeDispose());
+ assert.equal(await page.locator("#app > *").count(),0);
  console.log("VATRA article UI: workspace, save-before-leave, failed save retention, conversion and disposal passed.");
 }finally{await browser.close();}
