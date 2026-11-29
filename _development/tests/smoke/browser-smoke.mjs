@@ -3193,6 +3193,12 @@ try{
       return {data:former?[{id:former.id}]:[],error:null};}
     }),
     insert:async item=>{
+     if(window.__feedStoryBatchTest){
+      const batch=window.__feedStoryBatchTest;
+      batch.attempts++;
+      if(batch.attempts===2)return {error:{message:"Mock story insert failure"}};
+      batch.saved.push(item.media_path);
+     }
      window.__feedMockStory={...item,id:"00000000-0000-4000-8000-000000000002",
       expires_at:"2099-12-31T23:59:59Z"};
      return {error:null};
@@ -4839,6 +4845,24 @@ try{
    "Image-only story must persist media metadata");
   assert.equal(await feedProbe.evaluate(()=>window.__feedMockStory?.body),"",
    "Story captions are optional when media exists");
+  // A rejected second insert must leave only that draft available for retry.
+  await feedProbe.evaluate(()=>{window.__feedStoryBatchTest={attempts:0,saved:[],removalsBefore:window.__feedMockMediaRemovals};});
+  await openStoryComposer();
+  await feedProbe.locator("#feed-story-media").setInputFiles([
+   {name:"batch-first.png",mimeType:"image/png",buffer:onePixelPng},
+   {name:"batch-second.png",mimeType:"image/png",buffer:onePixelPng}
+  ]);
+  await feedProbe.waitForFunction(()=>document.querySelectorAll(".vatra-story-draft-thumb-001").length===2&&!document.querySelector("#feed-story-save")?.disabled);
+  await feedProbe.locator("#feed-story-save").click();
+  await feedProbe.waitForFunction(()=>window.__feedStoryBatchTest.attempts===2&&!document.querySelector("#feed-story-save")?.disabled);
+  assert.equal(await feedProbe.locator("#feed-story-dialog").evaluate(el=>el.open),true,"A failed batch must keep the editor open");
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),1,"Only the failed draft remains");
+  assert.equal(await feedProbe.evaluate(()=>window.__feedStoryBatchTest.saved.length),1);
+  assert.equal(await feedProbe.evaluate(()=>window.__feedMockMediaRemovals-window.__feedStoryBatchTest.removalsBefore),1,"Only the rejected upload is removed");
+  await feedProbe.locator("#feed-story-save").click();
+  await feedProbe.waitForFunction(()=>!document.querySelector("#feed-story-dialog").open);
+  assert.deepEqual(await feedProbe.evaluate(()=>({attempts:window.__feedStoryBatchTest.attempts,saved:window.__feedStoryBatchTest.saved.length,unique:new Set(window.__feedStoryBatchTest.saved).size})),{attempts:3,saved:2,unique:2},"Retry publishes the failed draft once, not the entire batch again");
+  await feedProbe.evaluate(()=>{delete window.__feedStoryBatchTest;});
   await openStoryComposer();
   assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"friends","New stories must reset to private friends-only visibility");
   assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false",
