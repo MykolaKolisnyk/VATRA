@@ -51,6 +51,7 @@ body.feed-page .ui-vatra-story-footer-001{border-top:1px solid #414249;display:f
 body.feed-page .ui-vatra-story-info-001{display:flex;flex-wrap:wrap;gap:8px;flex:1;align-items:center;color:#b6bac4;font-size:12px}
 body.feed-page :is(.vatra-story-audience-001,.vatra-story-duration-001){background:transparent;padding:4px 7px;border-radius:5px}
 body.feed-page .vatra-story-error-001{flex:1 1 100%;order:2;margin:0;color:#ffb0bc;font-size:13px}
+body.feed-page .ui-vatra-story-publish-progress-001{width:100%;height:6px;flex:1 1 100%;accent-color:#b3caff}
 body.feed-page .vatra-story-publish-001{min-width:min(100%,230px);min-height:42px!important;background:#e8eaf0!important;color:#24262c!important;font-size:14px!important}
 @media(max-width:720px){body.feed-page .ui-vatra-story-workspace-001{grid-template-columns:1fr;padding:12px;gap:12px}body.feed-page .ui-vatra-story-surface-001{width:min(100%,260px,calc((100dvh - 180px)*.5625));min-width:min(100%,160px)}body.feed-page .ui-vatra-story-sidebar-001{grid-template-columns:1fr;max-height:none}body.feed-page .ui-vatra-story-tools-001{flex-direction:row;border-right:0;border-bottom:1px solid #dce5f1;padding:0 0 7px;overflow-x:auto}body.feed-page .ui-vatra-story-tools-001 button{flex:0 0 38px}body.feed-page .ui-vatra-story-panel-001{overflow:visible}body.feed-page .ui-vatra-story-footer-001{position:sticky;bottom:0;background:#27282c}body.feed-page .vatra-story-publish-001{min-width:130px;flex:1}}
 body.feed-page .ui-vatra-story-editor-001 svg{width:19px;height:19px;display:block;flex:none}
