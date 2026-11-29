@@ -805,6 +805,16 @@ function appendAudience(container,level,isGroup=false){
    }
   };
  }
+ async function togglePostLike({liked,count,userId,paint,persist}){
+  const previous={liked,count},next={liked:!liked,count:Math.max(0,count+(liked?-1:1))};
+  paint(next);
+  try{
+   const result=await persist(liked);
+   if(result.error||(liked&&String(result.data?.liker_id)!==String(userId)))
+    throw result.error||Error("Post like was not removed");
+  }catch(error){paint(previous);throw error;}
+  return next;
+ }
  function mount(client,post,container,settings={}){
   const kind=post?.kind==="group"?"group":"person";
   if(!validUUID(post?.id)||!client||!container)return;
@@ -894,7 +904,7 @@ function appendAudience(container,level,isGroup=false){
   const feedback=(message,bad=false)=>{
    status.hidden=!message;status.textContent=message;status.dataset.state=bad?"error":"ok";
   };
-  let likeReady=!!snapshot,likePending=null,liked=!!snapshot?.viewer_liked,
+  let likeReady=!!snapshot,likePending=null,likeNeedsRefresh=false,liked=!!snapshot?.viewer_liked,
    likeCount=Math.max(0,Number(snapshot?.like_count)||0);
   if(snapshot){
    count.textContent=String(likeCount);
@@ -906,7 +916,7 @@ function appendAudience(container,level,isGroup=false){
    if(likeReady)return Promise.resolve();
    if(likePending)return likePending;
    likePending=(async()=>{
-    let current=await initialSnapshot;
+    let current=likeNeedsRefresh?null:await initialSnapshot;
     if(!current&&initialEngagement&&!retry){count.textContent="";return;}
     if(!current){
      const snapshotMap=await prefetchEngagement(client,[{kind,id:post.id}]);
@@ -914,7 +924,7 @@ function appendAudience(container,level,isGroup=false){
     }
     if(!current)throw Error("Likes unavailable");
     likeCount=Math.max(0,Number(current.like_count)||0);
-    liked=!!current.viewer_liked;likeReady=true;
+    liked=!!current.viewer_liked;likeReady=true;likeNeedsRefresh=false;
     count.textContent=String(Math.max(0,likeCount));
     like.setAttribute("aria-pressed",String(liked));
     like.classList.toggle("is-liked",liked);
@@ -931,18 +941,21 @@ function appendAudience(container,level,isGroup=false){
     if(!likeReady)await hydrateLike(true);
     if(!likeReady)await hydrateLike(true);
     if(!likeReady)throw Error("Likes unavailable");
-    const result=liked?
-     await likeFilter(client.from("post_likes").delete()).eq("liker_id",userId)
-      .select("liker_id").maybeSingle():
-     await client.from("post_likes").insert({post_kind:kind,post_id:post.id,liker_id:userId});
-    if(result.error||(liked&&String(result.data?.liker_id)!==String(userId)))
-     throw result.error||Error("Post like was not removed");
-    liked=!liked;likeCount+=liked?1:-1;
-    if(liked)window.VATRA_SOUNDS?.play?.("like");
-    like.classList.toggle("is-liked",liked);like.setAttribute("aria-pressed",String(liked));
-    count.textContent=String(Math.max(0,likeCount));
-    invalidateEngagement(client,kind,post.id);
-
+    try{
+     await togglePostLike({liked,count:likeCount,userId,
+      paint:state=>{
+       liked=state.liked;likeCount=state.count;
+       like.classList.toggle("is-liked",liked);like.setAttribute("aria-pressed",String(liked));
+       count.textContent=String(likeCount);
+      },
+      persist:wasLiked=>wasLiked?
+       likeFilter(client.from("post_likes").delete()).eq("liker_id",userId)
+        .select("liker_id").maybeSingle():
+       client.from("post_likes").insert({post_kind:kind,post_id:post.id,liker_id:userId})
+     });
+    }catch(error){likeReady=false;likeNeedsRefresh=true;throw error;}
+    finally{invalidateEngagement(client,kind,post.id);}
+    if(liked)try{window.VATRA_SOUNDS?.play?.("like");}catch(_){}
    }catch(_){feedback(tr("Не вдалося змінити вподобання.","Could not update your like."),true);}
    finally{like.disabled=false;}
   });
