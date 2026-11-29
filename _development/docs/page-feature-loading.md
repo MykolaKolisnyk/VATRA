@@ -100,3 +100,7 @@ Lazy feature prerequisites now load concurrently with the feature's own styleshe
 Lazy stylesheet requests share a URL-keyed pending Promise, not merely a matching link element. A dependency retry must still wait for outstanding CSS. Existing loaded styles are reused; existing unfinished styles are observed. A 15-second CSS deadline removes failed links so the next explicit feature action can retry. The gift card hover translation is disabled only for reduced-motion preferences; the ordinary design is unchanged.
 
 Account-state reads coalesce concurrent calls for a normalized account ID. Transient read failures remain retryable on the next explicit session check, while a completed response preserves existing UI behavior. Sign-out or a changed context invalidates unfinished checks. This client-side guard supplements, but does not replace, server authorization.
+
+## Service notice lifecycle
+
+Service notices accept only explicitly declared codes. Detached or superseded dialog actions are ignored; a late retry failure cannot recreate a notice after a newer dialog has been shown. Current retry failures still surface, and ordinary network errors cannot displace a locked notice. Shared notice styles use safe vertical alignment when supported to keep overflowing content reachable on short viewports. This is client UI hardening, not a replacement for server authorization.
