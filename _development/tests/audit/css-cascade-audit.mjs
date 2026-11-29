@@ -53,11 +53,18 @@ for(const file of cssFiles){
   visited.set(decl.key,{line:decl.line,rule:decl.rule});
  }
 }
+function assetIdentity(source,file){
+ const base=new URL(file,"https://vatra.invalid/VATRA/");
+ const url=new URL(source,base);
+ return url.origin===base.origin&&url.pathname.startsWith("/VATRA/assets/")?url.pathname:source;
+}
+assert.equal(assetIdentity("./assets/js/shared/core.js?rev=old","feed.html"),assetIdentity("assets/js/shared/core.js?rev=new#fragment","feed.html"));
+assert.notEqual(assetIdentity("https://cdn.example/script.js?v=1","feed.html"),assetIdentity("https://cdn.example/script.js?v=2","feed.html"));
 const htmlFiles=(await readdir(".")).filter(x=>x.endsWith(".html"));
 for(const file of htmlFiles){
  const html=await readFile(file,"utf8");
- const scripts=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/g)].map(m=>m[1]);
- const styles=[...html.matchAll(/<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["']([^"']+)["']/g)].map(m=>m[1]);
+ const scripts=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/g)].map(m=>assetIdentity(m[1],file));
+ const styles=[...html.matchAll(/<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["']([^"']+)["']/g)].map(m=>assetIdentity(m[1],file));
  assert.equal(scripts.length,new Set(scripts).size,file+": duplicate JavaScript import");
  assert.equal(styles.length,new Set(styles).size,file+": duplicate CSS import");
 }
