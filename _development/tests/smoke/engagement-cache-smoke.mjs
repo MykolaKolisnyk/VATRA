@@ -10,7 +10,7 @@ const isolated=full.slice(start,end)+"\nglobalThis.cacheTest={prefetchEngagement
 // Card fallbacks for likes and comment/share counts must share the same
 // viewer-scoped snapshot rather than issue three/four independent reads.
 const hydrateStart=full.indexOf("  const hydrateLike=(retry=false)=>{");
-const hydrateEnd=full.indexOf("  if(!snapshot&&typeof IntersectionObserver",hydrateStart);
+const hydrateEnd=full.indexOf("  if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);",hydrateStart);
 const socialStart=full.indexOf("  async function refreshSocial(){");
 const socialEnd=full.indexOf("  if(snapshot){",socialStart);
 assert.ok(hydrateStart>=0&&hydrateEnd>hydrateStart&&socialStart>=0&&socialEnd>socialStart,
@@ -141,3 +141,51 @@ assert.ok(full.includes("const initialSnapshot=initialEngagement?Promise.resolve
  pending[3].resolve({data:[],error:null});await next;
 }
 console.log("VATRA engagement: targeted invalidation, response scope and copy isolation passed.");
+
+{
+ const source=full.slice(full.indexOf(" const engagementTargets=new Map();"),full.indexOf(" function createCommentPager("));
+ const observers=[],removals=[],calls=[];
+ class IO{
+  constructor(cb,opts){this.cb=cb;this.opts=opts;this.targets=new Set();observers.push(this);}
+  observe(target){this.targets.add(target);}
+  unobserve(target){this.targets.delete(target);}
+  disconnect(){this.targets.clear();this.stopped=true;}
+ }
+ class MO{
+  constructor(cb){this.cb=cb;removals.push(this);}
+  observe(target,opts){this.opts=opts;}
+  disconnect(){this.stopped=true;}
+ }
+ const make=(I,M)=>new Function("IntersectionObserver","MutationObserver","document",source+"return observeEngagementOnce;")(I,M,{documentElement:{}});
+ const watch=make(IO,MO);
+ const cards=Array.from({length:100},()=>({isConnected:true}));
+ watch(cards[0],[]);assert.equal(observers.length,0);
+ cards.forEach((card,i)=>watch(card,[()=>calls.push(i)]));
+ watch(cards[0],[()=>calls.push("duplicate")]);
+ assert.equal(observers.length,1);assert.equal(removals.length,1);
+ const io=observers[0],mo=removals[0];
+ assert.equal(io.targets.size,100);assert.equal(io.opts.rootMargin,"220px");
+ io.cb([{target:cards[0],isIntersecting:true},{target:cards[1],isIntersecting:false}]);
+ io.cb([{target:cards[0],isIntersecting:true}]);
+ assert.deepEqual(calls,[0]);assert.equal(io.targets.size,99);
+ cards[1].isConnected=false;
+ mo.cb([{removedNodes:[{contains:node=>node===cards[1]}]}]);
+ assert.equal(io.targets.size,98);
+ const detached={isConnected:false};
+ watch(detached,[()=>calls.push("late")]);
+ mo.cb([{removedNodes:[]}]);assert.ok(io.targets.has(detached));
+ detached.isConnected=true;mo.cb([{removedNodes:[]}]);
+ io.cb([{target:detached,isIntersecting:true}]);assert.deepEqual(calls,[0,"late"]);
+ cards.forEach(card=>{card.isConnected=false;});
+ mo.cb([{removedNodes:cards}]);
+ assert.ok(io.stopped&&mo.stopped);assert.equal(io.targets.size,0);
+ const fresh={isConnected:true};
+ watch(fresh,[()=>calls.push("fresh")]);
+ assert.equal(observers.length,2);assert.equal(removals.length,2);
+ io.cb([{target:fresh,isIntersecting:true}]);assert.deepEqual(calls,[0,"late"]);
+ observers[1].cb([{target:fresh,isIntersecting:true}]);
+ assert.deepEqual(calls,[0,"late","fresh"]);assert.ok(observers[1].stopped&&removals[1].stopped);
+ make(undefined,undefined)(fresh,[()=>calls.push("fallback")]);
+ assert.deepEqual(calls,[0,"late","fresh","fallback"]);
+}
+console.log("VATRA engagement: 100-card visibility pool, removal cleanup, late mount and fallback passed.");
