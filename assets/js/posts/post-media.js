@@ -816,7 +816,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   const ownerId=container?.dataset.vatraMediaOwnerId||postCard?.dataset.vatraMediaOwnerId;
   const viewerId=container?.dataset.vatraViewerId||postCard?.dataset.vatraViewerId;
   const authorName=String(head?.querySelector(".feed-post-name")?.textContent||"").trim();
-  const label=kind==="video"?tr("Відео з публікації","Video from a post"):fromPhotos?tr("Фотографія з публікації","Photograph from a post"):tr("Фото з публікації","Photo from a post");
+  const label=kind==="video"?tr("Відео з публікації","Video from a post"):tr("Фотографія з публікації","Photograph from a post");
   mediaCaption.textContent=ownerId&&viewerId&&ownerId===viewerId?label:
    authorName?label+" "+(groupPost?authorName:authorName.split(/\s+/)[0]):label;
   if(identity){const info=document.createElement("header");info.className="ui-vatra-post-media-author-001 vatra-media-author-unified-001";if(avatar)info.append(avatar.cloneNode(true));info.append(identity.cloneNode(true));mediaSide.append(info);}
@@ -835,7 +835,8 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   restoreMediaPanel=container?window.VATRA_POST_INTERACTIONS?.attachMediaPanel?.(container,mediaSide,description?.root):null;
   mediaSide.scrollTop=0;
   mediaSide.hidden=!restoreMediaPanel;
-  mediaFooterShare.hidden=!restoreMediaPanel;
+  mediaFooterShare.hidden=kind==="image"||!restoreMediaPanel;
+  if(kind==="image")mediaFooterOpenPost.hidden=true;
   mediaFooterActions.querySelector(".vatra-post-media-set-avatar-001")?.remove();
   mediaFooterActions.querySelector(".vatra-post-media-original-001")?.remove();
   if(fromPhotos&&kind==="image"&&client&&ownerId&&ownerId===viewerId){
@@ -868,6 +869,14 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     else sourceMenu.remove();
    };
   }else mediaFooterDelete.hidden=true;
+  if(kind==="image"){
+   const original=document.createElement("a");original.className="vatra-post-media-direct-original-001";original.textContent=tr("Відкрити оригінал","Open original");original.href=url;original.target="_blank";original.rel="noopener noreferrer";
+   mediaFooterActions.querySelector(".vatra-post-media-direct-original-001")?.remove();
+   const mine=!!ownerId&&ownerId===viewerId;
+   if(mine&&sourceMenu){const panel=sourceMenu.querySelector(".vatra-post-owner-panel");panel?.append(original);const restore=restoreOwnerMenu;restoreOwnerMenu=()=>{original.remove();restore?.();};}
+   else if(!fromPhotos)mediaFooterActions.append(original);
+   mediaFooterActions.prepend(mediaFooterDelete,mediaFooterDownload);
+  }else mediaFooterActions.querySelector(".vatra-post-media-direct-original-001")?.remove();
   if(!mediaDialog.open)mediaDialog.showModal();
  }
 
