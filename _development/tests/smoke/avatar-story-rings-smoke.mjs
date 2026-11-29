@@ -20,6 +20,10 @@ await tick();assert.equal(requests.length,1);assert.deepEqual(requests[0].ids,["
 requests[0].resolve({data:[{author_vatra_id:42,expires_at:new Date(now+1000).toISOString()},{author_vatra_id:99,expires_at:new Date(now+10000).toISOString()}],error:null});
 await tick();assert.ok(a.classes.has(ring)&&b.classes.has(ring));assert.ok(!c.classes.has(ring));
 const d=el();env.track(client,d,"42");await tick();assert.equal(requests.length,1);assert.ok(d.classes.has(ring));
+env.track(client,d,"");await tick();assert.ok(!d.classes.has(ring),"Recycled avatar without an author must lose its previous ring");
+env.track(client,d,"42");await tick();assert.ok(d.classes.has(ring),"Valid rebind restores the cached ring");
+env.track(client,d,"43");await tick();assert.ok(!d.classes.has(ring),"Rebind to a different author must not keep the old ring");
+env.track(client,d,"42");await tick();assert.ok(d.classes.has(ring));
 b.isConnected=false;
 now+=1001;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn();}await tick();assert.ok(!a.classes.has(ring)&&!b.classes.has(ring)&&!d.classes.has(ring));
 const e=el();env.track(client,e,"44");await tick();assert.equal(requests.length,2);

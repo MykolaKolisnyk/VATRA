@@ -285,7 +285,13 @@ async function refreshStories(client,state){
 }
 function trackStory(client,node,id){
  const key=String(id||"");
- if(!client?.auth?.onAuthStateChange||!node||!/^[1-9][0-9]{0,18}$/.test(key))return;
+ if(!node)return;
+ if(!client?.auth?.onAuthStateChange||!/^[1-9][0-9]{0,18}$/.test(key)){
+  node.classList.remove("vatra-avatar-story-ring");
+  const previous=client&&storyCaches.get(client);
+  if(previous){previous.nodes.delete(node);scheduleStories(client,previous);}
+  return;
+ }
  const state=storyState(client);
  state.nodes.set(node,key);
  node.classList.remove("vatra-avatar-story-ring");
