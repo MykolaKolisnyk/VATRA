@@ -57,4 +57,11 @@ assert.equal(cacheRequests.length,2);
 for(let i=0;i<9;i++){cacheController.update("https://example.com/item"+i);await tick();}
 cacheController.update("https://example.com/a");await tick();assert.equal(cacheRequests.length,12);
 cacheController.dispose();
+const {validatePreview}=window.VATRA_LINK_PREVIEW;
+const stored={url:link.destination,title:" Stored\n title ",description:"Description",domain:"spoof.example",image:"https://evil.example/pixel"};
+const verified=validatePreview(stored,"Привіт "+link.destination,base);
+assert.equal(verified.title,"Stored title");assert.equal(verified.domain,"tsn.ua");assert.equal(verified.image,undefined);
+assert.equal(validatePreview(stored,"https://example.com/elsewhere",base),null);
+assert.equal(validatePreview({...stored,url:"javascript:alert(1)"},link.destination,base),null);
+assert.equal(validatePreview({...stored,url:"https://example.com/?token=secret"},"https://example.com/?token=secret",base),null);
 console.log("VATRA link previews: conservative URL selection, tracking separation, bounded text, cancellation, dismissal and retry passed.");
