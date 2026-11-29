@@ -25,6 +25,7 @@ function fallback(element,state="default"){
  const kind=SYSTEM_STATES.has(state)?state:"default";
  element.dataset.vatraAvatarState=kind;
  element.classList.remove("has-photo");
+ element.classList.remove("vatra-avatar-story-ring");
  element.style.removeProperty("background-image");
  element.textContent="";
 }
@@ -202,6 +203,93 @@ function invalidatePath(client,id){
  const entry=state.pending.get(key);
  state.pending.delete(key);entry?.resolve(null);
 }
+const STORY_REFRESH_MS=30000,STORY_BATCH_SIZE=32;
+const storyCaches=new WeakMap();
+function storyState(client){
+ let state=storyCaches.get(client);
+ if(state)return state;
+ state={nodes:new Map(),rows:new Map(),pending:new Set(),generation:0,scheduled:false,timer:null,viewer:null,suspended:false};
+ storyCaches.set(client,state);
+ const clear=()=>{
+  state.generation++;clearTimeout(state.timer);state.timer=null;
+  state.rows.clear();state.pending.clear();
+  for(const node of state.nodes.keys())node.classList.remove("vatra-avatar-story-ring");
+  state.nodes.clear();
+ };
+ client.auth.onAuthStateChange((event,session)=>{
+  const viewer=String(session?.user?.id||"");
+  if(event==="INITIAL_SESSION"&&state.viewer===null){state.viewer=viewer;if(!viewer)clear();return;}
+  if(viewer&&viewer===state.viewer&&(event==="SIGNED_IN"||event==="TOKEN_REFRESHED"))return;
+  state.viewer=viewer;clear();
+ });
+ document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){clearTimeout(state.timer);state.timer=null;}
+  else scheduleStories(client,state);
+ });
+ window.addEventListener("pagehide",()=>{state.suspended=true;clearTimeout(state.timer);state.timer=null;state.generation++;state.pending.clear();state.rows.clear();for(const node of state.nodes.keys())node.classList.remove("vatra-avatar-story-ring");});
+ window.addEventListener("pageshow",()=>{state.suspended=false;scheduleStories(client,state);});
+ return state;
+}
+function paintStories(state,now){
+ for(const [node,id] of state.nodes){
+  if(!node.isConnected){state.nodes.delete(node);continue;}
+  const row=state.rows.get(id);
+  const unavailable=["blocked","deleted","not-found"].includes(node.dataset.vatraAvatarState);
+  node.classList.toggle("vatra-avatar-story-ring",!unavailable&&!!row&&row.until>now&&row.refresh>now);
+ }
+}
+function scheduleStories(client,state){
+ if(state.scheduled||state.suspended||document.hidden||state.viewer==="")return;
+ state.scheduled=true;
+ queueMicrotask(()=>{state.scheduled=false;void refreshStories(client,state);});
+}
+async function refreshStories(client,state){
+ if(state.suspended||document.hidden||state.viewer==="")return;
+ clearTimeout(state.timer);state.timer=null;
+ const now=Date.now(),generation=state.generation;
+ paintStories(state,now);
+ const ids=[...new Set(state.nodes.values())],wanted=new Set(ids);
+ for(const id of state.rows.keys())if(!wanted.has(id))state.rows.delete(id);
+ const missing=ids.filter(id=>!state.pending.has(id)&&(!state.rows.has(id)||state.rows.get(id).refresh<=now));
+ for(const id of missing)state.pending.add(id);
+ const work=async batch=>{
+  let deadline;
+  try{
+   const q=client.from("stories").select("author_vatra_id,expires_at").in("author_vatra_id",batch).gt("expires_at",new Date().toISOString()).order("expires_at",{ascending:false}).limit(1000);
+   const {data,error}=await Promise.race([q,new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error("Story lookup timed out")),10000);})]);
+   if(error)throw error;
+   if(state.generation!==generation)return;
+   const found=new Map(),allowed=new Set(batch);
+   for(const row of data||[]){
+    const id=String(row.author_vatra_id),until=Date.parse(row.expires_at);
+    if(allowed.has(id)&&until>Date.now())found.set(id,Math.max(found.get(id)||0,until));
+   }
+   for(const id of batch)state.rows.set(id,{until:found.get(id)||0,refresh:Date.now()+STORY_REFRESH_MS});
+  }catch(_){
+   if(state.generation===generation)for(const id of batch)state.rows.set(id,{until:0,refresh:Date.now()+STORY_REFRESH_MS});
+  }finally{clearTimeout(deadline);if(state.generation===generation)for(const id of batch)state.pending.delete(id);}
+ };
+ for(let i=0;i<missing.length;i+=STORY_BATCH_SIZE){
+  if(state.generation!==generation||state.suspended)break;
+  await work(missing.slice(i,i+STORY_BATCH_SIZE));
+ }
+ if(state.generation!==generation||state.suspended||document.hidden)return;
+ paintStories(state,Date.now());
+ const active=new Set(state.nodes.values());let next=Infinity;
+ for(const id of active){
+  const row=state.rows.get(id);
+  if(row){next=Math.min(next,row.refresh);if(row.until>Date.now())next=Math.min(next,row.until);}
+ }
+ if(Number.isFinite(next)){clearTimeout(state.timer);state.timer=setTimeout(()=>{state.timer=null;scheduleStories(client,state);},Math.max(1,next-Date.now()));}
+}
+function trackStory(client,node,id){
+ const key=String(id||"");
+ if(!client?.auth?.onAuthStateChange||!node||!/^[1-9][0-9]{0,18}$/.test(key))return;
+ const state=storyState(client);
+ state.nodes.set(node,key);
+ node.classList.remove("vatra-avatar-story-ring");
+ scheduleStories(client,state);
+}
 function safeUrl(input){
  if(typeof input!=="string")return null;
  try{
@@ -331,7 +419,7 @@ if(cachedPhoto&&document.head){
 }
 function setHeader({email,name,fullName,initials,id,client}){
  const safeFullName=Array.from(String(fullName||name||"VATRA")).slice(0,100).join("");
- if(client&&id){window.VATRA_ACCOUNT_CONTEXT={client,id:String(id)};window.VATRA_ACCOUNT_SESSION?.(client,String(id));}
+ if(client&&id){window.VATRA_ACCOUNT_CONTEXT={client,id:String(id)};window.VATRA_ACCOUNT_SESSION?.(client,String(id));trackStory(client,document.querySelector("#feed-header-avatar"),id); }
  if(!email){
   const label=document.querySelector("#feed-menu-name");
   const face=document.querySelector("#feed-header-avatar");
@@ -391,5 +479,5 @@ function applyRemembered(element,email){
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",primeHeader,{once:true});
 else primeHeader();
-window.VATRA_AVATAR={cache,getRemembered,fromPath,applyRemembered,setHeader,clearHeader,asset,coverAsset,fallback,clearFallback,states,paths,invalidatePath};
+window.VATRA_AVATAR={cache,getRemembered,fromPath,applyRemembered,setHeader,clearHeader,asset,coverAsset,fallback,clearFallback,states,paths,invalidatePath,trackStory};
 })();

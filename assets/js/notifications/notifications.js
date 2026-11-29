@@ -506,6 +506,7 @@ function createRow(record,name,index,onChange,photoUrl,accountState=null,form=nu
  avatar.href=new URL("id"+record.actor_vatra_id,root).href;
  avatar.setAttribute("aria-label",name);
  window.VATRA_AVATAR?.fallback(avatar,accountState||"default");
+ if(!accountState)window.VATRA_AVATAR?.trackStory?.(notificationRun?.client,avatar,record.actor_vatra_id);
  if(photoUrl&&!accountState){
   const picture=new Image();
   picture.decoding="async";

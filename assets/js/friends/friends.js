@@ -134,6 +134,7 @@ function person(item,index){
  const avatar=make("a","vatra-friends-portrait vatra-friends-portrait-"+index);
  avatar.href=new URL("id"+id,root).href;avatar.setAttribute("aria-label",name);
  window.VATRA_AVATAR?.fallback(avatar,state||"default");
+ if(!state)window.VATRA_AVATAR?.trackStory?.(client,avatar,id);
  const photo=state?null:photos.get(id);
  if(photo){
   const image=new Image();
