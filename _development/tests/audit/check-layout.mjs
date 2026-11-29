@@ -473,6 +473,13 @@ function inspect(path,html){
  assert.deepEqual(missing,[],path+": visible text missing unique class");
  return unique.size;
 }
+const sharedLoadingClasses=["vatra-auth-loading","vatra-auth-loading-content","vatra-auth-loading-symbol","vatra-auth-loading-title","vatra-auth-loading-caption","vatra-auth-loading-track","vatra-auth-loading-indicator"];
+for(const page of ["index","create-account","forgot","reset","verify","404","clips","gifts","club","feed","friends","vatra-id","settings","marketplace","profile","communities","notifications"]){
+ const html=await read(page+".html");
+ const classes=[...html.matchAll(/\bclass="([^"]*)"/g)].flatMap(match=>match[1].split(/\s+/));
+ for(const name of sharedLoadingClasses)assert.equal(classes.filter(value=>value===name).length,1,page+": each loader part must have its own semantic class: "+name);
+ assert.ok(!classes.some(name=>/^(?:ui|vatra)-(?:feed|index|create-account|forgot|reset|account|404-route)-(?:auth-)?loading(?:-[a-z]+)?-\d+$/.test(name)),page+": redundant numbered loader alias");
+}
 let total=0;
 for(const page of pages){
  const filename=page+".html",html=await read(filename);
@@ -2524,7 +2531,7 @@ const errorPage=await read("404.html");
 // while fetching the route document in BOTH Ukrainian and English.
 assert.ok(legacyScript.includes('classList.add("vatra-dynamic-route-pending")')&&
  errorPage.includes('id="vatra-dynamic-route-loading"')&&
- errorPage.includes('vatra-auth-loading-symbol ui-404-route-loading-symbol-001')&&
+ errorPage.includes('class="vatra-auth-loading-symbol"')&&
  !errorPage.includes('document.documentElement.style.visibility="hidden"')&&
  css.includes("html.vatra-dynamic-route-pending body > .vatra-route-loading{visibility:visible!important}")&&
  lang.includes('classList.contains("vatra-dynamic-route-pending")'),

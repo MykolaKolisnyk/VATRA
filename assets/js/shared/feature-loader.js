@@ -60,16 +60,17 @@ function script({js:source,key}){
   const element=document.createElement("script");
   element.src=new URL(source,root).href;
   element.async=true;element.dataset.vatraLazyScript=source;
-  function fail(message){
-   element.remove();
-   reject(new Error(message));
+  let settled=false,timer=null;
+  function settle(error){
+   if(settled)return;
+   settled=true;clearTimeout(timer);element.onload=element.onerror=null;
+   if(error){element.remove();reject(new Error(error));}
+   else resolve();
   }
-  element.onload=()=>{
-   if(window[key])resolve();
-   else fail("VATRA feature did not initialize");
-  };
-  element.onerror=()=>fail("VATRA feature unavailable");
-  document.head.append(element);
+  element.onload=()=>settle(window[key]?null:"VATRA feature did not initialize");
+  element.onerror=()=>settle("VATRA feature unavailable");
+  timer=setTimeout(()=>settle("VATRA feature timed out"),15000);
+  try{document.head.append(element);}catch(_){settle("VATRA feature unavailable");}
  });
 }
 function load(name){
