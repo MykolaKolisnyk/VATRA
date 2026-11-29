@@ -541,18 +541,25 @@
   const recordCancel=make("button","vatra-profile-editor-record-cancel-001",tr("Скасувати","Cancel"));recordCancel.type="button";
   const recordSave=make("button","vatra-profile-editor-record-save-001",tr("Зберегти","Save"));recordSave.type="submit";
   recordFoot.append(recordCancel,recordSave);recordForm.append(recordHead,recordFields,recordFoot);recordDialog.append(recordForm);document.body.append(recordDialog);
-  let recordSnapshot=null;
+  let recordSnapshot=null,recordTrigger=null;
+  const releaseRecord=()=>{
+   recordSnapshot=null;
+   if(recordDialog.open)recordDialog.close();
+   recordFields.replaceChildren();
+   const trigger=recordTrigger;recordTrigger=null;
+   if(trigger?.isConnected)trigger.focus({preventScroll:true});
+  };
   const cancelRecord=()=>{
    closeEditorMenu();
    if(recordSnapshot)for(const [key,value] of recordSnapshot){if(value)draft.set(key,value);else draft.delete(key);}
-   recordSnapshot=null;if(recordDialog.open)recordDialog.close();
+   releaseRecord();
   };
   recordClose.addEventListener("click",cancelRecord);recordCancel.addEventListener("click",cancelRecord);
   recordDialog.addEventListener("cancel",event=>{event.preventDefault();cancelRecord();});
   recordDialog.addEventListener("click",event=>{if(event.target===recordDialog)cancelRecord();});
-  recordDialog.addEventListener("close",()=>{if(recordSnapshot)cancelRecord();});
+  recordDialog.addEventListener("close",()=>{if(!recordDialog.open&&recordSnapshot)cancelRecord();});
   recordForm.addEventListener("submit",event=>{
-   event.preventDefault();closeEditorMenu();recordSnapshot=null;recordDialog.close();showGroup(selected);form.requestSubmit(save);
+   event.preventDefault();if(save.disabled)return;closeEditorMenu();releaseRecord();showGroup(selected);fields.querySelector(".vatra-profile-editor-record-open-001")?.focus({preventScroll:true});form.requestSubmit(save);
   });
   let editorMenu=null,editorMenuSerial=0;
   const menuArrow=()=>{
@@ -995,6 +1002,8 @@
     }else info.append(make("p","vatra-profile-editor-record-empty-001",tr("Інформацію ще не додано.","No information added yet.")));
     const edit=make("button","vatra-profile-editor-record-open-001",values.length?tr("Редагувати","Edit"):tr("Додати","Add"));edit.type="button";
     edit.addEventListener("click",()=>{
+     if(save.disabled||recordDialog.open)return;
+     recordTrigger=edit;
      recordTitle.textContent=values.length?tr("Редагувати інформацію","Edit details"):addTitle;
      recordFields.replaceChildren();
      recordSnapshot=new Map(recordGroup.map(field=>[field[0],draft.has(field[0])?{...draft.get(field[0])}:null]));
