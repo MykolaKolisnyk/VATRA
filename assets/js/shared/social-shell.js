@@ -89,6 +89,7 @@
      name.textContent=sourceName?.dataset.vatraAccountFullName||sourceName?.textContent?.trim()||"VATRA";
      const hasPhoto=!!sourceFace?.classList.contains("has-photo");
      face.classList.toggle("has-photo",hasPhoto);
+     face.classList.toggle("vatra-avatar-story-ring",!!sourceFace?.classList.contains("vatra-avatar-story-ring"));
      face.style.backgroundImage=hasPhoto?sourceFace.style.backgroundImage:"";
      face.textContent=hasPhoto?"":sourceFace?.textContent?.trim()||"V";
     };

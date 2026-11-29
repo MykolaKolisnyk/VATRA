@@ -1261,6 +1261,7 @@ function appendAudience(container,level,isGroup=false){
    const photo=people.images.get(id);
    if(photo){avatar.style.backgroundImage="url("+JSON.stringify(photo)+")";
     avatar.classList.add("has-photo");window.VATRA_AVATAR?.clearFallback(avatar);}
+   window.VATRA_AVATAR?.trackStory?.(client,avatar,id);
    const content=make("div","vatra-post-comment-content ui-vatra-post-comment-content-001");
    const author=make("a","vatra-post-comment-author-001",name);
    author.href=avatar.href;

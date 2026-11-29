@@ -114,6 +114,11 @@ The shared photo editor is loaded on demand from the profile avatar viewer. It r
 
 The shared lazy feature loader bounds both stylesheet and script waits at 15 seconds, removes unsuccessful elements, releases event handlers and timers, and allows retry without duplicating successful dependency downloads. This is a failure-recovery bound, not a measured speed improvement.
 
+Shared avatar story indicators cover friends, profile friend cards, notifications, post comments and authenticated header/account-panel avatars. They wait for an authenticated session before reading author ID and expiration through existing RLS, use bounded 32-author batches, a 30-second refresh window and shared expiry scheduling. Detached nodes are pruned; hidden pages do not launch subsequent batches. Existing feed and profile story viewers retain their own navigation. No new production database policy or Redis cache is introduced.
+
+
+Public-name lookup retains its existing per-client cache, 48-ID batch size and RLS-scoped fallback. At most three batches are dispatched concurrently per current session generation; waiting batches are discarded on account change. Already-started old-session requests may finish but cannot populate the new cache. This is a concurrency bound, not a measured production speedup.
+
 External link preview controller is staged, not loaded by public pages. A trusted metadata resolver, persistence and composer/feed integration are still required. Client-side URL filtering is not an SSRF control; server-side DNS/redirect and egress validation are mandatory. Query-bearing URLs other than known tracking parameters are deliberately excluded from automatic resolution until consent and secure handling are designed. No arbitrary remote images are rendered.
 
 The staged preview UI is a disposable composer mount with its own semantic selectors and eight localized label sets. It requires an injected trusted resolver, makes no direct external requests, renders metadata as plain text only, and keeps at most eight successful sanitized metadata entries for two minutes within a single composer instance. Reset and disposal clear the cache. No public route loads the new stylesheet or controller yet.
