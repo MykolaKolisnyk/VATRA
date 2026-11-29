@@ -48,6 +48,8 @@
 
  let client=null,user=null,vatraId=null,displayName="",loading=false,refreshQueued=false,offset=0,searchTerm="",feedFilter="all";
  let feedRequestVersion=0;
+ let feedMetadataController=new AbortController();
+ window.addEventListener("pagehide",event=>{if(!event.persisted)feedMetadataController.abort();});
  let pendingDeleteFlush=Promise.resolve();
  let visibleFeed=[],friends=new Set(),hiddenPostAuthors=new Set(),publicNames=new Map(),followedClubs=new Map();
  const posts=q("#feed-posts"),status=q("#feed-status"),more=q("#feed-more");
@@ -565,10 +567,26 @@
   }
   return result;
  }
+ function scheduleFeedMetadata(cards,page,{signal,isCurrent,update,scheduler}){
+  if(signal.aborted||!isCurrent())return Promise.resolve();
+  const jobs=[];
+  for(let index=0;index<cards.length;index++){
+   const card=cards[index],post=page[index];
+   if(!card||!post)continue;
+   const task=()=>{
+    if(signal.aborted||!isCurrent())return;
+    if(!card.isConnected||card.dataset.postId!==String(post.id)||card.dataset.postKind!==post.kind)return;
+    update(card,String(post.author_vatra_id));
+   };
+   if(scheduler?.postTask)jobs.push(scheduler.postTask(task,{priority:"user-visible",signal}));
+   else {try{task();}catch(error){jobs.push(Promise.reject(error));}}
+  }
+  return Promise.allSettled(jobs);
+ }
  async function loadPosts(reset=false){
-  if(reset)feedRequestVersion++;
+  if(reset){feedRequestVersion++;feedMetadataController.abort();feedMetadataController=new AbortController();}
   if(loading){if(reset)refreshQueued=true;return;}
-  const version=feedRequestVersion;
+  const version=feedRequestVersion,metadataSignal=feedMetadataController.signal;
   loading=true;posts.setAttribute("aria-busy","true");more.disabled=true;more.setAttribute("aria-busy","true");
   const scope=JSON.stringify([feedFilter,searchTerm]);
   const keepExisting=reset&&scope===lastFeedScope;
@@ -624,17 +642,18 @@
     visibleFeed.push(item);
     batch.append(same&&oldElement?oldElement:recoverFeedCard(item,engagement));
    }
+   const metadataCards=Array.from(batch.children);
    if(reset){posts.replaceChildren(batch);lastFeedScope=scope;}
    else posts.append(batch);
-   void metadata.then(()=>{
-    if(version!==feedRequestVersion)return;
-    const authors=new Map(page.map(post=>[post.kind+":"+post.id,String(post.author_vatra_id)]));
-    for(const card of posts.querySelectorAll(".feed-post-card[data-post-id]")){
-     const id=authors.get(card.dataset.postKind+":"+card.dataset.postId);if(!id)continue;
+   void metadata.then(()=>scheduleFeedMetadata(metadataCards,page,{
+    signal:metadataSignal,isCurrent:()=>version===feedRequestVersion,
+    scheduler:window.VATRA_SCHEDULER,
+    update:(card,id)=>{
+     if(!posts.contains(card))return;
      const name=card.querySelector(".feed-post-name");if(name){const label=name.querySelector(".vatra-verified-name-text")||name;if(label.textContent!==memberName(id))label.textContent=memberName(id);}
      applyAvatar(card.querySelector(".feed-post-avatar"),id);
     }
-   });
+   }));
    const outstanding=[sourceState.person,sourceState.group].some(x=>x.queue.length||!x.done);
    more.hidden=!outstanding;
    displayEmpty();
@@ -1123,7 +1142,7 @@
     const button=q("#feed-logout");button.disabled=true;
     const {error}=await client.auth.signOut({scope:"local"});
     if(error){button.disabled=false;message(t("Не вдалося вийти. Повторіть спробу.","Could not sign out. Please retry."));return;}
-    storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();
+    feedMetadataController.abort();storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();
     window.VATRA_ONBOARDING?.stop();
     try{sessionStorage.setItem("vatra-just-signed-out","1");}catch(_){}
     window.VATRA_AVATAR?.clearHeader();
