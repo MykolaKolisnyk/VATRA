@@ -9,8 +9,11 @@ function candidate(body,base){
  let origin;try{origin=new URL(base).origin;}catch(_){return null;}
  for(const match of body.matchAll(urlPattern)){
   let raw=match[0].replace(/[.,!?;:]+$/u,"");
-  while(raw.endsWith(")")&&(raw.match(/\)/g)||[]).length>(raw.match(/\(/g)||[]).length)raw=raw.slice(0,-1);
   if(raw.length>4096)continue;
+  if(raw.endsWith(")")){
+   const excess=(raw.match(/\)/g)||[]).length-(raw.match(/\(/g)||[]).length;
+   if(excess>0){let end=raw.length,remaining=excess;while(remaining>0&&raw[end-1]===")"){end--;remaining--;}raw=raw.slice(0,end);}
+  }
   let url;try{url=new URL(raw);}catch(_){continue;}
   if(!["http:","https:"].includes(url.protocol)||url.origin===origin||url.username||url.password)continue;
   const destination=url.href;
@@ -51,6 +54,9 @@ function controller({resolve,onChange,base,delay=350}){
   if(closed)return;
   const link=candidate(body,base);
   if(current?.destination===link?.destination)return;
+  if(link&&current?.requestUrl===link.requestUrl&&(timer!==null||abort)){
+   current=link;dismissed=null;onChange({state:"loading",link});return;
+  }
   cancel();current=link;
   if(dismissed!==link?.destination)dismissed=null;
   if(!link||dismissed===link.destination){onChange({state:"empty"});return;}
@@ -64,11 +70,12 @@ function controller({resolve,onChange,base,delay=350}){
    try{
     const result=await resolve(link.requestUrl,{signal:request.signal});
     if(closed||ticket!==sequence||request.signal.aborted)return;
-    const preview=metadata(result,link);
-    if(preview)remember(link,preview);
-    onChange(preview?{state:"ready",preview}:{state:"fallback",link});
+    const latest=current;
+    const preview=metadata(result,latest);
+    if(preview)remember(latest,preview);
+    onChange(preview?{state:"ready",preview}:{state:"fallback",link:latest});
    }catch(_){
-    if(!closed&&ticket===sequence&&!request.signal.aborted)onChange({state:"fallback",link});
+    if(!closed&&ticket===sequence&&!request.signal.aborted)onChange({state:"fallback",link:current});
    }finally{if(abort===request)abort=null;}
   },delay);
  }
