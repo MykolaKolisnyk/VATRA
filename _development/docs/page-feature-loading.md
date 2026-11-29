@@ -104,3 +104,7 @@ Account-state reads coalesce concurrent calls for a normalized account ID. Trans
 ## Service notice lifecycle
 
 Service notices accept only explicitly declared codes. Detached or superseded dialog actions are ignored; a late retry failure cannot recreate a notice after a newer dialog has been shown. Current retry failures still surface, and ordinary network errors cannot displace a locked notice. Shared notice styles use safe vertical alignment when supported to keep overflowing content reachable on short viewports. This is client UI hardening, not a replacement for server authorization.
+
+## Public static cache boundaries
+
+The worker caches only the known static asset categories and explicit offline-shell paths. Authenticated header requests, byte-range requests, no-store requests and arbitrary query parameters bypass runtime caching. Runtime writes require a complete, non-redirected 200 response without private/no-store directives or sensitive Vary headers. Failed public revalidation attempts are throttled for one minute; the previous public snapshot remains usable during a network outage. The cache namespace is advanced to discard old entries. Fingerprint mismatches retain the existing network-response behavior but never enter the versioned cache. These are public asset cache safeguards, not an authorization mechanism.

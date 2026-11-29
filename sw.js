@@ -1,4 +1,4 @@
-const CACHE="vatra-offline-shell-v104";
+const CACHE="vatra-offline-shell-v105";
 const ROOT=new URL("./",self.location.href).pathname;
 const OFFLINE=ROOT+"offline.html";
 const ASSETS=[
@@ -66,10 +66,22 @@ const pendingStatic=new Map();
 const pendingTranslations=new Map();
 const lastPublicRefresh=new Map();
 const PUBLIC_REFRESH_MS=60000;
+const restrictedControl=value=>/(?:^|,)\s*(?:private|no-store)(?:\s*[=,]|\s*$)/i.test(value||"");
+function cacheable(response){
+ return response.status===200&&!response.redirected&&
+  !restrictedControl(response.headers.get("Cache-Control"))&&
+  !response.headers.get("Vary")?.split(",").some(value=>["*","authorization","cookie"].includes(value.trim().toLowerCase()));
+}
+function rememberPublicAttempt(url){
+ lastPublicRefresh.delete(url);lastPublicRefresh.set(url,Date.now());
+ while(lastPublicRefresh.size>64)lastPublicRefresh.delete(lastPublicRefresh.keys().next().value);
+}
 const publicAsset=pathname=>/^(?:assets\/i18n\/(?:uk|en|pl|de|fr|it|ka|bg)\.json|assets\/fonts\/[a-zA-Z0-9_.-]+\.(?:ttf|woff2?)|assets\/logo\/[a-zA-Z0-9_.-]+\.(?:svg|webp|png))$/.test(pathname.slice(ROOT.length));
 self.addEventListener("fetch",event=>{
  const request=event.request;
- if(request.method!=="GET")return;
+ if(request.method!=="GET"||request.cache==="no-store"||
+  request.headers?.has("Authorization")||request.headers?.has("Range")||
+  restrictedControl(request.headers?.get("Cache-Control")))return;
  const url=new URL(request.url);
  if(url.origin!==self.location.origin||!url.pathname.startsWith(ROOT))return;
  if(request.mode==="navigate"){
@@ -86,12 +98,12 @@ self.addEventListener("fetch",event=>{
   return;
  }
  const staticAsset=url.pathname.startsWith(ROOT+"assets/")&&
-  /\.(?:css|js|json|svg|ttf|woff2?)$/i.test(url.pathname);
+  /^(?:assets\/js\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.js|assets\/css\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.css|assets\/flags\/[a-z0-9-]+\.svg)$/.test(url.pathname.slice(ROOT.length));
  const reusablePublic=publicAsset(url.pathname)&&!url.search;
  const revision=url.searchParams.get("rev")||"";
  const versionedHero=/^assets\/illustrations\/login_hero-0[1-3]\.webp$/.test(url.pathname.slice(ROOT.length));
  const fingerprinted=(staticAsset&&/\.(?:js|css)$/i.test(url.pathname)||versionedHero)&&/^[a-f0-9]{40}$/.test(revision)&&url.searchParams.size===1;
- if(!fingerprinted&&!staticAsset&&!reusablePublic&&!ASSETS.includes(url.pathname))return;
+ if(!fingerprinted&&(url.search||!staticAsset&&!reusablePublic&&!ASSETS.includes(url.pathname)))return;
  event.respondWith((async()=>{
   const cache=await caches.open(CACHE);
   if(fingerprinted){
@@ -102,10 +114,12 @@ self.addEventListener("fetch",event=>{
     pending=(async()=>{
      try{
       const fresh=await fetch(request,{cache:"no-cache"});
-      if(fresh.ok&&await matchesAssetRevision(fresh.clone(),revision)){
+      if(cacheable(fresh)&&await matchesAssetRevision(fresh.clone(),revision)){
        await cache.put(request,fresh.clone()).catch(()=>{});
-       const keys=(await cache.keys()).filter(key=>new URL(key.url).searchParams.has("rev"));
-       if(keys.length>80)await Promise.allSettled(keys.slice(0,keys.length-80).map(key=>cache.delete(key)));
+       try{
+        const keys=(await cache.keys()).filter(key=>new URL(key.url).searchParams.has("rev"));
+        if(keys.length>80)await Promise.allSettled(keys.slice(0,keys.length-80).map(key=>cache.delete(key)));
+       }catch(_){}
       }
       return fresh;
      }catch(_){return Response.error();}
@@ -124,12 +138,10 @@ self.addEventListener("fetch",event=>{
     if(Date.now()-last<PUBLIC_REFRESH_MS)return saved;
     let refresh=pendingTranslations.get(request.url);
     if(!refresh){
+     rememberPublicAttempt(request.url);
      refresh=fetch(request,{cache:"no-cache"}).then(async fresh=>{
-      if(fresh.ok){
-       await cache.put(request,fresh.clone());
-       lastPublicRefresh.set(request.url,Date.now());
-       while(lastPublicRefresh.size>64)lastPublicRefresh.delete(lastPublicRefresh.keys().next().value);
-      }
+      if(cacheable(fresh))await cache.put(request,fresh.clone());
+      else if(fresh.ok)await cache.delete(request);
      }).catch(()=>{});
      pendingTranslations.set(request.url,refresh);
      void refresh.finally(()=>{
@@ -142,12 +154,11 @@ self.addEventListener("fetch",event=>{
   }
   try{
    const fresh=await fetch(request);
-   if(fresh.ok)await cache.put(request,fresh.clone()).catch(()=>{});
+   if(cacheable(fresh))await cache.put(request,fresh.clone()).catch(()=>{});
+   else if(fresh.ok)await cache.delete(request).catch(()=>{});
    return fresh;
   }catch(_){
-   return await cache.match(request)||
-    (url.search?await cache.match(url.pathname):null)||
-    Response.error();
+   return await cache.match(request)||Response.error();
   }
  })());
 });

@@ -6,6 +6,7 @@ const source=await readFile("sw.js","utf8");
 const base="https://example.com/VATRA/",cacheEntries=new Map(),handlers=new Map();
 let online=true,networkCalls=0,cacheWrites=0,body="console.log('v1')",networkGate=null;
 const background=[];
+let responseHeaders={},responseStatus=200;
 let now=Date.now();
 class Clock extends Date{static now(){return now;}}
 const hash=s=>createHash("sha1").update("blob "+Buffer.byteLength(s)+"\u0000").update(s).digest("hex");
@@ -18,9 +19,9 @@ const cache={
 const self={location:new URL(base+"sw.js"),addEventListener:(name,fn)=>handlers.set(name,fn)};
 runInNewContext(source,{URL,Request,Response,TextEncoder,Uint8Array,Array,Promise,Date:Clock,crypto:webcrypto,self,
  caches:{open:async()=>cache,match:async()=>null},
- fetch:async()=>{networkCalls++;if(networkGate)await networkGate;if(!online)throw Error("offline");return new Response(body,{status:200});}});
-function request(path){
- let result;handlers.get("fetch")({request:new Request(new URL(path,base)),respondWith(p){result=p;},waitUntil(p){background.push(p);}});return result;
+ fetch:async()=>{networkCalls++;if(networkGate)await networkGate;if(!online)throw Error("offline");return new Response(body,{status:responseStatus,headers:responseHeaders});}});
+function request(path,init){
+ let result;handlers.get("fetch")({request:new Request(new URL(path,base),init),respondWith(p){result=p;},waitUntil(p){background.push(p);}});return result;
 }
 const first="assets/js/clips/clips.js?rev="+hash(body);
 assert.equal(await (await request(first)).text(),body);
@@ -123,3 +124,43 @@ console.log("VATRA all eight language packs, shared font/logo reuse and private-
  assert.equal(request("assets/illustrations/login_hero-04.webp?rev="+hash(body)),undefined);
 }
 console.log("VATRA decorative artwork: verified version cache, offline reuse and strict public allowlist passed.");
+
+{
+ const path="assets/js/shared/network.js",before=cacheWrites;
+ assert.equal(request("assets/private/messages.json"),undefined);
+ assert.equal(request("assets/private/private.svg"),undefined);
+ assert.equal(request("assets/js/shared/network.js?token=secret"),undefined);
+ assert.equal(request(path,{headers:{Authorization:"Bearer fixture-only"}}),undefined);
+ assert.equal(request(path,{headers:{Range:"bytes=0-9"}}),undefined);
+ assert.equal(request(path,{cache:"no-store"}),undefined);
+ assert.equal(request(path,{headers:{"Cache-Control":"no-store"}}),undefined);
+ assert.equal(cacheWrites,before);
+ for(const headers of [{"Cache-Control":"no-store"},{"Cache-Control":"public, private"},{"Vary":"Authorization"},{"Vary":"Cookie"},{"Vary":"*"}]){
+  responseHeaders=headers;body="not cacheable";
+  assert.equal(await (await request(path)).text(),body);
+  assert.equal(cacheWrites,before,"Sensitive or uncacheable response must not persist");
+ }
+ responseHeaders={};responseStatus=206;
+ await request(path);assert.equal(cacheWrites,before,"Partial responses must not persist");
+ responseStatus=200;
+ body="public code";
+ await request(path);assert.equal(cacheWrites,before+1);
+ responseHeaders={"Cache-Control":"private, no-store"};
+ await request(path);assert.equal(cacheEntries.has(new URL(path,base).href),false,"A later private response invalidates a previous public cache entry");
+ responseHeaders={};
+}
+{
+ const path="assets/i18n/uk.json";
+ now+=60001;online=false;
+ const before=networkCalls;
+ await request(path);await Promise.allSettled(background.splice(0));
+ assert.equal(networkCalls,before+1);
+ await request(path);await Promise.allSettled(background.splice(0));
+ assert.equal(networkCalls,before+1,"Failed public revalidation must be throttled instead of retried on every view");
+ online=true;now+=60001;
+ body='{"recovered":true}';
+ await request(path);await Promise.allSettled(background.splice(0));
+ assert.equal(networkCalls,before+2);
+ assert.equal(await (await request(path)).text(),body);
+}
+console.log("VATRA static cache: public path scope, sensitive request bypass, response policy and failed refresh throttling passed.");

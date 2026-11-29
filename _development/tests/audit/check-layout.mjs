@@ -2073,6 +2073,10 @@ assert.ok(
  workerPerfScript.includes('fetch(request,{cache:"no-cache"})')&&
  workerPerfScript.includes('cache.match(request)')&&
  workerPerfScript.includes('const staticAsset=url.pathname.startsWith(ROOT+"assets/")')&&
+ workerPerfScript.includes('request.headers?.has("Authorization")')&&
+ workerPerfScript.includes('request.headers?.has("Range")')&&
+ workerPerfScript.includes('restrictedControl(response.headers.get("Cache-Control"))')&&
+ workerPerfScript.includes('if(!fingerprinted&&(url.search||')&&
  !workerPerfScript.includes('if(existing)return existing;'),
  "Optimized media batching, bounded caches and idle query throttling must remain intact");
 
