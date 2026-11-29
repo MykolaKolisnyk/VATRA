@@ -105,7 +105,7 @@ try{
  assert.equal(await page.locator("#app > *").count(),0);
  await page.evaluate(id=>{
   const root="https://example.com/VATRA/",app=document.querySelector("#app"),options={client:{},root};
-  for(const url of ["https://evil.example/VATRA/article","feed","article?id=invalid","article?id="+id+"&id="+id]){
+  for(const url of ["https://evil.example/VATRA/article","feed","article?id=invalid","article?id="+id+"&id="+id,"article?draft=invalid","article?id="+id+"&draft="+id]){
    let rejected=false;try{VATRA_ARTICLE_UI.mountRoute(app,{...options,url});}catch(_){rejected=true;}
    if(!rejected)throw Error("Invalid route accepted");
   }

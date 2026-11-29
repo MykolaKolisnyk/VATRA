@@ -4,7 +4,7 @@ import {runInNewContext} from "node:vm";
 import {randomUUID} from "node:crypto";
 const window={};
 for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/posts/"+name+".js","utf8"),{window,crypto:{randomUUID}});
-const {create,list,loadPublished}=window.VATRA_ARTICLE_PERSISTENCE;
+const {create,list,loadPublished,convertPost}=window.VATRA_ARTICLE_PERSISTENCE;
 const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),calls=[];
 let failPublish=false;
 const client={
@@ -43,6 +43,14 @@ failPublish=true;await assert.rejects(a.publish(value("Final")),/publish failed/
 failPublish=false;assert.equal(await a.publish(value("Final")),post);assert.equal(rows.size,0);
 await assert.rejects(a.saveDraft(value("After publication")),/closed/);
 b.dispose();await assert.rejects(b.load(),/closed/);
+const original="  "+"т".repeat(19996)+"\n ";
+const convertedId=await convertPost(client,{userId:uid,owner:"42",body:original,visibility:"friends",comments_enabled:false});
+assert.equal(rows.get(convertedId).blocks[0].text,original);
+assert.equal(rows.get(convertedId).visibility,"friends");
+assert.equal(rows.get(convertedId).comments_enabled,false);
+assert.equal(rows.get(convertedId).user_id,uid);
+assert.equal((await create(client,{userId:uid,owner:"42",draftId:convertedId}).load()).blocks[0].text,original);
+await assert.rejects(create(client,{userId:other,owner:"99",draftId:convertedId}).load(),/unavailable/);
 const controller=new AbortController();
 let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_vatra_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){

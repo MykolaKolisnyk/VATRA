@@ -919,7 +919,7 @@
    if(dialog.open)return true;
    if(!composerLoading){
     composerLoading=window.VATRA_FEATURES.load("composer").then(module=>{
-     composerUI=module.bind({prefix:"feed",ownerId:vatraId,client,getFile:()=>picker?.getFile()});
+     composerUI=module.bind({prefix:"feed",ownerId:vatraId,userId:user.id,client,getFile:()=>picker?.getFiles()?.length>0});
     }).catch(error=>{composerLoading=null;throw error;});
    }
    const trigger=q("#feed-compose-open");

@@ -86,7 +86,7 @@ const iconUpload=()=>{
  }
  return svg;
 };
-function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false}){
+function bind({prefix,ownerId,userId,getFile,client,editing=false,existingContent=false}){
  const q=s=>document.querySelector(s);
  const dialog=q("#"+prefix+"-compose-dialog"),form=q("#"+prefix+"-compose-form");
  const title=q("#"+prefix+"-compose-title"),textarea=q("#"+prefix+"-compose-text");
@@ -446,10 +446,15 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
  tips.addEventListener("click",()=>{tip.hidden=!tip.hidden;});
  const draftSave=make("button","vatra-post-composer-draft-save-001",t("Зберегти чернетку","Save draft"));
  draftSave.type="button";
+ const articleWords={uk:["Перетворити на статтю","Не вдалося створити чернетку статті. Допис збережено в редакторі."],en:["Convert to article","Could not create article draft. Your post remains in the editor."],pl:["Zamień na artykuł","Nie udało się utworzyć wersji roboczej artykułu. Post pozostaje w edytorze."],de:["In Artikel umwandeln","Artikelentwurf konnte nicht erstellt werden. Der Beitrag bleibt im Editor."],fr:["Convertir en article","Impossible de créer le brouillon. Votre publication reste dans l’éditeur."],it:["Converti in articolo","Impossibile creare la bozza. Il post rimane nell’editor."],ka:["სტატიად გარდაქმნა","სტატიის მონახაზის შექმნა ვერ მოხერხდა. პოსტი რედაქტორში რჩება."],bg:["Преобразуване в статия","Черновата не бе създадена. Публикацията остава в редактора."]};
+ const articleText=articleWords[language()]||articleWords.uk;
+ const convert=make("button","vatra-post-composer-convert-article-001",articleText[0]);convert.type="button";convert.hidden=true;
+ let converting=false;
+ const canConvert=()=>!editing&&!!userId&&!!client&&view==="compose"&&stage==="edit"&&!!textarea.value.trim()&&!(typeof getFile==="function"&&getFile())&&!pollEnabled&&scheduleToggle.value==="now";
  const next=make("button","vatra-post-composer-next-001",t("Далі","Next"));
  next.type="button";
  const footerActions=make("div","vatra-post-composer-footer-actions ui-vatra-post-composer-footer-actions-001");
- left.append(tips,tip);footerActions.append(...(editing?[]:[draftSave]),next,submit);
+ left.append(tips,tip);footerActions.append(...(editing?[]:[draftSave,convert]),next,submit);
  footer.append(left,footerActions);
  actions.remove();
  const notice=make("p","vatra-post-composer-notice-001");notice.hidden=true;
@@ -458,6 +463,7 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
   if(counter){counter.textContent=textarea.value.length+" / "+textarea.maxLength;counter.hidden=textarea.value.length<textarea.maxLength*0.9;}
   const hasMedia=!!(typeof getFile==="function"&&getFile());
   const hasContent=!!textarea.value.trim()||hasMedia||existingContent;
+  convert.hidden=!canConvert();convert.disabled=converting;
   next.disabled=!(hasContent||getPoll())||(pollEnabled&&!getPoll());
   if(stage==="settings")submit.disabled=(pollEnabled&&!getPoll())||
    ((scheduleToggle.value==="scheduled")&&!getScheduledAt());
@@ -520,7 +526,7 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
  }
  drafts.addEventListener("click",()=>{
   view="drafts";edit.hidden=true;settings.hidden=true;draftsPanel.hidden=false;
-  back.hidden=false;drafts.hidden=true;next.hidden=true;draftSave.hidden=true;
+  back.hidden=false;drafts.hidden=true;next.hidden=true;draftSave.hidden=true;convert.hidden=true;
   tips.hidden=true;submit.hidden=true;
   title.textContent=t("Чернетки","Drafts");renderDrafts();void renderScheduled();showNotice("");
  });
@@ -530,6 +536,16 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
  picker?.addEventListener("change",()=>queueMicrotask(sync));
  q("#"+prefix+"-compose-media-remove")?.addEventListener("click",()=>queueMicrotask(sync));
  mediaPreview?.addEventListener("click",()=>queueMicrotask(sync));
+ convert.addEventListener("click",async()=>{
+  if(converting||!canConvert())return;
+  converting=true;form.inert=true;convert.disabled=true;showNotice("");
+  try{
+   await window.VATRA_FEATURES.load("article-persistence");
+   const id=await window.VATRA_ARTICLE_PERSISTENCE.convertPost(client,{userId,owner:ownerId,body:textarea.value,visibility:select?.value||"public"});
+   const target=new URL("article",location.href);target.searchParams.set("draft",id);location.assign(target.href);
+  }catch(_){showNotice(articleText[1]);}
+  finally{converting=false;form.inert=false;sync();}
+ });
  draftSave.addEventListener("click",()=>{
   const body=textarea.value.trim();
   if(!body&&!getPoll()){showNotice(t("Напишіть текст для збереження чернетки.","Write some text to save as a draft."));return;}
@@ -544,7 +560,7 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
   else showNotice(t("Неможливо зберегти чернетку в цьому браузері.","Could not store the draft in this browser."));
  });
  dialog.addEventListener("close",()=>{setStage("edit");showNotice("");});
- dialog.addEventListener("cancel",()=>{if(!submit.disabled)setStage("edit");});
+ dialog.addEventListener("cancel",event=>{if(converting){event.preventDefault();return;}if(!submit.disabled)setStage("edit");});
  form.prepend(header,edit,settings,draftsPanel);
  form.append(error,notice,footer);
  setStage("edit");

@@ -1774,7 +1774,7 @@ function bindPostComposer(client,user,ownId){
   if(dialog.open)return true;
   if(!composerLoading){
    composerLoading=window.VATRA_FEATURES.load("composer").then(module=>{
-    composerUI=module.bind({prefix:"profile",ownerId:ownId,client,
+    composerUI=module.bind({prefix:"profile",ownerId:ownId,userId:user.id,client,
      getFile:()=>picker?.getFiles()?.length>0});
    }).catch(error=>{composerLoading=null;throw error;});
   }

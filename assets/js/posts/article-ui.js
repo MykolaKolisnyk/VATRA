@@ -146,7 +146,7 @@ const workspaceWords={
  ka:["სტატიების მონახაზები","სტატიის შექმნა","უსათაურო","მონახაზები ჯერ არ არის","მეტის ჩვენება","იტვირთება…","მონახაზების ჩატვირთვა ვერ მოხერხდა.","ხელახლა ცდა","მონახაზებზე დაბრუნება","გასვლამდე შენახვა ვერ მოხერხდა. სცადეთ ხელახლა."],
  pl:["Wersje robocze artykułów","Utwórz artykuł","Bez tytułu","Brak wersji roboczych","Pokaż więcej","Wczytywanie…","Nie udało się wczytać wersji roboczych.","Spróbuj ponownie","Wróć do wersji roboczych","Nie udało się zapisać przed wyjściem. Spróbuj ponownie."]
 };
-function mountWorkspace(container,{client,userId,owner,initial=null,onPublished=()=>{}}){
+function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null,onPublished=()=>{}}){
  const m=model(),p=window.VATRA_ARTICLE_PERSISTENCE;
  if(!container||!p||!client)throw Error("Article workspace unavailable");
  const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",t=workspaceWords[locale]||workspaceWords.uk;
@@ -204,7 +204,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,onPublished=
   if(!disposed&&!editor)void load(true);
  });
  create.addEventListener("click",()=>void open());more.addEventListener("click",()=>void load());retry.addEventListener("click",()=>void load(true));
- mode(false);if(initial)void open(null,initial);else void load(true);
+ mode(false);if(draftId)void open(draftId);else if(initial)void open(null,initial);else void load(true);
  return Object.freeze({dispose(){disposed=true;epoch++;clearEditor();shell.remove();}});
 }
 const readerUnavailable={
@@ -236,11 +236,11 @@ function mountPublished(container,{client,postId,root,mountComments}){
 function mountRoute(container,{client,userId,owner,root,url,initial=null,onPublished,mountComments}){
  const route=new URL(url,root),base=new URL(root);
  if(route.origin!==base.origin||![new URL("article",base).pathname,new URL("article.html",base).pathname].includes(route.pathname))throw Error("Article route unavailable");
- const ids=route.searchParams.getAll("id");
- if(ids.length>1||ids.length===1&&!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(ids[0]))throw Error("Invalid article ID");
+ const ids=route.searchParams.getAll("id"),drafts=route.searchParams.getAll("draft"),valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+ if(ids.length+drafts.length>1||[...ids,...drafts].some(id=>!valid.test(id)))throw Error("Invalid article ID");
  if(ids.length===1)return mountPublished(container,{client,postId:ids[0],root,mountComments});
  if(!userId||!owner)throw Error("Article sign-in required");
- const workspace=mountWorkspace(container,{client,userId,owner,initial,onPublished});
+ const workspace=mountWorkspace(container,{client,userId,owner,initial,draftId:drafts[0]?.toLowerCase()||null,onPublished});
  return ()=>workspace.dispose();
 }
 window.VATRA_ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview,mountWorkspace,mountPublished,mountRoute});

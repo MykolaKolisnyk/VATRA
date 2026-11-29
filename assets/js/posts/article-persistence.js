@@ -74,5 +74,10 @@ async function loadPublished(client,postId,{signal}={}){
  const article=m.normalize({title:data.title,blocks:data.blocks,cover:null,visibility:data.parent.visibility,comments_enabled:data.parent.comments_enabled},String(owner),{publish:true});
  return {postId:id,owner:String(owner),article};
 }
-window.VATRA_ARTICLE_PERSISTENCE=Object.freeze({create,list,loadPublished});
+async function convertPost(client,{userId,owner,body,visibility,comments_enabled=true}){
+ const session=create(client,{userId,owner});
+ try{return await session.saveDraft(window.VATRA_ARTICLE_MODEL.fromPost(body,visibility,comments_enabled));}
+ finally{session.dispose();}
+}
+window.VATRA_ARTICLE_PERSISTENCE=Object.freeze({create,list,loadPublished,convertPost});
 })();
