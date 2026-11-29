@@ -48,3 +48,29 @@ assert.equal(fixture(false).api,undefined,"Do not initialize on prohibited hosts
  f.step();await quick;assert.ok(ran,"Async tasks must not block dispatch of other work");finish("done");assert.equal(await slow,"done");
 }
 console.log("VATRA scheduler: priority fairness, time/task budgets, cancellation, failure isolation and async dispatch passed.");
+
+{
+ const feed=await readFile("assets/js/feed/feed.js","utf8");
+ const start=feed.indexOf(" function scheduleFeedMetadata("),end=feed.indexOf(" async function loadPosts(",start);
+ assert.ok(start>=0&&end>start);
+ const schedule=new Function(feed.slice(start,end)+"return scheduleFeedMetadata;")();
+ const f=fixture(),controller=new AbortController(),calls=[];
+ const makeCard=(id,kind="person")=>({isConnected:true,dataset:{postId:id,postKind:kind}});
+ const makePost=(id,kind="person")=>({id,kind,author_vatra_id:7});
+ const cards=[makeCard("a"),makeCard("b","group"),makeCard("c")];
+ const page=[makePost("a"),makePost("b","group"),makePost("c")];
+ let current=true;
+ const options={signal:controller.signal,isCurrent:()=>current,update:(card,id)=>calls.push([card.dataset.postId,id]),scheduler:f.api};
+ const first=schedule(cards,page,options);
+ assert.equal(calls.length,0,"Metadata is deferred to scheduler");
+ cards[1].isConnected=false;cards[2].dataset.postId="replacement";
+ f.step();await first;assert.deepEqual(calls,[["a","7"]]);
+ const stale=schedule(cards,page,options);current=false;f.step();await stale;assert.equal(calls.length,1);
+ current=true;const cancelled=schedule(cards,page,options);controller.abort();await cancelled;assert.equal(f.timers.size,0);assert.equal(calls.length,1);
+ const fallback=await schedule(cards,page,{...options,signal:new AbortController().signal,scheduler:null});
+ assert.deepEqual(calls,[["a","7"],["a","7"]]);assert.ok(Array.isArray(fallback));
+ assert.ok(feed.includes("const metadataCards=Array.from(batch.children);")&&feed.includes("if(!posts.contains(card))return;"),"Only newly rendered cards within the feed may be refreshed");
+ const html=await readFile("feed.html","utf8");
+ assert.ok(html.indexOf("assets/js/shared/scheduler.js?rev=")>=0&&html.indexOf("assets/js/shared/scheduler.js?rev=")<html.indexOf("assets/js/feed/feed.js?rev="));
+}
+console.log("VATRA scheduler feed pilot: targeted metadata, detached cards, stale generations, cancellation and fallback passed.");
