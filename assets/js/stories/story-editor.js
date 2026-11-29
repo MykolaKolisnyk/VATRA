@@ -46,7 +46,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  const toolButtons=new Map();
  for(const [key,uk,en] of toolDefs){const b=button("tool-"+key,"",()=>setPanel(key));const pict=node("span","ui-vatra-story-tool-icon-"+key+"-001"),label=node("span","vatra-story-tool-label-"+key+"-001",tr(uk,en));pict.append(symbol(key));pict.setAttribute("aria-hidden","true");b.setAttribute("aria-label",tr(uk,en));b.title=tr(uk,en);b.append(pict,label);b.setAttribute("aria-pressed","false");toolButtons.set(key,b);nav.append(b);}
  sidebar.append(nav,panel);work.append(stage,sidebar);
- const footer=e("footer","footer"),info=e("div","info");
+ const footer=e("footer","editor-footer"),info=e("div","info");
  const audience=node("select","vatra-story-audience-001"),time=node("span","vatra-story-duration-001",tr("24 години","24 hours"));
  audience.id=prefix+"-audience";audience.setAttribute("aria-label",tr("Видимість","Visibility"));
  for(const [value,uk,en] of [["friends","Для друзів","Friends only"],["public","Публічно","Public"]]){const option=node("option","vatra-story-audience-option-001",tr(uk,en));option.value=value;audience.append(option);}
