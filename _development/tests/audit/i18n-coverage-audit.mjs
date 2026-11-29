@@ -607,7 +607,7 @@ for(const code of codes){
  assert.deepEqual(missing,[],code+": shared source key coverage must be complete");
  const covered=dynamicKeys.length;
  // Bulgarian shares these correctly translated words with Ukrainian.
- const identicalLocaleKeys=code==="bg"?new Set(["Звук","Село","Селище","Текст","Карпати","Ширина","Температура","Шум","Шрифт"]):new Set();
+ const identicalLocaleKeys=code==="bg"?new Set(["Звук","Село","Селище","Текст","Карпати","Ширина","Температура","Шум","Шрифт","Океан","Мед"]):new Set();
  const untranslated=dynamicKeys.filter(key=>dictionary[key].trim()===key.trim()&&!identicalLocaleKeys.has(key));
  assert.ok(untranslated.length<=8,
   code+": unexpectedly many shared phrases remain in Ukrainian: "+untranslated.join(" | "));
