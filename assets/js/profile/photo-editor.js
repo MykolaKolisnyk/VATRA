@@ -32,11 +32,15 @@ function render(canvas,image,state,w,h){
   const strength=state.sharpness/100,denoise=Math.max(0,-state.noise/100),grain=Math.max(0,state.noise/100)*32;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const i=(y*w+x)*4;if(!base[i+3])continue;
+   let g=0;
+   if(grain){
+    let hash=Math.imul(x+1,374761393)^Math.imul(y+1,668265263);
+    hash=Math.imul(hash^(hash>>>13),1274126177);
+    g=(((hash^(hash>>>16))>>>0)/4294967295*2-1)*grain;
+   }
+   if(!strength&&!denoise){d[i]+=g;d[i+1]+=g;d[i+2]+=g;continue;}
    const left=x?i-4:i,right=x+1<w?i+4:i,up=y?i-w*4:i,down=y+1<h?i+w*4:i;
    const a=base[left+3],b=base[right+3],c=base[up+3],e=base[down+3],weight=a+b+c+e;
-   let hash=Math.imul(x+1,374761393)^Math.imul(y+1,668265263);
-   hash=Math.imul(hash^(hash>>>13),1274126177);
-   const g=grain?(((hash^(hash>>>16))>>>0)/4294967295*2-1)*grain:0;
    for(let ch=0;ch<3;ch++){
     const v=base[i+ch],mean=weight?(base[left+ch]*a+base[right+ch]*b+base[up+ch]*c+base[down+ch]*e)/weight:v;
     d[i+ch]=v+(mean-v)*denoise+(v-mean)*strength+g;
@@ -91,16 +95,16 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
   url=URL.createObjectURL(file);image=new Image();image.src=url;await image.decode();
   const w=image.naturalWidth,h=image.naturalHeight;if(!w||!h||w*h>MAX_PIXELS||Math.max(w,h)>8192)throw Error("Photo dimensions exceed editor limit");
   const ratio=Math.min(1,960/Math.max(w,h)),pw=Math.max(1,Math.round(w*ratio)),ph=Math.max(1,Math.round(h*ratio));
-  dialog=make("dialog","vatra-photo-editor-001");dialog.setAttribute("aria-label",t("Фоторедактор","Photo editor"));
-  const header=make("header","ui-vatra-photo-editor-head-001"),close=button("vatra-photo-editor-close-001","×");
-  close.setAttribute("aria-label",t("Закрити","Close"));header.append(make("h2","vatra-photo-editor-title-001",t("Фоторедактор","Photo editor")),close);
-  const main=make("div","ui-vatra-photo-editor-main-001"),work=make("div","ui-vatra-photo-editor-work-001"),canvas=surface(pw,ph);canvas.className="vatra-photo-editor-canvas-001";
-  const stage=make("div","ui-vatra-photo-editor-stage-001");stage.append(canvas);work.append(stage);
-  const sidebar=make("aside","ui-vatra-photo-editor-sidebar-001"),tabs=make("nav","ui-vatra-photo-editor-tools-001"),controls=make("div","ui-vatra-photo-editor-controls-001");
+  dialog=make("dialog","vatra-photo-editor");dialog.setAttribute("aria-label",t("Фоторедактор","Photo editor"));
+  const header=make("header","ui-vatra-photo-editor-head"),close=button("vatra-photo-editor-close","×");
+  close.setAttribute("aria-label",t("Закрити","Close"));header.append(make("h2","vatra-photo-editor-title",t("Фоторедактор","Photo editor")),close);
+  const main=make("div","ui-vatra-photo-editor-main"),work=make("div","ui-vatra-photo-editor-work"),canvas=surface(pw,ph);canvas.className="vatra-photo-editor-canvas";
+  const stage=make("div","ui-vatra-photo-editor-stage");stage.append(canvas);work.append(stage);
+  const sidebar=make("aside","ui-vatra-photo-editor-sidebar"),tabs=make("nav","ui-vatra-photo-editor-tools"),controls=make("div","ui-vatra-photo-editor-controls");
   sidebar.append(tabs,controls);main.append(work,sidebar);
-  const footer=make("footer","ui-vatra-photo-editor-footer-001"),undo=button("vatra-photo-editor-undo-001","↶"),redo=button("vatra-photo-editor-redo-001","↷"),minus=button("vatra-photo-editor-zoom-out-001","−"),plus=button("vatra-photo-editor-zoom-in-001","+"),zoomText=make("output","vatra-photo-editor-zoom-value-001","100%");
+  const footer=make("footer","ui-vatra-photo-editor-footer"),undo=button("vatra-photo-editor-undo","↶"),redo=button("vatra-photo-editor-redo","↷"),minus=button("vatra-photo-editor-zoom-out","−"),plus=button("vatra-photo-editor-zoom-in","+"),zoomText=make("output","vatra-photo-editor-zoom-value","100%");
   undo.setAttribute("aria-label",t("Скасувати дію","Undo"));redo.setAttribute("aria-label",t("Повторити дію","Redo"));minus.setAttribute("aria-label",t("Зменшити","Zoom out"));plus.setAttribute("aria-label",t("Збільшити","Zoom in"));
-  const cancel=button("vatra-photo-editor-cancel-001",t("Скасувати","Cancel")),done=button("vatra-photo-editor-done-001",continueLabel||t("Готово","Done")),status=make("p","vatra-photo-editor-status-001");status.setAttribute("role","status");
+  const cancel=button("vatra-photo-editor-cancel",t("Скасувати","Cancel")),done=button("vatra-photo-editor-done",continueLabel||t("Готово","Done")),status=make("p","vatra-photo-editor-status");status.setAttribute("role","status");
   footer.append(undo,redo,minus,zoomText,plus,status,cancel,done);dialog.append(header,main,footer);document.body.append(dialog);
   let state=initial(),past=[],future=[],tool="filters",zoom=1,frame=0,busy=false,settled=false,drag=null;
   let color="#ffffff",size=5,opacity=100,textValue="",font="classic",textSize=8;
@@ -110,25 +114,25 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
   const sync=()=>{undo.disabled=!past.length||busy;redo.disabled=!future.length||busy;};
   const set=patch=>{remember();state={...state,...patch};schedule();sync();};
   function slider(label,value,min,max,apply,commit){
-   const box=make("label","ui-vatra-photo-editor-slider-001"),row=make("span","ui-vatra-photo-editor-slider-label-001",label),out=make("output","vatra-photo-editor-slider-value-001",String(value)),input=make("input","vatra-photo-editor-range-001");
+   const box=make("label","ui-vatra-photo-editor-slider"),row=make("span","ui-vatra-photo-editor-slider-label",label),out=make("output","vatra-photo-editor-slider-value",String(value)),input=make("input","vatra-photo-editor-range");
    row.append(out);input.type="range";input.min=min;input.max=max;input.value=value;input.setAttribute("aria-label",label);box.append(row,input);controls.append(box);
    let before=null;input.addEventListener("input",()=>{if(commit&&before===null)before=state;const n=Number(input.value);out.textContent=String(n);apply(n);});
    input.addEventListener("change",()=>{if(before){past.push(before);if(past.length>24)past.shift();future=[];before=null;sync();}});
   }
   const adjust=(label,key,min=-100,max=100)=>slider(label,state[key],min,max,n=>{state={...state,[key]:n};schedule();},true);
   function select(label,values,current,apply){
-   const wrapper=make("label","ui-vatra-photo-editor-select-001",label),el=make("select","vatra-photo-editor-select-001");
-   for(const [key,name] of values){const option=make("option","vatra-photo-editor-option-001",name);option.value=key;el.append(option);}
+   const wrapper=make("label","ui-vatra-photo-editor-select",label),el=make("select","vatra-photo-editor-select");
+   for(const [key,name] of values){const option=make("option","vatra-photo-editor-option",name);option.value=key;el.append(option);}
    el.value=current;el.addEventListener("change",()=>apply(el.value));wrapper.append(el);controls.append(wrapper);
   }
   function palette(){
-   const label=make("label","ui-vatra-photo-editor-color-001",t("Колір","Color")),input=make("input","vatra-photo-editor-color-input-001");input.type="color";input.value=color;input.addEventListener("input",()=>{color=input.value;});label.append(input);controls.append(label);
+   const label=make("label","ui-vatra-photo-editor-color",t("Колір","Color")),input=make("input","vatra-photo-editor-color-input");input.type="color";input.value=color;input.addEventListener("input",()=>{color=input.value;});label.append(input);controls.append(label);
   }
   const filterPreviews=new Map();
   function filterPreview(key){
    if(filterPreviews.has(key))return filterPreviews.get(key);
    const ratio=Math.min(1,112/Math.max(w,h)),tw=Math.max(1,Math.round(w*ratio)),th=Math.max(1,Math.round(h*ratio));
-   const preview=surface(tw,th);preview.className="vatra-photo-editor-filter-preview-001";
+   const preview=surface(tw,th);preview.className="vatra-photo-editor-filter-preview";
    preview.setAttribute("aria-hidden","true");
    render(preview,image,{...initial(),filter:key,strength:100},tw,th);
    filterPreviews.set(key,preview);return preview;
@@ -138,13 +142,13 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
    canvas.dataset.tool=tool;
    if(tool==="filters"){
     const names=[t("Оригінал","Original"),t("Карпати","Carpathians"),t("Бурштин","Amber"),t("Світанок","Dawn"),t("Ніч","Midnight"),t("Чорно-білий","Monochrome")];
-    const grid=make("div","ui-vatra-photo-editor-filter-grid-001");
+    const grid=make("div","ui-vatra-photo-editor-filter-grid");
     grid.setAttribute("role","group");grid.setAttribute("aria-label",t("Фільтри","Filters"));
-    controls.append(make("p","vatra-photo-editor-filter-note-001",t("Попередній перегляд фільтрів зі 100% інтенсивністю","Filter previews at 100% intensity")),grid);
+    controls.append(make("p","vatra-photo-editor-filter-note",t("Попередній перегляд фільтрів зі 100% інтенсивністю","Filter previews at 100% intensity")),grid);
     Object.keys(presets).forEach((key,i)=>{
-     const b=button("vatra-photo-editor-filter-001");b.dataset.filter=key;
+     const b=button("vatra-photo-editor-filter");b.dataset.filter=key;
      b.setAttribute("aria-pressed",String(state.filter===key));
-     b.append(filterPreview(key),make("span","vatra-photo-editor-filter-name-001",names[i]));
+     b.append(filterPreview(key),make("span","vatra-photo-editor-filter-name",names[i]));
      b.addEventListener("click",()=>{
       if(state.filter===key||busy)return;
       set({filter:key});
@@ -155,7 +159,7 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
     adjust(t("Інтенсивність","Intensity"),"strength",0,100);
    }else if(tool==="color"){
     for(const [key,label] of [["exposure",t("Експозиція","Exposure")],["contrast",t("Контрастність","Contrast")],["saturation",t("Насиченість","Saturation")],["temperature",t("Температура","Temperature")],["vignette",t("Віньєтка","Vignette")],["sharpness",t("Різкість","Sharpness")],["noise",t("Шум","Noise")]])adjust(label,key,key==="vignette"||key==="sharpness"?0:-100,100);
-    controls.append(make("p","vatra-photo-editor-status-001",t("Шум: мінус — згладжування, плюс — зернистість.","Noise: negative reduces noise, positive adds grain.")));
+    controls.append(make("p","vatra-photo-editor-status",t("Шум: мінус — згладжування, плюс — зернистість.","Noise: negative reduces noise, positive adds grain.")));
    }else if(tool==="blur"){
     select(t("Тип розмиття","Blur type"),[["radial",t("Радіальне","Radial")],["linear",t("Лінійне","Linear")]],state.blur,blur=>{set({blur});show();});adjust(t("Інтенсивність","Intensity"),"blurAmount",0,100);adjust(t("Радіус","Radius"),"radius",5,90);
     adjust(t("Центр по горизонталі","Horizontal center"),"blurX",0,100);
@@ -164,12 +168,12 @@ async function open(file,{t=(uk,en)=>document.documentElement.lang==="en"?en:uk,
    }else if(tool==="brush"){
     palette();slider(t("Товщина лінії","Line width"),size,1,50,n=>size=n);slider(t("Інтенсивність","Opacity"),opacity,1,100,n=>opacity=n);
    }else{
-    const text=make("textarea","vatra-photo-editor-text-input-001");text.maxLength=500;text.value=textValue;text.placeholder=t("Введіть текст","Enter text");text.setAttribute("aria-label",t("Текст","Text"));text.addEventListener("input",()=>{textValue=text.value;});controls.append(text);
+    const text=make("textarea","vatra-photo-editor-text-input");text.maxLength=500;text.value=textValue;text.placeholder=t("Введіть текст","Enter text");text.setAttribute("aria-label",t("Текст","Text"));text.addEventListener("input",()=>{textValue=text.value;});controls.append(text);
     select(t("Шрифт","Font"),[["classic",t("Класика","Classic")],["italic",t("Похилий","Italic")],["serif",t("Друкований","Serif")],["mono",t("Моноширинний","Monospace")]],font,v=>font=v);palette();slider(t("Розмір тексту","Text size"),textSize,2,30,n=>textSize=n);slider(t("Інтенсивність","Opacity"),opacity,1,100,n=>opacity=n);
-    const add=button("vatra-photo-editor-add-text-001",t("Додати текст","Add text"));add.addEventListener("click",()=>{if(!textValue.trim()||state.layers.length>=100)return;set({layers:[...state.layers,{kind:"text",text:textValue,font,color,size:textSize/100,opacity:opacity/100,x:.5,y:.5}]});textValue="";text.value="";});controls.append(add);
+    const add=button("vatra-photo-editor-add-text",t("Додати текст","Add text"));add.addEventListener("click",()=>{if(!textValue.trim()||state.layers.length>=100)return;set({layers:[...state.layers,{kind:"text",text:textValue,font,color,size:textSize/100,opacity:opacity/100,x:.5,y:.5}]});textValue="";text.value="";});controls.append(add);
    }
   }
-  for(const [key,label] of tools){const b=button("vatra-photo-editor-tool-001",label);b.dataset.tool=key;b.addEventListener("click",()=>{tool=key;show();});tabs.append(b);}
+  for(const [key,label] of tools){const b=button("vatra-photo-editor-tool",label);b.dataset.tool=key;b.addEventListener("click",()=>{tool=key;show();});tabs.append(b);}
   undo.addEventListener("click",()=>{if(!past.length||busy)return;future.push(state);state=past.pop();show();schedule();sync();});
   redo.addEventListener("click",()=>{if(!future.length||busy)return;past.push(state);state=future.pop();show();schedule();sync();});
   const fitZoom=()=>{const fit=Math.min(stage.clientWidth,stage.clientHeight*w/h,w);if(fit>0)canvas.style.width=Math.round(fit*zoom)+"px";zoomText.textContent=Math.round(zoom*100)+"%";};

@@ -1,31 +1,31 @@
-.vatra-photo-editor-001{box-sizing:border-box;width:min(96vw,1150px);height:min(94dvh,880px);max-width:none;max-height:none;margin:auto;padding:0;border:1px solid #42516b;border-radius:18px;background:#202938;color:#eef3fa;font:500 14px/1.4 Onest,system-ui,sans-serif;overflow:hidden}
-.vatra-photo-editor-001[open]{display:flex;flex-direction:column}
-.vatra-photo-editor-001::backdrop{background:#10182bcc}
-.ui-vatra-photo-editor-head-001,.ui-vatra-photo-editor-footer-001{display:flex;align-items:center;gap:9px;flex-wrap:wrap;flex:none;padding:12px 18px}
-.ui-vatra-photo-editor-head-001{justify-content:space-between;border-bottom:1px solid #3b4659}
-.vatra-photo-editor-title-001{margin:0;font-size:18px;color:inherit}
-.ui-vatra-photo-editor-main-001{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:1px;flex:1;min-height:0;background:#3b4659}
-.ui-vatra-photo-editor-work-001{display:grid;place-items:center;min-width:0;min-height:0;overflow:auto;padding:14px;background:#151d29}
-.ui-vatra-photo-editor-stage-001{width:100%;height:100%;display:flex;align-items:flex-start;justify-content:flex-start;overflow:auto}
-.vatra-photo-editor-canvas-001{display:block;flex:none;margin:auto;max-height:none;max-width:none;height:auto;object-fit:contain;touch-action:none;background:repeating-conic-gradient(#dee3ea 0% 25%,#fff 0% 50%) 50%/16px 16px}
-.vatra-photo-editor-canvas-001[data-tool="brush"],.vatra-photo-editor-canvas-001[data-tool="text"]{cursor:crosshair}
-.ui-vatra-photo-editor-sidebar-001{padding:14px;overflow:auto;background:#283344;min-height:0}
-.ui-vatra-photo-editor-tools-001,.ui-vatra-photo-editor-controls-001{display:grid;gap:10px}
-.ui-vatra-photo-editor-tools-001{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid #44516a}
-.vatra-photo-editor-001 :is(button,select){min-height:36px;border:1px solid #52627b;border-radius:9px;background:#34435a;color:#f4f7fb;padding:7px 11px;font:600 13px/1.4 Onest,system-ui,sans-serif;cursor:pointer}
-.vatra-photo-editor-001 button[aria-pressed="true"],.vatra-photo-editor-001 .vatra-photo-editor-done-001{background:#2861d8;border-color:#5485ec;color:#fff}
-.vatra-photo-editor-001 button:disabled{opacity:.45;cursor:default}
-.ui-vatra-photo-editor-filter-grid-001{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.vatra-photo-editor-001 .vatra-photo-editor-filter-001{display:grid;grid-template-rows:68px auto;align-content:start;gap:5px;min-width:0;padding:5px;text-align:center}
-.vatra-photo-editor-filter-preview-001{display:block;width:100%;height:68px;object-fit:contain;background:repeating-conic-gradient(#cbd2dc 0% 25%,#f2f4f7 0% 50%) 50%/12px 12px;border-radius:5px}
-.vatra-photo-editor-filter-name-001{overflow-wrap:anywhere;font-size:11px}
-.vatra-photo-editor-filter-note-001{margin:0;font-size:11px;color:#c7d4e7}
-.ui-vatra-photo-editor-slider-001,.ui-vatra-photo-editor-select-001{display:grid;gap:6px}
-.ui-vatra-photo-editor-slider-label-001{display:flex;justify-content:space-between;gap:6px}
-.vatra-photo-editor-range-001{width:100%;accent-color:#7faaff}
-.ui-vatra-photo-editor-color-001{display:flex;align-items:center;justify-content:space-between}
-.vatra-photo-editor-text-input-001{box-sizing:border-box;width:100%;min-height:90px;border:1px solid #52627b;border-radius:9px;background:#202938;color:inherit;padding:10px;font:inherit;resize:vertical}
-.vatra-photo-editor-status-001{flex:1;min-width:0;margin:0;font-size:12px}
-.vatra-photo-editor-zoom-value-001{font-variant-numeric:tabular-nums}
-.vatra-photo-editor-001 :is(button,input,textarea,select):focus-visible{outline:2px solid #98b9ff;outline-offset:2px}
-@media(max-width:650px){.vatra-photo-editor-001{width:100vw;height:100dvh;border-radius:0}.ui-vatra-photo-editor-main-001{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(140px,38%)}.ui-vatra-photo-editor-tools-001{display:flex;flex-wrap:wrap}.ui-vatra-photo-editor-footer-001{padding:8px;gap:6px}.vatra-photo-editor-status-001{flex-basis:100%}}
+.vatra-photo-editor{box-sizing:border-box;width:min(96vw,1150px);height:min(94dvh,880px);max-width:none;max-height:none;margin:auto;padding:0;border:1px solid #42516b;border-radius:18px;background:#202938;color:#eef3fa;font:500 14px/1.4 Onest,system-ui,sans-serif;overflow:hidden}
+.vatra-photo-editor[open]{display:flex;flex-direction:column}
+.vatra-photo-editor::backdrop{background:#10182bcc}
+.ui-vatra-photo-editor-head,.ui-vatra-photo-editor-footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap;flex:none;padding:12px 18px}
+.ui-vatra-photo-editor-head{justify-content:space-between;border-bottom:1px solid #3b4659}
+.vatra-photo-editor-title{margin:0;font-size:18px;color:inherit}
+.ui-vatra-photo-editor-main{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:1px;flex:1;min-height:0;background:#3b4659}
+.ui-vatra-photo-editor-work{display:grid;place-items:center;min-width:0;min-height:0;overflow:auto;padding:14px;background:#151d29}
+.ui-vatra-photo-editor-stage{width:100%;height:100%;display:flex;align-items:flex-start;justify-content:flex-start;overflow:auto}
+.vatra-photo-editor-canvas{display:block;flex:none;margin:auto;max-height:none;max-width:none;height:auto;object-fit:contain;touch-action:none;background:repeating-conic-gradient(#dee3ea 0% 25%,#fff 0% 50%) 50%/16px 16px}
+.vatra-photo-editor-canvas[data-tool="brush"],.vatra-photo-editor-canvas[data-tool="text"]{cursor:crosshair}
+.ui-vatra-photo-editor-sidebar{padding:14px;overflow:auto;background:#283344;min-height:0}
+.ui-vatra-photo-editor-tools,.ui-vatra-photo-editor-controls{display:grid;gap:10px}
+.ui-vatra-photo-editor-tools{padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid #44516a}
+.vatra-photo-editor :is(button,select){min-height:36px;border:1px solid #52627b;border-radius:9px;background:#34435a;color:#f4f7fb;padding:7px 11px;font:600 13px/1.4 Onest,system-ui,sans-serif;cursor:pointer}
+.vatra-photo-editor button[aria-pressed="true"],.vatra-photo-editor .vatra-photo-editor-done{background:#2861d8;border-color:#5485ec;color:#fff}
+.vatra-photo-editor button:disabled{opacity:.45;cursor:default}
+.ui-vatra-photo-editor-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.vatra-photo-editor .vatra-photo-editor-filter{display:grid;grid-template-rows:68px auto;align-content:start;gap:5px;min-width:0;padding:5px;text-align:center}
+.vatra-photo-editor-filter-preview{display:block;width:100%;height:68px;object-fit:contain;background:repeating-conic-gradient(#cbd2dc 0% 25%,#f2f4f7 0% 50%) 50%/12px 12px;border-radius:5px}
+.vatra-photo-editor-filter-name{overflow-wrap:anywhere;font-size:11px}
+.vatra-photo-editor-filter-note{margin:0;font-size:11px;color:#c7d4e7}
+.ui-vatra-photo-editor-slider,.ui-vatra-photo-editor-select{display:grid;gap:6px}
+.ui-vatra-photo-editor-slider-label{display:flex;justify-content:space-between;gap:6px}
+.vatra-photo-editor-range{width:100%;accent-color:#7faaff}
+.ui-vatra-photo-editor-color{display:flex;align-items:center;justify-content:space-between}
+.vatra-photo-editor-text-input{box-sizing:border-box;width:100%;min-height:90px;border:1px solid #52627b;border-radius:9px;background:#202938;color:inherit;padding:10px;font:inherit;resize:vertical}
+.vatra-photo-editor-status{flex:1;min-width:0;margin:0;font-size:12px}
+.vatra-photo-editor-zoom-value{font-variant-numeric:tabular-nums}
+.vatra-photo-editor :is(button,input,textarea,select):focus-visible{outline:2px solid #98b9ff;outline-offset:2px}
+@media(max-width:650px){.vatra-photo-editor{width:100vw;height:100dvh;border-radius:0}.ui-vatra-photo-editor-main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(140px,38%)}.ui-vatra-photo-editor-tools{display:flex;flex-wrap:wrap}.ui-vatra-photo-editor-footer{padding:8px;gap:6px}.vatra-photo-editor-status{flex-basis:100%}}
