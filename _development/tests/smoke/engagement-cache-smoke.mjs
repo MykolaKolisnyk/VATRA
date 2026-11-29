@@ -143,21 +143,49 @@ assert.ok(full.includes("const initialSnapshot=initialEngagement?Promise.resolve
 console.log("VATRA engagement: targeted invalidation, response scope and copy isolation passed.");
 
 {
- const source=full.slice(full.indexOf(" function observeEngagementOnce("),full.indexOf(" function createCommentPager("));
- const observers=[],calls=[];
- class IO{constructor(cb,opts){this.cb=cb;this.opts=opts;observers.push(this);}observe(target){this.target=target;}disconnect(){this.stopped=true;}}
- const make=IO=>new Function("IntersectionObserver",source+"return observeEngagementOnce;")(IO);
- const shell={isConnected:true},tasks=[()=>calls.push("save"),()=>calls.push("like"),()=>calls.push("social")];
- make(IO)(shell,[]);assert.equal(observers.length,0,"Existing engagement snapshot needs no observer");
- make(IO)(shell,tasks);assert.equal(observers.length,1,"One visibility observer for all missing counts and save status");
- const observer=observers[0];
- assert.equal(observer.opts.rootMargin,"220px");
- observer.cb([{target:shell,isIntersecting:false}]);assert.equal(calls.length,0);
- observer.cb([{target:{},isIntersecting:true}]);assert.equal(calls.length,0);
- observer.cb([{target:shell,isIntersecting:true}]);observer.cb([{target:shell,isIntersecting:true}]);
- assert.deepEqual(calls,["save","like","social"]);assert.ok(observer.stopped);
- shell.isConnected=false;make(IO)(shell,tasks);
- observers[1].cb([{target:shell,isIntersecting:true}]);assert.equal(calls.length,3);assert.ok(observers[1].stopped);
- shell.isConnected=true;make(undefined)(shell,tasks);assert.equal(calls.length,6,"Without observers, hydrate immediately");
+ const source=full.slice(full.indexOf(" const engagementTargets=new Map();"),full.indexOf(" function createCommentPager("));
+ const observers=[],removals=[],calls=[];
+ class IO{
+  constructor(cb,opts){this.cb=cb;this.opts=opts;this.targets=new Set();observers.push(this);}
+  observe(target){this.targets.add(target);}
+  unobserve(target){this.targets.delete(target);}
+  disconnect(){this.targets.clear();this.stopped=true;}
+ }
+ class MO{
+  constructor(cb){this.cb=cb;removals.push(this);}
+  observe(target,opts){this.opts=opts;}
+  disconnect(){this.stopped=true;}
+ }
+ const make=(I,M)=>new Function("IntersectionObserver","MutationObserver","document",source+"return observeEngagementOnce;")(I,M,{documentElement:{}});
+ const watch=make(IO,MO);
+ const cards=Array.from({length:100},()=>({isConnected:true}));
+ watch(cards[0],[]);assert.equal(observers.length,0);
+ cards.forEach((card,i)=>watch(card,[()=>calls.push(i)]));
+ watch(cards[0],[()=>calls.push("duplicate")]);
+ assert.equal(observers.length,1);assert.equal(removals.length,1);
+ const io=observers[0],mo=removals[0];
+ assert.equal(io.targets.size,100);assert.equal(io.opts.rootMargin,"220px");
+ io.cb([{target:cards[0],isIntersecting:true},{target:cards[1],isIntersecting:false}]);
+ io.cb([{target:cards[0],isIntersecting:true}]);
+ assert.deepEqual(calls,[0]);assert.equal(io.targets.size,99);
+ cards[1].isConnected=false;
+ mo.cb([{removedNodes:[{contains:node=>node===cards[1]}]}]);
+ assert.equal(io.targets.size,98);
+ const detached={isConnected:false};
+ watch(detached,[()=>calls.push("late")]);
+ mo.cb([{removedNodes:[]}]);assert.ok(io.targets.has(detached));
+ detached.isConnected=true;mo.cb([{removedNodes:[]}]);
+ io.cb([{target:detached,isIntersecting:true}]);assert.deepEqual(calls,[0,"late"]);
+ cards.forEach(card=>{card.isConnected=false;});
+ mo.cb([{removedNodes:cards}]);
+ assert.ok(io.stopped&&mo.stopped);assert.equal(io.targets.size,0);
+ const fresh={isConnected:true};
+ watch(fresh,[()=>calls.push("fresh")]);
+ assert.equal(observers.length,2);assert.equal(removals.length,2);
+ io.cb([{target:fresh,isIntersecting:true}]);assert.deepEqual(calls,[0,"late"]);
+ observers[1].cb([{target:fresh,isIntersecting:true}]);
+ assert.deepEqual(calls,[0,"late","fresh"]);assert.ok(observers[1].stopped&&removals[1].stopped);
+ make(undefined,undefined)(fresh,[()=>calls.push("fallback")]);
+ assert.deepEqual(calls,[0,"late","fresh","fallback"]);
 }
-console.log("VATRA engagement: consolidated one-shot visibility observer passed.");
+console.log("VATRA engagement: 100-card visibility pool, removal cleanup, late mount and fallback passed.");
