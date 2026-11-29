@@ -94,3 +94,20 @@ body.feed-page .ui-vatra-story-info-001{align-items:center}
  body.feed-page .ui-vatra-story-info-001{display:grid;gap:8px}
  body.feed-page .vatra-story-publish-001{width:100%;min-width:0}
 }
+
+/* Dark story workspace and draft navigation. */
+body.feed-page .ui-vatra-story-editor-001{background:#27282c;color:#f1f2f5;border-color:#414249;color-scheme:dark}
+body.feed-page .ui-vatra-story-editor-001 :is(.vatra-story-title-001,.vatra-story-panel-heading-001,.ui-vatra-story-audience-field-001,.ui-vatra-story-panel-001 label){color:#eef0f5}
+body.feed-page .ui-vatra-story-editor-001 :is(.ui-vatra-story-header-001,.ui-vatra-story-footer-001,.ui-vatra-story-stage-001,.ui-vatra-story-panel-001){background:#27282c;border-color:#414249}
+body.feed-page .ui-vatra-story-editor-001 button{background:#38393e;color:#f0f1f4}
+body.feed-page .ui-vatra-story-editor-001 button:hover:not(:disabled),body.feed-page .ui-vatra-story-editor-001 button[aria-pressed="true"]{background:#484b54}
+body.feed-page .ui-vatra-story-editor-001 :is(.ui-vatra-story-text-001,.ui-vatra-story-caption-001,.vatra-story-audience-001){background:#303137;color:#f0f1f4;border-color:#4b4d56}
+body.feed-page .ui-vatra-story-editor-001 :is(.vatra-story-panel-note-001,.ui-vatra-story-panel-001 output,.ui-vatra-story-info-001){color:#b6bac4}
+body.feed-page .ui-vatra-story-editor-001 .vatra-story-publish-001{background:#e8eaf0!important;color:#24262c!important}
+body.feed-page .ui-vatra-story-draft-strip-001{display:flex;align-items:center;gap:6px;max-width:100%;overflow-x:auto;align-self:stretch;padding:3px}
+body.feed-page .ui-vatra-story-draft-strip-001 button{flex:none;padding:3px;min-width:29px}
+body.feed-page .vatra-story-draft-item-001{position:relative;width:34px;height:54px;overflow:hidden}
+body.feed-page .ui-vatra-story-draft-thumb-001{display:block;width:100%;height:100%;object-fit:cover;position:absolute;inset:0;z-index:0;opacity:.85}
+body.feed-page .vatra-story-draft-item-001[aria-pressed="true"]{outline:2px solid #b3caff;outline-offset:1px}
+body.feed-page .ui-vatra-story-editor-001 .vatra-story-filter-001[aria-pressed="true"]{outline:2px solid #b3caff}
+body.feed-page .ui-vatra-story-editor-001 .vatra-story-error-001{color:#ffb0bc}

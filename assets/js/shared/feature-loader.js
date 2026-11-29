@@ -5,7 +5,7 @@ const root=new URL("../../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
  "form-select":{css:"assets/css/shared/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/shared/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
  albums:{css:"assets/css/albums/photo-albums.css?rev=a12c619be95de8affd558d7cfcb63cd12a5a7fcf",js:"assets/js/albums/photo-albums.js?rev=7fe21739d9259b1f0363f6cb1e1f787ea076b746",key:"VATRA_ALBUMS"},
- story:{css:"assets/css/stories/story-editor.css?rev=f60b09930c66318e1d19dfbef884331df1f57451",js:"assets/js/stories/story-editor.js?rev=e698389b58dcbfdb9ab9e0c78c6c225a380e8368",key:"VATRA_STORY_EDITOR"},
+ story:{css:"assets/css/stories/story-editor.css?rev=0024464da0dbb133993b2e3e972b375a796d5477",js:"assets/js/stories/story-editor.js?rev=548d1a079572a0a5345076518a19b9e3f5e19c5b",key:"VATRA_STORY_EDITOR"},
  composer:{css:"assets/css/posts/post-composer.css?rev=a1036096ca552c5ac0c7f51c0f58522441bdba94",js:"assets/js/posts/post-composer-ui.js?rev=f0d7d3846bb7804712992f96ec1e948dff5639c0",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gifts/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
  "profile-gallery":{js:"assets/js/profile/profile-gallery.js?rev=fc8eb43544c574ce6a1e9b3b38d1ce6877fdb9f1",key:"VATRA_PROFILE_GALLERY"},

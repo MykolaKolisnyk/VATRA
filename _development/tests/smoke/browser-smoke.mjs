@@ -4813,7 +4813,7 @@ try{
   await feedProbe.locator(".vatra-story-photo-reset-001").click();
   assert.equal(await feedProbe.locator(".vatra-story-photo-cover-001").getAttribute("aria-pressed"),"true");
   await feedProbe.locator(".vatra-story-tool-filters-001").click();
-  assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),6,"Every filter has a local visual preview");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),20,"Every filter has a local visual preview");
   await feedProbe.locator(".vatra-story-filter-001").nth(1).click();
   assert.equal(await feedProbe.locator(".vatra-story-filter-001").nth(1).getAttribute("aria-pressed"),"true");
   await feedProbe.locator(".vatra-story-undo-001").click();
@@ -4823,6 +4823,14 @@ try{
   assert.equal(await feedProbe.locator(".ui-vatra-story-sidebar-001").getAttribute("data-panel"),"overview");
   assert.ok(await feedProbe.locator("#feed-story-audience").isVisible(),"Story viewer styles must not hide editor audience controls");
   assert.ok(await feedProbe.locator("#feed-story-save").isVisible(),"Story viewer styles must not hide editor publication controls");
+  await feedProbe.locator(".vatra-story-draft-add-001").click();
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),2);
+  assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false");
+  await feedProbe.locator(".vatra-story-draft-item-001").first().click();
+  assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"true");
+  await feedProbe.locator(".vatra-story-draft-item-001").nth(1).click();
+  await feedProbe.locator(".vatra-story-draft-remove-001").click();
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),1);
   await feedProbe.locator("#feed-story-audience").selectOption("public");
   await feedProbe.locator("#feed-story-save").click();
   await feedProbe.waitForFunction(()=>!document.querySelector("#feed-story-dialog").open);
