@@ -84,7 +84,7 @@ Each runtime and stylesheet has one canonical path. Shared resources remain in `
 | `js/media/` | `vatra-player.js` |
 | `js/notifications/` | `notifications.js` |
 | `js/onboarding/` | `onboarding.js` |
-| `js/posts/` | `comment-picker.js`, `post-composer-ui.js`, `post-interactions.js`, `post-media.js` |
+| `js/posts/` | `comment-picker.js`, `link-preview.js`, `post-composer-ui.js`, `post-interactions.js`, `post-media.js` |
 | `js/profile/` | `profile-avatar-comment-row.js`, `profile-avatar-editor.js`, `profile-cover-editor.js`, `profile-cover-viewer.js`, `profile-gallery.js`, `profile.js` |
 | `js/recovery/` | `recovery.js` |
 | `js/settings/` | `settings.js` |
@@ -109,3 +109,5 @@ The shared `core.css` declares the semantic section palette on `body.vatra-secti
 ## Production architecture policy
 
 VATRA is designed for production scalability and security independently of subscription tier. The current free development environment is not an architectural limit. Preserve RLS, authorization, data isolation, bounded request concurrency and resilient failure handling at every scale. Enable infrastructure capabilities based on verified operational readiness, measured load and security requirements; do not introduce temporary tier-specific workarounds or remove product features to fit development quotas. A later subscription upgrade must not itself require rewriting application logic; infrastructure sizing and deployment configuration remain separate concerns.
+
+External link preview controller is staged, not loaded by public pages. A trusted metadata resolver, persistence and composer/feed integration are still required. Client-side URL filtering is not an SSRF control; server-side DNS/redirect and egress validation are mandatory. Query-bearing URLs other than known tracking parameters are deliberately excluded from automatic resolution until consent and secure handling are designed. No arbitrary remote images are rendered.

@@ -81,6 +81,8 @@ jobs:
         run: node _development/tests/smoke/account-lifecycle-gateway-smoke.mjs
       - name: Check bounded requests and parallel startup
         run: node _development/tests/smoke/startup-performance-smoke.mjs
+      - name: Check staged external link preview lifecycle
+        run: node _development/tests/smoke/link-preview-smoke.mjs
       - name: Check external link warnings and attribution
         run: node _development/tests/smoke/external-links-smoke.mjs
       - name: Check SEO and site layout
