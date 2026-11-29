@@ -15,6 +15,11 @@
 .vatra-photo-editor-001 :is(button,select){min-height:36px;border:1px solid #52627b;border-radius:9px;background:#34435a;color:#f4f7fb;padding:7px 11px;font:600 13px/1.4 Onest,system-ui,sans-serif;cursor:pointer}
 .vatra-photo-editor-001 button[aria-pressed="true"],.vatra-photo-editor-001 .vatra-photo-editor-done-001{background:#2861d8;border-color:#5485ec;color:#fff}
 .vatra-photo-editor-001 button:disabled{opacity:.45;cursor:default}
+.ui-vatra-photo-editor-filter-grid-001{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.vatra-photo-editor-001 .vatra-photo-editor-filter-001{display:grid;grid-template-rows:68px auto;align-content:start;gap:5px;min-width:0;padding:5px;text-align:center}
+.vatra-photo-editor-filter-preview-001{display:block;width:100%;height:68px;object-fit:contain;background:repeating-conic-gradient(#cbd2dc 0% 25%,#f2f4f7 0% 50%) 50%/12px 12px;border-radius:5px}
+.vatra-photo-editor-filter-name-001{overflow-wrap:anywhere;font-size:11px}
+.vatra-photo-editor-filter-note-001{margin:0;font-size:11px;color:#c7d4e7}
 .ui-vatra-photo-editor-slider-001,.ui-vatra-photo-editor-select-001{display:grid;gap:6px}
 .ui-vatra-photo-editor-slider-label-001{display:flex;justify-content:space-between;gap:6px}
 .vatra-photo-editor-range-001{width:100%;accent-color:#7faaff}
