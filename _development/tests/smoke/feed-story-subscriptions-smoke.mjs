@@ -443,3 +443,22 @@ console.log("VATRA reaction portraits: owner-only batched lookup and blocked/mis
  assert.equal(v.lastRendered.body,"Friend story");
  assert.equal(v.rendererCalls,1);
 }
+{
+ const begin=feed.indexOf(" let storyRingExpirations=new Map()"),end=feed.indexOf(" let storyOpenTicket=0;",begin);
+ assert.ok(begin>=0&&end>begin);
+ let time=100000,serial=0;
+ const Clock=class extends Date{static now(){return time;}};
+ const timers=new Map(),avatar=id=>({dataset:{vatraStoryAuthor:id},classList:{toggle(name,active){this[name]=active;}}});
+ const a=avatar("1"),b=avatar("2");
+ const make=new Function("q","Date","setTimeout","clearTimeout","let storySequence=[];"+feed.slice(begin,end)+"return {set(rows){storySequence=rows;refreshFeedStoryRings();},paintFeedStoryRing};");
+ const api=make(()=>({querySelectorAll:()=>[a,b]}),Clock,(fn,ms)=>{timers.set(++serial,{fn,ms});return serial;},id=>timers.delete(id));
+ const row=(author,until)=>({author_vatra_id:author,expires_at:new Date(until).toISOString()});
+ api.set([row("1",time+100),row("1",time+300),row("2",time+200),row("bad",time+500),row("3",time-1)]);
+ assert.ok(a.classList["has-active-story"]&&b.classList["has-active-story"]);
+ assert.equal(timers.size,1);assert.equal([...timers.values()][0].ms,200);
+ const [id,next]=timers.entries().next().value;timers.delete(id);time+=200;next.fn();
+ assert.equal(a.classList["has-active-story"],true);assert.equal(b.classList["has-active-story"],false);
+ const late=avatar("1");api.paintFeedStoryRing(late);assert.equal(late.classList["has-active-story"],true);
+ api.set([]);assert.equal(a.classList["has-active-story"],false);assert.equal(timers.size,0);
+}
+console.log("VATRA feed avatar story rings: latest author expiry, late cards and cleanup verified.");
