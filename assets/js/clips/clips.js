@@ -12,6 +12,30 @@ const clipPageFilter=cursor=>cursor&&typeof cursor.created_at==="string"&&
  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(cursor.created_at)&&
  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursor.id)
  ? "created_at.lt."+cursor.created_at+",and(created_at.eq."+cursor.created_at+",id.lt."+cursor.id+")":null;
+function createClipPlaybackLifecycle({getVideo,isWatching,isHidden,dispose}){
+ let suspended=false,disposed=false,resumeVideo=null;
+ const pause=()=>{
+  const video=getVideo();
+  if(video&&!video.paused)resumeVideo=video;
+  video?.pause();
+ };
+ const resume=()=>{
+  if(disposed||suspended||isHidden())return;
+  const video=getVideo(),previous=resumeVideo;resumeVideo=null;
+  if(previous&&previous===video&&isWatching())void video.play().catch(()=>{});
+ };
+ return {
+  canPlay:()=>!disposed&&!suspended&&!isHidden(),
+  visibility(){if(disposed)return;if(isHidden())pause();else resume();},
+  hide(persisted){
+   if(disposed)return;
+   suspended=true;pause();
+   if(!persisted){disposed=true;resumeVideo=null;dispose();}
+  },
+  show(){if(disposed)return;suspended=false;resume();},
+  reset(){resumeVideo=null;}
+ };
+}
 async function clips(){
  title.textContent=t("Кліпи","Clips");subtitle.textContent="";
  action.textContent=t("Додати кліп","Create clip");action.hidden=false;action.className="vatra-discovery-primary vatra-section-action-001";
@@ -20,7 +44,7 @@ async function clips(){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedClip||""))requestedClip=null;
  let mode="all",term="",items=[],index=0,revision=0,muted=true,video=null,friendIds=null,searchTimer,watching=false,previewObserver=null;
  const pageSize=24;
- let pageState={cursor:null,hasMore:true,pending:null},moving=false,lastWheel=0,resumeVideo=null;
+ let pageState={cursor:null,hasMore:true,pending:null},moving=false,lastWheel=0;
  const acceptable=post=>{const item=post.media_items?.[0],id=String(post.author_vatra_id);return valid(id)&&item?.media_kind==="video"&&window.VATRA_POST_MEDIA?.clipPathValid(item.media_path,id);};
  async function fetchPage(ticket=renderTicket,state=pageState){
   if(!state.hasMore||ticket!==renderTicket||state!==pageState)return;
@@ -64,8 +88,9 @@ async function clips(){
  const nav=tabs([["all",t("Для вас","For you")],["friends",t("Друзі","Friends")],["mine",t("Мої кліпи","My clips")],["search",t("Пошук кліпів","Search clips")]],key=>{mode=key;watching=false;clearTimeout(searchTimer);if(key==="search")find.focus();else{term="";find.value="";}void load();},"vatra-discovery-tabs ui-vatra-clips-nav-001");discoveryIcons(nav,{all:"film",friends:"friends",mine:"videoMine",search:"search"});
  const find=make("input","vatra-discovery-search ui-vatra-clip-search-001");find.type="search";find.placeholder=t("Пошук кліпів","Search clips");find.setAttribute("aria-label",find.placeholder);find.addEventListener("input",()=>{term=find.value.trim();watching=false;clearTimeout(searchTimer);searchTimer=setTimeout(load,250);});
  const searchBox=make("div","vatra-discovery-search-box ui-vatra-clips-search-box-001");searchBox.append(sectionIcon("search"),find);side.append(make("h2","vatra-discovery-title vatra-browse-title-001",t("Кліпи","Clips")),searchBox,nav,action);info.append(detail,social);viewer.append(grid,info);viewer.hidden=true;layout.append(side,gallery,viewer);content.append(layout);
- function stop(){if(video){video.pause();video.removeAttribute("src");video.load();video=null;}}
+ function stop(){playback.reset();const previous=video;video=null;if(previous){previous.pause();previous.removeAttribute("src");previous.load();}}
  function clearPreviews(){previewObserver?.disconnect();previewObserver=null;for(const el of gallery.querySelectorAll("video")){el.pause();el.removeAttribute("src");el.load();}}
+ const playback=createClipPlaybackLifecycle({getVideo:()=>video,isWatching:()=>watching,isHidden:()=>document.hidden,dispose:()=>{renderTicket++;revision++;watching=false;clearTimeout(searchTimer);stop();clearPreviews();}});
  function browse(){
   watching=false;const token=++revision;stop();clearPreviews();gallery.hidden=false;viewer.hidden=true;grid.replaceChildren();detail.replaceChildren();social.replaceChildren();gallery.replaceChildren();
   const title=make("h2","vatra-clips-gallery-title-001",mode==="mine"?t("Мої кліпи","My clips"):mode==="friends"?t("Кліпи друзів","Friends’ clips"):term?t("Результати пошуку","Search results"):t("Нові кліпи","New clips"));
@@ -96,7 +121,7 @@ async function clips(){
   const sound=sectionIconButton(muted?"mute":"volume",t("Звук","Sound"),"vatra-clip-sound-001",()=>{muted=!muted;if(video)video.muted=muted;sound.replaceChildren(sectionIcon(muted?"mute":"volume"));sound.setAttribute("aria-pressed",String(!muted));});sound.setAttribute("aria-pressed",String(!muted));
   const up=sectionIconButton("up",t("Попередній кліп","Previous clip"),"vatra-clip-prev-001",()=>void move(-1)),down=sectionIconButton("down",t("Наступний кліп","Next clip"),"vatra-clip-next-001",()=>void move(1));up.disabled=index===0;down.disabled=index===items.length-1&&!pageState.hasMore;
   const position=make("span","vatra-clip-position-001",(index+1)+" / "+items.length);rail.append(sound,up,position,down);stage.append(frame,rail);grid.append(btn(t("← Усі кліпи","← All clips"),"vatra-clips-back-001",browse),stage);
-  const play=btn(t("Відтворити","Play"),"vatra-clip-play-001",async()=>{if(play.disabled)return;play.disabled=true;try{const url=await window.VATRA_POST_MEDIA.signed(client,"video",item.media_path,900);if(token!==revision||!frame.isConnected)return;video=make("video","ui-vatra-clip-video-001");video.controls=true;video.playsInline=true;video.muted=muted;video.loop=true;video.preload="metadata";video.src=url;video.addEventListener("error",()=>{if(token===revision){stop();play.disabled=false;play.textContent=t("Повторити","Retry");frame.replaceChildren(play);sound.hidden=false;}});frame.replaceChildren(video);const player=window.VATRA_PLAYER?.attach(video,{mode:"clip"});if(player)sound.hidden=true;video.addEventListener("volumechange",()=>{if(token!==revision||!video)return;muted=video.muted;sound.replaceChildren(sectionIcon(muted?"mute":"volume"));sound.setAttribute("aria-pressed",String(!muted));});if(!document.hidden)void video.play().catch(()=>{});}catch(_){play.textContent=t("Повторити","Retry");play.disabled=false;}});frame.append(play);void play.click();
+  const play=btn(t("Відтворити","Play"),"vatra-clip-play-001",async()=>{if(play.disabled)return;play.disabled=true;try{const url=await window.VATRA_POST_MEDIA.signed(client,"video",item.media_path,900);if(token!==revision||!frame.isConnected)return;video=make("video","ui-vatra-clip-video-001");video.controls=true;video.playsInline=true;video.muted=muted;video.loop=true;video.preload="metadata";video.src=url;video.addEventListener("error",()=>{if(token===revision){stop();play.disabled=false;play.textContent=t("Повторити","Retry");frame.replaceChildren(play);sound.hidden=false;}});frame.replaceChildren(video);const player=window.VATRA_PLAYER?.attach(video,{mode:"clip"});if(player)sound.hidden=true;video.addEventListener("volumechange",()=>{if(token!==revision||!video)return;muted=video.muted;sound.replaceChildren(sectionIcon(muted?"mute":"volume"));sound.setAttribute("aria-pressed",String(!muted));});if(playback.canPlay())void video.play().catch(()=>{});}catch(_){play.textContent=t("Повторити","Retry");play.disabled=false;}});frame.append(play);void play.click();
   const author=link("VATRA ID "+id,"id"+id,"vatra-clip-author-001"),caption=make("p","feed-post-body vatra-clip-caption-001",post.body||"");detail.append(author,caption);window.VATRA_POST_MEDIA?.linkifyHashtags(caption);window.VATRA_POST_MEDIA?.collapsibleBody(caption);detail.hidden=false;void nameOf(id).then(name=>{if(token===revision)author.textContent=name;}).catch(()=>{});
   social.hidden=false;social.append(make("h2","vatra-clips-social-title-001",t("Коментарі та реакції","Comments and reactions")));
   if(window.VATRA_POST_INTERACTIONS?.mount)window.VATRA_POST_INTERACTIONS.mount(client,{...post,kind:"person"},social,{ownId,userId:user.id,inlineComments:true});
@@ -108,11 +133,9 @@ async function clips(){
   frame.addEventListener("touchcancel",()=>{touch=null;},{passive:true});
  }
  document.addEventListener("keydown",e=>{if(!["ArrowUp","ArrowDown"].includes(e.key)||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||!watching||e.target.closest?.("input,textarea,select,button,a,video,dialog,[contenteditable]"))return;if(!items.length)return;e.preventDefault();void move(e.key==="ArrowDown"?1:-1);});
- document.addEventListener("visibilitychange",()=>{
-  if(document.hidden){resumeVideo=video&&!video.paused?video:null;video?.pause();}
-  else if(resumeVideo&&resumeVideo===video&&watching){void video.play().catch(()=>{});resumeVideo=null;}
- });
- window.addEventListener("pagehide",()=>{stop();clearPreviews();});
+ document.addEventListener("visibilitychange",()=>playback.visibility());
+ window.addEventListener("pagehide",event=>playback.hide(event.persisted));
+ window.addEventListener("pageshow",()=>playback.show());
  const load=async()=>{
   const ticket=++renderTicket;++revision;stop();clearPreviews();watching=false;moving=false;items=[];pageState={cursor:null,hasMore:true,pending:null};viewer.hidden=true;gallery.hidden=false;gallery.setAttribute("aria-busy","true");message("");
   try{
