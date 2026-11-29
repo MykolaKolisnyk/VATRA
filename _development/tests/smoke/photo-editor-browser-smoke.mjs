@@ -75,5 +75,31 @@ try{
  await page.locator(".vatra-photo-editor-cancel-001").click();
  await page.waitForFunction(()=>window.result===null);
  console.log("VATRA photo editor: adjustable blur focus, angle, history and alpha verified");
+ // Moderate grayscale edge: sharpening and smoothing must move opposite ways.
+ await page.evaluate(async()=>{
+  const c=document.createElement("canvas");c.width=24;c.height=16;
+  const g=c.getContext("2d");g.fillStyle="rgb(100,100,100)";g.fillRect(2,0,10,16);
+  g.fillStyle="rgb(160,160,160)";g.fillRect(12,0,12,16);
+  const blob=await new Promise(resolve=>c.toBlob(resolve,"image/png"));
+  window.result=undefined;
+  VATRA_PHOTO_EDITOR.open(new File([blob],"edge.png",{type:"image/png"})).then(v=>window.result=v);
+ });
+ await page.locator(".vatra-photo-editor-001").waitFor();
+ await page.locator('[data-tool="color"].vatra-photo-editor-tool-001').click();
+ const sharp=page.getByRole("slider",{name:"Різкість",exact:true});
+ const noise=page.getByRole("slider",{name:"Шум",exact:true});
+ const sample=(x,y)=>page.locator(".vatra-photo-editor-canvas-001").evaluate((c,p)=>Array.from(c.getContext("2d").getImageData(p[0],p[1],1,1).data),[x,y]);
+ assert.equal((await sample(11,8))[0],100);
+ await sharp.fill("100");await settle();assert.equal((await sample(11,8))[0],85);assert.equal((await sample(12,8))[0],175);
+ await page.locator(".vatra-photo-editor-undo-001").click();await settle();assert.equal((await sample(11,8))[0],100);
+ await noise.fill("-100");await settle();assert.equal((await sample(11,8))[0],115);assert.equal((await sample(12,8))[0],145);
+ assert.equal((await sample(0,8))[3],0);
+ await noise.fill("100");await settle();const grainPixels=await pixels();
+ await page.locator(".vatra-photo-editor-undo-001").click();await settle();
+ await page.locator(".vatra-photo-editor-redo-001").click();await settle();assert.deepEqual(await pixels(),grainPixels);
+ await page.locator(".vatra-photo-editor-done-001").click();await page.waitForFunction(()=>window.result instanceof File);
+ const exported=await page.evaluate(async()=>{const bitmap=await createImageBitmap(result);const c=document.createElement("canvas");c.width=bitmap.width;c.height=bitmap.height;const g=c.getContext("2d");g.drawImage(bitmap,0,0);bitmap.close();return Array.from(g.getImageData(0,0,c.width,c.height).data);});
+ assert.deepEqual(exported,grainPixels);
+ console.log("VATRA photo editor: sharpness, noise reduction, repeatable grain, transparency and export verified");
  console.log("VATRA photo editor: tools, history, text, brush, original-size export and cancel passed");
 }finally{await browser.close();}
