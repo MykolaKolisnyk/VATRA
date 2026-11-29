@@ -813,6 +813,7 @@ try{
     for(const viewport of viewports){
      for(const entry of entries){
       const view=await audit.newPage();
+      let releaseTranslation=()=>{};
       try{
        await view.setViewportSize(viewport);
        await view.addInitScript(({language,selectors})=>{
@@ -841,9 +842,10 @@ try{
         }));
        }
        if(language==="en"){
-        // Make the translation fetch deliberately slower than the reveal.
-        await view.route("**/assets/i18n/en.json",async route=>{
-         await new Promise(resolve=>setTimeout(resolve,1050));
+        // Hold the response until the pending-state assertion has sampled it.
+        const translationGate=new Promise(resolve=>{releaseTranslation=resolve;});
+        await view.route(url=>url.pathname.endsWith("/assets/i18n/en.json"),async route=>{
+         await translationGate;
          await route.continue();
         });
        }
@@ -867,7 +869,7 @@ try{
        await view.waitForFunction(()=>document.documentElement.lang===
         (window.localStorage.getItem("vatra-language")||"uk"),null,{timeout:7000});
        if(language==="en"){
-        // Assert the 300ms animation is STILL paused after 1+ seconds.
+        // The response remains held while the pending state is sampled.
         await view.waitForFunction(()=>document.documentElement.classList.contains("i18n-pending"));
         const pending=await view.locator(entry.selectors[0]).evaluate(node=>({
          playState:getComputedStyle(node).animationPlayState,
@@ -881,6 +883,7 @@ try{
          pending.pageHidden==="hidden"&&pending.ended===0&&
          (pending.splashPlayState===null||pending.splashPlayState==="running"),
          engine+" "+entry.path+" English must not finish an entrance behind translations: "+JSON.stringify(pending));
+        releaseTranslation();
        }
        await view.waitForFunction(()=>{
         const loading=document.querySelector("#vatra-auth-loading");
@@ -899,7 +902,7 @@ try{
         completed.every(record=>record.motion==="vatraAuthReveal"),
         engine+" "+language+" "+viewport.width+" "+entry.path+
         " entrance must complete visibly after translated/auth-ready content: "+JSON.stringify(completed));
-      }finally{await view.close();}
+      }finally{releaseTranslation();await view.close();}
      }
     }
    }finally{await audit.close();}
