@@ -3787,7 +3787,7 @@ try{
   assert.ok(postFrame.open&&Math.abs(postFrame.w-postFrame.vw)<=2&&Math.abs(postFrame.h-postFrame.vh)<=2&&Math.abs(postFrame.x)<=2&&Math.abs(postFrame.y)<=2,
    "Photo viewer must fill the entire viewport regardless of image aspect ratio: "+JSON.stringify(postFrame));
   assert.equal(postFrame.caption,
-   language==="en"?"Photo from a post":"Фото з публікації",
+   language==="en"?"Photograph from a post":"Фотографія з публікації",
    "Own post photos must not repeat the owner's name or a decorative separator");
   assert.equal(postFrame.rootGutter,"auto","Root scrollbar gutter must not reserve a vertical stripe beside post photos");
   assert.equal(postFrame.imageFit,"contain","Post photos must preserve original proportions");
@@ -5607,8 +5607,9 @@ try{
   assert.equal(await profilePage.locator("#profile-cover-photo").isVisible(),true,"Cancellation must preserve the existing cover");
 
   await profilePage.locator("#profile-avatar-plus").hover();
-  assert.equal(await profilePage.locator("#profile-avatar-story-delete").isVisible(),true,
-   "The profile owner must be able to delete the active story");
+  assert.equal(await profilePage.locator("#profile-avatar-story-delete").isVisible(),false,
+   "Story deletion belongs in the story viewer");
+  assert.deepEqual(await profilePage.locator("#profile-avatar-menu button:not([hidden])").evaluateAll(nodes=>nodes.map(el=>el.id)),["profile-add-story","profile-avatar-story","profile-avatar-change","profile-avatar-area","profile-avatar-remove"],"Owner menu follows the active story action order");
   await profilePage.locator("#profile-avatar-story").click();
   await profilePage.locator("#profile-story-viewer").waitFor({state:"visible",timeout:15000});
   assert.equal(await profilePage.locator("#profile-story-viewer-delete").isVisible(),false,"Owner actions start closed");
@@ -6016,7 +6017,7 @@ try{
    await profilePage.locator(selector).click();
    const menu=profilePage.locator("#profile-owner-media-menu");await menu.waitFor({state:"visible"});
    assert.ok(await menu.evaluate(el=>el.classList.contains("is-compact")),"Editor media menu is compact");
-   if(action==="profile-avatar-change")assert.ok((await menu.locator("[data-action]").evaluateAll(nodes=>nodes.map(el=>el.dataset.action))).every(key=>["profile-avatar-change","profile-avatar-remove"].includes(key)),"Editor avatar menu has only photo actions");
+   if(action==="profile-avatar-change")assert.deepEqual(await menu.locator("[data-action]").evaluateAll(nodes=>nodes.map(el=>el.dataset.action)),["profile-avatar-change","profile-avatar-area","profile-avatar-remove"],"Editor avatar menu has only photo actions");
    const [chooser]=await Promise.all([profilePage.waitForEvent("filechooser",{timeout:10000}),menu.locator('[data-action="'+action+'"]').click()]);
    assert.equal(await chooser.element().getAttribute("id"),inputId,"Media menu action opens the existing file picker");
   }
