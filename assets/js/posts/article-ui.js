@@ -75,12 +75,17 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  title.addEventListener("input",changed);audience.addEventListener("change",changed);comments.addEventListener("change",changed);
  add.addEventListener("click",()=>{if(rows.length<m.BLOCK_LIMIT){insert({type:"paragraph",text:""},true);refresh();changed();}});
  async function persist(){
-  clearTimeout(timer);if(disposed||busy||published||revision===savedRevision)return;
-  if(pending){await pending;return persist();}
-  let payload;try{payload=read();}catch(_){status.textContent=t[19];return;}
+  clearTimeout(timer);if(disposed||busy||published)return false;
+  if(revision===savedRevision)return true;
+  if(pending){const ok=await pending;return ok&&revision===savedRevision?true:revision!==savedRevision&&ok?persist():false;}
+  let payload;try{payload=read();}catch(_){status.textContent=t[19];return false;}
   const ticket=revision;
-  pending=Promise.resolve().then(()=>saveDraft(payload)).then(()=>{if(!disposed&&ticket===revision){savedRevision=ticket;status.textContent=t[17];}},()=>{if(!disposed&&ticket===revision)status.textContent=t[18];}).finally(()=>{pending=null;});
-  await pending;
+  pending=Promise.resolve().then(()=>saveDraft(payload)).then(()=>{
+   if(!disposed){savedRevision=ticket;if(ticket===revision)status.textContent=t[17];}
+   return true;
+  },()=>{if(!disposed&&ticket===revision)status.textContent=t[18];return false;}).finally(()=>{pending=null;});
+  const ok=await pending;
+  return ok&&!disposed&&ticket===revision;
  }
  draft.addEventListener("click",()=>void persist());
  form.addEventListener("submit",async event=>{
@@ -95,7 +100,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   }catch(_){if(!disposed&&!published)status.textContent=t[18];}
   finally{busy=false;if(!disposed&&!published)fields.disabled=false;}
  });
- return Object.freeze({read,save: persist,dispose(){disposed=true;clearTimeout(timer);form.remove();}});
+ return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;clearTimeout(timer);form.remove();}});
 }
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:true});m.permalink(postId,root);
@@ -131,5 +136,75 @@ function mountPreview(container,{id,root,title,excerpt}){
   make("p","vatra-article-preview-excerpt",Array.from(excerpt).slice(0,280).join("")));
  container.append(link);return link;
 }
-window.VATRA_ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview});
+const workspaceWords={
+ uk:["Чернетки статей","Створити статтю","Без заголовка","Чернеток поки немає","Показати ще","Завантаження…","Не вдалося завантажити чернетки.","Повторити","До чернеток","Зберегти перед виходом не вдалося. Повторіть спробу."],
+ en:["Article drafts","Create article","Untitled","No drafts yet","Show more","Loading…","Could not load drafts.","Retry","Back to drafts","Could not save before leaving. Try again."],
+ bg:["Чернови на статии","Създаване на статия","Без заглавие","Все още няма чернови","Покажи още","Зареждане…","Черновите не можаха да се заредят.","Опитай отново","Към черновите","Неуспешно запазване преди излизане. Опитайте отново."],
+ de:["Artikelentwürfe","Artikel erstellen","Ohne Titel","Noch keine Entwürfe","Mehr anzeigen","Wird geladen…","Entwürfe konnten nicht geladen werden.","Erneut versuchen","Zurück zu Entwürfen","Speichern vor dem Verlassen fehlgeschlagen. Erneut versuchen."],
+ fr:["Brouillons d’articles","Créer un article","Sans titre","Aucun brouillon","Afficher plus","Chargement…","Impossible de charger les brouillons.","Réessayer","Retour aux brouillons","Impossible d’enregistrer avant de quitter. Réessayez."],
+ it:["Bozze degli articoli","Crea articolo","Senza titolo","Nessuna bozza","Mostra altro","Caricamento…","Impossibile caricare le bozze.","Riprova","Torna alle bozze","Impossibile salvare prima di uscire. Riprova."],
+ ka:["სტატიების მონახაზები","სტატიის შექმნა","უსათაურო","მონახაზები ჯერ არ არის","მეტის ჩვენება","იტვირთება…","მონახაზების ჩატვირთვა ვერ მოხერხდა.","ხელახლა ცდა","მონახაზებზე დაბრუნება","გასვლამდე შენახვა ვერ მოხერხდა. სცადეთ ხელახლა."],
+ pl:["Wersje robocze artykułów","Utwórz artykuł","Bez tytułu","Brak wersji roboczych","Pokaż więcej","Wczytywanie…","Nie udało się wczytać wersji roboczych.","Spróbuj ponownie","Wróć do wersji roboczych","Nie udało się zapisać przed wyjściem. Spróbuj ponownie."]
+};
+function mountWorkspace(container,{client,userId,owner,initial=null,onPublished=()=>{}}){
+ const m=model(),p=window.VATRA_ARTICLE_PERSISTENCE;
+ if(!container||!p||!client)throw Error("Article workspace unavailable");
+ const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",t=workspaceWords[locale]||workspaceWords.uk;
+ const shell=make("section","vatra-article-workspace"),head=make("header","ui-vatra-article-workspace-head");
+ const heading=make("h2","vatra-article-workspace-title",t[0]),create=button("vatra-article-workspace-create",t[1]),back=button("vatra-article-workspace-back",t[8]);
+ const status=make("p","vatra-article-workspace-status");status.setAttribute("role","status");
+ const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
+ const body=make("div","ui-vatra-article-workspace-editor");
+ head.append(heading,create,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
+ const PAGE=30,seen=new Set();let offset=0,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0;
+ function mode(editing){create.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
+ function lock(value){busy=value;create.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
+ function clearEditor(){editor?.dispose();session?.dispose();editor=session=null;converted=false;body.replaceChildren();}
+ async function load(reset=false){
+  if(disposed||busy||editor)return;
+  if(reset){offset=0;seen.clear();list.replaceChildren();}
+  mode(false);lock(true);status.textContent=t[5];const ticket=++epoch;
+  try{
+   const rows=await p.list(client,userId,{limit:PAGE,offset});
+   if(disposed||epoch!==ticket)return;
+   for(const row of rows){
+    if(seen.has(row.id))continue;seen.add(row.id);
+    const item=button("vatra-article-draft-item",row.title?.trim()||t[2]);
+    item.addEventListener("click",()=>void open(row.id));list.append(item);
+   }
+   offset+=rows.length;more.hidden=rows.length<PAGE;status.textContent=seen.size?"":t[3];
+  }catch(_){if(!disposed&&epoch===ticket){status.textContent=t[6];retry.hidden=false;}}
+  finally{if(!disposed&&epoch===ticket)lock(false);}
+ }
+ async function open(id=null,seed=null){
+  if(disposed||busy||editor)return;
+  lock(true);status.textContent=t[5];const ticket=++epoch;
+  try{
+   session=p.create(client,{userId,owner,draftId:id});
+   const data=seed?m.normalize(seed,owner):await session.load();
+   if(disposed||epoch!==ticket)return;
+   converted=!!seed;
+   editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,onPublished:postId=>{
+    if(disposed)return;
+    clearEditor();lock(false);mode(false);void load(true);onPublished(postId);
+   }});
+   mode(true);status.textContent="";
+  }catch(_){if(!disposed&&epoch===ticket){clearEditor();status.textContent=t[6];mode(false);retry.hidden=false;}}
+  finally{if(!disposed&&epoch===ticket)lock(false);}
+ }
+ back.addEventListener("click",async()=>{
+  if(disposed||busy||!editor||!editor.canLeave())return;
+  lock(true);body.inert=true;
+  try{
+   if((editor.hasChanges()||converted)&&!await editor.save()){status.textContent=t[9];return;}
+   if(disposed)return;
+   clearEditor();mode(false);status.textContent="";
+  }finally{if(!disposed){body.inert=false;lock(false);}}
+  if(!disposed&&!editor)void load(true);
+ });
+ create.addEventListener("click",()=>void open());more.addEventListener("click",()=>void load());retry.addEventListener("click",()=>void load(true));
+ mode(false);if(initial)void open(null,initial);else void load(true);
+ return Object.freeze({dispose(){disposed=true;epoch++;clearEditor();shell.remove();}});
+}
+window.VATRA_ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview,mountWorkspace});
 })();

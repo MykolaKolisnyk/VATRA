@@ -51,5 +51,37 @@ try{
  assert.equal(await page.locator(".vatra-article-preview").getAttribute("href"),"https://example.com/VATRA/article?id="+id);
  assert.equal(await page.locator("#app button").count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- console.log("VATRA article UI: editor, draft adapter, order, privacy, safe reader, lazy comments and permalink card passed.");
+ await page.evaluate(id=>{
+  window.workspaceRows=[{id,title:"Чернетка"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
+  window.VATRA_ARTICLE_PERSISTENCE={
+   async list(client,user,options){listCalls.push(options);return workspaceRows.slice(options.offset,options.offset+options.limit);},
+   create(client,options){openedIds.push(options.draftId);return {
+    async load(){return {...VATRA_ARTICLE_MODEL.fromPost("Текст","friends",false),title:"Чернетка"};},
+    async saveDraft(value){if(failSave)throw Error("Save failed");workspaceWrites.push(value);},
+    async publish(){return id;},dispose(){}
+   };}
+  };
+  window.workspace=VATRA_ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
+ },id);
+ await page.locator(".vatra-article-draft-item").click();
+ assert.equal(await page.locator(".vatra-article-editor-title").inputValue(),"Чернетка");
+ assert.equal(await page.locator(".vatra-article-audience").inputValue(),"friends");
+ await page.locator(".vatra-article-editor-title").fill("Оновлено");
+ await page.evaluate(()=>{failSave=true;});
+ await page.locator(".vatra-article-workspace-back").click();
+ await page.waitForFunction(()=>document.querySelector(".vatra-article-workspace-status").textContent.includes("не вдалося"));
+ assert.equal(await page.locator(".vatra-article-editor-title").inputValue(),"Оновлено");
+ await page.evaluate(()=>{failSave=false;});
+ await page.locator(".vatra-article-workspace-back").click();
+ await page.locator(".vatra-article-draft-item").waitFor();
+ assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).title),"Оновлено");
+ await page.evaluate(()=>{workspace.dispose();workspace=VATRA_ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42",initial:VATRA_ARTICLE_MODEL.fromPost("Перенесений допис","friends",false)});});
+ assert.equal(await page.locator(".vatra-article-block-text").inputValue(),"Перенесений допис");
+ await page.locator(".vatra-article-workspace-back").click();
+ await page.locator(".vatra-article-draft-item").waitFor();
+ assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).blocks[0].text),"Перенесений допис");
+ assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).comments_enabled),false);
+ await page.evaluate(()=>workspace.dispose());
+ assert.equal(await page.locator(".vatra-article-workspace").count(),0);
+ console.log("VATRA article UI: workspace, save-before-leave, failed save retention, conversion and disposal passed.");
 }finally{await browser.close();}
