@@ -1714,6 +1714,45 @@ assert.deepEqual([...countryTest.countryCodes].sort(),["BG","DE","FR","GB","GE",
 assert.ok(countryTest.citiesForCountry("UA").includes("Ужгород")&&!countryTest.citiesForCountry("PL").includes("Ужгород"));
 assert.ok(countryTest.citiesForCountry("PL").includes("Warszawa")&&!countryTest.citiesForCountry("UA").includes("Warszawa"));
 assert.equal(countryTest.citiesForCountry("XX").length,0);
+{
+ let instances=0;
+ const w={VATRA_LANGUAGE:{locale:"uk"}};
+ const fakeIntl={DisplayNames:class{
+  constructor(locales){instances++;this.locale=locales[0];}
+  of(code){return this.locale+":"+code;}
+ }};
+ const {countryLabel}=new Function("window","document","Intl",countrySource+"return {countryLabel};")(w,{documentElement:{lang:"uk"}},fakeIntl);
+ assert.equal(instances,0);
+ assert.equal(countryLabel("XX"),"");assert.equal(instances,0);
+ assert.equal(countryLabel("UA"),"uk:UA");assert.equal(countryLabel("PL"),"uk:PL");
+ assert.equal(instances,1,"Reuse the region formatter for the active locale");
+ w.VATRA_LANGUAGE.locale="pl";
+ assert.equal(countryLabel("UA"),"pl:UA");assert.equal(instances,2);
+}
+{
+ const begin=profileScript.indexOf("  openEditor=()=>{");
+ const end=profileScript.indexOf("  return {locked:false};",begin);
+ assert.ok(begin>=0&&end>begin);
+ const block=profileScript.slice(begin,end);
+ assert.ok(!/\n  showGroup\("profile"\);/.test(block),"Owner editor must not render fields eagerly");
+ let renders=0;
+ const hero={hidden:false},panels={hidden:false},workspace={hidden:true};
+ const open=new Function("hero","panels","workspace","showGroup","scrollTo","back","let openEditor;"+block+"return openEditor;")(hero,panels,workspace,id=>{assert.equal(id,"profile");renders++;},()=>{},{focus(){}});
+ assert.equal(renders,0);open();assert.equal(renders,1);
+ assert.ok(hero.hidden&&panels.hidden&&!workspace.hidden);
+ const closeStart=profileScript.indexOf("  const close=async()=>{");
+ const closeEnd=profileScript.indexOf('  back.addEventListener("click",close);',closeStart);
+ assert.ok(closeStart>=0&&closeEnd>closeStart);
+ const saved=new Map([["short_bio",{value:"saved",visibility:"friends"}]]);
+ const draft=new Map([["short_bio",{value:"draft",visibility:"friends"}]]);
+ let cleared=0,approved=false;
+ const close=new Function("closeEditorMenu","save","hasChanges","window","tr","draft","saved","workspace","hero","panels","fields","scrollTo",profileScript.slice(closeStart,closeEnd)+"return close;")(()=>{},{disabled:false},()=>true,{VATRA_PROFILE_CONFIRM:async()=>approved},x=>x,draft,saved,workspace,hero,panels,{replaceChildren(){cleared++;}},()=>{});
+ await close();assert.equal(cleared,0);assert.equal(draft.get("short_bio").value,"draft");
+ approved=true;await close();assert.equal(cleared,1);
+ assert.equal(draft.get("short_bio").value,"saved");
+ assert.ok(workspace.hidden&&!hero.hidden&&!panels.hidden);
+}
+
 assert.ok(countryTest.citiesForCountry("UA").includes("Невицьке")&&countryTest.citiesForCountry("UA").includes("Середнє")&&!countryTest.citiesForCountry("PL").includes("Невицьке"),"Settlement suggestions must include villages and townships in their own country");
 const profileLanguageSource=profileScript.slice(profileScript.indexOf(" const primaryLanguageNames="),profileScript.indexOf(" const countryCities="));
 let languageCatalogInstances=0;

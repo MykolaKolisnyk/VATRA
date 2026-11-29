@@ -6,7 +6,7 @@
 
 
 
-.profile-hero{overflow:hidden;border:1px solid #e2e8f3;border-radius:16px;background:#fff;box-shadow:0 4px 20px rgba(36,61,105,.055)}
+.profile-hero{overflow:hidden;border:1px solid #e2e8f3;border-radius:var(--vatra-card-radius);background:#fff;box-shadow:0 4px 20px rgba(36,61,105,.055)}
 .profile-cover{height:185px;display:flex;justify-content:flex-end;align-items:center;padding-right:10%;background:var(--vatra-default-cover) center/cover no-repeat;color:rgba(89,105,179,.18)}
 .profile-cover .vatra-profile-cover-symbol-001{font-size:150px;font-weight:850;line-height:1}
 .profile-summary{display:flex;align-items:flex-end;gap:18px;padding:0 24px 25px;border-bottom:1px solid #e9edf5}
