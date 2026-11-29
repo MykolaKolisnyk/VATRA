@@ -288,7 +288,7 @@ function paintHeader(entry,validate=true){
  const face=document.querySelector("#feed-header-avatar");
  const label=document.querySelector("#feed-menu-name");
  const id=document.querySelector("#feed-header-id");
- if(label)label.textContent=entry.name;
+ if(label){label.textContent=entry.name;label.dataset.vatraAccountFullName=typeof entry.fullName==="string"?entry.fullName:entry.name;}
  if(id)id.textContent=entry.id?"VATRA ID "+entry.id:"";
  if(!face)return;
  if(!face.classList.contains("has-photo"))face.textContent=entry.initials||"V";
@@ -329,13 +329,14 @@ if(cachedPhoto&&document.head){
  preload.className="ui-vatra-header-photo-preload-001";
  document.head.append(preload);
 }
-function setHeader({email,name,initials,id,client}){
+function setHeader({email,name,fullName,initials,id,client}){
+ const safeFullName=Array.from(String(fullName||name||"VATRA")).slice(0,100).join("");
  if(client&&id){window.VATRA_ACCOUNT_CONTEXT={client,id:String(id)};window.VATRA_ACCOUNT_SESSION?.(client,String(id));}
  if(!email){
   const label=document.querySelector("#feed-menu-name");
   const face=document.querySelector("#feed-header-avatar");
   const number=document.querySelector("#feed-header-id");
-  if(label)label.textContent=String(name||"VATRA").slice(0,32);
+  if(label){label.textContent=String(name||"VATRA").slice(0,32);label.dataset.vatraAccountFullName=safeFullName;}
   if(face&&!face.classList.contains("has-photo"))face.textContent=String(initials||"V").slice(0,3);
   if(number)number.textContent=id?"VATRA ID "+id:"";
   return;
@@ -343,7 +344,7 @@ function setHeader({email,name,initials,id,client}){
  const current=headerRead();
  const matching=current&&emailKey(current.email)===emailKey(email);
  const entry={v:1,at:Date.now(),email:emailKey(email),
-  name:String(name||"VATRA").slice(0,32),initials:String(initials||"V").slice(0,3),
+  name:String(name||"VATRA").slice(0,32),fullName:safeFullName,initials:String(initials||"V").slice(0,3),
   id:id?String(id):"",avatarUrl:matching?current.avatarUrl:null};
  const verified=getRemembered(email);
  if(verified&&!entry.avatarUrl)entry.avatarUrl=verified;

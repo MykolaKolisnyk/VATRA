@@ -473,6 +473,13 @@ function inspect(path,html){
  assert.deepEqual(missing,[],path+": visible text missing unique class");
  return unique.size;
 }
+const sharedLoadingClasses=["vatra-auth-loading","vatra-auth-loading-content","vatra-auth-loading-symbol","vatra-auth-loading-title","vatra-auth-loading-caption","vatra-auth-loading-track","vatra-auth-loading-indicator"];
+for(const page of ["index","create-account","forgot","reset","verify","404","clips","gifts","club","feed","friends","vatra-id","settings","marketplace","profile","communities","notifications"]){
+ const html=await read(page+".html");
+ const classes=[...html.matchAll(/\bclass="([^"]*)"/g)].flatMap(match=>match[1].split(/\s+/));
+ for(const name of sharedLoadingClasses)assert.equal(classes.filter(value=>value===name).length,1,page+": each loader part must have its own semantic class: "+name);
+ assert.ok(!classes.some(name=>/^(?:ui|vatra)-(?:feed|index|create-account|forgot|reset|account|404-route)-(?:auth-)?loading(?:-[a-z]+)?-\d+$/.test(name)),page+": redundant numbered loader alias");
+}
 let total=0;
 for(const page of pages){
  const filename=page+".html",html=await read(filename);
@@ -1460,7 +1467,7 @@ for(const page of ["feed","profile","communities","club","notifications","friend
   page+": Messenger navigation and profile contact must share the same vector geometry");
 }
 assert.ok(!iconProfileMarkup.includes('id="profile-visitor-story"')&&!profileBehavior.includes("visitorStory")&&
- profileBehavior.includes("visitorHasStory()")&&profileBehavior.includes('avatarTrigger.addEventListener("pointerenter"')&&profileBehavior.includes('photoButton.addEventListener("click",()=>openMedia("avatar"))')&&memberCss.includes("inset:-6px;box-shadow:0 0 0 1px #dbe3ef"),
+ profileBehavior.includes("visitorHasStory()")&&profileBehavior.includes('avatarTrigger.addEventListener("pointerenter"')&&profileBehavior.includes('photoButton.addEventListener("click",()=>openMedia("avatar"))')&&memberCss.includes("inset:-3px;box-shadow:0 0 0 1px #dbe3ef"),
  "Visitor stories use the full avatar target and the same continuous ring as ordinary profiles, never a separate play badge");
 const postActionSource=await read("assets/js/posts/post-interactions.js");
 const photoActionSource=await read("assets/js/posts/post-media.js");
@@ -1695,7 +1702,8 @@ assert.ok(
  profileScript.includes("window.VATRA_PROFILE_SHOW_GIFTS=showGifts"),
  "Profile must fetch only four friends and three gifts initially, loading full lists on demand");
 const detailsModule=profileScript;
-assert.ok(detailsModule.includes('d.id="profile-editor-address-dialog"')&&detailsModule.includes('enhanceCityInput(city)')&&detailsModule.includes('key==="address"?"only_me":"friends"')&&detailsModule.includes('key==="address"?addressText(data.value)')&&detailsModule.includes('value=parts.join("\\n");refresh();update();finish();'),"Address must use a separate dialog and preserve field privacy");
+assert.ok(detailsModule.includes('recordFields.replaceChildren();\n   const trigger=recordTrigger;recordTrigger=null;')&&detailsModule.includes('if(!recordDialog.open&&recordSnapshot)cancelRecord();')&&detailsModule.includes('if(save.disabled||recordDialog.open)return;'),"Profile record dialogs must release detached controls, ignore stale close events and prevent reopening during save");
+assert.ok(detailsModule.includes('d.id="profile-editor-address-dialog"')&&detailsModule.includes('enhanceCityInput(city)')&&detailsModule.includes('["address","military_service","political_views","worldview"].includes(key)?"only_me":"friends"')&&detailsModule.includes('key==="address"?addressText(data.value)')&&detailsModule.includes('value=parts.join("\\n");refresh();update();finish();'),"Address must use a separate dialog and preserve field privacy");
 
 const summarySource=profileScript.slice(profileScript.indexOf(" const canViewProfileField="),profileScript.indexOf(" function prepare({client,ownId,targetId,isMine})"));
 const {canViewProfileField,profileSummaryKeys}=new Function(summarySource+"return {canViewProfileField,profileSummaryKeys};")();
@@ -1815,7 +1823,7 @@ assert.ok(
  detailsModule.includes('paragraph.hidden=!bio') &&
  detailsModule.includes('more.hidden=!additional.length&&!hasLongPreview') &&
  !detailsModule.includes('vatra-profile-detail-audience-') &&
- detailsModule.includes('lab.htmlFor=multiChoiceKeys.has(key)?inputId+"-0":inputId') &&
+ detailsModule.includes('lab.htmlFor=inputId')&&detailsModule.includes('const singlePriorityKeys=new Set(["life_priorities","important_in_people"])')&&detailsModule.includes('if(singlePriorityKeys.has(key))legacy.disabled=true') &&
  !detailsModule.includes('lab.prepend(svg(fieldIcons[key]') &&
  memberCss.includes('body.profile-page.feed-page:not(.community-page) .profile-info{') &&
  memberCss.includes('grid-template-columns:minmax(0,38%) minmax(0,1fr)'),
@@ -2520,7 +2528,7 @@ const errorPage=await read("404.html");
 // while fetching the route document in BOTH Ukrainian and English.
 assert.ok(legacyScript.includes('classList.add("vatra-dynamic-route-pending")')&&
  errorPage.includes('id="vatra-dynamic-route-loading"')&&
- errorPage.includes('vatra-auth-loading-symbol ui-404-route-loading-symbol-001')&&
+ errorPage.includes('class="vatra-auth-loading-symbol"')&&
  !errorPage.includes('document.documentElement.style.visibility="hidden"')&&
  css.includes("html.vatra-dynamic-route-pending body > .vatra-route-loading{visibility:visible!important}")&&
  lang.includes('classList.contains("vatra-dynamic-route-pending")'),

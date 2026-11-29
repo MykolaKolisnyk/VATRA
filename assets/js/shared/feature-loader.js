@@ -4,7 +4,7 @@ if(window.VATRA_HOST_ALLOWED===false)return;
 const root=new URL("../../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
  "form-select":{css:"assets/css/shared/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/shared/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
- albums:{css:"assets/css/albums/photo-albums.css?rev=d173acc7faec74b33482af60793cb107e3b54eb8",js:"assets/js/albums/photo-albums.js?rev=9d0ff67d898de335f087068204f86164144010fc",key:"VATRA_ALBUMS"},
+ albums:{css:"assets/css/albums/photo-albums.css?rev=b4e84e69e303fab76fabd95cd5c9ece028b07353",js:"assets/js/albums/photo-albums.js?rev=2edb4306aed9b1ef9b031d0fe4b54f33dae95858",key:"VATRA_ALBUMS"},
  story:{css:"assets/css/stories/story-editor.css?rev=f60b09930c66318e1d19dfbef884331df1f57451",js:"assets/js/stories/story-editor.js?rev=e698389b58dcbfdb9ab9e0c78c6c225a380e8368",key:"VATRA_STORY_EDITOR"},
  composer:{css:"assets/css/posts/post-composer.css?rev=a1036096ca552c5ac0c7f51c0f58522441bdba94",js:"assets/js/posts/post-composer-ui.js?rev=f0d7d3846bb7804712992f96ec1e948dff5639c0",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gifts/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
@@ -59,16 +59,17 @@ function script({js:source,key}){
   const element=document.createElement("script");
   element.src=new URL(source,root).href;
   element.async=true;element.dataset.vatraLazyScript=source;
-  function fail(message){
-   element.remove();
-   reject(new Error(message));
+  let settled=false,timer=null;
+  function settle(error){
+   if(settled)return;
+   settled=true;clearTimeout(timer);element.onload=element.onerror=null;
+   if(error){element.remove();reject(new Error(error));}
+   else resolve();
   }
-  element.onload=()=>{
-   if(window[key])resolve();
-   else fail("VATRA feature did not initialize");
-  };
-  element.onerror=()=>fail("VATRA feature unavailable");
-  document.head.append(element);
+  element.onload=()=>settle(window[key]?null:"VATRA feature did not initialize");
+  element.onerror=()=>settle("VATRA feature unavailable");
+  timer=setTimeout(()=>settle("VATRA feature timed out"),15000);
+  try{document.head.append(element);}catch(_){settle("VATRA feature unavailable");}
  });
 }
 function load(name){

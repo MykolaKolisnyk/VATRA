@@ -433,6 +433,8 @@
   photoClose.setAttribute("aria-label",t("Закрити фото","Close photo"));
   const photoBottom=make("footer","ui-vatra-post-media-footer-001 ui-vatra-album-viewer-bottom-001");
   const photoCaption=make("span","vatra-album-viewer-caption-001");
+  const paintPhotoCaption=()=>{const name=String(photoAuthorName.textContent||"").trim().split(/\s+/)[0];photoCaption.textContent=t("Фотографія","Photograph")+(isMine||!name?"":": "+name);};
+  let originalBusy=false,photoViewerGeneration=-1;
   let photoLikeTicket=0,photoLiked=false,photoLikeCount=0,photoLikeBusy=false;
   const photoLike=addIcon(button("vatra-album-viewer-like-001","",()=>void togglePhotoLike()),"like");
   photoLike.setAttribute("aria-label",t("Подобається","Like"));
@@ -479,6 +481,21 @@
   const photoDelete=addIcon(button("vatra-album-viewer-delete-001",t("Видалити","Delete"),()=>void removePhoto()),"trash");
   const photoComments=addIcon(button("vatra-album-viewer-comments-001",t("Коментувати","Comment"),()=>commentsInput.focus()),"comments");
   const photoShare=button("vatra-album-viewer-share-001",t("Поділитися","Share"),()=>void sharePhoto(state.currentPhoto,state.albums.find(a=>a.id===state.currentPhoto?.album_id)));
+  const photoDownload=button("vatra-album-viewer-download-001",t("Завантажити","Download"),()=>{if(photoViewerGeneration===signatureGeneration)void downloadPhoto(state.currentPhoto);});
+  async function openAlbumOriginal(){
+   const row=state.currentPhoto,generation=signatureGeneration;
+   if(!row||!photoDialog.open||photoViewerGeneration!==generation||originalBusy)return;
+   const tab=window.open("about:blank","_blank");
+   if(!tab){notify(t("Не вдалося відкрити фото.","Could not open photo."));return;}
+   tab.opener=null;originalBusy=true;
+   try{
+    const url=await signedUrl(row.media_path);
+    if(!photoDialog.open||state.currentPhoto!==row||signatureGeneration!==generation){tab.close();return;}
+    tab.location.replace(url);
+   }catch(_){tab.close();notify(t("Не вдалося відкрити фото.","Could not open photo."));}
+   finally{originalBusy=false;}
+  }
+  const photoOriginal=button("vatra-album-viewer-original-001",t("Відкрити оригінал","Open original"),()=>void openAlbumOriginal());
   const photoMore=make("details","ui-vatra-album-photo-menu-001");
   const photoMoreTrigger=make("summary","vatra-album-photo-menu-trigger-001",t("Більше","More"));
   const photoMoreItems=make("div","ui-vatra-album-photo-menu-items-001");
@@ -487,7 +504,8 @@
   photoActionShare.setAttribute("aria-label",t("Поділитися","Share"));
   photoComments.hidden=true;
   photoDelete.hidden=!isMine;photoActions.append(photoLike,photoActionShare,photoComments);
-  photoBottom.append(photoCaption,photoShare,photoDelete,photoMore);
+  photoShare.hidden=true;photoMore.hidden=!isMine;photoOriginal.hidden=isMine;
+  photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoMore,photoOriginal);
   photoStage.append(photoClose,photoContent,photoBottom);
   const photoCaptionEditor=window.VATRA_POST_MEDIA.mediaDescription({kind:"album-photo",limit:300,translate:t,onSave:async caption=>{
    const row=state.currentPhoto;if(!isMine||!row)throw Error("Not permitted");
@@ -502,7 +520,7 @@
   photoDialog.addEventListener("close",()=>{
    window.VATRA_POST_MEDIA?.clearPhotoSlide(photoContent);delete photoDialog.dataset.photoSized;
    photoLoadController?.abort();photoLoadController=null;
-   photoLikeTicket++;photoImage.removeAttribute("src");state.currentPhoto=null;photoCaptionEditor.reset();photoMore.open=false;
+   photoLikeTicket++;photoImage.removeAttribute("src");state.currentPhoto=null;photoViewerGeneration=-1;photoCaptionEditor.reset();photoMore.open=false;
    if(commentsBox.parentElement===photoSide){commentsDialog.append(commentsBox);commentsClose.hidden=false;}
   });
   document.body.append(photoDialog);
@@ -762,7 +780,7 @@
     row.pinned_at=data.pinned_at;
     for(const item of [...state.photos,...state.previews])
      if(item.id===row.id)item.pinned_at=data.pinned_at;
-    photoMoreItems.replaceChildren(...photoActionButtons(row,state.albums.find(a=>a.id===row.album_id)));
+    renderPhotoViewerMenu(row,state.albums.find(a=>a.id===row.album_id));
     if(state.tab==="archive")await loadArchive();else if(state.tab==="albums")renderAlbumPane();else renderFeatured();
     notify(value?t("Фотографію закріплено.","Photo pinned."):t("Закріплення знято.","Photo unpinned."),"success");
    }catch(_){notify(t("Не вдалося змінити закріплення.","Could not update pin."));}
@@ -917,6 +935,10 @@
     return item;
    }).filter((_,index)=>!album.is_personal||index!==1);
   }
+  function renderPhotoViewerMenu(row,album){
+   const original=button("vatra-album-photo-menu-item-001",t("Відкрити оригінал","Open original"),()=>{photoMore.open=false;void openAlbumOriginal();});
+   photoMoreItems.replaceChildren(...(isMine?photoActionButtons(row,album).slice(1):[]),...(isMine?[original]:[]));
+  }
   function comparePhotos(a,b){
    const pinnedA=a.pinned_at?Date.parse(a.pinned_at):0;
    const pinnedB=b.pinned_at?Date.parse(b.pinned_at):0;
@@ -953,17 +975,16 @@
    photoLoadController?.abort();
    const controller=new AbortController();photoLoadController=controller;
    const finishSlide=window.VATRA_POST_MEDIA?.beginPhotoSlide(photoContent,photoImage,direction);
-   state.currentPhoto=row;paintDescription();
-   photoCaption.textContent=album.is_personal?t("Фото користувача","Member photo"):
-    t("Фото з альбому «","Photo from album “")+album.title+(lang()==="en"?"”":"»");
+   state.currentPhoto=row;photoViewerGeneration=signatureGeneration;paintDescription();
    photoDelete.hidden=!isMine;
    photoImage.removeAttribute("src");photoLiked=false;photoLikeCount=0;
    photoLoading.hidden=false;photoLoading.classList.add("vatra-skeleton-block","is-skeleton");photoLoading.textContent="";
    photoLike.disabled=true;paintPhotoLike();
-   photoMoreItems.replaceChildren(...photoActionButtons(row,album));
+   photoMore.open=false;renderPhotoViewerMenu(row,album);
    photoAuthorImage.style.backgroundImage=state.avatar?.url?"url("+JSON.stringify(state.avatar.url)+")":"";
    photoAuthorImage.classList.toggle("has-photo",!!state.avatar?.url);
    photoAuthorName.textContent=document.querySelector("#profile-heading")?.textContent?.trim()||t("Користувач VATRA","VATRA user");
+   paintPhotoCaption();
    const when=Date.parse(row.created_at||"");
    photoAuthorDate.hidden=!Number.isFinite(when);
    if(Number.isFinite(when)){
@@ -1001,8 +1022,9 @@
    void (async()=>{
     try{
      const result=await window.VATRA_PUBLIC_NAMES?.get?.(client,[Number(targetId)]);
-     if(photoDialog.open&&state.currentPhoto===row&&result?.data?.[0]?.display_name)
-      photoAuthorName.textContent=result.data[0].display_name;
+     if(photoDialog.open&&state.currentPhoto===row&&result?.data?.[0]?.display_name){
+      photoAuthorName.textContent=result.data[0].display_name;paintPhotoCaption();
+     }
      if(photoDialog.open&&state.currentPhoto===row)void window.VATRA_VERIFIED?.attach?.(client,photoAuthorName,targetId);
     }catch(_){}
    })();
