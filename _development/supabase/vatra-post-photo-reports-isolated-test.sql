@@ -95,7 +95,7 @@ do $$ declare aid uuid; begin
  exception when unique_violation then null;end;
 end $$;
 -- Album reports must keep the same authorization boundaries as post reports.
-do $ declare viewer int; begin
+do $$ declare viewer int; begin
  foreach viewer in array array[1,4,5] loop
   perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000'||viewer,false);
   begin
@@ -120,14 +120,14 @@ do $ declare viewer int; begin
   insert into public.profile_reports(target_vatra_id,category,reason,album_id,resolution) values(101,'specific_album','Forged resolution','20000000-0000-0000-0000-000000000001','resolved');
   raise exception 'Client resolved its own album report';
  exception when insufficient_privilege then null;end;
-end $;
+end $$;
 reset role;
 set role anon;
-do $ begin
+do $$ begin
  begin
   insert into public.profile_reports(target_vatra_id,category,reason,album_id) values(101,'specific_album','Anon','20000000-0000-0000-0000-000000000001');
   raise exception 'Anonymous album report accepted';
  exception when insufficient_privilege then null;end;
-end $;
+end $$;
 reset role;
-do $ begin if (select count(*) from public.profile_reports)<>6 then raise exception 'Unexpected final report count';end if;end $;
+do $$ begin if (select count(*) from public.profile_reports)<>6 then raise exception 'Unexpected final report count';end if;end $$;
