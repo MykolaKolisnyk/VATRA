@@ -757,3 +757,30 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  assert.equal(listeners.size,0,"Connection listener must be released when the pool is empty");
 }
 console.log("VATRA media: dynamic network policy, stale callback guard and listener cleanup passed.");
+
+{
+ const runtime=await readFile("assets/js/clips/clips.js","utf8");
+ const start=runtime.indexOf("function createClipPlaybackLifecycle("),end=runtime.indexOf("async function clips()",start);
+ assert.ok(start>=0&&end>start);
+ const create=new Function(runtime.slice(start,end)+"return createClipPlaybackLifecycle;")();
+ let hidden=false,watching=true,disposed=0;
+ const makeVideo=paused=>({paused,plays:0,pause(){this.paused=true;},play(){this.paused=false;this.plays++;return Promise.resolve();}});
+ let video=makeVideo(false);
+ const lifecycle=create({getVideo:()=>video,isWatching:()=>watching,isHidden:()=>hidden,dispose:()=>disposed++});
+ hidden=true;lifecycle.visibility();lifecycle.hide(true);
+ assert.ok(video.paused);assert.equal(disposed,0);assert.equal(lifecycle.canPlay(),false);
+ hidden=false;lifecycle.visibility();assert.equal(video.plays,0,"Do not play before BFCache restoration");
+ lifecycle.show();assert.equal(video.plays,1);assert.equal(lifecycle.canPlay(),true);
+ video.pause();hidden=true;lifecycle.visibility();lifecycle.hide(true);hidden=false;lifecycle.show();
+ assert.equal(video.plays,1,"User-paused video must remain paused");
+ video=makeVideo(false);hidden=true;lifecycle.visibility();const old=video;
+ video=makeVideo(true);lifecycle.reset();hidden=false;lifecycle.visibility();
+ assert.equal(old.plays,0);assert.equal(video.plays,0,"Replaced videos must not resume");
+ video=makeVideo(false);hidden=true;lifecycle.visibility();watching=false;hidden=false;lifecycle.visibility();
+ assert.equal(video.plays,0,"Do not resume outside the viewer");
+ lifecycle.hide(false);assert.equal(disposed,1);assert.equal(lifecycle.canPlay(),false);
+ lifecycle.show();lifecycle.hide(false);assert.equal(disposed,1,"Terminal disposal is idempotent");
+ assert.ok(runtime.includes('window.addEventListener("pageshow",()=>playback.show())'));
+ assert.ok(runtime.includes("renderTicket++;revision++;watching=false;clearTimeout(searchTimer);stop();clearPreviews();"));
+}
+console.log("VATRA clips: BFCache restoration, user pause, replacement, and terminal cleanup passed.");
