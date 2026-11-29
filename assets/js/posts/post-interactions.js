@@ -720,6 +720,18 @@ function appendAudience(container,level,isGroup=false){
  }
 
  const mediaPanels=new WeakMap();
+ function observeEngagementOnce(shell,tasks){
+  if(!tasks.length)return;
+  const run=()=>{for(const task of tasks)void task();};
+  if(typeof IntersectionObserver!=="function"){run();return;}
+  let finished=false;
+  const observer=new IntersectionObserver(entries=>{
+   if(finished||!entries.some(entry=>entry.target===shell&&entry.isIntersecting))return;
+   finished=true;observer.disconnect();
+   if(shell.isConnected)run();
+  },{rootMargin:"220px"});
+  observer.observe(shell);
+ }
  function createCommentPager(panel,sentinel,canLoad,load){
   let observer=null,active=false,epoch=0;
   const check=()=>{
@@ -752,6 +764,7 @@ function appendAudience(container,level,isGroup=false){
   const snapshot=settings.engagement?.post_id===post.id&&settings.engagement?.post_kind===kind?
    settings.engagement:null;
   const initialEngagement=!snapshot&&settings.engagementPromise;
+  const deferredEngagement=[];
   const initialSnapshot=initialEngagement?Promise.resolve(initialEngagement)
    .then(map=>map?.get(kind+":"+post.id)||null).catch(()=>null):Promise.resolve(null);
   if(kind==="person"&&post.poll)mountPoll(client,post,container,userId);
@@ -804,12 +817,8 @@ function appendAudience(container,level,isGroup=false){
    };
    refresh();
 
-   if(!snapshot&&typeof IntersectionObserver==="function"&&!initialEngagement){
-    const observer=new IntersectionObserver(entries=>{
-     if(entries.some(x=>x.isIntersecting)){observer.disconnect();void hydrateSaved();}
-    },{rootMargin:"160px"});
-    observer.observe(shell);
-   }else if(!snapshot)void hydrateSaved();
+   if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateSaved);
+   else if(!snapshot)void hydrateSaved();
    saved.addEventListener("click",async()=>{
     if(saved.disabled)return;saved.disabled=true;
     try{
@@ -864,12 +873,8 @@ function appendAudience(container,level,isGroup=false){
     .finally(()=>{likePending=null;});
    return likePending;
   };
-  if(!snapshot&&typeof IntersectionObserver!=="undefined"&&!initialEngagement){
-   const observer=new IntersectionObserver(entries=>{
-    if(entries.some(x=>x.isIntersecting)){observer.disconnect();void hydrateLike();}
-   },{rootMargin:"160px"});
-   observer.observe(shell);
-  }else if(!snapshot){void hydrateLike();}
+  if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);
+  else if(!snapshot){void hydrateLike();}
   like.addEventListener("click",async()=>{
    if(like.disabled)return;
    like.disabled=true;feedback("");
@@ -1632,14 +1637,7 @@ function appendAudience(container,level,isGroup=false){
     commentsCount.textContent=String(Math.max(0,Number(current.comment_count)||0));
     sharesCount.textContent=String(Math.max(0,Number(current.share_count)||0));
    });
-  }else if(!snapshot&&typeof IntersectionObserver!=="undefined"){
-   const summaryObserver=new IntersectionObserver(entries=>{
-    if(entries.some(x=>x.isIntersecting)){
-     summaryObserver.disconnect();void refreshSocial();
-    }
-   },{rootMargin:"220px"});
-   summaryObserver.observe(shell);
-  }else if(!snapshot){void refreshSocial();}
+  }else if(!snapshot){deferredEngagement.push(refreshSocial);}
   const shareMenu=make("dialog","vatra-post-share-dialog ui-vatra-post-share-dialog-001");
   shareMenu.setAttribute("aria-label",tr("Поділитися публікацією","Share post"));
   const shareHead=make("div","vatra-post-share-header ui-vatra-post-share-header-001");
@@ -1752,6 +1750,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    }catch(_){showShareError(tr("Не вдалося скопіювати. Скопіюйте посилання з адресного рядка.","Could not copy the link."));}
   });
   container.append(shell);
+  observeEngagementOnce(shell,deferredEngagement);
   mediaPanels.set(container,(side,description)=>{
    if(!shell.isConnected||commentDialog?.open)return null;
    const marker=make("span","ui-vatra-media-actions-origin-001");marker.hidden=true;shell.before(marker);
