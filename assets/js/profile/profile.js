@@ -972,7 +972,14 @@
     const verificationStatus=make("span","vatra-profile-editor-verification-status-001",tr("Завантаження…","Loading…"));
     const verificationButton=make("button","vatra-profile-editor-verification-open-001",tr("Подати заявку","Apply"));
     verificationButton.type="button";verificationButton.disabled=true;
-    verificationRow.append(make("span","vatra-profile-editor-verification-label-001",tr("Верифікація","Verification")),verificationStatus,verificationButton);
+    const verificationRulesLink=className=>{
+     const link=make("a",className,tr("Правила верифікації","Verification rules"));
+     link.href=new URL("/VATRA/terms.html#verification",location.origin).href;
+     link.target="_blank";link.rel="noopener noreferrer";return link;
+    };
+    const verificationActions=make("div","ui-profile-editor-verification-actions-001");
+    verificationActions.append(verificationButton,verificationRulesLink("vatra-profile-editor-verification-rules-001"));
+    verificationRow.append(make("span","vatra-profile-editor-verification-label-001",tr("Верифікація","Verification")),verificationStatus,verificationActions);
     identity.append(verificationRow);
     let verificationState=null,verificationBusy=false;
     const statusLabels={none:tr("Профіль не верифіковано","Profile is not verified"),pending:tr("Заявка на розгляді","Application under review"),verified:tr("Профіль верифіковано","Profile is verified"),rejected:tr("Заявку відхилено","Application declined"),revoked:tr("Верифікацію скасовано","Verification revoked")};
@@ -1025,11 +1032,6 @@
         const item=make("li","ui-profile-verification-check-001"),passed=verificationState.checks[key]===true,indicator=make("span","vatra-profile-verification-check-indicator-001",passed?"✓":"○");indicator.dataset.passed=String(passed);indicator.setAttribute("aria-label",passed?tr("Виконано","Met"):tr("Не виконано","Not met"));item.append(indicator,make("span","vatra-profile-verification-check-label-001",label));list.append(item);
        }
        body.append(list);
-       const rules=make("a","vatra-profile-verification-rules-link-001",tr("Правила верифікації","Verification rules"));
-       const rulesUrl=new URL("terms.html",location.href);rulesUrl.hash="verification";
-       const locale=window.VATRA_LANGUAGE?.locale;if(locale)rulesUrl.searchParams.set("lang",locale);
-       rules.href=rulesUrl.href;rules.target="_blank";rules.rel="noopener noreferrer";
-       body.append(rules);
        const next=button(tr("Перейти до заявки","Continue to application"),()=>{step=2;render()},true);next.disabled=verificationState.eligible!==true;
        footer.append(button(tr("Назад","Back"),()=>{step=0;render()}),next);
       }else if(step===2){
@@ -1053,6 +1055,7 @@
       }else{
        heading(statusLabels[verificationState.status]);footer.append(button(tr("Готово","Done"),dismiss,true));
       }
+      footer.prepend(verificationRulesLink("vatra-profile-verification-rules-link-001"));
      };
      render();dialog.showModal();
     });
