@@ -35,6 +35,24 @@ try{
  assert.equal(await page.evaluate(()=>published[0].visibility),"friends");
  assert.equal(await page.evaluate(()=>published[0].comments_enabled),false);
  await page.evaluate(id=>{
+  editor.dispose();window.unsavedFailure=false;
+  window.leaveBlocked=()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true}));
+  window.editor=VATRA_ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:VATRA_ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async()=>{if(unsavedFailure)throw Error("Offline");},publish:async()=>id});
+ },id);
+ assert.equal(await page.evaluate(()=>leaveBlocked()),false,"Untouched draft must not block navigation");
+ await page.locator(".vatra-article-editor-title").fill("Unsaved");
+ assert.equal(await page.evaluate(()=>leaveBlocked()),true,"Unsaved input must block navigation");
+ await page.evaluate(()=>{unsavedFailure=true;});
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ assert.equal(await page.evaluate(()=>leaveBlocked()),true,"Failed save must retain protection");
+ await page.evaluate(()=>{unsavedFailure=false;});
+ assert.equal(await page.evaluate(()=>editor.save()),true);
+ assert.equal(await page.evaluate(()=>leaveBlocked()),false,"Successful save clears protection");
+ await page.locator(".vatra-article-editor-title").fill("Changed again");
+ assert.equal(await page.evaluate(()=>leaveBlocked()),true);
+ await page.evaluate(()=>editor.dispose());
+ assert.equal(await page.evaluate(()=>leaveBlocked()),false,"Disposal removes protection");
+ await page.evaluate(id=>{
   editor.dispose();window.mounted=0;
   window.destroy=VATRA_ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async panel=>{mounted++;panel.textContent="Comment";}});
  },id);
