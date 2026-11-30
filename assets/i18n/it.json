@@ -1,4 +1,7 @@
 {
+  "Профіль верифіковано": "Profilo verificato",
+  "Профіль не верифіковано": "Profilo non verificato",
+  "Правила верифікації": "Regole di verifica",
   "Звуки сповіщень": "Suoni delle notifiche",
   "Звук нових сповіщень і подій дружби.": "Suono delle nuove notifiche e degli eventi di amicizia.",
   "Звуки вподобань": "Suoni dei Mi piace",
@@ -1291,6 +1294,13 @@
         "og:description": "Regole di VATRA: account, post, comunità, diritto d'autore, marketplace e sicurezza."
       },
       "nodes": {
+        "verification_rules_title": {"text":{"0":"Verifica del profilo"}},
+        "verification_rules_meaning": {"text":{"0":"Il badge di verifica indica che l’amministrazione di VATRA ha esaminato l’autenticità del profilo. Non garantisce l’accuratezza di tutti i post, non costituisce una raccomandazione e non conferisce privilegi speciali."}},
+        "verification_rules_eligibility": {"text":{"0":"Solo il proprietario può presentare domanda in Modifica profilo → Profilo → Verifica. Il profilo deve esistere da almeno 7 giorni, essere pubblico, avere una foto, un indirizzo e-mail confermato e almeno un post pubblico originale negli ultimi 30 giorni, senza blocchi in corso. Il numero di amici o follower non è un requisito."}},
+        "verification_rules_application": {"text":{"0":"Descrivi te stesso e la tua attività e, se possibile, aggiungi link pubblici da esaminare. Il testo deve contenere da 10 a 1500 caratteri. Non inviare password, codici di accesso, passaporti o altri documenti riservati. La domanda è accessibile agli amministratori per la valutazione, non agli altri utenti."}},
+        "verification_rules_review": {"text":{"0":"Il rispetto dei requisiti permette di presentare domanda ma non garantisce l’approvazione. L’amministrazione può respingerla se le informazioni non bastano a confermare l’autenticità o il profilo viola le regole di VATRA. Consulta la decisione in Modifica profilo. Non è possibile presentare una nuova domanda durante la valutazione. Dopo un rifiuto puoi riprovare dopo 7 giorni."}},
+        "verification_rules_revocation": {"text":{"0":"L’amministrazione può revocare la verifica, in particolare per informazioni false, furto d’identità o violazioni delle regole di VATRA. Dopo la revoca il proprietario può presentare una nuova domanda se soddisfa i requisiti."}},
+        "verification_rules_link": {"text":{"0":"Regole di verifica"}},
         "n1": {
           "text": {
             "0": "Vai al contenuto"
@@ -3463,6 +3473,8 @@
   "Видалити сповіщення": "Elimina notifica",
   "Акаунт видалено": "Account eliminato",
   "Акаунт заблоковано": "Account bloccato",
+  "Користувача заблоковано": "Utente bloccato",
+  "Користувача видалено": "Utente eliminato",
   "Сповіщень поки немає.": "Ancora nessuna notifica.",
   "Не вдалося завантажити сповіщення. Спробуйте ще раз.": "Impossibile caricare le notifiche. Riprova.",
   "Ваші сповіщення": "Le tue notifiche",

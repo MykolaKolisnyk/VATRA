@@ -1,4 +1,7 @@
 {
+  "Профіль верифіковано": "Profil verifiziert",
+  "Профіль не верифіковано": "Profil nicht verifiziert",
+  "Правила верифікації": "Verifizierungsregeln",
   "Звуки сповіщень": "Benachrichtigungstöne",
   "Звук нових сповіщень і подій дружби.": "Ton bei neuen Benachrichtigungen und Freundschaftsereignissen.",
   "Звуки вподобань": "Gefällt-mir-Töne",
@@ -1291,6 +1294,13 @@
         "og:description": "VATRA-Regeln für Konten, Beiträge, Communitys, Urheberrecht, Marktplatz und Sicherheit."
       },
       "nodes": {
+        "verification_rules_title": {"text":{"0":"Profilverifizierung"}},
+        "verification_rules_meaning": {"text":{"0":"Das Verifizierungsabzeichen bedeutet, dass die VATRA-Administration die Echtheit des Profils geprüft hat. Es garantiert nicht die Richtigkeit aller Beiträge, stellt keine Empfehlung dar und gewährt keine besonderen Rechte."}},
+        "verification_rules_eligibility": {"text":{"0":"Nur der Profilinhaber kann unter Profil bearbeiten → Profil → Verifizierung einen Antrag stellen. Das Profil muss mindestens 7 Tage alt und öffentlich sein, ein Profilfoto, eine bestätigte E-Mail-Adresse und mindestens einen eigenen öffentlichen Beitrag in den letzten 30 Tagen haben und darf nicht aktuell gesperrt sein. Die Zahl der Freunde oder Follower ist keine Voraussetzung."}},
+        "verification_rules_application": {"text":{"0":"Beschreiben Sie sich und Ihre Tätigkeit und fügen Sie nach Möglichkeit öffentliche Links zur Prüfung hinzu. Der Text muss 10 bis 1500 Zeichen umfassen. Senden Sie keine Passwörter, Anmeldecodes, Reisepässe oder sonstigen vertraulichen Dokumente. Der Antrag steht der Administration zur Prüfung zur Verfügung, nicht anderen Mitgliedern."}},
+        "verification_rules_review": {"text":{"0":"Die Erfüllung der Voraussetzungen ermöglicht einen Antrag, garantiert aber keine Genehmigung. Die Administration kann den Antrag ablehnen, wenn die Angaben zur Bestätigung der Echtheit nicht ausreichen oder das Profil gegen die VATRA-Regeln verstößt. Die Entscheidung ist unter Profil bearbeiten einsehbar. Solange ein Antrag geprüft wird, ist kein weiterer möglich. Nach einer Ablehnung ist ein neuer Antrag nach 7 Tagen möglich."}},
+        "verification_rules_revocation": {"text":{"0":"Die Administration kann die Verifizierung widerrufen, insbesondere bei falschen Angaben, Identitätsmissbrauch oder Verstößen gegen die VATRA-Regeln. Nach einem Widerruf kann der Inhaber bei Erfüllung der Voraussetzungen erneut einen Antrag stellen."}},
+        "verification_rules_link": {"text":{"0":"Verifizierungsregeln"}},
         "n1": {
           "text": {
             "0": "Zum Inhalt springen"
@@ -3463,6 +3473,8 @@
   "Видалити сповіщення": "Benachrichtigung löschen",
   "Акаунт видалено": "Konto gelöscht",
   "Акаунт заблоковано": "Konto gesperrt",
+  "Користувача заблоковано": "Nutzer gesperrt",
+  "Користувача видалено": "Nutzer gelöscht",
   "Сповіщень поки немає.": "Noch keine Benachrichtigungen.",
   "Не вдалося завантажити сповіщення. Спробуйте ще раз.": "Benachrichtigungen konnten nicht geladen werden. Versuche es erneut.",
   "Ваші сповіщення": "Deine Benachrichtigungen",

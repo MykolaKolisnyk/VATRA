@@ -1,4 +1,4 @@
-(() => {
+(async () => {
 
 
     document.addEventListener?.("contextmenu",event=>{
@@ -30,6 +30,7 @@
     if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",wireReturnLink,{once:true});
     else wireReturnLink();
 
+    if(await window.VATRA_MAINTENANCE_READY===true)return;
     const dynamic=location.pathname.match(/^\/VATRA\/(id|club)([1-9][0-9]{0,18})$/);
     const staticPage=location.pathname.match(/^\/VATRA\/(feed|profile|communities|notifications|friends|gifts|clips|marketplace|vatra-id|club|create-account|forgot|reset|verify|terms|commerce|privacy|cookies|documents|offline)$/);
     if(dynamic||staticPage){

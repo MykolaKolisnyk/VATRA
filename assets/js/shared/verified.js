@@ -72,8 +72,8 @@
  let active=null,tip=null,activeMode=null,inputMode="keyboard";
  const tooltipCopy=new WeakMap();
  const labels={
-  uk:["Верифікована сторінка","Справжність цього акаунта підтверджено VATRA."],
-  en:["Verified profile","VATRA has confirmed the authenticity of this account."],
+  uk:["Верифікований профіль","Справжність цього профілю підтверджено VATRA."],
+  en:["Verified profile","VATRA has confirmed the authenticity of this profile."],
   pl:["Zweryfikowany profil","VATRA potwierdziła autentyczność tego konta."],
   de:["Verifiziertes Profil","VATRA hat die Echtheit dieses Kontos bestätigt."],
   fr:["Profil vérifié","VATRA a confirmé l’authenticité de ce compte."],
@@ -93,7 +93,7 @@
   const rect=active.getBoundingClientRect(),v=window.visualViewport;
   const left=v?.offsetLeft||0,top=v?.offsetTop||0,w=v?.width||window.innerWidth,h=v?.height||window.innerHeight;
   if(rect.bottom<top||rect.top>top+h){close();return;}
-  const width=Math.min(tooltipCopy.has(active)?180:290,w-20);
+  const width=Math.min(tooltipCopy.has(active)?220:320,w-20);
   tip.style.width=width+"px";
   const height=tip.offsetHeight,x=Math.max(left+10,Math.min(rect.left+rect.width/2-width/2,left+w-width-10));
   const above=rect.top-height-9>=top+8;
@@ -157,14 +157,24 @@
   });
   return mark;
  }
- async function attach(client,target,id){
+ async function attach(client,target,id,fresh=false){
   if(!target)return;
   const token={};requests.set(target,token);
   const previous=target.querySelector(":scope > .vatra-verified-badge");
   if(previous===active)close();
   previous?.remove();
   const name=target.textContent;
-  if(!await lookup(client,id)||requests.get(target)!==token||target.textContent!==name)return;
+  let verified;
+  if(fresh){
+   try{
+    const key=String(id??"");
+    if(!/^[1-9][0-9]{0,18}$/.test(key))return;
+    const {data,error}=await client.from("verified_accounts").select("vatra_id").eq("vatra_id",key).maybeSingle();
+    if(error)throw error;
+    verified=!!data;
+   }catch(_){verified=await lookup(client,id);}
+  }else verified=await lookup(client,id);
+  if(!verified||requests.get(target)!==token||target.textContent!==name)return;
   if(target.matches(".profile-name,.feed-post-name,.vatra-profile-photo-owner-001,.vatra-global-search-name-001,[class*='vatra-search-live-primary-people-'],[class^='vatra-friends-name-'],[class^='vatra-profile-friend-name-']")){
    if(!target.querySelector(":scope > .vatra-verified-name-text")){
     const text=document.createElement("span");text.className="vatra-verified-name-text";text.textContent=name;target.replaceChildren(text);

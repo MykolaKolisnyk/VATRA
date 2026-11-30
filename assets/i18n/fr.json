@@ -1,4 +1,7 @@
 {
+  "Профіль верифіковано": "Profil vérifié",
+  "Профіль не верифіковано": "Profil non vérifié",
+  "Правила верифікації": "Règles de vérification",
   "Звуки сповіщень": "Sons des notifications",
   "Звук нових сповіщень і подій дружби.": "Son des nouvelles notifications et des événements liés aux amis.",
   "Звуки вподобань": "Sons des mentions J’aime",
@@ -1291,6 +1294,13 @@
         "og:description": "Règles de VATRA : comptes, publications, communautés, droits d’auteur, marketplace et sécurité."
       },
       "nodes": {
+        "verification_rules_title": {"text":{"0":"Vérification du profil"}},
+        "verification_rules_meaning": {"text":{"0":"Le badge de vérification indique que l’administration de VATRA a examiné l’authenticité du profil. Il ne garantit pas l’exactitude de toutes les publications, ne constitue pas une recommandation et ne confère aucun privilège particulier."}},
+        "verification_rules_eligibility": {"text":{"0":"Seul le propriétaire du profil peut faire une demande dans Modifier le profil → Profil → Vérification. Le profil doit dater d’au moins 7 jours, être public, comporter une photo, une adresse e-mail confirmée et au moins une publication publique originale au cours des 30 derniers jours, sans blocage en cours. Le nombre d’amis ou d’abonnés n’est pas une condition."}},
+        "verification_rules_application": {"text":{"0":"Présentez-vous et décrivez votre activité, en ajoutant si possible des liens publics pour examen. Le texte doit comporter de 10 à 1500 caractères. N’envoyez pas de mots de passe, de codes de connexion, de passeports ni d’autres documents confidentiels. La demande est accessible à l’administration pour examen, pas aux autres membres."}},
+        "verification_rules_review": {"text":{"0":"Le respect des conditions permet de déposer une demande sans garantir son acceptation. L’administration peut la refuser si les informations ne suffisent pas à établir l’authenticité ou si le profil enfreint les règles de VATRA. Consultez la décision dans la modification du profil. Une nouvelle demande est impossible pendant l’examen. Après un refus, vous pouvez réessayer au bout de 7 jours."}},
+        "verification_rules_revocation": {"text":{"0":"L’administration peut retirer la vérification, notamment en cas de fausses informations, d’usurpation d’identité ou de violation des règles de VATRA. Après un retrait, le propriétaire peut déposer une nouvelle demande s’il remplit les conditions."}},
+        "verification_rules_link": {"text":{"0":"Règles de vérification"}},
         "n1": {
           "text": {
             "0": "Aller au contenu"
@@ -3463,6 +3473,8 @@
   "Видалити сповіщення": "Supprimer la notification",
   "Акаунт видалено": "Compte supprimé",
   "Акаунт заблоковано": "Compte bloqué",
+  "Користувача заблоковано": "Utilisateur bloqué",
+  "Користувача видалено": "Utilisateur supprimé",
   "Сповіщень поки немає.": "Aucune notification pour le moment.",
   "Не вдалося завантажити сповіщення. Спробуйте ще раз.": "Impossible de charger les notifications. Réessayez.",
   "Ваші сповіщення": "Vos notifications",
