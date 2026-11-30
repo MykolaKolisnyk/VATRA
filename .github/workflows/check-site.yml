@@ -55,6 +55,8 @@ jobs:
         run: node _development/tests/smoke/shared-social-cache-smoke.mjs
       - name: Check notification request deduplication and session teardown
         run: node _development/tests/smoke/notification-lifecycle-smoke.mjs
+      - name: Verify official VATRA notification rendering
+        run: node _development/tests/smoke/official-notification-smoke.mjs
       - name: Check notification filter races
         run: node _development/tests/smoke/notification-performance-smoke.mjs
       - name: Check toast validation, automatic dismissal and profile photo feedback
