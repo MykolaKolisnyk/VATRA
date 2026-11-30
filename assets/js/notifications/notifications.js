@@ -134,22 +134,22 @@ const feminineEvents={
  comment_mention:"{name} згадала вас у коментарі"
 };
 const neutralEvents={
- friend_accepted:"Вашу заявку в друзі прийнято: {name}",
- friend_declined:"Вашу заявку в друзі відхилено: {name}",
- post_like:"Вашу публікацію вподобано: {name}",
- comment_like:"Ваш коментар вподобано: {name}",
- avatar_like:"Ваше фото профілю вподобано: {name}",
- avatar_comment_like:"Ваш коментар під фото вподобано: {name}",
- member_post:"Нова публікація: {name}",
- member_story:"Нова історія: {name}",
- post_comment:"Новий коментар до вашої публікації від {name}",
- post_reply:"Нова відповідь на ваш коментар від {name}",
- avatar_comment:"Новий коментар до вашого фото профілю від {name}",
- album_comment:"Новий коментар до вашої фотографії від {name}",
- album_photo_like:"Вашу фотографію вподобано: {name}",
- post_share:"Вашу публікацію поширено: {name}",
- post_mention:"Вас згадано у публікації: {name}",
- comment_mention:"Вас згадано у коментарі: {name}"
+ "friend_accepted": "Ваша заявка в друзі отримала підтвердження від {name}",
+ "friend_declined": "Ваша заявка в друзі отримала відмову від {name}",
+ "post_like": "Ваша публікація отримала вподобання від {name}",
+ "comment_like": "Ваш коментар отримав вподобання від {name}",
+ "avatar_like": "Ваша фотографія профілю отримала вподобання від {name}",
+ "avatar_comment_like": "Ваш коментар під фото отримав вподобання від {name}",
+ "member_post": "Нова публікація {name}",
+ "member_story": "Нова історія {name}",
+ "post_comment": "Новий коментар до вашої публікації від {name}",
+ "post_reply": "Нова відповідь на ваш коментар від {name}",
+ "avatar_comment": "Новий коментар до вашої фотографії профілю від {name}",
+ "album_comment": "Новий коментар до вашої фотографії від {name}",
+ "album_photo_like": "Ваша фотографія отримала вподобання від {name}",
+ "post_share": "Поширення вашої публікації від {name}",
+ "post_mention": "Згадка про вас у публікації від {name}",
+ "comment_mention": "Згадка про вас у коментарі від {name}"
 };
 const messageFor=(kind,name,form)=>{
  const first=String(name||"").trim().split(/\s+/u)[0]||name;
@@ -158,11 +158,7 @@ const messageFor=(kind,name,form)=>{
   form==="masculine"?uk:neutralEvents[kind]||uk;
  if(language()==="uk"&&form!=="feminine"&&form!=="masculine"){
   const name=window.VATRA_LANGUAGE?.personLabel?.(first,"genitive")||"";
-  if(name){
-   if(kind==="member_post")return "Нова публікація "+name;
-   if(kind==="member_story")return "Нова історія "+name;
-   if(text.includes("від {name}"))return format(text,en,{name});
-  }
+  if(name&&Object.hasOwn(neutralEvents,kind))return format(text,en,{name});
  }
  return language()==="uk"?format(text,en,{name:first}):format(uk,en,{name:first});
 };
