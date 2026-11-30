@@ -1,0 +1,31 @@
+const allowedOrigin="https://mykolakolisnyk.github.io";
+const headers={"Access-Control-Allow-Origin":allowedOrigin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Cache-Control":"no-store","Vary":"Origin","Content-Type":"application/json; charset=utf-8","X-Content-Type-Options":"nosniff"};
+const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers});
+Deno.serve(async(req)=>{
+ if(req.headers.get("origin")!==allowedOrigin)return reply({ok:false},403);
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
+ if(req.method!=="POST")return reply({ok:false},405);
+ if(!req.headers.get("content-type")?.toLowerCase().startsWith("application/json"))return reply({ok:false},415);
+ try{
+  const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);
+  let bytes=0,raw="";const decoder=new TextDecoder();
+  while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>16384){await reader.cancel();return reply({ok:false},413)}raw+=decoder.decode(value,{stream:true})}
+  raw+=decoder.decode();const input=JSON.parse(raw);raw="";
+  let rpc:string,body:Record<string,unknown>;
+  if(input?.action==="prove"){
+   const email=input.email,password=input.password;
+   if(typeof email!=="string"||email.length>254||email!==email.trim().toLowerCase()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||typeof password!=="string"||!password||new TextEncoder().encode(password).length>72)return reply({ok:false});
+   rpc="restriction_password_proof";body={p_email:email,p_password:password};
+  }else if(["read","submit","revoke"].includes(input?.action)){
+   if(typeof input.token!=="string"||!/^[0-9a-f]{64}$/.test(input.token))return reply({ok:false});
+   if(input.action==="submit"&&(typeof input.statement!=="string"||Array.from(input.statement.trim()).length<20||Array.from(input.statement.trim()).length>3000))return reply({ok:false});
+   rpc="restriction_capability_action";body={p_token:input.token,p_statement:input.action==="submit"?input.statement.trim():null,p_revoke:input.action==="revoke"};
+  }else return reply({ok:false});
+  const project=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if(!project||!secret)return reply({ok:false},503);
+  const response=await fetch(project+"/rest/v1/rpc/"+rpc,{method:"POST",headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+  if(!response.ok)return reply({ok:false},503);
+  const data=await response.json();if(data?.ok!==true)return reply({ok:false});
+  return reply(data);
+ }catch{return reply({ok:false})}
+});
