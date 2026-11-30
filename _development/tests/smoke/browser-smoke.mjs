@@ -4910,9 +4910,9 @@ try{
   await feedProbe.evaluate(()=>{
    window.__storyStopMount=document.createElement("dialog");document.body.append(window.__storyStopMount);
    window.__storyStopTrigger=document.createElement("button");document.body.append(window.__storyStopTrigger);
-   window.__storyStopInserts=0;window.__storyStopRelease=null;
+   window.__storyStopInserts=0;window.__storyStopRemoved=[];window.__storyStopRelease=null;
    window.__storyStopMedia=window.VATRA_POST_MEDIA;
-   window.VATRA_POST_MEDIA={...window.__storyStopMedia,uploadStory:()=>new Promise(resolve=>{window.__storyStopRelease=()=>resolve({media_kind:"video",media_path:"42/story-media/test.mp4"});})};
+   window.VATRA_POST_MEDIA={...window.__storyStopMedia,remove:async(client,attachment)=>{window.__storyStopRemoved.push(attachment.media_path);return {error:null};},uploadStory:()=>new Promise(resolve=>{window.__storyStopRelease=()=>resolve({media_kind:"video",media_path:"42/story-media/test.mp4"});})};
    VATRA_STORY_EDITOR.mount({dialog:window.__storyStopMount,trigger:window.__storyStopTrigger,client:{from(){return {async insert(){window.__storyStopInserts++;return {error:null};}};}},id:"42",prefix:"cancel-probe"});
    window.__storyStopTrigger.click();
   });
@@ -4922,11 +4922,14 @@ try{
    await feedProbe.waitForFunction(()=>document.querySelectorAll("#cancel-probe-form .vatra-story-draft-item-001").length===2&&!document.querySelector("#cancel-probe-save").disabled);
    await stopProbe.locator("#cancel-probe-save").evaluate(el=>el.click());
    await feedProbe.waitForFunction(()=>typeof window.__storyStopRelease==="function");
+   assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),true);
    await stopProbe.locator(".vatra-story-stop-publish-001").evaluate(el=>el.click());
    await feedProbe.evaluate(()=>window.__storyStopRelease());
    await feedProbe.waitForFunction(()=>!document.querySelector("#cancel-probe-save").disabled);
-   assert.equal(await feedProbe.evaluate(()=>window.__storyStopInserts),1,"Stopping the batch preserves the confirmed current story");
-   assert.equal(await stopProbe.locator(".vatra-story-draft-item-001").count(),1,"Unpublished stories remain available");
+   assert.equal(await feedProbe.evaluate(()=>window.__storyStopInserts),0,"Cancelling during upload must prevent story insertion");
+   assert.deepEqual(await feedProbe.evaluate(()=>window.__storyStopRemoved),["42/story-media/test.mp4"],"Cancelled upload is cleaned up");
+   assert.equal(await stopProbe.locator(".vatra-story-draft-item-001").count(),2,"Unpublished stories remain available");
+   assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),false);
   }finally{await feedProbe.evaluate(()=>{window.__storyStopMount.close();window.__storyStopMount.remove();window.__storyStopTrigger.remove();window.VATRA_POST_MEDIA=window.__storyStopMedia;});}
   await openStoryComposer();
   assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"friends","New stories must reset to private friends-only visibility");
