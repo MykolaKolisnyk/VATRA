@@ -26,6 +26,9 @@ async function simulate({enabled,owner=false,path="/VATRA/feed",search="",failur
  await new Promise(resolve=>setImmediate(resolve));
  return {redirects,requests,events,timers,roleChecks,setEnabled:v=>{value=v;}};
 }
+const crossTab=await simulate({enabled:false});
+crossTab.setEnabled(true);crossTab.events.storage({key:"unrelated"});await new Promise(resolve=>setImmediate(resolve));assert.equal(crossTab.redirects.length,0);
+crossTab.events.storage({key:"vatra-maintenance-refresh"});await new Promise(resolve=>setImmediate(resolve));assert.match(crossTab.redirects[0],/maintenance\.html$/);
 const normal=await simulate({enabled:false});
 assert.equal(normal.redirects.length,0);
 assert.equal(normal.requests.length,1);assert.equal(normal.roleChecks.length,0);
@@ -53,6 +56,7 @@ assert.equal(activePage.redirects.length,0);
 assert.equal(activePage.getRequests(),1);
 activePage.setStatus(false);activePage.timers[0]();await activePage.settle();
 assert.deepEqual(activePage.redirects,["https://mykolakolisnyk.github.io/VATRA/"]);
+const remoteEnd=await simulatePage({enabled:true});remoteEnd.setStatus(false);remoteEnd.events.storage({key:"vatra-maintenance-refresh"});await remoteEnd.settle();assert.equal(remoteEnd.redirects.length,1);
 const endedPage=await simulatePage({enabled:false});
 assert.equal(endedPage.redirects.length,1);
 const previewPage=await simulatePage({enabled:false,preview:true});
