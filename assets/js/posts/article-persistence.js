@@ -30,13 +30,18 @@ function create(client,{userId,owner,draftId=null}){
  async function write(payload){
   active();
   let row;
-  if(id===null){
-   id=crypto.randomUUID();
-   const result=await client.from("article_drafts").insert({id,user_id:userId,...payload}).select(fields).single();
-   if(result.error){id=null;throw result.error;}
-   row=checked(result);
+  if(id!==null&&revision===null){
+   if(draftId!==null)throw Error("article-draft-load-required");
+   const existing=checked(await selectDraft());active();
+   if(existing){
+    if(existing.revision!==0)throw Error("article-draft-conflict");
+    accept(existing);
+   }
+  }
+  if(revision===null){
+   if(id===null)id=crypto.randomUUID();
+   row=checked(await client.from("article_drafts").insert({id,user_id:userId,...payload}).select(fields).single());
   }else{
-   if(revision===null)throw Error("article-draft-load-required");
    row=checked(await client.from("article_drafts").update(payload).eq("id",id).eq("user_id",userId).eq("revision",revision).select(fields).maybeSingle());
    if(!row)throw Error("article-draft-conflict");
   }
