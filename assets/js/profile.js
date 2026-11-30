@@ -1978,6 +1978,12 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
  let cachedFriends=[],cachedGifts=[],communitiesLoaded=false;
  let allFriendsPending=null,allGiftsPending=null;
  function personCard(member,compact){
+  if(member.state==="blocked"){
+   const tile=node("div",compact?"profile-friend-tile vatra-profile-friend-tile-blocked-001":"profile-friend-full vatra-profile-friend-full-blocked-001");
+   const photo=node("span","profile-friend-portrait vatra-profile-friend-portrait-blocked-001");
+   photo.setAttribute("role","img");photo.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));
+   window.VATRA_AVATAR?.fallback(photo,"blocked");tile.append(photo);return tile;
+  }
   const id=String(member.id);
   const link=node("a",compact?"profile-friend-tile vatra-profile-friend-tile-"+id:
    "profile-friend-full vatra-profile-friend-full-"+id);

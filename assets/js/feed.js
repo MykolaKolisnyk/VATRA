@@ -395,6 +395,7 @@
    const id=String(person.vatra_id);link.href=new URL("id"+id,home).href;
    const avatar=node("span","vatra-global-search-avatar ui-vatra-global-search-avatar-001");
    applyAvatar(avatar,id);
+   if(avatarStates.get(id)==="blocked"){const tile=node("div","vatra-global-search-card ui-vatra-global-search-person-001");avatar.setAttribute("role","img");avatar.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));tile.append(avatar);return tile;}
    const info=node("span","vatra-global-search-info ui-vatra-global-search-info-001");
    const resultName=node("strong","vatra-global-search-name-001",avatarStates.get(id)?memberName(id):person.display_name||t("Користувач VATRA","VATRA user"));
    info.append(resultName);
@@ -626,6 +627,16 @@
      page.unshift(direct);
      renderedIds.add(direct.kind+":"+direct.id);
     }
+   }
+   stage="author-visibility";
+   const authorIds=[...new Set(page.map(post=>String(post.author_vatra_id)).filter(validId))];
+   if(authorIds.length){
+    const {data,error}=await feedQueryDeadline(client.from("account_states").select("vatra_id,state,blocked_until").in("vatra_id",authorIds));
+    if(error)throw error;
+    if(version!==feedRequestVersion)return;
+    const restricted=new Set((data||[]).filter(row=>row.state==="deleted"||(row.state==="blocked"&&(!row.blocked_until||Date.parse(row.blocked_until)>Date.now()))).map(row=>String(row.vatra_id)));
+    page.splice(0,page.length,...page.filter(post=>!restricted.has(String(post.author_vatra_id))));
+    if(restricted.size){invalidateFeedPages(client);visibleFeed=visibleFeed.filter(post=>!restricted.has(String(post.author_vatra_id)));for(const [key,element] of previousItems||[]){const item=previousFeed?.find(p=>p.kind+":"+p.id===key);if(item&&restricted.has(String(item.author_vatra_id)))element.remove();}}
    }
    stage="metadata";
    const engagement=feedDeadline(Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.prefetchEngagement(client,page)||new Map()),4000).catch(error=>{reportFeedFailure("engagement",error);return new Map();});
