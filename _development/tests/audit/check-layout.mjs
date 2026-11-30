@@ -3134,22 +3134,11 @@ assert.ok((await read("assets/css/feed.css")).includes(".profile-posts-section .
 
 assert.ok(!memberProfileMarkup.includes('id="profile-cover-viewer-original"')&&!profileCoverViewerScript.includes("coverOriginal")&&!memberCss.includes("vatra-profile-cover-viewer-original-001"),"Cover viewer must not include an original link or unused styles");
 
-assert.ok(javascriptFiles.includes("log-in.js")&&javascriptFiles.includes("hero.js")&&!javascriptFiles.includes("sign-in.js")&&!javascriptFiles.includes("login-hero.js")&&!cssFiles.includes("sign-in.css"),"Login must have one canonical section directory without legacy file copies");
-
-for(const name of ["create-account","recovery","verify"]){assert.ok(javascriptFiles.includes(name+"/"+name+".js")&&!javascriptFiles.includes(name+".js")&&cssFiles.includes(name+"/"+name+".css")&&!cssFiles.includes(name+".css"),name+": one canonical section directory without legacy copies");}
-
-assert.ok(javascriptFiles.includes("friends.js")&&!javascriptFiles.includes("friends.js")&&!cssFiles.includes("friends.css"),"Friends assets must have a canonical section directory");
-for(const name of ["community-core","communities","club"])assert.ok(javascriptFiles.includes("communities/"+name+".js")&&!javascriptFiles.includes(name+".js"),"Community controller must have a canonical section directory: "+name);
-assert.ok(!cssFiles.includes("communities.css"),"No duplicate flat community stylesheet");
-
-for(const [section,modules] of [["clips",["clips","clip-composer"]],["marketplace",["marketplace","marketplace-editor"]]]){assert.ok(cssFiles.includes(section+"/"+section+".css")&&!cssFiles.includes(section+".css"),section+": canonical stylesheet only");for(const name of modules)assert.ok(javascriptFiles.includes(section+"/"+name+".js")&&!javascriptFiles.includes(name+".js"),section+": canonical module only: "+name);}
-
-for(const name of ["gifts","gift-catalog","gift-viewer"])assert.ok(javascriptFiles.includes("gifts/"+name+".js")&&!javascriptFiles.includes(name+".js"),"Gift module has a canonical section path: "+name);
-assert.ok(!cssFiles.includes("gifts.css"),"No duplicate flat gift stylesheet");
-
-assert.ok(javascriptFiles.includes("notifications.js")&&!javascriptFiles.includes("notifications.js"),"Notifications must have one canonical module without a flat duplicate");
-
-for(const name of ["profile","profile-gallery","profile-avatar-editor","profile-cover-editor","profile-cover-viewer","profile-avatar-comment-row"])assert.ok(javascriptFiles.includes("profile/"+name+".js")&&!javascriptFiles.includes(name+".js"),"Profile module canonical path: "+name);
-assert.ok(!cssFiles.includes("profile.css"),"No duplicate flat profile stylesheet");
-
-assert.ok(javascriptFiles.every(file=>file.includes("/"))&&cssFiles.every(file=>file.includes("/")),"All production scripts and styles must belong to a feature or shared directory");
+// Canonical production assets live directly in assets/js and assets/css.
+const canonicalJs=["log-in","hero","create-account","recovery","verify","friends","community-core","communities","club","clips","clip-composer","marketplace","marketplace-editor","gifts","gift-catalog","gift-viewer","notifications","profile","profile-gallery","profile-avatar-editor","profile-cover-editor","profile-cover-viewer","profile-avatar-comment-row"];
+const canonicalCss=["log-in","create-account","recovery","verify","friends","communities","clips","marketplace","gifts","profile"];
+for(const name of canonicalJs)assert.ok(javascriptFiles.includes(name+".js"),"Missing canonical flat script: "+name);
+for(const name of canonicalCss)assert.ok(cssFiles.includes(name+".css"),"Missing canonical flat stylesheet: "+name);
+for(const name of ["sign-in.js","login-hero.js"])assert.ok(!javascriptFiles.includes(name),"Legacy script: "+name);
+assert.ok(!cssFiles.includes("sign-in.css"),"Legacy login stylesheet");
+assert.ok(javascriptFiles.every(file=>!file.includes("/"))&&cssFiles.every(file=>!file.includes("/")),"Production scripts and styles must have no nested directories");
