@@ -1,0 +1,20 @@
+do $$ begin
+ if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin;end if;
+ if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin;end if;
+end $$;
+create schema auth;
+create schema admin_private;
+revoke all on schema admin_private from public;
+grant usage on schema admin_private to authenticated;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+create table public.accounts(user_id uuid primary key,vatra_id bigint unique);
+create table public.public_profiles(vatra_id bigint primary key,display_name text,status_text text);
+create table public.account_states(vatra_id bigint primary key,state text,blocked_until timestamptz);
+create table public.member_blocks(blocker_vatra_id bigint,blocked_vatra_id bigint);
+insert into public.accounts values('00000000-0000-0000-0000-000000000001',1),('00000000-0000-0000-0000-000000000002',2);
+insert into public.public_profiles values(2,'Allowed name','hidden status'),(3,'Deleted name','hidden'),(4,'Personal block','hidden'),(5,'Expired restriction','hidden'),(6,'Reverse block','hidden');
+insert into public.account_states values(2,'blocked',now()+interval '1 day'),(3,'deleted',null),(4,'blocked',null),(5,'blocked',now()-interval '1 day'),(6,'blocked',null);
+insert into public.member_blocks values(1,4),(6,1);
+alter table public.public_profiles enable row level security;
+create policy no_direct_profile on public.public_profiles for select to authenticated using(false);
+grant select on public.public_profiles to authenticated;

@@ -19,7 +19,22 @@ const make=(tag,cls,label)=>{
 };
 let client=null,ownId=null,targetId=null,rows=[],names=new Map(),photos=new Map(),accountStates=new Map();
 let current="accepted",search="",busy=false,me=true,targetName="",ownRelations=new Map();
-let presence=new Map(),presenceBusy=false,presenceAvailable=false,listRestricted=false;
+let presence=new Map(),presenceBusy=false,presenceAvailable=false,listRestricted=false,blockedNames=new Map();
+async function restrictedNames(client,ids){
+ const keys=[...new Set(ids.map(String).filter(validId))],names=new Map();
+ for(let i=0;i<keys.length;i+=100){
+  const batch=keys.slice(i,i+100),allowed=new Set(batch);
+  try{
+   const {data,error}=await client.rpc("restricted_member_names",{member_ids:batch});
+   if(!error&&Array.isArray(data))for(const row of data){
+    const id=String(row.member_id),name=String(row.display_name||"").trim();
+    if(allowed.has(id)&&name)names.set(id,name.slice(0,100));
+   }
+  }catch(_){}
+ }
+ return names;
+}
+
 function stateFor(item){
  if(item.status==="accepted")return "accepted";
  if(String(item.recipient_id)===String(targetId))return "incoming";
@@ -54,9 +69,10 @@ async function data(){
   Promise.allSettled(batches.map(batch=>
    window.VATRA_AVATAR?.states?.(client,batch)||Promise.resolve(new Map())))
  ]);
- accountStates=new Map();names=new Map();photos=new Map();
+ accountStates=new Map();names=new Map();photos=new Map();blockedNames=new Map();
  for(const result of states)if(result.status==="fulfilled")
   for(const [id,state] of result.value)accountStates.set(String(id),state);
+ blockedNames=await restrictedNames(client,ids.filter(id=>accountStates.get(id)==="blocked"));
  for(const result of profiles)if(result.status==="fulfilled"&&!result.value.error)
   for(const profile of result.value.data||[])
    names.set(String(profile.vatra_id),String(profile.display_name||"").trim().slice(0,100));
@@ -134,7 +150,10 @@ function person(item,index){
  if(state==="blocked"){
   const avatar=make("span","vatra-friends-portrait vatra-friends-portrait-"+index);
   avatar.setAttribute("role","img");avatar.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));
-  window.VATRA_AVATAR?.fallback(avatar,"blocked");article.append(avatar);return article;
+  window.VATRA_AVATAR?.fallback(avatar,"blocked");article.append(avatar);
+  const restrictedName=blockedNames.get(id);
+  if(restrictedName){avatar.setAttribute("aria-hidden","true");const details=make("div","vatra-friends-details ui-restricted-friend-details-001"),link=make("a","vatra-friends-name-"+index,restrictedName);link.href=new URL("id"+id,root).href;details.append(link);article.append(details);}
+  return article;
  }
  const avatar=make("a","vatra-friends-portrait vatra-friends-portrait-"+index);
  avatar.href=new URL("id"+id,root).href;avatar.setAttribute("aria-label",name);
