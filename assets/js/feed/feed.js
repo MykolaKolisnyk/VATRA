@@ -740,7 +740,7 @@
    else{slot.hidden=false;slot.textContent=String(story.body||"");}
   }
  };
- const paintStoryIdentity=(dialog,story)=>{const id=String(story.author_vatra_id);window.VATRA_STORY_PROGRESS?.decorate(dialog,{name:memberName(id),story,date:postedTime(story.created_at),avatar:element=>applyAvatar(element,id)});};
+ const paintStoryIdentity=(dialog,story)=>{const id=String(story.author_vatra_id),name=memberName(id);q("#feed-story-view-heading").textContent=name;window.VATRA_STORY_PROGRESS?.decorate?.(dialog,{name,story,date:postedTime(story.created_at),avatar:element=>applyAvatar(element,id)});};
  const openStoryAt=(index,step=1)=>{
   while(index>=0&&index<viewSequence.length&&!storyLive(viewSequence[index]))index+=step;
   if(index<0||index>=viewSequence.length)return;
