@@ -85,7 +85,7 @@ assert.equal(fromCalls,1,"Small friend previews must use one shared metadata bat
 assert.equal(first.length,3);
 assert.equal(first[0].avatar,"https://test.invalid/2/avatar/portrait.webp");
 assert.equal(first[2].avatar,null,"Deleted accounts must not display old portraits");
-assert.equal(first[2].name,"Акаунт видалено");
+assert.equal(first[2].name,"Користувача видалено");
 await context.resolveFriends(short);
 assert.equal(sharedCalls,2);
 assert.equal(fromCalls,1,"Full friend list must reuse recently cached avatar metadata");
@@ -104,7 +104,7 @@ assert.deepEqual(pathBatches.slice(2).map(ids=>ids.length),[100,100,5]);
 assert.equal(all[204].name,"Акаунт заблоковано");
 assert.equal(all[204].state,"blocked");
 assert.equal(all[204].avatar,null,"Blocked member at the end must not expose a portrait");
-assert.equal(all[203].name,"Акаунт видалено");
+assert.equal(all[203].name,"Користувача видалено");
 assert.equal(all[203].state,"deleted");
 assert.equal(all[203].avatar,null,"Deleted member at the end must not expose a portrait");
 assert.equal(all[202].name,"Person 212");
