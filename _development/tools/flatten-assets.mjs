@@ -45,6 +45,10 @@ for(const file of files.filter(isText)){
   after=after.replace(/(@import\s+)(["'])(\.\.?\/[^"']+)\2/g,(_,prefix,q,value)=>prefix+q+rebase(value,file,next)+q);
  }
  if(moved.has(file)&&file.endsWith(".js")){
+  after=after.replace(/(["'])((?:\.\.\/)+[^"' \r\n]+)\1/g,(all,q,value)=>{
+   const resolved=p.normalize(p.join(p.dirname(file),value.split(/[?#]/,1)[0]));
+   return files.includes(resolved)&&resolved.startsWith("assets/")&&!moved.has(resolved)?q+rebase(value,file,next)+q:all;
+  });
   after=after.replace(/new URL\((["'])((?:\.\.\/){2,}[^"']*)\1\s*,/g,(all,q,value)=>"new URL("+q+rebase(value,file,next)+q+",");
   after=after.replace(/(["'])(\.\.?\/(?:\.\.\/)*[^"']+\.(?:js|css))\1/g,(all,q,value)=>{
    const resolved=p.normalize(p.join(p.dirname(file),value));
