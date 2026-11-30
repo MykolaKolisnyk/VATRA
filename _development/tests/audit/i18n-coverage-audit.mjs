@@ -45,7 +45,7 @@ const pendingLegalReaderKeys=new Set();
 const retiredBindingsByPage={};
 assert.ok(uk.__pages.commerce&&en.__pages.commerce,"Published commerce page requires both active locales");
 const activePages=["index","404","feed","profile","offline","verify",
- "create-account","forgot","reset","terms","privacy","cookies","maintenance","commerce","documents"];
+ "create-account","forgot","reset","terms","privacy","cookies","maintenance","commerce","documents","rules","verification"];
 const dynamicKeys=Object.keys(en).filter(key=>key!=="__pages");
 // Account sign-in, validation, recovery, connection, post and session status
 // messages must be localized as one coherent release batch across all six languages.
@@ -510,7 +510,7 @@ for(const code of codes){
  assert.equal(status.legal_review_complete,false,
   code+": legal translations require expert review before launch");
  assert.deepEqual(Object.keys(dictionary.__pages).sort(),[...activePages].sort(),
-  code+": all 15 published page catalogs must be complete");
+  code+": all 17 published page catalogs must be complete");
  let texts=0,unchanged=0;
  for(const page of activePages){
   const source=uk.__pages[page];

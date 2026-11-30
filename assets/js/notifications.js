@@ -505,6 +505,11 @@ function createOfficialRow(record,index,onChange){
 function createRow(record,name,index,onChange,photoUrl,accountState=null,form=null){
  if(officialKind(record.kind))return createOfficialRow(record,index,onChange);
  const article=make("article","vatra-notification-row ui-vatra-notification-row-"+index);
+ if(accountState==="blocked"){
+  const avatar=make("span","vatra-notification-avatar ui-vatra-notification-avatar-"+index);
+  avatar.setAttribute("role","img");avatar.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));
+  window.VATRA_AVATAR?.fallback(avatar,"blocked");article.append(avatar);return article;
+ }
  if(!record.read_at)article.classList.add("is-unread");
  const mark=make("span","vatra-notification-unread ui-vatra-notification-unread-"+index);
  mark.setAttribute("aria-hidden","true");

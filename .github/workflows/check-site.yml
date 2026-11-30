@@ -57,6 +57,8 @@ jobs:
         run: node _development/tests/smoke/notification-lifecycle-smoke.mjs
       - name: Verify official VATRA notification rendering
         run: node _development/tests/smoke/official-notification-smoke.mjs
+      - name: Verify restricted member avatar-only display
+        run: node _development/tests/smoke/restricted-member-visibility-smoke.mjs
       - name: Check notification filter races
         run: node _development/tests/smoke/notification-performance-smoke.mjs
       - name: Check toast validation, automatic dismissal and profile photo feedback

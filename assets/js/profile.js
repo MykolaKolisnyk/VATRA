@@ -974,7 +974,7 @@
     verificationButton.type="button";verificationButton.disabled=true;
     const verificationRulesLink=className=>{
      const link=make("a",className,tr("Правила верифікації","Verification rules"));
-     link.href=new URL("/VATRA/terms.html#verification",location.origin).href;
+     link.href=new URL("/VATRA/verification",location.origin).href;
      link.target="_blank";link.rel="noopener noreferrer";return link;
     };
     verificationRow.append(make("span","vatra-profile-editor-verification-label-001",tr("Верифікація","Verification")),verificationStatus,verificationButton);
@@ -1978,6 +1978,12 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
  let cachedFriends=[],cachedGifts=[],communitiesLoaded=false;
  let allFriendsPending=null,allGiftsPending=null;
  function personCard(member,compact){
+  if(member.state==="blocked"){
+   const tile=node("div",compact?"profile-friend-tile vatra-profile-friend-tile-blocked-001":"profile-friend-full vatra-profile-friend-full-blocked-001");
+   const photo=node("span","profile-friend-portrait vatra-profile-friend-portrait-blocked-001");
+   photo.setAttribute("role","img");photo.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));
+   window.VATRA_AVATAR?.fallback(photo,"blocked");tile.append(photo);return tile;
+  }
   const id=String(member.id);
   const link=node("a",compact?"profile-friend-tile vatra-profile-friend-tile-"+id:
    "profile-friend-full vatra-profile-friend-full-"+id);
