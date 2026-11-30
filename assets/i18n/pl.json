@@ -4322,5 +4322,19 @@
   "Максимум 6 історій за раз.": "Maksymalnie 6 relacji naraz.",
   "Опублікувати повторно": "Opublikuj ponownie",
   "Історію опубліковано.": "Relacja została opublikowana.",
-  "Не вдалося видалити історію.": "Nie udało się usunąć relacji."
+  "Не вдалося видалити історію.": "Nie udało się usunąć relacji.",
+  "Оскарження блокування акаунта": "Odwołanie od blokady konta",
+  "Опишіть, чому Ви вважаєте блокування помилковим.": "Wyjaśnij, dlaczego uważasz blokadę za niesłuszną.",
+  "Опишіть свою ситуацію": "Opisz swoją sytuację",
+  "Чому Ви вважаєте блокування помилковим?": "Dlaczego uważasz blokadę za niesłuszną?",
+  "Додати скриншот або доказ": "Dodaj zrzut ekranu lub dowód",
+  "Додайте до 3 зображень JPEG, PNG або WEBP, кожне до 5 МБ.": "Dodaj do 3 obrazów JPEG, PNG lub WEBP, każdy do 5 MB.",
+  "Надсилання…": "Wysyłanie…",
+  "Введіть від 20 до 3000 символів.": "Wpisz od 20 do 3000 znaków.",
+  "Звернення на розгляді": "Odwołanie w trakcie rozpatrywania",
+  "Звернення розглянуто": "Odwołanie rozpatrzone",
+  "Оскарження відхилено": "Odwołanie odrzucone",
+  "Відповідь адміністрації": "Odpowiedź administracji",
+  "Оновити статус": "Odśwież status",
+  "Ваше звернення": "Twoje odwołanie"
 }
