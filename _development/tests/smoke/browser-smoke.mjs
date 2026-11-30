@@ -6436,7 +6436,7 @@ try{
   assert.equal(await profilePage.locator("#profile-block-toggle").isVisible(),true,
    "The More menu exposes Block next to Report");
   assert.equal(await profilePage.locator("#profile-block-toggle svg").count(),1);
-  const firstVisitorName=(await profilePage.locator("#profile-heading").textContent()).trim().split(/\s+/)[0];
+  const firstVisitorName=await profilePage.evaluate(()=>window.VATRA_LANGUAGE.personLabel(document.querySelector("#profile-heading").textContent,"accusative"));
   assert.ok((await profilePage.locator("#profile-block-toggle").getAttribute("aria-label")).includes(firstVisitorName),
    "Block action must identify only the first name, not the surname");
   assert.equal(await profilePage.locator(".ui-profile-block-member-icon-001").count(),1,
