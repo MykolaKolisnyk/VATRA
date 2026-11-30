@@ -53,6 +53,23 @@ try{
  await page.evaluate(()=>editor.dispose());
  assert.equal(await page.evaluate(()=>leaveBlocked()),false,"Disposal removes protection");
  await page.evaluate(id=>{
+  window.raceWrites=[];window.rejectOlder=null;
+  window.editor=VATRA_ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:VATRA_ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async value=>{raceWrites.push(value);if(raceWrites.length===1)await new Promise((resolve,reject)=>{window.rejectOlder=reject;});},publish:async()=>id});
+ },id);
+ await page.locator(".vatra-article-editor-title").fill("Older edit");
+ await page.evaluate(()=>{window.firstSave=editor.save();});
+ await page.waitForFunction(()=>typeof rejectOlder==="function");
+ await page.locator(".vatra-article-editor-title").fill("Newest edit");
+ await page.evaluate(()=>{window.latestSave=editor.save();rejectOlder(Error("Older request failed"));});
+ assert.equal(await page.evaluate(()=>firstSave),false);
+ assert.equal(await page.evaluate(()=>latestSave),true);
+ assert.deepEqual(await page.evaluate(()=>raceWrites.map(x=>x.title)),["Older edit","Newest edit"]);
+ assert.equal(await page.evaluate(()=>leaveBlocked()),false);
+ await page.locator(".vatra-article-editor-title").fill("Another edit");
+ assert.equal(await page.locator(".vatra-article-editor-status").textContent(),"","Old saved indicator must not describe new edits");
+ await page.evaluate(()=>editor.dispose());
+
+ await page.evaluate(id=>{
   editor.dispose();window.mounted=0;
   window.destroy=VATRA_ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async panel=>{mounted++;panel.textContent="Comment";}});
  },id);
