@@ -1,4 +1,5 @@
 {
+  "Правила верифікації": "Verification rules",
   "Звуки сповіщень": "Notification sounds",
   "Звук нових сповіщень і подій дружби.": "Sound for new notifications and friendship events.",
   "Звуки вподобань": "Like sounds",
@@ -1240,6 +1241,13 @@
         "og:description": "VATRA terms: accounts, posts, communities, copyright, marketplace, and safety."
       },
       "nodes": {
+        "verification_rules_title": {"text":{"0":"Profile verification"}},
+        "verification_rules_meaning": {"text":{"0":"A verification badge indicates that VATRA administrators have reviewed the authenticity of a profile. It does not guarantee the accuracy of every post, endorse the member or grant special privileges."}},
+        "verification_rules_eligibility": {"text":{"0":"Only the profile owner may apply via Edit profile → Profile → Verification. The profile must be at least 7 days old, have a profile photo, be public, have a confirmed email address and at least one original public post in the past 30 days, and not be currently blocked. Friend or follower counts are not requirements."}},
+        "verification_rules_application": {"text":{"0":"Describe yourself and your work and, where possible, include public links for review. The statement must contain 10–1500 characters. Do not send passwords, login codes, passports or other confidential documents. The application is available to administrators for review, not other members."}},
+        "verification_rules_review": {"text":{"0":"Meeting the requirements allows you to apply but does not guarantee approval. Administrators may decline an application if the information is insufficient to establish authenticity or the profile violates VATRA rules. Check the decision in Edit profile. You cannot submit another application while one is pending. After rejection, you can apply again after 7 days."}},
+        "verification_rules_revocation": {"text":{"0":"Administrators may revoke verification, including for false information, impersonation or breaches of VATRA rules. After revocation the owner may apply again if the requirements are met."}},
+        "verification_rules_link": {"text":{"0":"Verification rules"}},
         "n1": {
           "text": {
             "0": "Skip to content"
