@@ -150,6 +150,7 @@ const workspaceWords={
  ka:["სტატიების მონახაზები","სტატიის შექმნა","უსათაურო","მონახაზები ჯერ არ არის","მეტის ჩვენება","იტვირთება…","მონახაზების ჩატვირთვა ვერ მოხერხდა.","ხელახლა ცდა","მონახაზებზე დაბრუნება","გასვლამდე შენახვა ვერ მოხერხდა. სცადეთ ხელახლა."],
  pl:["Wersje robocze artykułów","Utwórz artykuł","Bez tytułu","Brak wersji roboczych","Pokaż więcej","Wczytywanie…","Nie udało się wczytać wersji roboczych.","Spróbuj ponownie","Wróć do wersji roboczych","Nie udało się zapisać przed wyjściem. Spróbuj ponownie."]
 };
+const draftDeleteWords={"uk":["Видалити чернетку?","Скасувати","Не вдалося видалити чернетку. Оновіть список і повторіть спробу."],"en":["Delete draft?","Cancel","Could not delete the draft. Refresh the list and try again."],"bg":["Изтриване на черновата?","Отказ","Черновата не можа да бъде изтрита. Обновете списъка и опитайте отново."],"de":["Entwurf löschen?","Abbrechen","Entwurf konnte nicht gelöscht werden. Liste aktualisieren und erneut versuchen."],"fr":["Supprimer le brouillon ?","Annuler","Impossible de supprimer le brouillon. Actualisez la liste et réessayez."],"it":["Eliminare la bozza?","Annulla","Impossibile eliminare la bozza. Aggiorna l’elenco e riprova."],"ka":["წაიშალოს მონახაზი?","გაუქმება","მონახაზი ვერ წაიშალა. განაახლეთ სია და სცადეთ ხელახლა."],"pl":["Usunąć wersję roboczą?","Anuluj","Nie udało się usunąć wersji roboczej. Odśwież listę i spróbuj ponownie."]};
 function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null,onPublished=()=>{}}){
  const m=model(),p=window.VATRA_ARTICLE_PERSISTENCE;
  if(!container||!p||!client)throw Error("Article workspace unavailable");
@@ -174,7 +175,25 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    for(const row of rows){
     if(seen.has(row.id))continue;seen.add(row.id);
     const item=button("vatra-article-draft-item",row.title?.trim()||t[2]);
-    item.addEventListener("click",()=>void open(row.id));list.append(item);
+    item.addEventListener("click",()=>void open(row.id));
+    const entry=make("div","ui-vatra-article-draft-row");entry.append(item);
+    if(typeof p.removeDraft==="function"&&Number.isSafeInteger(row.revision)&&row.revision>=0){
+     const d=draftDeleteWords[locale]||draftDeleteWords.uk,remove=button("vatra-article-draft-delete",labels()[9]),confirm=button("vatra-article-draft-confirm",d[0]),cancel=button("vatra-article-draft-cancel",d[1]);
+     confirm.hidden=cancel.hidden=true;
+     const reset=()=>{remove.hidden=false;confirm.hidden=cancel.hidden=true;};
+     remove.addEventListener("click",()=>{if(busy||disposed)return;remove.hidden=true;confirm.hidden=cancel.hidden=false;confirm.focus();});
+     cancel.addEventListener("click",()=>{reset();remove.focus();});
+     confirm.addEventListener("click",async()=>{
+      if(busy||disposed||editor)return;lock(true);
+      let removed=false;
+      try{await p.removeDraft(client,userId,row.id,row.revision);removed=true;}
+      catch(_){if(!disposed){status.textContent=d[2];reset();}}
+      finally{if(!disposed)lock(false);}
+      if(removed&&!disposed)void load(true);
+     });
+     entry.append(remove,confirm,cancel);
+    }
+    list.append(entry);
    }
    offset+=rows.length;more.hidden=rows.length<PAGE;status.textContent=seen.size?"":t[3];
   }catch(_){if(!disposed&&epoch===ticket){status.textContent=t[6];retry.hidden=false;}}
