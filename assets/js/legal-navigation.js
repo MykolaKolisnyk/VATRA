@@ -3,7 +3,8 @@
   const duration=30*60*1000;
   const root=new URL("./",location.href).pathname;
   const canonical=path=>path.replace(/\/+$/,"").replace(/\.html$/i,"");
-  const legal=new Set(["documents","terms","privacy","cookies","commerce"].map(name=>canonical(root+name)));
+  const legal=new Set(["documents","terms","privacy","cookies","commerce","rules","verification"].map(name=>canonical(root+name)));
+  if(location.protocol!=="file:"&&/\/(?:rules|verification)\.html$/i.test(location.pathname))history.replaceState(history.state,"",canonical(location.pathname)+location.search+location.hash);
   const inVATRA=url=>url.origin===location.origin&&url.pathname.startsWith(root);
   const navigate=performance.getEntriesByType("navigation")[0]?.type||"navigate";
   const back=document.querySelector(".vatra-document-origin-001");

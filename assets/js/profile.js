@@ -974,7 +974,7 @@
     verificationButton.type="button";verificationButton.disabled=true;
     const verificationRulesLink=className=>{
      const link=make("a",className,tr("Правила верифікації","Verification rules"));
-     link.href=new URL("/VATRA/terms.html#verification",location.origin).href;
+     link.href=new URL("/VATRA/verification",location.origin).href;
      link.target="_blank";link.rel="noopener noreferrer";return link;
     };
     verificationRow.append(make("span","vatra-profile-editor-verification-label-001",tr("Верифікація","Verification")),verificationStatus,verificationButton);

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import {readFile,stat} from "node:fs/promises";
 const read=path=>readFile(path,"utf8");
 const BASE="https://mykolakolisnyk.github.io/VATRA/";
-const pages=["index","404","create-account","forgot","reset","verify","feed","profile","documents","terms","privacy","cookies","commerce","offline","maintenance"];
-const publicPages=new Set(["index","documents","terms","privacy","cookies","commerce"]);
+const pages=["index","404","create-account","forgot","reset","verify","feed","profile","documents","terms","privacy","cookies","commerce","rules","verification","offline","maintenance"];
+const publicPages=new Set(["index","documents","terms","privacy","cookies","commerce","rules","verification"]);
 const sensitive=new Set(["404","create-account","forgot","reset","verify","feed","profile"]);
 const css=await read("assets/css/base.css");
 assert.ok(css.includes("@font-face")&&css.includes("../fonts/Onest-Variable.ttf"),"Local Onest font missing");
@@ -34,8 +34,8 @@ for(const page of pages){
  if(page==="maintenance")assert.ok(html.includes('name="robots" content="noindex,nofollow"'),"Maintenance must not be indexed");
  if(sensitive.has(page))assert.ok(html.includes('name="robots" content="noindex,follow"'),filename+": sensitive page should not be indexed");
  if(page==="index")assert.ok(html.includes('type="application/ld+json"'),"Missing website structured data");
- if(["terms","privacy","cookies","commerce"].includes(page))assert.ok(html.includes('href="documents" class="vatra-document-back-001"')&&!html.includes("policy-navigation-header")&&!html.includes("policy-tabs-shell"),page+": documents may expose only the return-to-documents header link");
- if(page==="documents")for(const target of ["terms","privacy","cookies","commerce"])assert.ok(html.includes('href="'+target+'" aria-labelledby="vatra-documents-title-'+target+'-001"'),"Documents hub must link all four policies");
+ if(["terms","privacy","cookies","commerce","rules","verification"].includes(page))assert.ok(html.includes('href="documents" class="vatra-document-back-001"')&&!html.includes("policy-navigation-header")&&!html.includes("policy-tabs-shell"),page+": documents may expose only the return-to-documents header link");
+ if(page==="documents")for(const target of ["terms","privacy","cookies","commerce","rules","verification"])assert.ok(html.includes('href="'+target+'" aria-labelledby="vatra-documents-title-'+target+'-001"'),"Documents hub must link all six policies");
  const ukMeta=uk.__pages[page].meta,enMeta=en.__pages[page].meta;
  assert.ok(ukMeta.title&&enMeta.title&&ukMeta.title!==enMeta.title,filename+": localized titles missing");
  assert.ok(Object.keys(uk.__pages[page].nodes).length>=(page==="404"?2:3),filename+": Ukrainian dictionary incomplete");
@@ -117,4 +117,4 @@ for(const page of [...pages,...socialPages]){
 assert.ok((await read("notifications.html")).includes("вподобання Ваших публікацій, коментарів і фото профілю, заявки в друзі"));
 assert.ok(!(await read("offline.html")).includes("offline-brand ui-offline-brand-001"));
 assert.ok((await read("offline.html")).includes('name="robots" content="noindex,nofollow"'));
-console.log("VATRA: all 24 page descriptions, eight locales, social preview consistency and offline card verified.");
+console.log("VATRA: all 26 page descriptions, eight locales, social preview consistency and offline card verified.");
