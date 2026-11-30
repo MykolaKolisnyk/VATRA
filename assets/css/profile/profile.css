@@ -3052,3 +3052,31 @@ body.profile-page .ui-profile-editor-education-tabs-001{display:flex;flex-wrap:w
 body.profile-page .vatra-profile-editor-education-tab-001{border:1px solid transparent;border-radius:8px;background:transparent;color:#647895;min-height:36px;padding:7px 11px;font:600 13px/1.4 Onest,system-ui,sans-serif;cursor:pointer;text-align:left}
 body.profile-page .vatra-profile-editor-education-tab-001[aria-pressed="true"]{background:#edf3ff;color:var(--vatra-action-primary,#2861d8);border-color:#dce6f8}
 body.profile-page .vatra-profile-editor-education-tab-001:focus-visible{outline:2px solid var(--vatra-action-primary,#2861d8);outline-offset:2px}
+
+/* Profile verification application */
+body.profile-page .ui-profile-editor-verification-row-001{display:grid;grid-template-columns: minmax(100px,.8fr) minmax(0,1.5fr) auto;align-items:center;gap:12px;margin:0 20px;padding:17px 0;border-top:1px solid #e3e9f2;font:500 13px/1.5 Onest,system-ui,sans-serif}
+body.profile-page .vatra-profile-editor-verification-label-001,body.profile-page .vatra-profile-editor-verification-status-001{color:#697a92;overflow-wrap:anywhere}
+body.profile-page .vatra-profile-editor-verification-status-001[data-status="verified"]{color:#2861d8}
+body.profile-page .vatra-profile-editor-verification-open-001{border:0;background:transparent;color:#2861d8;font:600 13px/1.4 Onest,system-ui,sans-serif;cursor:pointer;padding:7px 0;text-align:right}
+body.profile-page .vatra-profile-editor-verification-open-001:hover{text-decoration:underline}
+body.profile-page .ui-profile-verification-dialog-001{width:min(540px,calc(100vw - 28px));max-height:calc(100dvh - 28px);box-sizing:border-box;padding:0;border:1px solid #e1e7f0;border-radius:15px;background:#fff;color:#24354e;font:400 14px/1.6 Onest,system-ui,sans-serif;box-shadow:0 18px 70px #162b4c29;overflow:auto}
+body.profile-page .ui-profile-verification-dialog-001::backdrop{background:#14203680}
+body.profile-page .ui-profile-verification-body-001{padding:30px 26px 23px}
+body.profile-page .vatra-profile-verification-heading-001{font-size:21px;line-height:1.35;letter-spacing:-.02em;margin:4px 26px 18px 0}
+body.profile-page .vatra-profile-verification-description-001{margin:0;color:#52637d}
+body.profile-page .ui-profile-verification-symbol-001{display:grid;place-items:center;min-height:145px;margin:0 0 24px;border-radius:10px;background:radial-gradient(ellipse,#dcecff,#f8fbff 75%)}
+body.profile-page .ui-profile-verification-symbol-svg-001{width:96px;height:96px;filter:drop-shadow(0 6px 12px #2278ef36)}
+body.profile-page .vatra-profile-verification-close-001{position:absolute;top:10px;right:10px;width:32px;height:32px;border:0;border-radius:50%;background:#eef2f7;color:#52637d;cursor:pointer;font-size:22px;line-height:1}
+body.profile-page .ui-profile-verification-checklist-001{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:18px}
+body.profile-page .ui-profile-verification-check-001{display:flex;align-items:center;gap:12px}
+body.profile-page .vatra-profile-verification-check-indicator-001{flex:0 0 25px;height:25px;border:1px solid #aebacc;border-radius:50%;display:grid;place-items:center;color:#8c9aaf;font-size:17px;line-height:1}
+body.profile-page .vatra-profile-verification-check-indicator-001[data-passed="true"]{background:#269e66;border-color:#269e66;color:white}
+body.profile-page .ui-profile-verification-footer-001{display:flex;justify-content:flex-end;gap:9px;padding:15px 26px;border-top:1px solid #e3e9f2}
+body.profile-page .vatra-profile-verification-primary-001,body.profile-page .vatra-profile-verification-secondary-001{border:0;border-radius:8px;padding:10px 17px;font:600 13px/1.4 Onest,system-ui,sans-serif;cursor:pointer}
+body.profile-page .vatra-profile-verification-primary-001{background:#2861d8;color:#fff}
+body.profile-page .vatra-profile-verification-secondary-001{background:#edf1f7;color:#365b95}
+body.profile-page .ui-profile-verification-dialog-001 button:disabled{opacity:.5;cursor:not-allowed}
+body.profile-page .vatra-profile-verification-statement-label-001{display:grid;gap:12px;color:#52637d}
+body.profile-page .vatra-profile-verification-statement-001{box-sizing:border-box;width:100%;border:1px solid #dce5f1;border-radius:8px;padding:12px;font:inherit;color:#24354e;resize:vertical}
+body.profile-page .vatra-profile-verification-error-001{color:#b72b43;margin:12px 0 0}
+@media(max-width:600px){body.profile-page .ui-profile-editor-verification-row-001{grid-template-columns:1fr auto;margin-inline:12px;gap:6px 12px}body.profile-page .vatra-profile-editor-verification-status-001{grid-row:2;grid-column:1}body.profile-page .vatra-profile-editor-verification-open-001{grid-column:2;grid-row:1/3}body.profile-page .ui-profile-verification-body-001{padding:26px 18px 20px}body.profile-page .ui-profile-verification-footer-001{padding:13px 18px}}
