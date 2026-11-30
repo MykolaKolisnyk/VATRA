@@ -34,7 +34,8 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  const pickBackground=button("empty-background",tr("Вибрати фон","Choose background"),()=>setPanel("background"));
  empty.append(uploadIcon,dropCopy,choose,pickBackground);
  const history=e("div","history"),undo=button("undo","",()=>restore(-1)),redo=button("redo","",()=>restore(1));undo.append(symbol("undo"));redo.append(symbol("redo"));undo.setAttribute("aria-label",tr("Скасувати дію","Undo"));redo.setAttribute("aria-label",tr("Повторити дію","Redo"));history.append(undo,redo);
- surface.append(canvas,video,empty,history);
+ const inlineInput=e("textarea","inline-text");inlineInput.hidden=true;inlineInput.maxLength=260;inlineInput.setAttribute("aria-label",tr("Текст історії","Story text"));inlineInput.placeholder=tr("Розкажіть усім…","Tell your story…");
+ surface.append(canvas,video,empty,history,inlineInput);
  const mediaActions=e("div","media-actions"),replace=button("replace",tr("Вибрати файл","Choose file"),()=>{replaceNext=true;file.multiple=false;file.click();}),remove=button("remove",tr("Прибрати медіа","Remove media"),()=>{mutate(()=>{state.media=null;state.kind=null;state.caption="";});setPanel(active);},prefix+"-media-remove");
  const frame=button("frame",tr("Область відображення","Display area"),()=>setPanel("media"));frame.setAttribute("aria-pressed","false");
  mediaActions.append(file,replace,frame,remove);const strip=e("div","draft-strip");stage.append(surface,strip,mediaActions);
@@ -59,7 +60,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  footer.append(info,error,progress,stop,save);form.append(header,work,footer);const confirm=e("dialog","discard-dialog");const confirmTitle=node("h3","vatra-story-discard-title-001",tr("Закрити редактор?","Close editor?"));confirmTitle.id=prefix+"-discard-title";confirm.setAttribute("aria-labelledby",confirmTitle.id);const confirmCopy=node("p","vatra-story-discard-copy-001",tr("Незбережені зміни буде втрачено.","Unsaved changes will be lost."));const confirmActions=e("div","discard-actions");const keep=button("discard-keep",tr("Продовжити","Continue editing"),()=>confirm.close());keep.autofocus=true;const discard=button("discard-confirm",tr("Закрити","Close"),()=>{confirm.close();dialog.close();});confirmActions.append(keep,discard);confirm.append(confirmTitle,confirmCopy,confirmActions);dialog.replaceChildren(form,confirm);
  let state=fresh(),back=[],forward=[],assets=new Map(),assetSerial=0,layerSerial=0,active="overview",selected=null,brush={color:"#ffffff",width:18,opacity:1},pointer=null,loading=false,publishing=false,request=0;
  let drafts=[],draftIndex=0,replaceNext=false,publishedAny=false,stopRequested=false;
- let previewBase=null,previewKey="";
+ let previewBase=null,previewKey="",inlineEdit=null;
  const clone=()=>JSON.parse(JSON.stringify(state));
  const snapshot=()=>({state,back,forward,selected,active,brush,visibility:audience.value});
  const blank=()=>({state:fresh(),back:[],forward:[],selected:null,active:"overview",brush:{color:"#ffffff",width:18,opacity:1},visibility:"friends"});
@@ -91,7 +92,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  const changed=()=>{rememberDraft();pruneAssets();render();paintStrip();};
  const mutate=fn=>{if(publishing||loading)return;checkpoint();fn();changed();};
  const restore=dir=>{if(publishing||loading||pointer)return;const src=dir<0?back:forward,dst=dir<0?forward:back;if(!src.length)return;dst.push(clone());state=src.pop();selected=null;changed();setPanel(active);};
- const reset=()=>{previewBase=null;previewKey="";request++;loading=false;pointer=null;state=fresh();audience.value="friends";selected=null;back=[];forward=[];for(const a of assets.values())if(a.url)URL.revokeObjectURL(a.url);assets.clear();file.value="";video.pause();video.removeAttribute("src");video.load();note("");progress.hidden=true;progress.value=0;active="overview";brush={color:"#ffffff",width:18,opacity:1};replaceNext=false;publishedAny=false;stopRequested=false;stop.hidden=true;stop.disabled=false;draftIndex=0;drafts=[snapshot()];render();setPanel("overview");paintStrip();};
+ const reset=()=>{inlineEdit=null;inlineInput.hidden=true;previewBase=null;previewKey="";request++;loading=false;pointer=null;state=fresh();audience.value="friends";selected=null;back=[];forward=[];for(const a of assets.values())if(a.url)URL.revokeObjectURL(a.url);assets.clear();file.value="";video.pause();video.removeAttribute("src");video.load();note("");progress.hidden=true;progress.value=0;active="overview";brush={color:"#ffffff",width:18,opacity:1};replaceNext=false;publishedAny=false;stopRequested=false;stop.hidden=true;stop.disabled=false;draftIndex=0;drafts=[snapshot()];render();setPanel("overview");paintStrip();};
  const hasArt=()=>!!(state.media||state.background||state.texts.some(a=>a.text.trim())||state.strokes.length);
  const requestClose=()=>{if(publishing)return;if(hasArt()||drafts.some((d,i)=>i!==draftIndex&&hasDraftArt(d.state))||loading){if(!confirm.open)confirm.showModal();}else dialog.close();};
  const addAsset=(file,img,url)=>{const key=String(++assetSerial);assets.set(key,{file,img,url});return key;};
@@ -129,7 +130,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
   }else drawBase(target);
   ctx.save();ctx.scale(target.width/W,target.height/H);
   for(const s of state.strokes){if(!s.points.length)continue;ctx.save();ctx.globalAlpha=s.opacity;ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=s.width;ctx.lineCap="round";ctx.lineJoin="round";ctx.beginPath();ctx.moveTo(s.points[0].x,s.points[0].y);for(const p of s.points.slice(1))ctx.lineTo(p.x,p.y);if(s.points.length===1){ctx.arc(s.points[0].x,s.points[0].y,s.width/2,0,Math.PI*2);ctx.fill();}else ctx.stroke();ctx.restore();}
-  for(const a of state.texts){const m=textMetrics(ctx,a);ctx.textAlign=a.align;ctx.textBaseline="middle";ctx.font="700 "+a.size+"px "+JSON.stringify(a.font)+",Onest,sans-serif";
+  for(const a of state.texts){if(decorations&&inlineEdit?.layer===a)continue;const m=textMetrics(ctx,a);ctx.textAlign=a.align;ctx.textBaseline="middle";ctx.font="700 "+a.size+"px "+JSON.stringify(a.font)+",Onest,sans-serif";
    if(a.backing){ctx.fillStyle=a.color==="#ffffff"?"rgba(20,29,48,.76)":"rgba(255,255,255,.82)";ctx.beginPath();ctx.roundRect(a.x-m.w/2-6,a.y-m.h/2,m.w+12,m.h,10);ctx.fill();}
    ctx.fillStyle=a.color;const x=a.align==="left"?a.x-m.w/2:a.align==="right"?a.x+m.w/2:a.x;
    m.lines.forEach((line,i)=>ctx.fillText(line,x,a.y+(i-(m.lines.length-1)/2)*m.lineHeight,a.width));
@@ -138,6 +139,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
   ctx.restore();
  }
  function render(){
+  if(inlineEdit&&(publishing||loading||active!=="text"||currentText()!==inlineEdit.layer)){inlineEdit=null;inlineInput.hidden=true;}
   const art=hasArt(),isVideo=state.kind==="video";canvas.hidden=!art||isVideo;video.hidden=!isVideo;empty.hidden=art;history.hidden=!art;surface.dataset.ready=String(art);
   const url=isVideo?assets.get(state.media)?.url:null;
   if(url&&video.getAttribute("src")!==url)video.src=url;
@@ -147,8 +149,28 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
   save.disabled=!(art||drafts.some((d,i)=>i!==draftIndex&&hasDraftArt(d.state)))||publishing||loading;for(const b of strip.querySelectorAll("button"))b.disabled=publishing||loading||(b.classList.contains("vatra-story-draft-add-001")&&drafts.length>=MAX_DRAFTS);audience.disabled=publishing||loading;close.disabled=publishing;replace.disabled=remove.disabled=choose.disabled=pickBackground.disabled=publishing||loading;panel.inert=publishing||loading;
   for(const [key,b] of toolButtons){b.disabled=publishing||loading||(isVideo&&key!=="text")||(!art&&!["text","background"].includes(key));b.setAttribute("aria-pressed",String(key===active));}
   canvas.dataset.tool=active;
+  if(inlineEdit)positionInline();
  }
  const currentText=()=>state.texts.find(a=>a.id===selected);
+ function positionInline(){
+  if(!inlineEdit)return;const a=inlineEdit.layer,scale=canvas.clientWidth/W;if(!scale)return;
+  const m=textMetrics(canvas.getContext("2d"),a),width=Math.min(W-12,Math.max(100,a.width)),height=Math.min(H-12,Math.max(a.size*1.5,m.h));
+  inlineInput.style.left=clamp(a.x-width/2,6,W-width-6)/W*100+"%";
+  inlineInput.style.top=clamp(a.y-height/2,6,H-height-6)/H*100+"%";
+  inlineInput.style.width=width/W*100+"%";inlineInput.style.height=height/H*100+"%";
+  inlineInput.style.fontFamily=JSON.stringify(a.font)+",Onest,sans-serif";inlineInput.style.fontSize=a.size*scale+"px";inlineInput.style.textAlign=a.align;inlineInput.style.color=a.color;
+  inlineInput.style.backgroundColor=a.backing?(a.color==="#ffffff"?"rgba(20,29,48,.76)":"rgba(255,255,255,.82)"):"transparent";
+ }
+ function beginInline(){
+  const a=currentText();if(!a||publishing||loading||state.kind==="video")return;
+  inlineEdit={layer:a,remembered:false};inlineInput.value=a.text;inlineInput.hidden=false;render();inlineInput.focus({preventScroll:true});
+ }
+ function finishInline(){if(!inlineEdit)return;inlineEdit=null;inlineInput.hidden=true;rememberDraft();render();}
+ function paintLayerLabel(a){const selectedButton=panel.querySelector('.vatra-story-text-layer-001[aria-pressed="true"]');if(selectedButton){selectedButton.textContent=Array.from(a.text.trim()).slice(0,24).join("")||tr("Текст","Text");selectedButton.title=a.text||selectedButton.textContent;}}
+ inlineInput.addEventListener("input",()=>{if(!inlineEdit||publishing||loading)return;const a=inlineEdit.layer;if(!inlineEdit.remembered){checkpoint();inlineEdit.remembered=true;}a.text=inlineInput.value;const other=panel.querySelector(".ui-vatra-story-text-001");if(other)other.value=a.text;paintLayerLabel(a);render();});
+ inlineInput.addEventListener("blur",finishInline);
+ inlineInput.addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();event.stopPropagation();finishInline();}});
+ if(typeof ResizeObserver==="function")new ResizeObserver(()=>{if(inlineEdit)positionInline();}).observe(canvas);
  const heading=(uk,en)=>{const row=e("div","panel-header"),goBack=button("panel-back","",()=>setPanel("overview"));goBack.append(symbol("back"));goBack.setAttribute("aria-label",tr("Усі інструменти","All tools"));row.append(goBack,node("h3","vatra-story-panel-heading-001",tr(uk,en)));panel.append(row);};
  const description=(uk,en)=>panel.append(node("p","vatra-story-panel-note-001",tr(uk,en)));
  function field(label,suffix,value,min,max,step,apply){
@@ -160,7 +182,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  function colors(suffix,chosen,apply){
   const grid=e("div",suffix+"-colors");for(const color of palette){const b=button(suffix+"-color","",()=>apply(color));b.style.backgroundColor=color;b.setAttribute("aria-label",color);b.setAttribute("aria-pressed",String(color===chosen));grid.append(b);}panel.append(grid);
  }
- function addText(){mutate(()=>{if(state.texts.length>=12)return;if(!hasArt())state.background=backgrounds[0];const a={id:"text-"+(++layerSerial),text:"",x:W/2,y:H/2,width:W*.8,size:48,font:"Onest",color:"#ffffff",align:"center",backing:false};state.texts.push(a);selected=a.id;});setPanel("text");panel.querySelector("textarea")?.focus();}
+ function addText(){mutate(()=>{if(state.texts.length>=12)return;if(!hasArt())state.background=backgrounds[0];const a={id:"text-"+(++layerSerial),text:"",x:W/2,y:H/2,width:W*.8,size:48,font:"Onest",color:"#ffffff",align:"center",backing:false};state.texts.push(a);selected=a.id;});setPanel("text");beginInline();}
  function setPanel(key){
   if(publishing||loading)return;
   if(key==="media"&&state.kind!=="image")key="overview";
@@ -183,7 +205,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
    if(state.texts.length){const list=e("div","text-layers");for(const layer of state.texts){const name=Array.from(layer.text.trim()).slice(0,24).join("")||tr("Текст","Text"),b=button("text-layer",name,()=>{selected=layer.id;setPanel(key);});b.setAttribute("aria-pressed",String(selected===layer.id));b.title=layer.text||name;list.append(b);}panel.append(list);}
    const a=currentText();if(!a){description("Додайте текст і перемістіть його на полотні.","Add text and move it on the canvas.");return;}
    const text=e("textarea","text");text.id=prefix+"-text";text.maxLength=260;text.value=a.text;text.placeholder=tr("Розкажіть усім…","Tell your story…");text.setAttribute("aria-label",tr("Текст історії","Story text"));
-   let remembered=false;text.addEventListener("input",()=>{if(!remembered){checkpoint();remembered=true;}a.text=text.value;const selectedButton=panel.querySelector(".vatra-story-text-layer-001[aria-pressed=\"true\"]");if(selectedButton){selectedButton.textContent=Array.from(a.text.trim()).slice(0,24).join("")||tr("Текст","Text");selectedButton.title=a.text||selectedButton.textContent;}render();});text.addEventListener("change",()=>{remembered=false;});panel.append(text);
+   let remembered=false;text.addEventListener("input",()=>{if(!remembered){checkpoint();remembered=true;}a.text=text.value;paintLayerLabel(a);if(inlineEdit?.layer===a)inlineInput.value=a.text;render();});text.addEventListener("change",()=>{remembered=false;});panel.append(text,button("edit-inline",tr("Текст історії","Story text"),beginInline));
    const fontGrid=e("div","fonts");for(const [name,font] of fonts){const b=button("font",name,()=>{mutate(()=>a.font=font);setPanel(key);});b.style.fontFamily=font;b.setAttribute("aria-pressed",String(a.font===font));fontGrid.append(b);}panel.append(fontGrid);
    field(tr("Розмір тексту","Text size"),"text-size",a.size,20,96,1,v=>a.size=v);
    field(tr("Ширина","Width"),"text-width",Math.round(a.width),100,W-32,1,v=>a.width=v);
@@ -244,6 +266,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
   else{const ctx=canvas.getContext("2d");let layer=null,type=null;for(const a of [...state.texts].reverse()){const m=textMetrics(ctx,a);if(Math.abs(p.x-a.x)<m.w/2+12&&Math.abs(p.y-a.y)<m.h/2+12){layer=a;type="text";break;}}if(!layer){selected=null;setPanel(active);return;}selected=layer.id;checkpoint();pointer={id:event.pointerId,layer,dx:layer.x-p.x,dy:layer.y-p.y};setPanel(type);}
   canvas.setPointerCapture(event.pointerId);render();
  });
+ canvas.addEventListener("dblclick",()=>{if(active==="text"&&currentText())beginInline();});
  canvas.addEventListener("pointermove",event=>{if(!pointer||pointer.id!==event.pointerId)return;const p=point(event);if(pointer.photo){for(const axis of ["x","y"]){const limit=axis==="x"?pointer.dx:pointer.dy;state.photo[axis]=limit>0?Math.round(clamp(pointer[axis]+(p[axis]-pointer.start[axis])*100/limit,-100,100)):0;const input=panel.querySelector(".ui-vatra-story-photo-"+axis+"-range-001"),output=panel.querySelector(".vatra-story-photo-"+axis+"-value-001");if(input)input.value=String(state.photo[axis]);if(output)output.value=String(state.photo[axis]);}}else if(pointer.stroke){if(pointer.stroke.points.length<2000)pointer.stroke.points.push(p);}else{pointer.layer.x=clamp(p.x+pointer.dx,0,W);pointer.layer.y=clamp(p.y+pointer.dy,0,H);}render();});
  for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,()=>{pointer=null;});
  form.addEventListener("submit",async event=>{
