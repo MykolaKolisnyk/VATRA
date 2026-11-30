@@ -1171,8 +1171,8 @@ function missingProfile(state="not-found"){
 
  const titles={
   "not-found":t("Користувача не знайдено","User not found"),
-  deleted:t("Акаунт видалено","Account deleted"),
-  blocked:t("Акаунт заблоковано","Account blocked")
+  deleted:t("Користувача видалено","User deleted"),
+  blocked:t("Користувача заблоковано","User blocked")
  };
  const title=titles[state]||titles["not-found"];
 
@@ -1937,8 +1937,8 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
     const {data}=client.storage.from("avatars").getPublicUrl(path);
     avatar=data?.publicUrl||null;
    }
-   const name=state==="deleted"?t("Акаунт видалено","Account deleted"):
-    state==="blocked"?t("Акаунт заблоковано","Account blocked"):
+   const name=state==="deleted"?t("Користувача видалено","User deleted"):
+    state==="blocked"?t("Користувача заблоковано","User blocked"):
     namesMap.get(id)||t("Користувач VATRA","VATRA user");
    return {id,name,avatar,state};
   });
@@ -4132,7 +4132,12 @@ async function start(){
   const access=await profileDeadline(window.VATRA_PROFILE_DETAILS.init({client,ownId,targetId,isMine,gender:isMine?metadata.gender:null,blockAccess,prepared}));
   const locked=access?.locked===true;
   const memberBlocked=blockAccess.blockedByMe||blockAccess.blockedByThem;
-  if(!memberBlocked&&(publicName||isMine))void window.VATRA_VERIFIED?.attach(client,q("#profile-heading"),targetId);
+  if(!memberBlocked&&(publicName||isMine)){
+   const refreshVerification=()=>void window.VATRA_VERIFIED?.attach(client,q("#profile-heading"),targetId,true);
+   refreshVerification();
+   window.addEventListener("storage",event=>{if(event.key==="vatra-verification-refresh")refreshVerification();});
+   window.addEventListener("focus",refreshVerification);
+  }
 
   document.body.dataset.profileLocked=String(locked);
   if(memberBlocked){
