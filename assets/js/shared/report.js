@@ -23,16 +23,19 @@ function ensureDialog(){
  let dialog=document.getElementById("profile-report-dialog");if(dialog)return dialog;
  const template=document.createElement("template");template.innerHTML="<dialog id=\"profile-report-dialog\" class=\"profile-report-dialog ui-profile-report-dialog-001\" aria-labelledby=\"profile-report-heading\">\n          <div class=\"profile-report-head ui-profile-report-head-001\">\n            <button id=\"profile-report-back\" type=\"button\" class=\"vatra-profile-report-back-001\" aria-label=\"Назад\" hidden><svg class=\"ui-profile-report-back-icon-001\" viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path class=\"ui-profile-report-back-path-001\" d=\"m14.5 5-7 7 7 7\"/></svg></button>\n            <h2 id=\"profile-report-heading\" class=\"vatra-profile-report-heading-001\" data-social-uk=\"Скарга\" data-social-en=\"Report\">Скарга</h2>\n            <button id=\"profile-report-close\" type=\"button\" class=\"vatra-profile-report-close-001\" aria-label=\"Закрити\"><svg class=\"ui-profile-report-close-icon-001\" viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\"><path class=\"ui-profile-report-close-path-001\" d=\"M6 6l12 12M18 6 6 18\"/></svg></button>\n          </div>\n          <div id=\"profile-report-content\" class=\"profile-report-content ui-profile-report-content-001\" aria-live=\"polite\"></div>\n          <p id=\"profile-report-error\" class=\"vatra-profile-report-error-001\" role=\"alert\" hidden></p>\n          <div id=\"profile-report-footer\" class=\"profile-report-footer ui-profile-report-footer-001\" hidden>\n            <button id=\"profile-report-submit\" type=\"button\" class=\"vatra-profile-report-submit-001\" data-social-uk=\"Надіслати\" data-social-en=\"Submit\">Надіслати</button>\n          </div>\n        </dialog>";dialog=template.content.firstElementChild;document.body.append(dialog);return dialog;
 }
+let reportSession=null;
 function open(client,target,{active=()=>true,previewUrl=""}={}){
  const owner=String(target?.owner||""),viewer=String(target?.viewer||"");
- if(!client||!active()||!validId(owner)||!validId(viewer)||owner===viewer)return false;
+ if(reportSession||!client||!active()||!validId(owner)||!validId(viewer)||owner===viewer)return false;
+ target=Object.freeze({...target,owner,viewer});
  if(target.type==="avatar"){if(typeof target.path!=="string"||!new RegExp("^"+owner+"/avatar/[A-Za-z0-9_-]+[.](jpe?g|png|webp)$","i").test(target.path))return false;previewUrl=client.storage.from("avatars").getPublicUrl(target.path).data?.publicUrl||"";}
  else if(target.type!=="profile"&&!photoReportPayload(target,"Spam"))return false;
  const dialog=ensureDialog();if(dialog.open)return false;
  const q=selector=>dialog.querySelector(selector),back=q("#profile-report-back"),close=q("#profile-report-close"),content=q("#profile-report-content"),error=q("#profile-report-error"),footer=q("#profile-report-footer"),submit=q("#profile-report-submit");
  q("#profile-report-heading").textContent=t("Скарга","Report");back.setAttribute("aria-label",t("Назад","Back"));close.setAttribute("aria-label",t("Закрити","Close"));submit.textContent=t("Надіслати","Submit");
  let kind=target.type==="profile"?"profile":target.type==="album"?"album":"photo",step=kind==="profile"?"kind":"category",category="",reason="",sending=false;
- const events=new AbortController(),signal=events.signal;
+ const events=new AbortController(),signal=events.signal;reportSession=events;
+ const current=()=>reportSession===events&&dialog.open&&!signal.aborted;
  dialog.dataset.reportDraft="";
  const base=[
   ["underage","Проблема стосується людини, молодшої за 18 років","A person under 18 is involved"],
@@ -136,16 +139,16 @@ function open(client,target,{active=()=>true,previewUrl=""}={}){
  dialog.addEventListener("cancel",event=>{if(sending)event.preventDefault();},{signal});
  back.addEventListener("click",()=>{if(sending)return;if(kind==="photo"||kind==="album"){if(step==="category"){dialog.close();return;}step="category";}else step=step==="review"?"reason":step==="reason"?"category":"kind";render();},{signal});
  submit.addEventListener("click",async()=>{
-  if(sending||step!=="review")return;
+  if(!current()||sending||step!=="review")return;
   if(!active()){message(t("Не вдалося надіслати скаргу. Спробуйте ще раз.","Could not submit the report. Please retry."));return;}
   const details=String(dialog.dataset.reportDraft||"").trim().slice(0,1500);
   const data=target.type==="profile"?{target_vatra_id:owner,category,reason,details}:target.type==="avatar"?{target_vatra_id:owner,category:"specific_photo",reason,details,photo_path:target.path}:photoReportPayload(target,reason,details);
   if(!data)return;sending=true;submit.disabled=back.disabled=close.disabled=true;message("");
-  try{const {error:failure}=await client.from("profile_reports").insert(data);if(failure){if(failure.code==="23505"){message(t("Ви вже надсилали таку скаргу.","You've already sent this report."));return;}throw failure;}step="success";render();}
-  catch(_){message(t("Не вдалося надіслати скаргу. Спробуйте ще раз.","Could not submit the report. Please retry."));}
-  finally{sending=false;submit.disabled=back.disabled=close.disabled=false;}
+  try{const {error:failure}=await client.from("profile_reports").insert(data);if(!current())return;if(failure){if(failure.code==="23505"){message(t("Ви вже надсилали таку скаргу.","You've already sent this report."));return;}throw failure;}step="success";render();}
+  catch(_){if(current())message(t("Не вдалося надіслати скаргу. Спробуйте ще раз.","Could not submit the report. Please retry."));}
+  finally{sending=false;if(current())submit.disabled=back.disabled=close.disabled=false;}
  },{signal});
- dialog.addEventListener("close",()=>{events.abort();dialog.dataset.reportDraft="";content.replaceChildren();message("");},{once:true,signal});
+ dialog.addEventListener("close",()=>{events.abort();if(reportSession!==events)return;reportSession=null;submit.disabled=back.disabled=close.disabled=false;dialog.dataset.reportDraft="";content.replaceChildren();message("");},{once:true,signal});
  render();dialog.showModal();close.focus({preventScroll:true});return true;
 }
 window.VATRA_REPORT=Object.freeze({open,photoReportPayload});
