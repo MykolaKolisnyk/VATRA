@@ -3187,6 +3187,14 @@ try{
       eq(){this.singleAuthor=true;return this;},
       gt(){return this;},order(){return this;},
       limit:async function(){
+       if(this.singleAuthor&&new URLSearchParams(location.search).has("story-sequence-test")){
+        window.__profileStoryReads=(window.__profileStoryReads||0)+1;
+        return {data:[
+         {id:"00000000-0000-4000-8000-000000000012",body:"Second story",theme:1,expires_at:"2099-12-31T23:59:59Z",created_at:"2026-11-30T06:00:00Z",visibility:"friends"},
+         {id:"00000000-0000-4000-8000-000000000013",body:"Expired story",theme:0,expires_at:"2000-01-01T00:00:00Z",created_at:"1999-12-31T00:00:00Z"},
+         {id:"00000000-0000-4000-8000-000000000011",body:"First story",theme:2,expires_at:"2099-12-31T23:59:59Z",created_at:"2026-11-30T05:00:00Z",visibility:"friends"}
+        ],error:null};
+       }
        return {data:window.__feedMockStory&&(this.singleAuthor||window.__feedMockStory.id==="00000000-0000-4000-8000-000000000002")?[window.__feedMockStory]:[],error:null};
       }
     }),
@@ -6380,6 +6388,27 @@ try{
   assert.equal(templateResponse.status(),200,"Internal profile template must remain fetchable");
   assert.ok((await templateResponse.text()).includes('id="profile-app"'),
    "Router must load the genuine profile document");
+  if(language==="uk"){
+   await profilePage.goto(base+"id789012?story-sequence-test=1",{waitUntil:"domcontentloaded"});
+   await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
+   await profilePage.waitForFunction(()=>document.querySelector("#profile-avatar-wrap")?.classList.contains("has-active-story"));
+   await profilePage.locator("#profile-avatar-trigger").click();
+   await profilePage.locator("#profile-avatar-story").click();
+   await profilePage.locator("#profile-story-viewer").waitFor({state:"visible"});
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"First story");
+   assert.equal(await profilePage.locator("#profile-story-position").textContent(),"1 / 2");
+   assert.equal(await profilePage.locator("#profile-story-prev").isDisabled(),true);
+   assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-progress-segment-001").count(),1);
+   const reads=await profilePage.evaluate(()=>window.__profileStoryReads);
+   await profilePage.locator("#profile-story-next").click();
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"Second story");
+   assert.equal(await profilePage.locator("#profile-story-position").textContent(),"2 / 2");
+   assert.equal(await profilePage.locator("#profile-story-next").isDisabled(),true);
+   await profilePage.locator("#profile-story-prev").click();
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"First story");
+   assert.equal(await profilePage.evaluate(()=>window.__profileStoryReads),reads,"Profile navigation must reuse its authorized story snapshot");
+   await profilePage.locator("#profile-story-viewer-close").click();
+  }
   const profileResponse=await profilePage.goto(base+"id789012",{waitUntil:"domcontentloaded"});
   assert.equal(profileResponse?.status(),404,"Direct /idN navigation uses GitHub Pages fallback");
   await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
