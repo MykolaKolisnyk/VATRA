@@ -296,7 +296,7 @@ jobs:
           const db=new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/schema_rename_ci"});
           await db.connect();
           try {
-            for(const name of ["schema-rename-ci-fixture","schema-rename-staged","schema-rename-isolated-test"]){
+            for(const name of ["schema-rename-ci-fixture","schema-rename-staged","schema-rename-isolated-test","relation-rename-ci-fixture","relation-rename-staged","relation-rename-isolated-test"]){
               await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
               console.log(name+" passed");
             }
