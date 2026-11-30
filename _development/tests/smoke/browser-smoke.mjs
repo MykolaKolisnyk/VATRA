@@ -4838,6 +4838,18 @@ try{
   await feedProbe.locator(".vatra-story-delete-text-001").click();
   await feedProbe.locator(".vatra-story-text-layer-001").first().click();
   await feedProbe.locator(".vatra-story-delete-text-001").click();
+  await feedProbe.locator(".vatra-story-tool-brush-001").click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-brush-preview-001").count(),1);
+  await feedProbe.locator(".vatra-story-tool-adjust-001").click();
+  const beforeNoise=await storyCanvas.evaluate(el=>el.toDataURL());
+  await feedProbe.locator(".ui-vatra-story-noise-range-001").evaluate(el=>{el.value="75";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.notEqual(await storyCanvas.evaluate(el=>el.toDataURL()),beforeNoise,"Noise must change the actual canvas");
+  await feedProbe.locator(".vatra-story-undo-001").click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-noise-range-001").inputValue(),"0");
+  assert.equal(await storyCanvas.evaluate(el=>el.toDataURL()),beforeNoise);
+  await feedProbe.locator(".ui-vatra-story-sharpness-range-001").evaluate(el=>{el.value="50";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.equal(await feedProbe.locator(".vatra-story-sharpness-value-001").textContent(),"50");
+  await feedProbe.locator(".vatra-story-reset-adjust-001").click();
   await feedProbe.locator(".vatra-story-tool-filters-001").click();
   assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),20,"Every filter has a local visual preview");
   await feedProbe.locator(".vatra-story-filter-001").nth(1).click();
@@ -5515,6 +5527,10 @@ try{
   await profilePage.locator("#profile-story-viewer .vatra-story-progress-pause-001").click();
   assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-progress-pause-001").getAttribute("aria-pressed"),"true");
   const viewerStage=await profilePage.locator("#profile-story-viewer .ui-vatra-story-view-stage-001").boundingBox();
+  const viewerHeader=await profilePage.locator("#profile-story-viewer .ui-vatra-story-view-header-001").boundingBox();
+  assert.ok(viewerHeader.y>=viewerStage.y&&viewerHeader.y+viewerHeader.height<=viewerStage.y+viewerStage.height,"Viewer identity must be over the story card");
+  assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-view-avatar-001").count(),1);
+
   assert.ok(Math.abs(viewerStage.width/viewerStage.height-9/16)<.02,"Story viewer has a vertical 9:16 stage");
   const fullStory=await profilePage.locator("#profile-story-viewer").boundingBox();
   const storyViewport=profilePage.viewportSize();
