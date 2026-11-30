@@ -525,7 +525,7 @@ assert.ok(signInCss.includes(".vatra-login-hero-001{")&&
 const loginHeroSource=await read("assets/js/hero.js");
 for(const n of ["01","02","03"]){
  const path="assets/illustrations/login_hero-"+n+".webp";
- assert.ok((await stat(path)).size>0&&loginHeroSource.includes("../../illustrations/login_hero-"+n+".webp"),"All three login hero images must be available");
+ assert.ok((await stat(path)).size>0&&loginHeroSource.includes("../illustrations/login_hero-"+n+".webp"),"All three login hero images must be available");
 }
 assert.ok(loginHeroSource.includes("INTERVAL=30_000,PRELOAD=25_000")&&
  loginHeroSource.includes("Math.random()")&&loginHeroSource.includes("i!==current")&&
