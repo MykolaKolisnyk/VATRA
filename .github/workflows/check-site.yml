@@ -292,8 +292,8 @@ jobs:
           import {readFile} from "node:fs/promises";
           const admin=new pg.Client({connectionString:process.env.DATABASE_URL});
           await admin.connect();
-          try { await admin.query("CREATE DATABASE vatra_restriction_appeal_ci"); } finally { await admin.end(); }
-          const db=new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/vatra_restriction_appeal_ci"});
+          try { await admin.query("CREATE DATABASE restriction_appeal_ci"); } finally { await admin.end(); }
+          const db=new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/restriction_appeal_ci"});
           await db.connect();
           try {
             for(const name of ["vatra-restriction-appeals-ci-fixture","vatra-restriction-appeals-staged","vatra-restriction-appeals-isolated-test","vatra-restriction-password-proof-staged","vatra-restriction-password-proof-isolated-test"]){
