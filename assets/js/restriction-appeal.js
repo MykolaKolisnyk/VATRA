@@ -1,7 +1,5 @@
 (()=>{
 "use strict";
-// Restricted-account appeal UI only. The caller must supply a verified,
-// short-lived restricted-access gateway. Never use the general social session.
 const tr=(uk,en)=>window.VATRA_LANGUAGE?.locale==="en"?en:(window.VATRA_LANGUAGE?.translate?.(uk)||uk);
 const words=()=>({
  heading:tr("Оскарження блокування акаунта","Appeal account restriction"),
@@ -57,8 +55,6 @@ function mount(container,api,{onBack=()=>{}}={}){
   input.required=true;input.rows=5;input.maxLength=6000;input.placeholder=w.placeholder;input.value=draft;
   input.addEventListener("input",()=>{draft=input.value;status.textContent=""});
   form.append(make("p","vatra-restriction-appeal-description-001",w.description),label,input);
-  // Attachments are only offered when the verified gateway really supports
-  // validated private storage. Never pretend a locally picked file is uploaded.
   let fileInput=null;
   if(api.attachments===true){
    const fileLabel=make("label","vatra-restriction-appeal-attachment-001",w.attachment);
