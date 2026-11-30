@@ -3,7 +3,7 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 const TRACKING=new Set(["fbclid","gclid","dclid","msclkid","igshid","mc_cid","mc_eid","utm_source","utm_medium","utm_campaign","utm_term","utm_content","utm_id"]);
 const urlPattern=/https?:\/\/[^\s<>"']+/giu;
-const plain=(value,limit)=>typeof value==="string"?Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f]/gu," ").replace(/\s+/gu," ").trim()).slice(0,limit).join(""):"";
+const plain=(value,limit)=>typeof value==="string"?Array.from(value.slice(0,limit*8).replace(/[\u0000-\u001f\u007f-\u009f]/gu," ").replace(/\s+/gu," ").trim()).slice(0,limit).join(""):"";
 function candidate(body,base){
  if(typeof body!=="string"||body.length>40000)return null;
  let origin;try{origin=new URL(base).origin;}catch(_){return null;}
@@ -19,6 +19,8 @@ function candidate(body,base){
   const destination=url.href;
   if(url.protocol!=="https:"||url.port||!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname)||/^\d+(?:\.\d+){3}$/.test(url.hostname)||/\.(?:localhost|local|internal|lan|home|test|invalid|onion)$/i.test(url.hostname))continue;
   if(url.hostname.split(".").some(label=>label.startsWith("xn--")))continue;
+  let path;try{path=decodeURIComponent(url.pathname);}catch(_){continue;}
+  if(/(?:^|\/)(?:auth|oauth|login|logout|reset-password|password-reset|invite|invitation|session|token|magic-link|verify-email)(?:\/|$)/i.test(path)||/%[a-f0-9]{2}/i.test(path))continue;
   url.hash="";
   for(const key of [...url.searchParams.keys()])if(TRACKING.has(key.toLowerCase()))url.searchParams.delete(key);
   if([...url.searchParams.keys()].length)continue;
@@ -55,12 +57,13 @@ function controller({resolve,onChange,base,delay=350,timeoutMs=8000}){
   if(closed)return;
   const link=candidate(body,base);
   if(current?.destination===link?.destination)return;
+  if(link&&dismissed===link.requestUrl){current=link;onChange({state:"empty"});return;}
   if(link&&current?.requestUrl===link.requestUrl&&(timer!==null||abort)){
    current=link;dismissed=null;onChange({state:"loading",link});return;
   }
   cancel();current=link;
-  if(dismissed!==link?.destination)dismissed=null;
-  if(!link||dismissed===link.destination){onChange({state:"empty"});return;}
+  if(dismissed!==link?.requestUrl)dismissed=null;
+  if(!link||dismissed===link.requestUrl){onChange({state:"empty"});return;}
   const hit=cached(link);
   if(hit){onChange({state:"ready",preview:hit});return;}
   onChange({state:"loading",link});
@@ -84,7 +87,7 @@ function controller({resolve,onChange,base,delay=350,timeoutMs=8000}){
  }
  return Object.freeze({
   update,
-  dismiss(){if(closed)return;dismissed=current?.destination||null;cancel();onChange({state:"empty"});},
+  dismiss(){if(closed)return;dismissed=current?.requestUrl||null;cancel();onChange({state:"empty"});},
   retry(){if(closed||!current)return;const value=current.destination;cache.delete(current.requestUrl);current=null;dismissed=null;update(value);},
   reset(){if(closed)return;cancel();cache.clear();current=null;dismissed=null;onChange({state:"empty"});},
   dispose(){closed=true;cancel();cache.clear();current=null;dismissed=null;}
