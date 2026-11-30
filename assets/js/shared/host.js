@@ -30,8 +30,6 @@
     }
     window.VATRA_MAINTENANCE_STATUS=getStatus;
     if(maintenancePage)return;
-    // Prevent a flash of normal content before the initial server check.
-    // Keep the offline/network-error fallback usable if the status cannot be reached.
     const gate=document.createElement("style");
     gate.textContent="html[data-maintenance-check] body{visibility:hidden!important}";
     document.documentElement.setAttribute("data-maintenance-check","");

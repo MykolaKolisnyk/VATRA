@@ -2962,7 +2962,6 @@ body.profile-page .vatra-profile-editor-education-tab-001{border:1px solid trans
 body.profile-page .vatra-profile-editor-education-tab-001[aria-pressed="true"]{background:#edf3ff;color:var(--vatra-action-primary,#2861d8);border-color:#dce6f8}
 body.profile-page .vatra-profile-editor-education-tab-001:focus-visible{outline:2px solid var(--vatra-action-primary,#2861d8);outline-offset:2px}
 
-/* Profile verification application */
 body.profile-page .ui-profile-editor-verification-row-001{display:grid;grid-template-columns: minmax(100px,.8fr) minmax(0,1.5fr) auto;align-items:center;gap:12px;margin:0 20px;padding:17px 0;border-top:1px solid #e3e9f2;font:500 13px/1.5 Onest,system-ui,sans-serif}
 body.profile-page .vatra-profile-editor-verification-label-001,body.profile-page .vatra-profile-editor-verification-status-001{color:#697a92;overflow-wrap:anywhere}
 body.profile-page .vatra-profile-editor-verification-status-001[data-status="verified"]{color:#2861d8}

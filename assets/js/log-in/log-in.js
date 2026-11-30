@@ -68,7 +68,6 @@ function showLoginRestriction(error,email,form){
     ready();const ticker=setInterval(()=>{if(!panel.isConnected||!panel.open){clearInterval(ticker);return}ready()},1000);
     send.addEventListener("click",async()=>{
      if(state.busy||send.disabled)return;state.busy=true;
-     // Turnstile is a separate overlay; close the top-layer service dialog first.
      panel.close();panel.remove();busy(form,true);
      try{
       const captcha=await captchaOptions(form);
