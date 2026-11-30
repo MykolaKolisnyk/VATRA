@@ -41,7 +41,10 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const counter=make("output","vatra-article-counter");
  footer.append(audienceLabel,commentLabel,counter,draft,submit);
  fields.append(title,blocks,add,footer);form.append(head,fields);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,total=0;
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,total=0,attemptedSave=false,leaveGuard=false;
+ const needsProtection=()=>!disposed&&!published&&(busy||((revision>0||attemptedSave)&&revision!==savedRevision));
+ const beforeLeave=event=>{if(needsProtection()){event.preventDefault();event.returnValue="";}};
+ function syncLeaveGuard(){const needed=needsProtection();if(needed===leaveGuard)return;leaveGuard=needed;if(needed)window.addEventListener("beforeunload",beforeLeave);else window.removeEventListener("beforeunload",beforeLeave);}
  const count=value=>{let n=0;for(const _ of value)n++;return n;};
  const updateCounter=()=>{counter.value=total+" / "+m.ARTICLE_LIMIT;};
  const read=()=>m.normalize({title:title.value,blocks:rows.map(r=>({type:r.kind.value,text:r.text.value})),cover:null,visibility:audience.value,comments_enabled:comments.checked},owner);
@@ -52,7 +55,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  }
  function changed(){
   if(disposed||published)return;
-  revision++;clearTimeout(timer);
+  revision++;syncLeaveGuard();clearTimeout(timer);
   timer=setTimeout(()=>{void persist();},1000);
  }
  function insert(block,focus=false){
@@ -77,11 +80,12 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  async function persist(){
   clearTimeout(timer);if(disposed||busy||published)return false;
   if(revision===savedRevision)return true;
+  attemptedSave=true;syncLeaveGuard();
   if(pending){const ok=await pending;return ok&&revision===savedRevision?true:revision!==savedRevision&&ok?persist():false;}
   let payload;try{payload=read();}catch(_){status.textContent=t[19];return false;}
   const ticket=revision;
   pending=Promise.resolve().then(()=>saveDraft(payload)).then(()=>{
-   if(!disposed){savedRevision=ticket;if(ticket===revision)status.textContent=t[17];}
+   if(!disposed){savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];}
    return true;
   },()=>{if(!disposed&&ticket===revision)status.textContent=t[18];return false;}).finally(()=>{pending=null;});
   const ok=await pending;
@@ -91,16 +95,16 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  form.addEventListener("submit",async event=>{
   event.preventDefault();if(disposed||busy||published)return;
   let payload;try{payload=m.normalize(read(),owner,{publish:true});}catch(_){status.textContent=t[19];return;}
-  busy=true;fields.disabled=true;clearTimeout(timer);
+  busy=true;syncLeaveGuard();fields.disabled=true;clearTimeout(timer);
   try{
    if(pending)await pending;if(disposed)return;
    const id=await publish(payload);if(disposed)return;
    if(typeof id!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid article ID");
-   published=true;onPublished(id);
+   published=true;syncLeaveGuard();onPublished(id);
   }catch(_){if(!disposed&&!published)status.textContent=t[18];}
-  finally{busy=false;if(!disposed&&!published)fields.disabled=false;}
+  finally{busy=false;syncLeaveGuard();if(!disposed&&!published)fields.disabled=false;}
  });
- return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;clearTimeout(timer);form.remove();}});
+ return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;syncLeaveGuard();clearTimeout(timer);form.remove();}});
 }
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:true});m.permalink(postId,root);
