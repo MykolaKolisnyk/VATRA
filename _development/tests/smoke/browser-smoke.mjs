@@ -49,7 +49,7 @@ try{
     body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXNcAAAAASUVORK5CYII=","base64")});
   return route.abort("blockedbyclient");
  });
- await context.route("**/assets/js/shared/host.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
+ await context.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
  // Do not contact Supabase during purely visual tests or create real accounts.
  await context.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:null},error:null})}})};"}));
  const waitReady=page=>page.waitForFunction(()=>document.body?.dataset.authReady==="true",null,{timeout:12000});
@@ -699,7 +699,7 @@ try{
 
  // The shared loader reflects real work, with 160ms grace but no forced hold.
  const bootContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await bootContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await bootContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await bootContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -733,7 +733,7 @@ try{
  await bootContext.close();
 
  const quickContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await quickContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await quickContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await quickContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -757,7 +757,7 @@ try{
  // A static legal page has no auth work; it may display the same loader only
  // if a real English translation request is still pending after the grace period.
  const localeBootContext=await browser.newContext({locale:"en-US",serviceWorkers:"block"});
- await localeBootContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await localeBootContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await localeBootContext.route("**/assets/i18n/en.json",async route=>{
@@ -802,7 +802,7 @@ try{
   for(const language of ["uk","en"]){
    const audit=await engineBrowser.newContext({locale:language==="en"?"en-US":"uk-UA",
     reducedMotion:"no-preference",serviceWorkers:"block"});
-   await audit.route("**/assets/js/shared/host.js",route=>route.fulfill({
+   await audit.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
     status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
    }));
    await audit.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -1740,7 +1740,7 @@ try{
  // The 404 title must be consistent in the HTML fallback and both languages,
  // including an unknown URL served as the root 404 document.
  const titleContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await titleContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await titleContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  for(const [language,expected] of [["uk","VATRA"],
@@ -2371,7 +2371,7 @@ try{
  // Critical regression: confirming recovery and abandoning the password form
  // must never sign in on the same device or leave a persistent access token.
  const abandonContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await abandonContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await abandonContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await abandonContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -2807,7 +2807,7 @@ try{
  // Saved-account state is an optional display-only local choice. It must
  // never keep the password or bypass a fresh Supabase password + CAPTCHA check.
  const savedContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await savedContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await savedContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await savedContext.route("**/assets/js/shared/captcha.js",route=>route.fulfill({
@@ -3045,7 +3045,7 @@ try{
  // First Feed release: protected route, text composer, safe rendering, deletion,
  // responsive layout and language switch. All data remains in a browser mock.
  const feedContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await feedContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await feedContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  const onePixelPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=","base64");
@@ -6723,7 +6723,7 @@ try{
  // Communities use a separate immutable sequence and canonical /clubN URLs.
  // Mock Supabase only: never create real communities during CI.
  const clubContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await clubContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await clubContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await clubContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -7098,7 +7098,7 @@ try{
  // browser where registration started. It also must not leak the token in URL.
  const phoneContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block",
   viewport:{width:390,height:844},isMobile:true,hasTouch:true});
- await phoneContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await phoneContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await phoneContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -7156,7 +7156,7 @@ try{
     locale:"uk-UA",serviceWorkers:"block",deviceScaleFactor:2,
     reducedMotion:"reduce"
    });
-   await auditContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+   await auditContext.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),route=>route.fulfill({
     status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
    }));
    await auditContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
