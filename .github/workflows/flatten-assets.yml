@@ -1,0 +1,25 @@
+name: Prepare flat asset migration
+on:
+  push:
+    branches: [refactor/flat-assets-20261130]
+permissions:
+  contents: write
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/refactor/flat-assets-20261130'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Relocate and validate assets
+        run: node _development/tools/flatten-assets.mjs
+      - name: Commit checked migration only to working branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git diff --cached --stat
+          git commit -m "Flatten JavaScript and CSS asset directories and update references"
+          git push origin HEAD:refs/heads/refactor/flat-assets-20261130
