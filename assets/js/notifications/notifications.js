@@ -151,8 +151,130 @@ const neutralEvents={
  "post_mention": "Згадка про вас у публікації від {name}",
  "comment_mention": "Згадка про вас у коментарі від {name}"
 };
+const localizedEvents={
+ "pl": {
+  "friend_request": "Zaproszenie do znajomych od {name}",
+  "friend_accepted": "Potwierdzenie zaproszenia do znajomych od {name}",
+  "friend_declined": "Odmowa przyjęcia zaproszenia do znajomych od {name}",
+  "post_like": "Polubienie Twojego posta od {name}",
+  "comment_like": "Polubienie Twojego komentarza od {name}",
+  "avatar_like": "Polubienie Twojego zdjęcia profilowego od {name}",
+  "avatar_comment_like": "Polubienie Twojego komentarza pod zdjęciem od {name}",
+  "member_post": "Nowy post {name}",
+  "member_story": "Nowa relacja {name}",
+  "post_comment": "Nowy komentarz do Twojego posta od {name}",
+  "post_reply": "Odpowiedź na Twój komentarz od {name}",
+  "avatar_comment": "Nowy komentarz do Twojego zdjęcia profilowego od {name}",
+  "album_comment": "Nowy komentarz do Twojego zdjęcia od {name}",
+  "album_photo_like": "Polubienie Twojego zdjęcia od {name}",
+  "post_share": "Udostępnienie Twojego posta przez {name}",
+  "post_mention": "Wzmianka o Tobie w poście {name}",
+  "comment_mention": "Wzmianka o Tobie w komentarzu {name}"
+ },
+ "de": {
+  "friend_request": "{name} möchte mit dir befreundet sein",
+  "friend_accepted": "{name} hat deine Freundschaftsanfrage angenommen",
+  "friend_declined": "{name} hat deine Freundschaftsanfrage abgelehnt",
+  "post_like": "{name} gefällt dein Beitrag",
+  "comment_like": "{name} gefällt dein Kommentar",
+  "avatar_like": "{name} gefällt dein Profilfoto",
+  "avatar_comment_like": "{name} gefällt dein Kommentar zum Foto",
+  "member_post": "{name} hat einen Beitrag geteilt",
+  "member_story": "{name} hat eine Story geteilt",
+  "post_comment": "{name} hat deinen Beitrag kommentiert",
+  "post_reply": "{name} hat auf deinen Kommentar geantwortet",
+  "avatar_comment": "{name} hat dein Profilfoto kommentiert",
+  "album_comment": "{name} hat dein Foto kommentiert",
+  "album_photo_like": "{name} gefällt dein Foto",
+  "post_share": "{name} hat deinen Beitrag geteilt",
+  "post_mention": "{name} hat dich in einem Beitrag erwähnt",
+  "comment_mention": "{name} hat dich in einem Kommentar erwähnt"
+ },
+ "fr": {
+  "friend_request": "{name} souhaite vous ajouter à ses amis",
+  "friend_accepted": "{name} a accepté votre demande d’amitié",
+  "friend_declined": "{name} a refusé votre demande d’amitié",
+  "post_like": "{name} a aimé votre publication",
+  "comment_like": "{name} a aimé votre commentaire",
+  "avatar_like": "{name} a aimé votre photo de profil",
+  "avatar_comment_like": "{name} a aimé votre commentaire sous une photo",
+  "member_post": "{name} a partagé une publication",
+  "member_story": "{name} a partagé une story",
+  "post_comment": "{name} a commenté votre publication",
+  "post_reply": "{name} a répondu à votre commentaire",
+  "avatar_comment": "{name} a commenté votre photo de profil",
+  "album_comment": "{name} a commenté votre photo",
+  "album_photo_like": "{name} a aimé votre photo",
+  "post_share": "{name} a partagé votre publication",
+  "post_mention": "{name} a cité votre nom dans une publication",
+  "comment_mention": "{name} a cité votre nom dans un commentaire"
+ },
+ "it": {
+  "friend_request": "{name} vuole aggiungerti agli amici",
+  "friend_accepted": "{name} ha accettato la tua richiesta di amicizia",
+  "friend_declined": "{name} ha rifiutato la tua richiesta di amicizia",
+  "post_like": "{name} ha messo Mi piace al tuo post",
+  "comment_like": "{name} ha messo Mi piace al tuo commento",
+  "avatar_like": "{name} ha messo Mi piace alla tua foto del profilo",
+  "avatar_comment_like": "{name} ha messo Mi piace al tuo commento sotto una foto",
+  "member_post": "{name} ha condiviso un post",
+  "member_story": "{name} ha condiviso una storia",
+  "post_comment": "{name} ha commentato il tuo post",
+  "post_reply": "{name} ha risposto al tuo commento",
+  "avatar_comment": "{name} ha commentato la tua foto del profilo",
+  "album_comment": "{name} ha commentato la tua foto",
+  "album_photo_like": "{name} ha messo Mi piace alla tua foto",
+  "post_share": "{name} ha condiviso il tuo post",
+  "post_mention": "{name} ha menzionato il tuo nome in un post",
+  "comment_mention": "{name} ha menzionato il tuo nome in un commento"
+ },
+ "ka": {
+  "friend_request": "{name} მეგობრობის მოთხოვნა",
+  "friend_accepted": "{name} პასუხი თქვენს მეგობრობის მოთხოვნაზე — მიღებულია",
+  "friend_declined": "{name} პასუხი თქვენს მეგობრობის მოთხოვნაზე — უარყოფილია",
+  "post_like": "{name} მოწონება თქვენს პოსტზე",
+  "comment_like": "{name} მოწონება თქვენს კომენტარზე",
+  "avatar_like": "{name} მოწონება თქვენი პროფილის ფოტოზე",
+  "avatar_comment_like": "{name} მოწონება თქვენს კომენტარზე ფოტოს ქვეშ",
+  "member_post": "{name} ახალი პოსტი",
+  "member_story": "{name} ახალი ისტორია",
+  "post_comment": "{name} კომენტარი თქვენს პოსტზე",
+  "post_reply": "{name} პასუხი თქვენს კომენტარზე",
+  "avatar_comment": "{name} კომენტარი თქვენი პროფილის ფოტოზე",
+  "album_comment": "{name} კომენტარი თქვენს ფოტოზე",
+  "album_photo_like": "{name} მოწონება თქვენს ფოტოზე",
+  "post_share": "{name} გაზიარება — თქვენი პოსტი",
+  "post_mention": "თქვენი ხსენება {name} პოსტში",
+  "comment_mention": "თქვენი ხსენება {name} კომენტარში"
+ },
+ "bg": {
+  "friend_request": "{name} иска да ви добави като приятел",
+  "friend_accepted": "{name} прие заявката ви за приятелство",
+  "friend_declined": "{name} отхвърли заявката ви за приятелство",
+  "post_like": "{name} хареса публикацията ви",
+  "comment_like": "{name} хареса коментара ви",
+  "avatar_like": "{name} хареса профилната ви снимка",
+  "avatar_comment_like": "{name} хареса коментара ви под снимката",
+  "member_post": "{name} сподели публикация",
+  "member_story": "{name} сподели история",
+  "post_comment": "{name} коментира публикацията ви",
+  "post_reply": "{name} отговори на коментара ви",
+  "avatar_comment": "{name} коментира профилната ви снимка",
+  "album_comment": "{name} коментира снимката ви",
+  "album_photo_like": "{name} хареса снимката ви",
+  "post_share": "{name} сподели публикацията ви",
+  "post_mention": "{name} ви спомена в публикация",
+  "comment_mention": "{name} ви спомена в коментар"
+ }
+};
 const messageFor=(kind,name,form)=>{
  const first=String(name||"").trim().split(/\s+/u)[0]||name;
+ const locale=language(),local=localizedEvents[locale]?.[kind];
+ if(local){
+  const grammaticalCase=locale==="ka"?"genitive":locale==="pl"?(kind==="post_share"?"accusative":"genitive"):"nominative";
+  const person=window.VATRA_LANGUAGE?.personLabel?.(first,grammaticalCase,locale)||first;
+  return local.replace("{name}",()=>person);
+ }
  const [uk,en]=notificationTemplates[kind]||["{name}: нова подія","{name}: new activity"];
  const text=form==="feminine"?feminineEvents[kind]||uk:
   form==="masculine"?uk:neutralEvents[kind]||uk;
