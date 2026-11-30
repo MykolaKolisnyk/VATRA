@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const guard=await readFile("assets/js/shared/account-guard.js","utf8");
+const guard=await readFile("assets/js/account-guard.js","utf8");
 function harness(allowed,blocked=false){
  const menu=[],styles=[],imports=[],calls=[],open=[],events=[],placements=[];
  function element(tag){return {tag,children:[],dataset:{},disabled:false,open:false,
@@ -11,7 +11,7 @@ function harness(allowed,blocked=false){
  };}
  const support={closest(){return {open:true};},after(entry){placements.push("after-support");menu.push(entry);}};
  const logout={before(entry){placements.push("before-logout");menu.push(entry);}};
- const document={currentScript:{src:"https://example.com/VATRA/assets/js/shared/account-guard.js"},documentElement:{lang:"uk"},
+ const document={currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"},documentElement:{lang:"uk"},
   querySelector(sel){return sel===".feed-menu-support"?support:null;},
   getElementById(name){return name==="feed-logout"?logout:menu.find(x=>x.id===name);},
   createElement:element,createElementNS(ns,tag){return element(tag);},
@@ -77,8 +77,8 @@ const button=(cls,copy,fn)=>{const b=make("button",cls,copy);b.addEventListener(
 const btn=(label,cls,fn)=>button(cls,label,fn);
 const field=(parent,key,label,type,max,required)=>{const outer=make("div","field-"+key),input=make("input","input-"+key);outer.append(make("label","label-"+key,label),input);parent.append(outer);return input;};
 const doc={body:element("body"),documentElement:{lang:"uk"},createElement:element,createElementNS:(_,tag)=>element(tag)};
-const market=await readFile("assets/js/marketplace/marketplace.js","utf8");
-const editor=await readFile("assets/js/marketplace/marketplace-editor.js","utf8");
+const market=await readFile("assets/js/marketplace.js","utf8");
+const editor=await readFile("assets/js/marketplace-editor.js","utf8");
 const signature=editor.match(/createMarketplaceEditor\(\{([^}]+)\}\)/)[1].split(",");
 const supplied=market.match(/module\.createMarketplaceEditor\(\{([^}]+)\}\)/)[1].split(",");
 assert.deepEqual(signature,supplied,"All editor dependencies must be passed by the actual caller");
@@ -127,7 +127,7 @@ console.log("VATRA startup: authentication and localization overlap across signe
  const w={localStorage:store(),sessionStorage:store(),crypto:{randomUUID:()=>++generated===1?browser:other},atob};
  const c={auth:{getSession:async()=>({data:{session:{access_token:"x."+btoa(JSON.stringify({session_id:sessionId}))+".x"}},error:null})},
   rpc:async(name,args)=>{calls.push([name,args]);return {data:true,error:null};}};
- new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/shared/account-guard.js"},documentElement:{lang:"uk"}},URL);
+ new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"},documentElement:{lang:"uk"}},URL);
  await Promise.all([w.VATRA_REGISTER_BROWSER_SESSION(c,"1"),w.VATRA_REGISTER_BROWSER_SESSION(c,"1")]);
  assert.equal(calls.length,1);
  assert.deepEqual(calls[0],["vatra_register_browser_session",{expected_session:first,browser_key:browser}]);
@@ -136,7 +136,7 @@ console.log("VATRA startup: authentication and localization overlap across signe
  assert.deepEqual(calls[1][1],{expected_session:second,browser_key:browser});
  await w.VATRA_REGISTER_BROWSER_SESSION(c,"2");assert.equal(calls[2][1].browser_key,other);
  const unavailable={...w,localStorage:{getItem(){throw Error("disabled");}}};
- new Function("window","document","URL",guard)(unavailable,{currentScript:{src:"https://example.com/VATRA/assets/js/shared/account-guard.js"},documentElement:{lang:"uk"}},URL);
+ new Function("window","document","URL",guard)(unavailable,{currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"},documentElement:{lang:"uk"}},URL);
  assert.equal(await unavailable.VATRA_REGISTER_BROWSER_SESSION(c,"1"),false);assert.equal(calls.length,3);
  const sql=await readFile("_development/supabase/vatra-browser-session-groups.sql","utf8");
  for(const requirement of ["s.id=expected_session and s.user_id=caller","coalesce(auth.jwt()->>'session_id','')<>expected_session::text","on conflict(session_id) do nothing","s.user_id=(select auth.uid())","else 'session:'||s.id::text","s.user_id=caller and s.id::text<>current_id","b.session_id::text=current_id and b.browser_key=target_key","enable row level security","on delete cascade"])assert.ok(sql.includes(requirement),requirement);
@@ -152,7 +152,7 @@ console.log("VATRA startup: authentication and localization overlap across signe
    return {maybeSingle:()=>new Promise(resolve=>requests.push(resolve))};
   }})};}
  };
- new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/shared/account-guard.js"}},URL);
+ new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"}},URL);
  const first=w.VATRA_ACCOUNT_SESSION(c,1);
  assert.strictEqual(w.VATRA_ACCOUNT_SESSION(c,"1"),first);
  await Promise.resolve();
@@ -171,7 +171,7 @@ console.log("VATRA startup: authentication and localization overlap across signe
 console.log("VATRA account guard: single-flight, transient retry, normalized account ID and stale session isolation passed.");
 
 {
- const profile=await readFile("assets/js/profile/profile.js","utf8");
+ const profile=await readFile("assets/js/profile.js","utf8");
  const extract=(first,next)=>profile.slice(profile.indexOf("function "+first+"("),profile.indexOf("function "+next+"("));
  function fixture(name){
   const nodes=new Map(),observers=[],requests=[],mounts=[];
@@ -229,7 +229,7 @@ console.log("VATRA account guard: single-flight, transient retry, normalized acc
 console.log("VATRA profile lazy bootstrap: one observer, retry after failure and cleanup after mount passed.");
 
 {
- const profile=await readFile("assets/js/profile/profile.js","utf8");
+ const profile=await readFile("assets/js/profile.js","utf8");
  const source=profile.slice(profile.indexOf("function setupProfilePresence("),profile.indexOf("function createAvatarGalleryLoader("));
  const win=new EventTarget(),doc=new EventTarget(),timers=new Map(),requests=[];
  doc.hidden=false;win.navigator={onLine:true};

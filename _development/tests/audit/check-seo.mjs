@@ -5,7 +5,7 @@ const BASE="https://mykolakolisnyk.github.io/VATRA/";
 const pages=["index","404","create-account","forgot","reset","verify","feed","profile","documents","terms","privacy","cookies","commerce","offline","maintenance"];
 const publicPages=new Set(["index","documents","terms","privacy","cookies","commerce"]);
 const sensitive=new Set(["404","create-account","forgot","reset","verify","feed","profile"]);
-const css=await read("assets/css/shared/base.css");
+const css=await read("assets/css/base.css");
 assert.ok(css.includes("@font-face")&&css.includes("../fonts/Onest-Variable.ttf"),"Local Onest font missing");
 assert.ok((await stat("assets/fonts/Onest-Variable.ttf")).size>100000,"Missing local font");
 assert.ok(!css.includes("fonts.googleapis.com"),"No Google Fonts dependencies");
@@ -79,7 +79,7 @@ const socialPages=["clips","club","communities","friends","gifts","marketplace",
 const locales=["uk","en","pl","de","fr","it","ka","bg"];
 const catalogs=await Promise.all(locales.map(async code=>JSON.parse(await read("assets/i18n/"+code+".json"))));
 const {runInNewContext}=await import("node:vm");
-const langSource=await read("assets/js/shared/lang.js");
+const langSource=await read("assets/js/lang.js");
 const start=langSource.indexOf("  function applyTranslation(table) {");
 const end=langSource.indexOf("  const ready=Promise.all",start);
 assert.ok(start>=0&&end>start,"Find production metadata translation");

@@ -3,7 +3,7 @@ import {readFile,stat} from "node:fs/promises";
 const read=path=>readFile(path,"utf8");
 for(const path of ["assets/js/admin.js","assets/css/admin.css","assets/js/announcements.js","_development/supabase/functions/public-announcements/index.ts","_development/supabase/vatra-owner-admin.sql"])await assert.rejects(stat(path),{code:"ENOENT"});
 const [guard,host,settings,sql,maintenance]=await Promise.all([
- read("assets/js/shared/account-guard.js"),read("assets/js/shared/host.js"),read("assets/js/settings/settings.js"),
+ read("assets/js/account-guard.js"),read("assets/js/host.js"),read("assets/js/settings.js"),
  read("_development/supabase/migrations/20261125154722_presence_visibility_retire_admin_console.sql"),
  read("_development/supabase/migrations/20261125155024_preserve_maintenance_owner_access.sql")
 ]);

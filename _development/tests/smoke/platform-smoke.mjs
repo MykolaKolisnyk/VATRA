@@ -24,7 +24,7 @@ let browser;
 try{
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({reducedMotion:"no-preference",serviceWorkers:"block"});
- await context.route(url=>url.pathname.endsWith("/assets/js/shared/host.js"),r=>r.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
+ await context.route(url=>url.pathname.endsWith("/assets/js/host.js"),r=>r.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
  await context.route("**/cdn.jsdelivr.net/**",r=>r.fulfill({status:200,contentType:"text/javascript",body:"window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:null},error:null})}})};"}));
  for(const language of ["uk","en"]){
   // VATRA cookie overrides localStorage; set both to the requested locale.

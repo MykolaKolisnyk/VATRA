@@ -58,7 +58,7 @@ function assetIdentity(source,file){
  const url=new URL(source,base);
  return url.origin===base.origin&&url.pathname.startsWith("/VATRA/assets/")?url.pathname:source;
 }
-assert.equal(assetIdentity("./assets/js/shared/core.js?rev=old","feed.html"),assetIdentity("assets/js/shared/core.js?rev=new#fragment","feed.html"));
+assert.equal(assetIdentity("./assets/js/core.js?rev=old","feed.html"),assetIdentity("assets/js/core.js?rev=new#fragment","feed.html"));
 assert.notEqual(assetIdentity("https://cdn.example/script.js?v=1","feed.html"),assetIdentity("https://cdn.example/script.js?v=2","feed.html"));
 function resourceImports(html){
  const tags=/<(?:!--[\s\S]*?-->|[a-z][a-z0-9:-]*(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>)/gi;
@@ -116,7 +116,7 @@ for(const file of htmlFiles){
 console.log("VATRA CSS/JS audit: "+cssFiles.length+" canonical stylesheets and "+htmlFiles.length+" page imports clean; no prose comments or vt- selectors.");
 
 // Shared semantic palette for the section shell; do not duplicate these literals.
-const sectionCss=await readFile("assets/css/shared/core.css","utf8");
+const sectionCss=await readFile("assets/css/core.css","utf8");
 const sectionTokens={"--section-surface-border":"#e2e9f4","--section-soft-bg":"#edf3ff","--section-selected-bg":"#eaf1ff","--section-action-ink":"#285fc9","--section-info-ink":"#365d9c","--section-error-ink":"#a43a4c","--section-link-ink":"#2861d8"};
 const sectionHeader=sectionCss.slice(0,sectionCss.indexOf("}"));
 for(const [token,value] of Object.entries(sectionTokens)){
@@ -124,29 +124,29 @@ for(const [token,value] of Object.entries(sectionTokens)){
  const css=sectionCss.slice(sectionCss.indexOf("}")+1);
  assert.ok(!css.includes(value),token+" must be consumed instead of hard-coded in shared core");
  assert.ok(css.includes("var("+token+")"),token+" must have a consumer");
- for(const path of ["marketplace/marketplace.css","clips/clips.css"]){
+ for(const path of ["marketplace.css","clips.css"]){
   const page=await readFile("assets/css/"+path,"utf8");
   assert.ok(!page.includes(value),path+": use the shared section palette for "+token);
  }
 }
 for(const path of ["clips.html","marketplace.html","settings.html","vatra-id.html"]){
  const html=await readFile(path,"utf8");
- assert.ok(html.includes("assets/css/shared/core.css"),path+": section token provider missing");
+ assert.ok(html.includes("assets/css/core.css"),path+": section token provider missing");
 }
 console.log("VATRA shared section design tokens verified.");
 
 // Preserve deliberate vendor-specific rules. Group only adjacent identical rules
 // with supported selectors, without moving their declarations in the cascade.
-const feedCss=await readFile("assets/css/feed/feed.css","utf8");
-const profileCss=await readFile("assets/css/profile/profile.css","utf8");
+const feedCss=await readFile("assets/css/feed.css","utf8");
+const profileCss=await readFile("assets/css/profile.css","utf8");
 assert.ok(feedCss.includes(".ui-feed-reading-lane-001 > .feed-status,\nbody.feed-page:not(.profile-page):not(.community-page) .feed-top-controls > .ui-feed-reading-lane-001 > .feed-posts-section{"));
 assert.ok(feedCss.includes('.vatra-auth-loading[hidden],\nbody.feed-page .vatra-route-skeleton[hidden],\nbody.feed-page > .vatra-auth-loading:not([data-loading-error="true"]) .vatra-auth-loading-content{'));
 assert.ok(profileCss.includes(".vatra-profile-locked-heading-001,\nbody.profile-page .vatra-profile-locked-description-001{margin:0}"));
 assert.ok(profileCss.includes(".profile-media-viewer.is-photo-deleted .profile-avatar-engagement,\nbody.profile-page .profile-media-viewer.is-photo-deleted .ui-profile-photo-footer-actions-001{opacity:.35;pointer-events:none}"));
 console.log("VATRA shared declarations preserve individual selectors.");
 
-const communityTokensCss=await readFile("assets/css/communities/communities.css","utf8");
-const friendsTokensCss=await readFile("assets/css/friends/friends.css","utf8");
+const communityTokensCss=await readFile("assets/css/communities.css","utf8");
+const friendsTokensCss=await readFile("assets/css/friends.css","utf8");
 assert.ok(!communityTokensCss.includes("background:#eaf1ff")&&communityTokensCss.includes("background:var(--vatra-action-selected)"));
 assert.ok(communityTokensCss.includes("border-radius:var(--vatra-card-radius)")&&friendsTokensCss.includes("border-radius:var(--vatra-card-radius)")&&friendsTokensCss.includes("border-radius:var(--vatra-control-radius)"));
 console.log("VATRA social sections reuse shared design tokens.");

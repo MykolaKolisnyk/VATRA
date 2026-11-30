@@ -2,31 +2,31 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext,Script} from "node:vm";
 const [loader,profile,feed,albums,gallery,coverEditor,avatarEditor,coverViewer,commentRows,profileHtml,feedHtml,giftsHtml,catalog,viewer]=await Promise.all([
- "assets/js/shared/feature-loader.js","assets/js/profile/profile.js","assets/js/feed/feed.js",
- "assets/js/albums/photo-albums.js","assets/js/profile/profile-gallery.js","assets/js/profile/profile-cover-editor.js","assets/js/profile/profile-avatar-editor.js","assets/js/profile/profile-cover-viewer.js","assets/js/profile/profile-avatar-comment-row.js","profile.html","feed.html","gifts.html",
- "assets/js/gifts/gift-catalog.js","assets/js/gifts/gift-viewer.js"
+ "assets/js/feature-loader.js","assets/js/profile.js","assets/js/feed.js",
+ "assets/js/photo-albums.js","assets/js/profile-gallery.js","assets/js/profile-cover-editor.js","assets/js/profile-avatar-editor.js","assets/js/profile-cover-viewer.js","assets/js/profile-avatar-comment-row.js","profile.html","feed.html","gifts.html",
+ "assets/js/gift-catalog.js","assets/js/gift-viewer.js"
 ].map(path=>readFile(path,"utf8")));
 for(const source of [loader,profile,feed,albums,gallery,coverEditor,avatarEditor,coverViewer,commentRows,catalog,viewer])
  assert.doesNotThrow(()=>new Script(source),"VATRA feature source must parse");
 for(const [page,html] of [["profile",profileHtml],["feed",feedHtml]]){
- assert.ok(html.includes('assets/js/shared/feature-loader.js?rev='),
+ assert.ok(html.includes('assets/js/feature-loader.js?rev='),
   page+" must include the shared feature loader");
  for(const asset of [
-  'src="assets/js/stories/story-editor.js?rev=','src="assets/js/posts/post-composer-ui.js"',
-  'href="assets/css/stories/story-editor.css?rev=','href="assets/css/posts/post-composer.css"'
+  'src="assets/js/story-editor.js?rev=','src="assets/js/post-composer-ui.js"',
+  'href="assets/css/story-editor.css?rev=','href="assets/css/post-composer.css"'
  ])assert.ok(!html.includes(asset),page+" loads "+asset+" before it is needed");
 }
-for(const asset of ['src="assets/js/albums/photo-albums.js?rev=','href="assets/css/albums/photo-albums.css?rev='])
+for(const asset of ['src="assets/js/photo-albums.js?rev=','href="assets/css/photo-albums.css?rev='])
  assert.ok(!profileHtml.includes(asset),"Profile must not eagerly load "+asset);
 for(const html of [profileHtml,giftsHtml]){
- assert.ok(html.includes('assets/js/gifts/gift-catalog.js?rev='),"Gift catalogue must initialize with its page");
- assert.ok(!html.includes('src="assets/js/gifts/gift-viewer.js'),"Viewer must not load eagerly");
- assert.ok(html.includes('assets/js/shared/feature-loader.js?rev='),"Gift-opening pages need shared loader");
+ assert.ok(html.includes('assets/js/gift-catalog.js?rev='),"Gift catalogue must initialize with its page");
+ assert.ok(!html.includes('src="assets/js/gift-viewer.js'),"Viewer must not load eagerly");
+ assert.ok(html.includes('assets/js/feature-loader.js?rev='),"Gift-opening pages need shared loader");
 }
-assert.ok(!profileHtml.includes('href="assets/css/gifts/gifts.css'),"Profile must defer gift styles");
-assert.ok(!profileHtml.includes('src="assets/js/profile/profile-avatar-comment-row.js'),
+assert.ok(!profileHtml.includes('href="assets/css/gifts.css'),"Profile must defer gift styles");
+assert.ok(!profileHtml.includes('src="assets/js/profile-avatar-comment-row.js'),
  "Avatar comment cards must not preload during profile render");
-assert.ok(loader.includes('assets/js/profile/profile-avatar-comment-row.js?rev=')&&
+assert.ok(loader.includes('assets/js/profile-avatar-comment-row.js?rev=')&&
  loader.includes('key:"VATRA_PROFILE_AVATAR_COMMENT_ROW"')&&
  profile.includes('rows.length?await window.VATRA_FEATURES.load("avatar-comment-row"):null')&&
  commentRows.includes('window.VATRA_PROFILE_AVATAR_COMMENT_ROW=Object.freeze({create})')&&
@@ -34,18 +34,18 @@ assert.ok(loader.includes('assets/js/profile/profile-avatar-comment-row.js?rev='
  commentRows.includes('.eq("id",item.id).eq("author_id",userId).select("id").maybeSingle()')&&
  commentRows.includes('client.from("avatar_comment_likes").insert('),
  "Comment cards must load on demand and retain ownership-filtered deletion and reactions");
-assert.ok(!profileHtml.includes('src="assets/js/profile/profile-cover-viewer.js'),
+assert.ok(!profileHtml.includes('src="assets/js/profile-cover-viewer.js'),
  "Cover viewer must not load eagerly");
-assert.ok(loader.includes('assets/js/profile/profile-cover-viewer.js?rev=')&&
+assert.ok(loader.includes('assets/js/profile-cover-viewer.js?rev=')&&
  loader.includes('key:"VATRA_PROFILE_COVER_VIEWER"')&&
  profile.includes('VATRA_FEATURES.load("cover-viewer")')&&
  profile.includes('coverView.addEventListener("click",()=>void openCover())')&&
  coverViewer.includes('window.VATRA_PROFILE_COVER_VIEWER=Object.freeze({mount})')&&
  coverViewer.includes('const flight=coverPhoto.cloneNode(false)'),
  "Cover viewer must preserve its full-screen transition while loading only on click");
-assert.ok(!profileHtml.includes('src="assets/js/profile/profile-avatar-editor.js'),
+assert.ok(!profileHtml.includes('src="assets/js/profile-avatar-editor.js'),
  "Profile must not eagerly load the avatar editor");
-assert.ok(loader.includes('assets/js/profile/profile-avatar-editor.js?rev=')&&
+assert.ok(loader.includes('assets/js/profile-avatar-editor.js?rev=')&&
  loader.includes('key:"VATRA_PROFILE_AVATAR_EDITOR"')&&
  profile.includes('VATRA_FEATURES.load("avatar-editor")')&&
  profile.includes('startAvatarEditor(fileAvatar.files[0])')&&
@@ -56,17 +56,17 @@ assert.ok(loader.includes('assets/js/profile/profile-avatar-editor.js?rev=')&&
  avatarEditor.includes('!finishing&&!cropLoading')&&
  avatarEditor.includes('window.dispatchEvent(new Event("vatra:profile-media-changed"))'),
  "Avatar crop editor loads only after choosing a file and preserves optional post/story publication");
-assert.ok(!profileHtml.includes('src="assets/js/profile/profile-cover-editor.js'),
+assert.ok(!profileHtml.includes('src="assets/js/profile-cover-editor.js'),
  "Profile must not eagerly load the cover editor");
-assert.ok(loader.includes('assets/js/profile/profile-cover-editor.js?rev=')&&
+assert.ok(loader.includes('assets/js/profile-cover-editor.js?rev=')&&
  loader.includes('key:"VATRA_PROFILE_COVER_EDITOR"')&&
  profile.includes('VATRA_FEATURES.load("cover-editor")')&&
  profile.includes('startCoverEditor(fileCover.files[0])')&&
  coverEditor.includes('window.VATRA_PROFILE_COVER_EDITOR=Object.freeze({mount})'),
  "Cover editor must load after choosing an image while retaining the crop UI");
-assert.ok(!profileHtml.includes('src="assets/js/profile/profile-gallery.js'),
+assert.ok(!profileHtml.includes('src="assets/js/profile-gallery.js'),
  "Profile galleries must not be included in the initial script list");
-assert.ok(loader.includes('assets/js/profile/profile-gallery.js?rev=')&&
+assert.ok(loader.includes('assets/js/profile-gallery.js?rev=')&&
  profile.includes('setupLazyProfileGallery(client,targetId,ownId,user.id)')&&
  profile.includes('VATRA_FEATURES.load("profile-gallery")')&&
  gallery.includes('window.VATRA_PROFILE_GALLERY=Object.freeze({mount})')&&
@@ -74,8 +74,8 @@ assert.ok(loader.includes('assets/js/profile/profile-gallery.js?rev=')&&
  gallery.includes('tab.getAttribute("aria-selected")==="true"&&(!refreshedAt||Date.now()-refreshedAt>=REUSE_MS)')&&
  gallery.includes('if(busy){refreshQueued=true;return;}'),
  "Photo, video and clip galleries are initialized only after opening a media tab");
-assert.ok(giftsHtml.includes('href="assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a"'),"Collection cards retain gift styles");
-assert.ok(loader.includes("gift-viewer.js?rev=")&&loader.includes('css:"assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a"')&&
+assert.ok(giftsHtml.includes('href="assets/css/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a"'),"Collection cards retain gift styles");
+assert.ok(loader.includes("gift-viewer.js?rev=")&&loader.includes('css:"assets/css/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a"')&&
  profile.includes('VATRA_FEATURES.load("gift")'),"Gift viewer loads on click");
 for(const asset of ["photo-albums.js?rev=","photo-albums.css?rev=",
  "story-editor.js?rev=","story-editor.css?rev=","post-composer-ui.js","post-composer.css"])
@@ -99,8 +99,8 @@ assert.ok(profile.includes('VATRA_FEATURES.load("story")')&&
 function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGalleryScript=false,failFirstAvatarScript=false,missingFirstGiftGlobal=false){
  const window={},requests=[],removed=[];let rejectOnce=failFirstStyle,rejectGallery=failFirstGalleryScript,rejectAvatar=failFirstAvatarScript,skipGiftGlobal=missingFirstGiftGlobal;
  const document={
-  currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
-  querySelectorAll(){return preloadedGiftStyle?[{href:"https://example.com/VATRA/assets/css/gifts/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",sheet:{}}]:[];},
+  currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"},
+  querySelectorAll(){return preloadedGiftStyle?[{href:"https://example.com/VATRA/assets/css/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",sheet:{}}]:[];},
   head:{append(el){
    requests.push({tag:el.tagName,src:el.src||el.href});
    queueMicrotask(()=>{
@@ -304,7 +304,7 @@ console.log("VATRA lazy features: no eager payload, CSS before JS, deduplication
 
 {
  const pending=[],window={},document={
-  currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
+  currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"},
   querySelectorAll(){return [];},
   createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){}};},
   head:{append(el){pending.push(el);}}
@@ -346,7 +346,7 @@ for(const html of [profileHtml,feedHtml])for(const name of ["story-views","story
 {
  const elements=[],removed=[],timers=new Map();let nextTimer=0;
  const window={},document={
-  currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
+  currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"},
   querySelectorAll(){return elements.filter(el=>el.tagName==="LINK"&&!el.removed);},
   createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){this.removed=true;removed.push(this.href||this.src);}};},
   head:{append(el){elements.push(el);}}
@@ -388,7 +388,7 @@ console.log("VATRA lazy styles: shared pending CSS, dependency retry, bounded ti
 {
  const elements=[],timers=new Map();let nextId=0;
  const window={},document={
-  currentScript:{src:"https://example.com/VATRA/assets/js/shared/feature-loader.js"},
+  currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"},
   querySelectorAll(){return [];},
   createElement(tag){return {tagName:tag.toUpperCase(),dataset:{},remove(){this.removed=true;}};},
   head:{append(el){elements.push(el);}}
