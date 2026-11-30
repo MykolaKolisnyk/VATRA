@@ -3317,6 +3317,8 @@
   "Видалити сповіщення": "Delete notification",
   "Акаунт видалено": "Account deleted",
   "Акаунт заблоковано": "Account blocked",
+  "Користувача заблоковано": "User blocked",
+  "Користувача видалено": "User deleted",
   "Сповіщень поки немає.": "No notifications yet.",
   "Не вдалося завантажити сповіщення. Спробуйте ще раз.": "Could not load notifications. Please retry.",
   "Ваші сповіщення": "Your notifications",
