@@ -977,9 +977,7 @@
      link.href=new URL("/VATRA/terms.html#verification",location.origin).href;
      link.target="_blank";link.rel="noopener noreferrer";return link;
     };
-    const verificationActions=make("div","ui-profile-editor-verification-actions-001");
-    verificationActions.append(verificationButton,verificationRulesLink("vatra-profile-editor-verification-rules-001"));
-    verificationRow.append(make("span","vatra-profile-editor-verification-label-001",tr("Верифікація","Verification")),verificationStatus,verificationActions);
+    verificationRow.append(make("span","vatra-profile-editor-verification-label-001",tr("Верифікація","Verification")),verificationStatus,verificationButton);
     identity.append(verificationRow);
     let verificationState=null,verificationBusy=false;
     const statusLabels={none:tr("Профіль не верифіковано","Profile is not verified"),pending:tr("Заявка на розгляді","Application under review"),verified:tr("Профіль верифіковано","Profile is verified"),rejected:tr("Заявку відхилено","Application declined"),revoked:tr("Верифікацію скасовано","Verification revoked")};

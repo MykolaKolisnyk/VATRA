@@ -72,8 +72,8 @@
  let active=null,tip=null,activeMode=null,inputMode="keyboard";
  const tooltipCopy=new WeakMap();
  const labels={
-  uk:["Верифікована сторінка","Справжність цього акаунта підтверджено VATRA."],
-  en:["Verified profile","VATRA has confirmed the authenticity of this account."],
+  uk:["Верифікований профіль","Справжність цього профілю підтверджено VATRA."],
+  en:["Verified profile","VATRA has confirmed the authenticity of this profile."],
   pl:["Zweryfikowany profil","VATRA potwierdziła autentyczność tego konta."],
   de:["Verifiziertes Profil","VATRA hat die Echtheit dieses Kontos bestätigt."],
   fr:["Profil vérifié","VATRA a confirmé l’authenticité de ce compte."],
@@ -93,7 +93,7 @@
   const rect=active.getBoundingClientRect(),v=window.visualViewport;
   const left=v?.offsetLeft||0,top=v?.offsetTop||0,w=v?.width||window.innerWidth,h=v?.height||window.innerHeight;
   if(rect.bottom<top||rect.top>top+h){close();return;}
-  const width=Math.min(tooltipCopy.has(active)?180:290,w-20);
+  const width=Math.min(tooltipCopy.has(active)?220:320,w-20);
   tip.style.width=width+"px";
   const height=tip.offsetHeight,x=Math.max(left+10,Math.min(rect.left+rect.width/2-width/2,left+w-width-10));
   const above=rect.top-height-9>=top+8;
