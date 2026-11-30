@@ -15,12 +15,12 @@ do $$ declare r jsonb; token text; begin
  if r->>'ok' is distinct from 'true' or r->'notice'->>'reason' is distinct from 'test' or r ? 'expires_in' then raise exception 'correct password proof failed';end if;
  token:=r->>'token';if token !~ '^[0-9a-f]{64}$' or r ? 'access_token' or r ? 'refresh_token' then raise exception 'invalid capability';end if;
  perform set_config('vatra.test.restriction_token',token,true);
-end $;
+end $$;
 reset role;
 -- Simulate a session opened a day ago; the moderation decision remains active.
 update admin_private.restriction_capabilities set issued_at=clock_timestamp()-interval '1 day';
 set local role service_role;
-do $ declare r jsonb; token text:=current_setting('vatra.test.restriction_token'); old_token text; begin
+do $$ declare r jsonb; token text:=current_setting('vatra.test.restriction_token'); old_token text; begin
  r:=public.restriction_capability_action(token);
  if r->>'ok' is distinct from 'true' then raise exception 'old active restricted access unexpectedly expired';end if;
  old_token:=token;
