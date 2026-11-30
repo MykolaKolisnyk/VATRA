@@ -1024,7 +1024,13 @@
        for(const [key,label] of [["age",tr("Профіль створено не менше 7 днів тому","Profile is at least 7 days old")],["photo",tr("Встановлено фотографію профілю","Profile photo is set")],["public",tr("Профіль відкритий","Profile is public")],["post",tr("Є публічний власний допис за останні 30 днів","Original public post in the last 30 days")],["email",tr("Електронну пошту підтверджено","Email is confirmed")],["active",tr("Користувача не заблоковано","Member is not blocked")]]){
         const item=make("li","ui-profile-verification-check-001"),passed=verificationState.checks[key]===true,indicator=make("span","vatra-profile-verification-check-indicator-001",passed?"✓":"○");indicator.dataset.passed=String(passed);indicator.setAttribute("aria-label",passed?tr("Виконано","Met"):tr("Не виконано","Not met"));item.append(indicator,make("span","vatra-profile-verification-check-label-001",label));list.append(item);
        }
-       body.append(list);const next=button(tr("Перейти до заявки","Continue to application"),()=>{step=2;render()},true);next.disabled=verificationState.eligible!==true;
+       body.append(list);
+       const rules=make("a","vatra-profile-verification-rules-link-001",tr("Правила верифікації","Verification rules"));
+       const rulesUrl=new URL("terms.html",location.href);rulesUrl.hash="verification";
+       const locale=window.VATRA_LANGUAGE?.locale;if(locale)rulesUrl.searchParams.set("lang",locale);
+       rules.href=rulesUrl.href;rules.target="_blank";rules.rel="noopener noreferrer";
+       body.append(rules);
+       const next=button(tr("Перейти до заявки","Continue to application"),()=>{step=2;render()},true);next.disabled=verificationState.eligible!==true;
        footer.append(button(tr("Назад","Back"),()=>{step=0;render()}),next);
       }else if(step===2){
        heading(tr("Заявка на верифікацію","Verification application"));
