@@ -1881,9 +1881,9 @@ try{
    "Login hero stays visible; signup artwork is intentionally hidden on narrow screens at "+width);
   console.log("VATRA matching typography & separate login hero "+width+"x"+height+": OK");
  }
- // Standalone legal readers use one return link, and the hub contains four banners.
+ // Standalone legal readers use one return link, and the hub contains six banners.
  for(const [width,height] of [[360,780],[390,844],[768,1024],[1024,768],[1440,900],[1920,1080]]){
-  for(const route of ["documents.html","terms.html","privacy.html","cookies.html","commerce.html"]){
+  for(const route of ["documents.html","terms.html","privacy.html","cookies.html","commerce.html","rules.html","verification.html"]){
    const docs=await context.newPage();
    await docs.setViewportSize({width,height});
    await docs.goto(base+route,{waitUntil:"load"});
@@ -1920,7 +1920,7 @@ try{
     "Document back link or hero outside viewport "+width+" "+route+": "+JSON.stringify(sizes));
    if(sizes.hub){
     assert.equal(sizes.backHref,"/VATRA/","Documents hub must return to VATRA");
-    assert.deepEqual(sizes.documentLinks,["/VATRA/terms","/VATRA/privacy","/VATRA/cookies","/VATRA/commerce"],"Documents hub needs exactly four banners");
+    assert.deepEqual(sizes.documentLinks,["/VATRA/terms","/VATRA/privacy","/VATRA/cookies","/VATRA/commerce","/VATRA/rules","/VATRA/verification"],"Documents hub needs exactly six banners");
    }else{
     assert.equal(sizes.backHref,"/VATRA/documents","Document back link must target documents hub");
     assert.ok(Math.abs(sizes.mainLeft-sizes.topLeft)<=2&&Math.abs(sizes.mainRight-sizes.topRight)<=2,
@@ -7254,7 +7254,7 @@ try{
     await auditContext.addCookies([{name:"vatra-language",value:language,url:base}]);
     for(const viewport of [{width:320,height:700},{width:390,height:844},
      {width:844,height:390},{width:768,height:1024},{width:1440,height:900}]){
-     for(const route of ["404.html","documents.html","terms.html","privacy.html","cookies.html","commerce.html"]){
+     for(const route of ["404.html","documents.html","terms.html","privacy.html","cookies.html","commerce.html","rules.html","verification.html"]){
       const legal=await auditContext.newPage();
       try{
        const errors=[];
