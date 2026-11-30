@@ -6425,6 +6425,24 @@ try{
   assert.ok((await profilePage.locator(".ui-profile-report-photo-preview-001").getAttribute("src")).includes(reportTarget));
   await profilePage.locator("#profile-report-close").click();
   assert.equal(await profilePage.locator("#profile-report-dialog").evaluate(el=>el.open),false);
+  await profilePage.waitForFunction(()=>!document.querySelector("#profile-report-content").childElementCount);
+  await profilePage.evaluate(()=>{
+   window.__reportProbeTarget={type:"post",owner:"789012",viewer:"123456",postId:"10000000-0000-4000-8000-000000000001",path:"789012/posts/00000000-0000-4000-8000-000000000001.jpg"};
+   window.__reportProbePayloads=[];window.__reportProbeResolve=null;
+   window.__reportProbeClient={from(){return {insert(data){window.__reportProbePayloads.push(data);return new Promise(resolve=>{window.__reportProbeResolve=resolve;});}};}};
+   if(!VATRA_REPORT.open(window.__reportProbeClient,window.__reportProbeTarget))throw Error("Cannot open report probe");
+   window.__reportProbeTarget.postId="10000000-0000-4000-8000-000000000002";
+  });
+  await profilePage.locator(".ui-profile-report-option-001").first().click();
+  await profilePage.locator("#profile-report-submit").click();
+  await profilePage.waitForFunction(()=>typeof window.__reportProbeResolve==="function");
+  assert.equal(await profilePage.evaluate(()=>window.__reportProbePayloads[0].post_id),"10000000-0000-4000-8000-000000000001","Submission must retain the reviewed target");
+  await profilePage.evaluate(()=>document.querySelector("#profile-report-dialog").close());
+  await profilePage.waitForFunction(()=>!document.querySelector("#profile-report-content").childElementCount);
+  await profilePage.evaluate(()=>{if(!VATRA_REPORT.open(window.__reportProbeClient,window.__reportProbeTarget))throw Error("Cannot reopen report");window.__reportProbeResolve({error:null});});
+  await profilePage.waitForFunction(()=>document.querySelectorAll(".ui-profile-report-option-001").length===7);
+  assert.equal(await profilePage.locator(".vatra-profile-report-done-001").count(),0,"Old response must not replace the new report");
+  await profilePage.locator("#profile-report-close").click();
 
   await profilePage.locator("#profile-more-trigger").click();
   assert.equal(await profilePage.locator("#profile-block-toggle").isVisible(),true,
