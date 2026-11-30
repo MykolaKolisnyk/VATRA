@@ -2274,14 +2274,23 @@ body.profile-page .profile-content-panel :is(
 
 
 
-body.profile-page.feed-page[data-vatra-profile-unavailable] .profile-identity{
- position:relative;top:-18px
+body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-summary{
+ align-items:center;min-height:122px;
+}
+body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-avatar-wrap{
+ margin-top:-38px!important;
+}
+body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-identity{
+ position:static;align-self:center;min-height:0;padding:0;
+}
+body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-avatar-wrap .profile-avatar:not(.has-photo){
+ background-size:contain!important;background-position:center center!important;background-repeat:no-repeat!important;
 }
 @media(max-width:970px){
- body.profile-page.feed-page[data-vatra-profile-unavailable] .profile-identity{top:-20px}
+ body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-avatar-wrap{margin-top:-30px!important}
 }
 @media(max-width:600px){
- body.profile-page.feed-page[data-vatra-profile-unavailable] .profile-identity{top:-22px}
+ body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-avatar-wrap{margin-top:-24px!important}
 }
 
 body.profile-page .profile-edit-workspace{margin:0 auto;padding:18px 0 45px}
