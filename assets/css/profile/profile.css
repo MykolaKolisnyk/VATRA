@@ -3083,4 +3083,10 @@ body.profile-page .vatra-profile-verification-error-001{color:#b72b43;margin:12p
 
 body.profile-page .ui-profile-verification-dialog-001{position:fixed;inset:0;margin:auto;height:fit-content}body.profile-page .ui-profile-verification-dialog-001:not([open]),body.profile-page .vatra-profile-editor-verification-open-001[hidden]{display:none!important}
 
-body.profile-page .vatra-profile-verification-rules-link-001{display:inline-block;margin-top:20px;color:#2861d8;font:550 13px/1.5 Onest,system-ui,sans-serif;text-decoration:none}body.profile-page .vatra-profile-verification-rules-link-001:hover{text-decoration:underline}
+body.profile-page .ui-profile-editor-verification-actions-001{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0}
+body.profile-page .vatra-profile-editor-verification-rules-001,body.profile-page .vatra-profile-verification-rules-link-001{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;max-width:100%;border:1px solid #d9e4f4;border-radius:8px;background:#fff;color:#2861d8;padding:8px 11px;font:600 13px/1.4 Onest,system-ui,sans-serif;text-decoration:none;text-align:center;overflow-wrap:anywhere}
+body.profile-page .vatra-profile-editor-verification-rules-001:hover,body.profile-page .vatra-profile-verification-rules-link-001:hover{background:#f0f5fd;border-color:#b9cbea}
+body.profile-page .vatra-profile-editor-verification-rules-001:focus-visible,body.profile-page .vatra-profile-verification-rules-link-001:focus-visible{outline:2px solid #2861d8;outline-offset:2px}
+body.profile-page .ui-profile-verification-footer-001{align-items:center;flex-wrap:wrap}
+body.profile-page .vatra-profile-verification-rules-link-001{margin-right:auto}
+@media(max-width:600px){body.profile-page .ui-profile-editor-verification-actions-001{grid-column:2;grid-row:1/3}body.profile-page .vatra-profile-editor-verification-open-001{grid-row:auto;grid-column:auto}body.profile-page .vatra-profile-verification-rules-link-001{margin-right:0;flex:1 0 100%}body.profile-page .ui-profile-verification-footer-001{gap:8px}}
