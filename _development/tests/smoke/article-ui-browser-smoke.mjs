@@ -102,6 +102,26 @@ try{
  assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).blocks[0].text),"Перенесений допис");
  assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).comments_enabled),false);
  await page.evaluate(()=>workspace.dispose());
+ await page.evaluate(id=>{
+  window.deleteRows=[{id,title:"Delete me",revision:3}];window.deleteCalls=[];window.deleteFail=false;
+  window.VATRA_ARTICLE_PERSISTENCE={list:async()=>deleteRows,async removeDraft(client,userId,draftId,revision){deleteCalls.push({userId,draftId,revision});if(deleteFail)throw Error("Conflict");deleteRows=[];}};
+  window.workspace=VATRA_ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
+ },id);
+ await page.locator(".vatra-article-draft-delete").click();
+ assert.equal(await page.locator(".vatra-article-draft-confirm").isVisible(),true);
+ await page.locator(".vatra-article-draft-cancel").click();
+ assert.equal(await page.evaluate(()=>deleteCalls.length),0);
+ await page.evaluate(()=>{deleteFail=true;});
+ await page.locator(".vatra-article-draft-delete").click();
+ await page.locator(".vatra-article-draft-confirm").click();
+ await page.waitForFunction(()=>document.querySelector(".vatra-article-workspace-status").textContent.includes("не вдалося")||document.querySelector(".vatra-article-workspace-status").textContent.includes("Не вдалося"));
+ assert.equal(await page.locator(".vatra-article-draft-item").count(),1);
+ await page.evaluate(()=>{deleteFail=false;});
+ await page.locator(".vatra-article-draft-delete").click();
+ await page.locator(".vatra-article-draft-confirm").click();
+ await page.waitForFunction(()=>document.querySelectorAll(".vatra-article-draft-item").length===0);
+ assert.deepEqual(await page.evaluate(()=>deleteCalls.at(-1)),{userId:"user",draftId:id,revision:3});
+ await page.evaluate(()=>workspace.dispose());
  assert.equal(await page.locator(".vatra-article-workspace").count(),0);
  await page.evaluate(id=>{
   window.readerRequests=0;window.readerSignal=null;window.readerResolve=null;
