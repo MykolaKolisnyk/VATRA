@@ -41,7 +41,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const counter=make("output","vatra-article-counter");
  footer.append(audienceLabel,commentLabel,counter,draft,submit);
  fields.append(title,blocks,add,footer);form.append(head,fields);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,total=0,attemptedSave=false,leaveGuard=false;
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false;
  const needsProtection=()=>!disposed&&!published&&(busy||((revision>0||attemptedSave)&&revision!==savedRevision));
  const beforeLeave=event=>{if(needsProtection()){event.preventDefault();event.returnValue="";}};
  function syncLeaveGuard(){const needed=needsProtection();if(needed===leaveGuard)return;leaveGuard=needed;if(needed)window.addEventListener("beforeunload",beforeLeave);else window.removeEventListener("beforeunload",beforeLeave);}
@@ -55,7 +55,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  }
  function changed(){
   if(disposed||published)return;
-  revision++;syncLeaveGuard();clearTimeout(timer);
+  revision++;syncLeaveGuard();status.textContent="";clearTimeout(timer);
   timer=setTimeout(()=>{void persist();},1000);
  }
  function insert(block,focus=false){
@@ -81,13 +81,13 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   clearTimeout(timer);if(disposed||busy||published)return false;
   if(revision===savedRevision)return true;
   attemptedSave=true;syncLeaveGuard();
-  if(pending){const ok=await pending;return ok&&revision===savedRevision?true:revision!==savedRevision&&ok?persist():false;}
+  if(pending){const waitingFor=pendingRevision;await pending;if(disposed||busy||published)return false;if(revision===savedRevision)return true;return revision!==waitingFor?persist():false;}
   let payload;try{payload=read();}catch(_){status.textContent=t[19];return false;}
-  const ticket=revision;
+  const ticket=revision;pendingRevision=ticket;
   pending=Promise.resolve().then(()=>saveDraft(payload)).then(()=>{
    if(!disposed){savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];}
    return true;
-  },()=>{if(!disposed&&ticket===revision)status.textContent=t[18];return false;}).finally(()=>{pending=null;});
+  },()=>{if(!disposed&&ticket===revision)status.textContent=t[18];return false;}).finally(()=>{pending=null;pendingRevision=-1;});
   const ok=await pending;
   return ok&&!disposed&&ticket===revision;
  }
