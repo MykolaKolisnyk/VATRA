@@ -5,7 +5,7 @@ const root=new URL("../../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
  "article-model":{js:"assets/js/posts/article-model.js?rev=c3e87c4b6ad60478b8c221f06115a553e8e04eed",key:"VATRA_ARTICLE_MODEL"},
  "article-persistence":{js:"assets/js/posts/article-persistence.js?rev=91503de9f4cde3731fe1e6ef85b65f8ca44f42fd",key:"VATRA_ARTICLE_PERSISTENCE",requires:["article-model"]},
- article:{css:"assets/css/posts/article.css?rev=19f64d50778a86cf775f39325a8dc96c02c905e2",js:"assets/js/posts/article-ui.js?rev=a40e8a0b35de9f49cc356b735f2b984208986d98",key:"VATRA_ARTICLE_UI",requires:["article-persistence"]},
+ article:{css:"assets/css/posts/article.css?rev=19f64d50778a86cf775f39325a8dc96c02c905e2",js:"assets/js/posts/article-ui.js?rev=2b9acd4e54bab3a8267929a49d0083654c5e9e7e",key:"VATRA_ARTICLE_UI",requires:["article-persistence"]},
  "form-select":{css:"assets/css/shared/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/shared/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
  albums:{css:"assets/css/albums/photo-albums.css?rev=c29e3756f3cb203b9bf962308ee3e61461d5f330",js:"assets/js/albums/photo-albums.js?rev=ce9e72988912464717ad8be5e9cbe21b9ad6c09c",key:"VATRA_ALBUMS"},
  story:{css:"assets/css/stories/story-editor.css?rev=7830b2648f03e382c3098c314ccec540dd2dff60",js:"assets/js/stories/story-editor.js?rev=e2dc4ffb593598908250796bf0545b0d3ba254bb",key:"VATRA_STORY_EDITOR"},
