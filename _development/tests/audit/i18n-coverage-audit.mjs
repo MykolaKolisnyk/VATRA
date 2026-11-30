@@ -3,6 +3,23 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
+
+// Exercise the actual shared name formatter without initializing browser or network code.
+const nameRuntime=await readFile("assets/js/shared/lang.js","utf8");
+const nameSource=nameRuntime.slice(nameRuntime.indexOf("  const nameForms="),nameRuntime.indexOf("  window.VATRA_LANGUAGE = {"));
+assert.ok(nameSource.includes("function nameCase")&&nameSource.includes("function personLabel"));
+const names=Function("const current='uk';"+nameSource+";return {nameCase,personLabel};")();
+for(const [name,kind,expected] of [
+ ["Микола","genitive","Миколи"],["Микола","accusative","Миколу"],["Микола","dative","Миколі"],
+ ["Мар’яна","genitive","Мар’яни"],["Мар'яна","accusative","Мар'яну"],["Маряна","accusative","Маряну"],
+ ["Андрій","genitive","Андрія"],["Ілля","genitive","Іллі"],["ОЛЬГА","dative","ОЛЬЗІ"],
+ ["Марія","genitive","Марії"],["Любов","accusative","Любов"],["Петро","genitive","Петра"]
+])assert.equal(names.nameCase(name,kind),expected);
+assert.equal(names.nameCase("Микола Колісник","genitive"),"Миколи");
+assert.equal(names.nameCase("Мар’яна","accusative","en"),"Мар’яна");
+assert.equal(names.personLabel("Alex","genitive"),"користувача «Alex»");
+assert.equal(names.personLabel("12345","accusative"),"");
+
 const read=async code=>JSON.parse(await readFile("assets/i18n/"+code+".json","utf8"));
 const uk=await read("uk");
 const en=await read("en");
