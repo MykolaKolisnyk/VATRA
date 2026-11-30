@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/shared/presence.js","utf8");
+const source=await readFile("assets/js/presence.js","utf8");
 const start=source.indexOf("const PRESENCE_READ_TTL_MS=15_000,PRESENCE_MISSING_TTL_MS=5_000");
 const end=source.indexOf("function format(record,",start);
 assert.ok(start>0&&end>start,"Find real presence read-cache implementation");

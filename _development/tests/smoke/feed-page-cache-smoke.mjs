@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const feed=await readFile("assets/js/feed/feed.js","utf8");
+const feed=await readFile("assets/js/feed.js","utf8");
 const start=feed.indexOf(" const FEED_PAGE_TTL_MS=12_000,FEED_PAGE_MAX=16;");
 const end=feed.indexOf(" const makeSourceState=()=>",start);
 assert.ok(start>0&&end>start,"Find the real Feed cursor cache");

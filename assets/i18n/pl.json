@@ -1301,6 +1301,7 @@
         "verification_rules_review": {"text":{"0":"Spełnienie warunków umożliwia złożenie wniosku, ale nie gwarantuje akceptacji. Administratorzy mogą odrzucić wniosek, jeżeli informacje nie wystarczają do potwierdzenia autentyczności lub profil narusza zasady VATRA. Decyzję można sprawdzić w edycji profilu. Nie można złożyć kolejnego wniosku w trakcie rozpatrywania. Po odrzuceniu można ponowić wniosek po 7 dniach."}},
         "verification_rules_revocation": {"text":{"0":"Administratorzy mogą cofnąć weryfikację, w szczególności w przypadku fałszywych danych, podszywania się pod inną osobę lub naruszenia zasad VATRA. Po cofnięciu właściciel może ponownie złożyć wniosek, jeśli spełnia warunki."}},
         "verification_rules_link": {"text":{"0":"Zasady weryfikacji"}},
+        "verification_rules_link_mobile": {"text":{"0":"Zasady weryfikacji"}},
         "n1": {
           "text": {
             "0": "Przejdź do treści"
@@ -4213,8 +4214,7 @@
   "Адреса може перенаправити на інший сайт.": "Adres może przekierować do innej witryny.",
   "Посилання може завантажити виконуваний файл.": "Link może pobrać plik wykonywalny.",
   "Додати до чорного списку": "Dodaj do czarnej listy",
-  "Посилання на профіль або VATRA ID": "Link do profilu lub VATRA ID"
-,
+  "Посилання на профіль або VATRA ID": "Link do profilu lub VATRA ID",
   "Комп’ютер": "Komputer",
   "Мобільний пристрій": "Urządzenie mobilne",
   "Планшет": "Tablet",
@@ -4311,14 +4311,16 @@
   "Довільне": "Dowolne",
   "Автопокращення": "Automatyczna poprawa",
   "Автоматична корекція освітлення, контрасту та кольору.": "Automatyczna korekta oświetlenia, kontrastu i koloru.",
+  "Для всіх": "Dla wszystkich",
+  "Лише для себе": "Tylko dla mnie",
+  "Змінити мініатюру": "Zmień miniaturę",
+  "Вибрати": "Wybierz",
+  "Чому ви скаржитеся на цей альбом?": "Dlaczego zgłaszasz ten album?",
+  "Альбом": "Album",
   "Додати історію": "Dodaj relację",
   "Видалити історію": "Usuń relację",
   "Максимум 6 історій за раз.": "Maksymalnie 6 relacji naraz.",
   "Опублікувати повторно": "Opublikuj ponownie",
   "Історію опубліковано.": "Relacja została opublikowana.",
-  "Не вдалося видалити історію.": "Nie udało się usunąć relacji.",
-  "Для всіх": "Dla wszystkich",
-  "Лише для себе": "Tylko dla mnie",
-  "Змінити мініатюру": "Zmień miniaturę",
-  "Вибрати": "Wybierz"
+  "Не вдалося видалити історію.": "Nie udało się usunąć relacji."
 }

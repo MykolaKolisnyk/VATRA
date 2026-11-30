@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return {promise,resolve};};
-const notices=await readFile("assets/js/notifications/notifications.js","utf8");
+const notices=await readFile("assets/js/notifications.js","utf8");
 {
  const pending=deferred(),calls=[],run={},list={children:[],replaceChildren(){this.children=[];},setAttribute(){},append(row){this.children.push(row);}},empty={},more={};
  const a=notices.indexOf("async function pageLoad(append=false){"),b=notices.indexOf("function pageUI(){",a);
@@ -59,8 +59,8 @@ console.log("VATRA notification panel: coalesced layout work and no hidden-panel
 console.log("VATRA notification previews: single-flight, reuse and stale viewer rejection passed.");
 
 {
- const profile=await readFile("assets/js/profile/profile.js","utf8");
- const feed=await readFile("assets/js/feed/feed.js","utf8");
+ const profile=await readFile("assets/js/profile.js","utf8");
+ const feed=await readFile("assets/js/feed.js","utf8");
  const start=profile.indexOf("  const settings=[\n"),end=profile.indexOf("  if(morePanel&&removeFriend)",start);
  assert.ok(start>=0&&end>start);
  const make=()=>({label:{},events:{},attrs:{},querySelector(){return this.label;},addEventListener(k,cb){this.events[k]=cb;},setAttribute(k,v){this.attrs[k]=v;}});
@@ -89,7 +89,7 @@ console.log("VATRA notification previews: single-flight, reuse and stale viewer 
  assert.equal(route.href({kind:"post_like",target_kind:"person",target_id:post}),route.root+"id2?post="+post);
  assert.equal(route.href({kind:"post_reply",target_id:id,context_id:"invalid",event_key:"post_reply:1:"+id}),null);
  assert.equal(route.href({kind:"comment_like",target_kind:"post_comment",target_id:id}),null);
- const albums=await readFile("assets/js/albums/photo-albums.js","utf8");
+ const albums=await readFile("assets/js/photo-albums.js","utf8");
  assert.ok(albums.includes('.eq("photo_id",photo.id).eq("id",linked).maybeSingle()'));
  assert.ok(profile.includes('if(exact)query=query.eq("id",requestedStory)'));
 }

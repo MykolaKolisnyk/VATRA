@@ -1301,6 +1301,7 @@
         "verification_rules_review": {"text":{"0":"Il rispetto dei requisiti permette di presentare domanda ma non garantisce l’approvazione. L’amministrazione può respingerla se le informazioni non bastano a confermare l’autenticità o il profilo viola le regole di VATRA. Consulta la decisione in Modifica profilo. Non è possibile presentare una nuova domanda durante la valutazione. Dopo un rifiuto puoi riprovare dopo 7 giorni."}},
         "verification_rules_revocation": {"text":{"0":"L’amministrazione può revocare la verifica, in particolare per informazioni false, furto d’identità o violazioni delle regole di VATRA. Dopo la revoca il proprietario può presentare una nuova domanda se soddisfa i requisiti."}},
         "verification_rules_link": {"text":{"0":"Regole di verifica"}},
+        "verification_rules_link_mobile": {"text":{"0":"Regole di verifica"}},
         "n1": {
           "text": {
             "0": "Vai al contenuto"
@@ -4213,8 +4214,7 @@
   "Адреса може перенаправити на інший сайт.": "L’indirizzo potrebbe reindirizzare a un altro sito.",
   "Посилання може завантажити виконуваний файл.": "Il link potrebbe scaricare un file eseguibile.",
   "Додати до чорного списку": "Aggiungi alla lista degli utenti bloccati",
-  "Посилання на профіль або VATRA ID": "Link al profilo o ID VATRA"
-,
+  "Посилання на профіль або VATRA ID": "Link al profilo o ID VATRA",
   "Комп’ютер": "Computer",
   "Мобільний пристрій": "Dispositivo mobile",
   "Планшет": "Tablet",
@@ -4311,14 +4311,16 @@
   "Довільне": "Libero",
   "Автопокращення": "Miglioramento automatico",
   "Автоматична корекція освітлення, контрасту та кольору.": "Regolazione automatica di luminosità, contrasto e colore.",
+  "Для всіх": "Per tutti",
+  "Лише для себе": "Solo per me",
+  "Змінити мініатюру": "Modifica miniatura",
+  "Вибрати": "Seleziona",
+  "Чому ви скаржитеся на цей альбом?": "Perché segnali questo album?",
+  "Альбом": "Album",
   "Додати історію": "Aggiungi storia",
   "Видалити історію": "Elimina storia",
   "Максимум 6 історій за раз.": "Fino a 6 storie alla volta.",
   "Опублікувати повторно": "Pubblica di nuovo",
   "Історію опубліковано.": "Storia pubblicata.",
-  "Не вдалося видалити історію.": "Impossibile eliminare la storia.",
-  "Для всіх": "Per tutti",
-  "Лише для себе": "Solo per me",
-  "Змінити мініатюру": "Modifica miniatura",
-  "Вибрати": "Seleziona"
+  "Не вдалося видалити історію.": "Impossibile eliminare la storia."
 }

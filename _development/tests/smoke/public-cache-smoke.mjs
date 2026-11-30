@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 
-const source=await readFile("assets/js/shared/public-name-cache.js","utf8");
+const source=await readFile("assets/js/public-name-cache.js","utf8");
 let now=Date.parse("2026-11-14T09:00:00Z");
 class TestDate extends Date {static now(){return now;}}
 function build(edgeEnabled=false){
@@ -159,7 +159,7 @@ function userClient(author){
 {
  const {readFileSync}=await import("node:fs");
  const edge=readFileSync("_development/supabase/functions/public-profile-names/index.ts","utf8");
- const verified=readFileSync("assets/js/shared/verified.js","utf8");
+ const verified=readFileSync("assets/js/verified.js","utf8");
  assert.ok(edge.includes('const PREFIX = "vatra:public:profile-name:"')&&
   edge.includes('client.from("verified_accounts")')&&
   edge.includes('typeof row.verified === "boolean"'));
@@ -236,7 +236,7 @@ console.log("VATRA names: one tab cache write per batch group and mutation-safe 
  assert.ok(a.calls.every(batch=>batch.length<=48));
 }
 {
- const code=await readFile("assets/js/shared/verified.js","utf8");
+ const code=await readFile("assets/js/verified.js","utf8");
  const begin=code.indexOf(" const states="),end=code.indexOf(" let active=",begin);
  const scope={window:{},queueMicrotask,Date,Map,Set,WeakMap,Promise};
  runInNewContext(code.slice(begin,end)+"\nglobalThis.lookup=lookup;",scope);
