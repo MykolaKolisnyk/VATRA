@@ -15,6 +15,9 @@ const t=(uk,english)=>{
 
 const format=(uk,english,values)=>t(uk,english).replace(/\{(name|count|page|id)\}/g,
  (_,key)=>String(values[key]??""));
+const officialKind=k=>k==="vatra_announcement"||k==="vatra_verified";
+const officialTitle=r=>r.kind==="vatra_verified"?t("VATRA верифікувала Ваш профіль","VATRA has verified your profile"):String(r.official_title||"VATRA");
+const officialBody=r=>r.kind==="vatra_verified"?t("Вітаємо! Ваш профіль отримав позначку верифікації.","Congratulations! Your profile has received a verification badge."):String(r.official_body||"");
 const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id??""));
 const make=(tag,cls,text)=>{
  const el=document.createElement(tag);
@@ -224,7 +227,7 @@ async function fetchRows({page,size,filter="all",sort="new"}){
  const run=notificationRun;
  if(!run)return {rows:[],hasNext:false};
  let query=run.client.from("member_notifications").select(
-  "id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at")
+  "id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at,official_title,official_body")
   .eq("recipient_vatra_id",run.id);
  query=applyDisplayFilter(query,run.id);
  if(filter==="unread")query=query.is("read_at",null);
@@ -482,7 +485,25 @@ async function friendActions(record,actions,onChange){
   reject.addEventListener("click",()=>void decide(false));
  }catch(_){}
 }
+function createOfficialRow(record,index,onChange){
+ const article=make("article","vatra-notification-row ui-vatra-notification-row-"+index);
+ if(!record.read_at)article.classList.add("is-unread");
+ const mark=make("span","vatra-notification-unread ui-vatra-notification-unread-"+index);mark.setAttribute("aria-hidden","true");
+ const stack=make("div","vatra-notification-avatar-stack ui-vatra-notification-avatar-stack-"+index);
+ const avatar=make("span","vatra-notification-avatar ui-vatra-notification-avatar-"+index+" has-photo");
+ avatar.style.backgroundImage="url("+JSON.stringify(new URL("assets/logo/logo_app-icon.webp",root).href)+")";avatar.setAttribute("role","img");avatar.setAttribute("aria-label","VATRA");stack.append(avatar);
+ const body=make("div","vatra-notification-content ui-vatra-notification-content-"+index);
+ const sender=make("strong","vatra-notification-link vatra-notification-link-"+index,"VATRA");
+ const title=make("strong","vatra-notice-preview-text-001",officialTitle(record));
+ const copy=make("div","vatra-notice-preview-001"),message=make("span","vatra-notice-preview-text-001",officialBody(record));message.style.whiteSpace="pre-wrap";message.style.overflowWrap="anywhere";copy.append(message);
+ const timestamp=make("time","vatra-notification-time vatra-notification-time-"+index,timeValue(record.created_at));timestamp.dateTime=record.created_at;body.append(sender,title,copy,timestamp);
+ const actions=make("div","vatra-notification-actions ui-vatra-notification-actions-"+index);
+ if(!record.read_at){const read=make("button","vatra-notification-delete vatra-notification-read-"+index);read.type="button";read.setAttribute("aria-label",t("Позначити як прочитане","Mark as read"));read.append(icon("official-read-"+index,"M5 12l4 4L19 6"));read.addEventListener("click",async()=>{read.disabled=true;if(await markRead(record.id)){await onChange()}else read.disabled=false});actions.append(read);}
+ const del=make("button","vatra-notification-delete vatra-notification-delete-"+index);del.type="button";del.setAttribute("aria-label",t("Видалити сповіщення","Delete notification"));del.append(icon("official-delete-"+index,"M5 5l14 14M19 5 5 19"));del.addEventListener("click",async()=>{del.disabled=true;try{await remove(record.id);await onChange()}catch(_){del.disabled=false}});actions.append(del);
+ article.append(mark,stack,body,actions);return article;
+}
 function createRow(record,name,index,onChange,photoUrl,accountState=null,form=null){
+ if(officialKind(record.kind))return createOfficialRow(record,index,onChange);
  const article=make("article","vatra-notification-row ui-vatra-notification-row-"+index);
  if(!record.read_at)article.classList.add("is-unread");
  const mark=make("span","vatra-notification-unread ui-vatra-notification-unread-"+index);
@@ -833,7 +854,8 @@ function incomingToast(row){
  const kind=String(row.kind||"");
  const sender=String(row.actor_vatra_id||"");
  const href=/^[1-9]\d*$/.test(sender)?"id"+sender:"notifications";
- if(kind==="friend_request")window.VATRA_TOAST.show(t("Нова заявка у друзі","You have a new friend request"),"friends",{href,actionLabel:t("Переглянути","View")});
+ if(officialKind(kind))window.VATRA_TOAST.show(officialTitle(row),"info",{href:"notifications",actionLabel:t("Переглянути","View")});
+ else if(kind==="friend_request")window.VATRA_TOAST.show(t("Нова заявка у друзі","You have a new friend request"),"friends",{href,actionLabel:t("Переглянути","View")});
  else if(kind==="friend_accepted")window.VATRA_TOAST.show(t("Вашу заявку в друзі прийнято","Your friend request was accepted"),"friends",{href,actionLabel:t("Переглянути","View")});
  else if(kind==="gift"||kind==="profile_gift")window.VATRA_TOAST.show(t("Ви отримали подарунок!","You've received a gift!"),"gift",{href:"gifts",actionLabel:t("Переглянути","View")});
  else if(kind==="friend_declined")window.VATRA_TOAST.show(t("Вашу заявку в друзі відхилено","Your friend request was declined"),"friends",{href,actionLabel:t("Переглянути","View")});
