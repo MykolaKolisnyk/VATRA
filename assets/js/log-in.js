@@ -61,7 +61,7 @@ async function showLoginRestriction(error,email,password,form){
  };
  const panel=window.VATRA_SERVICE_NOTICE?.show("blocked",{locked:true,support:false,
   description:tr("Доступ до Вашого акаунта обмежено адміністрацією VATRA.","VATRA administration has restricted access to your account."),
-  actionLabel:tr("Повернутися до входу","Return to sign in"),onAction:()=>{if(panel?.open)panel.close();}});
+  actionLabel:tr("Вийти","Sign out"),onAction:()=>{if(panel?.open)panel.close();}});
  if(!panel){void request("revoke").catch(()=>{});token="";return true;}
  const box=make("section","ui-vatra-login-restriction-001"),actions=panel.querySelector(".ui-vatra-service-notice-actions-001");
  const details=make("div","ui-vatra-login-restriction-details-001");
@@ -75,20 +75,20 @@ async function showLoginRestriction(error,email,password,form){
  row(tr("Причина","Reason"),notice.reason);row(tr("Опис порушення","Description"),notice.description);
  row(tr("Дата блокування","Blocked on"),date(notice.blocked_at));
  row(tr("Термін блокування","Duration"),permanent?tr("Назавжди","Permanently"):duration);
- let countdown=null;
- if(!permanent){row(tr("Дата розблокування","Blocked until"),date(notice.blocked_until));const remaining=row(tr("Залишилося","Remaining"),"");const update=()=>{remaining.textContent=durationText(Math.max(0,Math.ceil((Date.parse(notice.blocked_until)-Date.now())/60000)))};update();countdown=setInterval(update,60000);}
+ if(!permanent)row(tr("Дата розблокування","Blocked until"),date(notice.blocked_until));
+ let appealView=null;
  const appeal=make("button","vatra-service-notice-action-001",tr("Оскаржити блокування","Appeal restriction"));appeal.type="button";
  appeal.addEventListener("click",()=>{
   if(!token||!window.VATRA_RESTRICTION_APPEAL?.mount)return;
   details.hidden=true;host.hidden=false;
-  window.VATRA_RESTRICTION_APPEAL.mount(host,{read:()=>request("read"),submit:({statement})=>request("submit",statement),attachments:false},{onBack:()=>{host.hidden=true;details.hidden=false}});
+  appealView=window.VATRA_RESTRICTION_APPEAL.mount(host,{read:()=>request("read"),submit:({statement})=>request("submit",statement),attachments:false},{onBack:()=>{appealView=null;host.hidden=true;details.hidden=false}});
  });
  details.append(appeal);box.append(details,host);
  if(actions)panel.insertBefore(box,actions);else panel.append(box);
- const expiry=setTimeout(()=>{if(panel.open)panel.close();feedback(tr("Термін доступу до оскарження минув. Увійдіть ще раз.","Appeal access expired. Sign in again."),"error");},600000);
- const dispose=()=>{clearTimeout(expiry);if(countdown!==null)clearInterval(countdown);if(token){void request("revoke").catch(()=>{});token="";}host.replaceChildren();details.replaceChildren();};
+ const onPageHide=()=>{dispose();if(panel.open)panel.close();};
+ const dispose=()=>{window.removeEventListener("pagehide",onPageHide);if(token){void request("revoke").catch(()=>{});token="";}appealView?.destroy();appealView=null;host.replaceChildren();details.replaceChildren();};
  panel.addEventListener("close",dispose,{once:true});
- window.addEventListener("pagehide",()=>{dispose();if(panel.open)panel.close();},{once:true});
+ window.addEventListener("pagehide",onPageHide,{once:true});
  return true;
 }
 function wireSavedAccountTooltip(button){

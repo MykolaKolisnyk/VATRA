@@ -9,7 +9,7 @@ create table admin_private.restriction_password_attempts (
 create table admin_private.restriction_capabilities (
  user_id uuid primary key references auth.users(id) on delete cascade,
  token_digest bytea not null unique, password_version bytea not null,
- blocked_at timestamptz not null,blocked_until timestamptz not null,expires_at timestamptz not null
+ blocked_at timestamptz not null,blocked_until timestamptz not null,issued_at timestamptz not null
 );
 alter table admin_private.restriction_password_budget enable row level security;
 alter table admin_private.restriction_password_attempts enable row level security;
@@ -47,11 +47,11 @@ begin
  if not found then return jsonb_build_object('ok',false);end if;
  if extensions.crypt(p_password,r.encrypted_password) is distinct from r.encrypted_password then return jsonb_build_object('ok',false);end if;
  token:=encode(extensions.gen_random_bytes(32),'hex');
- insert into admin_private.restriction_capabilities(user_id,token_digest,password_version,blocked_at,blocked_until,expires_at)
- values(r.id,extensions.digest(token,'sha256'),extensions.digest(r.encrypted_password,'sha256'),r.blocked_at,r.blocked_until,current_time_at+interval '10 minutes')
- on conflict(user_id) do update set token_digest=excluded.token_digest,password_version=excluded.password_version,blocked_at=excluded.blocked_at,blocked_until=excluded.blocked_until,expires_at=excluded.expires_at;
+ insert into admin_private.restriction_capabilities(user_id,token_digest,password_version,blocked_at,blocked_until,issued_at)
+ values(r.id,extensions.digest(token,'sha256'),extensions.digest(r.encrypted_password,'sha256'),r.blocked_at,r.blocked_until,current_time_at)
+ on conflict(user_id) do update set token_digest=excluded.token_digest,password_version=excluded.password_version,blocked_at=excluded.blocked_at,blocked_until=excluded.blocked_until,issued_at=excluded.issued_at;
  delete from admin_private.restriction_password_attempts where user_id=r.id;
- return jsonb_build_object('ok',true,'token',token,'expires_in',600,'notice',jsonb_build_object('reason',r.reason,'description',r.description,'blocked_at',r.blocked_at,'blocked_until',r.blocked_until));
+ return jsonb_build_object('ok',true,'token',token,'notice',jsonb_build_object('reason',r.reason,'description',r.description,'blocked_at',r.blocked_at,'blocked_until',r.blocked_until));
 end;
 $fn$;
 revoke all on function admin_private.restriction_password_proof(text,text) from public,anon,authenticated;
@@ -69,13 +69,13 @@ begin
  select c.user_id,c.blocked_at into r from admin_private.restriction_capabilities c
  join auth.users u on u.id=c.user_id join public.accounts a on a.user_id=u.id
  join public.account_states s on s.vatra_id=a.vatra_id join admin_private.account_restrictions b on b.vatra_id=a.vatra_id
- where c.token_digest=extensions.digest(p_token,'sha256') and c.expires_at>clock_timestamp()
+ where c.token_digest=extensions.digest(p_token,'sha256')
  and c.password_version=extensions.digest(u.encrypted_password,'sha256')
  and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_sso_user,false) and not coalesce(u.is_anonymous,false)
  and not exists(select 1 from auth.mfa_factors m where m.user_id=u.id and m.status::text='verified')
  and s.state='blocked' and b.blocked_at=c.blocked_at and b.blocked_until=c.blocked_until and b.blocked_until>clock_timestamp()
  and s.blocked_until=b.blocked_until and u.banned_until=b.blocked_until
- for share of c,u,a,s,b;
+ for update of c for share of u,a,s,b;
  if not found then return jsonb_build_object('ok',false);end if;
  if p_revoke then delete from admin_private.restriction_capabilities where user_id=r.user_id;return jsonb_build_object('ok',true);end if;
  return admin_private.restriction_appeal_owner(r.user_id,r.blocked_at,p_statement);
