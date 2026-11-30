@@ -12,7 +12,9 @@
   }catch(_){}finally{busy=false;}
  }
  void check();
- setInterval(()=>{if(document.visibilityState==="visible")void check();},30000);
+ setInterval(()=>{if(document.visibilityState==="visible")void check();},15000);
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void check();});
  window.addEventListener("online",()=>void check());
+ window.addEventListener("storage",event=>{if(event.key==="vatra-maintenance-refresh")void check();});
+ window.addEventListener("focus",()=>void check());
 })();
