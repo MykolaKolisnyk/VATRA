@@ -96,8 +96,8 @@ async function states(client,ids){
   if(!entry||entry.expires<=Date.now())continue;
   const row=entry.record;
   if(row?.state==="deleted")result.set(id,"deleted");
-  else if(row?.state==="blocked"&&row.blocked_until&&
-   Date.parse(row.blocked_until)>Date.now())result.set(id,"blocked");
+  else if(row?.state==="blocked"&&(!row.blocked_until||
+   Date.parse(row.blocked_until)>Date.now()))result.set(id,"blocked");
  }
  return result;
 }

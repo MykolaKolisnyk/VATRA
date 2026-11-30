@@ -131,6 +131,11 @@ function person(item,index){
   state==="blocked"?t("Акаунт заблоковано","Account blocked"):
   names.get(id)||t("Користувач VATRA","VATRA user");
  const article=make("article","vatra-friends-person ui-vatra-friends-person-"+index);
+ if(state==="blocked"){
+  const avatar=make("span","vatra-friends-portrait vatra-friends-portrait-"+index);
+  avatar.setAttribute("role","img");avatar.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));
+  window.VATRA_AVATAR?.fallback(avatar,"blocked");article.append(avatar);return article;
+ }
  const avatar=make("a","vatra-friends-portrait vatra-friends-portrait-"+index);
  avatar.href=new URL("id"+id,root).href;avatar.setAttribute("aria-label",name);
  window.VATRA_AVATAR?.fallback(avatar,state||"default");
@@ -192,6 +197,7 @@ function render(){
  list.replaceChildren();empty.hidden=true;list.setAttribute("aria-busy","true");
  const visible=rows.filter(item=>current==="online"?stateFor(item)==="accepted"&&online(counterpart(item)):stateFor(item)===current).filter(item=>{
   const id=counterpart(item),name=names.get(id)||"";
+  if(accountStates.get(id)==="blocked")return !search;
   return !search||id.includes(search)||name.toLocaleLowerCase().includes(search);
  });
  for(const item of visible)list.append(person(item,list.children.length+1));

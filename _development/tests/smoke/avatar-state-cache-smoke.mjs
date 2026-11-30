@@ -88,3 +88,8 @@ console.log("VATRA account-state cache: batch dedupe, negative TTL, expiry, bloc
  const results=await Promise.all(Array.from({length:4},(_,i)=>states(client,Array.from({length:100},(_,j)=>String(i*100+j+1)))));
  assert.ok(results.every(result=>result.size===100),"Cache pressure must not discard account state results needed by concurrent callers");
 }
+
+{
+ const client={from:()=>({select:()=>({in:async()=>({data:[{vatra_id:42,state:"blocked",blocked_until:null}],error:null})})})};
+ assert.equal((await states(client,["42"])).get("42"),"blocked","Indefinite block must retain its blocked avatar");
+}
