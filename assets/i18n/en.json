@@ -1250,6 +1250,7 @@
         "verification_rules_review": {"text":{"0":"Meeting the requirements allows you to apply but does not guarantee approval. Administrators may decline an application if the information is insufficient to establish authenticity or the profile violates VATRA rules. Check the decision in Edit profile. You cannot submit another application while one is pending. After rejection, you can apply again after 7 days."}},
         "verification_rules_revocation": {"text":{"0":"Administrators may revoke verification, including for false information, impersonation or breaches of VATRA rules. After revocation the owner may apply again if the requirements are met."}},
         "verification_rules_link": {"text":{"0":"Verification rules"}},
+        "verification_rules_link_mobile": {"text":{"0":"Verification rules"}},
         "n1": {
           "text": {
             "0": "Skip to content"

@@ -1301,6 +1301,7 @@
         "verification_rules_review": {"text":{"0":"Le respect des conditions permet de déposer une demande sans garantir son acceptation. L’administration peut la refuser si les informations ne suffisent pas à établir l’authenticité ou si le profil enfreint les règles de VATRA. Consultez la décision dans la modification du profil. Une nouvelle demande est impossible pendant l’examen. Après un refus, vous pouvez réessayer au bout de 7 jours."}},
         "verification_rules_revocation": {"text":{"0":"L’administration peut retirer la vérification, notamment en cas de fausses informations, d’usurpation d’identité ou de violation des règles de VATRA. Après un retrait, le propriétaire peut déposer une nouvelle demande s’il remplit les conditions."}},
         "verification_rules_link": {"text":{"0":"Règles de vérification"}},
+        "verification_rules_link_mobile": {"text":{"0":"Règles de vérification"}},
         "n1": {
           "text": {
             "0": "Aller au contenu"

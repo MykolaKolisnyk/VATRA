@@ -1301,6 +1301,7 @@
         "verification_rules_review": {"text":{"0":"Spełnienie warunków umożliwia złożenie wniosku, ale nie gwarantuje akceptacji. Administratorzy mogą odrzucić wniosek, jeżeli informacje nie wystarczają do potwierdzenia autentyczności lub profil narusza zasady VATRA. Decyzję można sprawdzić w edycji profilu. Nie można złożyć kolejnego wniosku w trakcie rozpatrywania. Po odrzuceniu można ponowić wniosek po 7 dniach."}},
         "verification_rules_revocation": {"text":{"0":"Administratorzy mogą cofnąć weryfikację, w szczególności w przypadku fałszywych danych, podszywania się pod inną osobę lub naruszenia zasad VATRA. Po cofnięciu właściciel może ponownie złożyć wniosek, jeśli spełnia warunki."}},
         "verification_rules_link": {"text":{"0":"Zasady weryfikacji"}},
+        "verification_rules_link_mobile": {"text":{"0":"Zasady weryfikacji"}},
         "n1": {
           "text": {
             "0": "Przejdź do treści"

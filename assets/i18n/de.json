@@ -1301,6 +1301,7 @@
         "verification_rules_review": {"text":{"0":"Die Erfüllung der Voraussetzungen ermöglicht einen Antrag, garantiert aber keine Genehmigung. Die Administration kann den Antrag ablehnen, wenn die Angaben zur Bestätigung der Echtheit nicht ausreichen oder das Profil gegen die VATRA-Regeln verstößt. Die Entscheidung ist unter Profil bearbeiten einsehbar. Solange ein Antrag geprüft wird, ist kein weiterer möglich. Nach einer Ablehnung ist ein neuer Antrag nach 7 Tagen möglich."}},
         "verification_rules_revocation": {"text":{"0":"Die Administration kann die Verifizierung widerrufen, insbesondere bei falschen Angaben, Identitätsmissbrauch oder Verstößen gegen die VATRA-Regeln. Nach einem Widerruf kann der Inhaber bei Erfüllung der Voraussetzungen erneut einen Antrag stellen."}},
         "verification_rules_link": {"text":{"0":"Verifizierungsregeln"}},
+        "verification_rules_link_mobile": {"text":{"0":"Verifizierungsregeln"}},
         "n1": {
           "text": {
             "0": "Zum Inhalt springen"

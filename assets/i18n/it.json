@@ -1301,6 +1301,7 @@
         "verification_rules_review": {"text":{"0":"Il rispetto dei requisiti permette di presentare domanda ma non garantisce l’approvazione. L’amministrazione può respingerla se le informazioni non bastano a confermare l’autenticità o il profilo viola le regole di VATRA. Consulta la decisione in Modifica profilo. Non è possibile presentare una nuova domanda durante la valutazione. Dopo un rifiuto puoi riprovare dopo 7 giorni."}},
         "verification_rules_revocation": {"text":{"0":"L’amministrazione può revocare la verifica, in particolare per informazioni false, furto d’identità o violazioni delle regole di VATRA. Dopo la revoca il proprietario può presentare una nuova domanda se soddisfa i requisiti."}},
         "verification_rules_link": {"text":{"0":"Regole di verifica"}},
+        "verification_rules_link_mobile": {"text":{"0":"Regole di verifica"}},
         "n1": {
           "text": {
             "0": "Vai al contenuto"
