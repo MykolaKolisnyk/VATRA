@@ -2093,9 +2093,7 @@ function setupProfileBlocks(client,ownId,targetId,isMine,blockAccess){
  if(!button||isMine||!validId(ownId)||!validId(targetId))return;
  if(moreMenu)moreMenu.hidden=false;
  const rawFirst=String(q("#profile-heading")?.textContent||"").trim().split(/\s+/)[0].slice(0,60);
- const accusative=name=>/[аА]$/.test(name)?name.slice(0,-1)+(name.endsWith("А")?"У":"у"):
-  /[яЯ]$/.test(name)?name.slice(0,-1)+(name.endsWith("Я")?"Ю":"ю"):name;
- const firstName=rawFirst&&!/^[\d·]+$/.test(rawFirst)?accusative(rawFirst):"";
+ const firstName=window.VATRA_LANGUAGE?.personLabel?.(rawFirst,"accusative")||"";
  button.hidden=false;
  let blocked=!!blockAccess?.blockedByMe,busy=false;
  const paint=()=>{
@@ -3271,8 +3269,9 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   mediaDialog.dataset.kind=current?"avatar":"avatar-history";
   interaction.hidden=false;activityTicket++;
   const displayName=String(q("#profile-heading").textContent||"").trim();
-  const photoTitle=isMine?t("Фото профілю","Profile photo"):
-   t("Фото профілю ","Profile photo of ")+displayName.split(/\s+/)[0];
+  const photoOwner=window.VATRA_LANGUAGE?.personLabel?.(displayName,"genitive")||"";
+  const photoTitle=isMine||!photoOwner?t("Фотографія профілю","Profile photo"):
+   (window.VATRA_LANGUAGE?.locale==="en"?t("Фото профілю ","Profile photo of "):t("Фотографія профілю","Profile photo")+" ")+photoOwner;
   mediaHeading.textContent=photoTitle;mediaHeading.hidden=true;
   mediaDialog.setAttribute("aria-label",photoTitle);
   photoCanvas.style.removeProperty("width");photoCanvas.style.removeProperty("height");
