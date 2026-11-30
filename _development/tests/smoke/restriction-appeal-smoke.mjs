@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
+const window={};runInNewContext(readFileSync("assets/js/restriction-appeal.js","utf8"),{window});
+const a=window.VATRA_RESTRICTION_APPEAL;
+assert.equal(a.validStatement(" ".repeat(20)),false);
+assert.equal(a.validStatement("а".repeat(20)),true);
+assert.equal(a.validStatement("а".repeat(3001)),false);
+assert.equal(a.validStatement("😀".repeat(3000)),true);
+assert.equal(a.validFiles([{type:"image/png",size:1024}]),true);
+assert.equal(a.validFiles([{type:"image/svg+xml",size:1024}]),false);
+assert.equal(a.validFiles([{type:"image/png",size:6*1024*1024}]),false);
+assert.equal(a.validFiles(Array.from({length:4},()=>({type:"image/png",size:1}))),false);
+assert.equal(a.normalizeTicket({id:"1",status:"pending",statement:"test"}).id,"1");
+assert.equal(a.normalizeTicket({id:"1",status:"unknown",statement:"test"}),null);
+assert.throws(()=>a.mount({},{}),/Verified restriction gateway/);
+console.log("VATRA restriction appeal validation and fail-closed gateway contract passed");

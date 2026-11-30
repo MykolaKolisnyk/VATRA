@@ -1,0 +1,15 @@
+/* Restricted account appeal only; separate from general VATRA support. */
+.ui-vatra-restriction-appeal-001{width:min(100%,520px);min-width:0;display:grid;gap:14px;text-align:left;color:var(--ink,CanvasText);color-scheme:light dark}
+.vatra-restriction-appeal-heading-001{font-size:22px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+.ui-vatra-restriction-appeal-body-001,.ui-vatra-restriction-appeal-form-001{display:grid;gap:12px;min-width:0}
+.vatra-restriction-appeal-description-001,.vatra-restriction-appeal-status-001,.vatra-restriction-appeal-filenames-001{font-size:14px;line-height:1.5;color:var(--soft,CanvasText);margin:0;overflow-wrap:anywhere}
+.vatra-restriction-appeal-status-001:empty,.vatra-restriction-appeal-filenames-001:empty{display:none}
+.vatra-restriction-appeal-label-001{font-size:14px;font-weight:650;margin:0}
+.vatra-restriction-appeal-input-001{box-sizing:border-box;width:100%;resize:vertical;min-height:130px;padding:12px;border:1px solid var(--line,GrayText);border-radius:10px;background:Canvas;color:CanvasText;font:inherit;line-height:1.5}
+.vatra-restriction-appeal-file-001{max-width:100%;font:inherit;color:inherit}
+.vatra-restriction-appeal-attachment-001,.vatra-restriction-appeal-back-001{font:inherit;color:var(--blue,#2861d8);font-weight:650}
+.vatra-restriction-appeal-back-001{background:none;border:0;cursor:pointer;justify-self:center;padding:8px}
+.vatra-restriction-appeal-state-001{font-size:18px;margin:0}
+.vatra-restriction-appeal-statement-001,.vatra-restriction-appeal-response-001{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:14px;line-height:1.55}
+.ui-vatra-restriction-appeal-001 :is(button,input,textarea):focus-visible{outline:3px solid #9dbbf9;outline-offset:3px}
+@media(max-width:480px){.vatra-restriction-appeal-heading-001{font-size:19px}.ui-vatra-restriction-appeal-001{gap:12px}}
