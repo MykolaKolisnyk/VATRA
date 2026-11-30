@@ -1531,6 +1531,7 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
      const dialog=q("#profile-story-viewer");
      const text=q("#profile-story-viewer-text");
      q("#profile-story-viewer-heading").textContent=dateText(item.created_at);
+     window.VATRA_STORY_PROGRESS?.decorate(dialog,{name:q("#profile-heading").textContent,story:item,date:dateText(item.created_at)});
      window.VATRA_STORY_PROGRESS?.stop(dialog);window.VATRA_STORY_VIEWS?.stop(dialog);window.VATRA_STORY_REACTIONS?.stop(dialog);
      const storyMenu=q("#profile-story-viewer-menu");
      storyMenu.open=false;storyMenu.hidden=true;q("#profile-story-viewer-delete").hidden=true;
@@ -3400,6 +3401,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   closeAvatarMenu();
   storyDialog.showModal();
   const viewedStory=activeStory;
+  window.VATRA_STORY_PROGRESS?.decorate(storyDialog,{name:q("#profile-heading").textContent,story:viewedStory,date:viewedStory.created_at?dateText(viewedStory.created_at):"",avatar:element=>setImage(element,photoURLs.avatar)});
   void window.VATRA_POST_MEDIA?.renderStory(client,
    {...viewedStory,author_vatra_id:targetId},storyMedia);
   window.VATRA_STORY_VIEWS?.start(storyDialog,client,{...viewedStory,author_vatra_id:targetId},ownId);
@@ -3430,7 +3432,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
     await window.VATRA_POST_MEDIA?.remove(client,removingStory);
    }catch(_){}
    activeStory=null;
-   const next=await client.from("stories").select("id,body,theme,expires_at,media_kind,media_path")
+   const next=await client.from("stories").select("id,body,theme,created_at,expires_at,media_kind,media_path,visibility")
     .eq("author_vatra_id",ownId).gt("expires_at",new Date().toISOString())
     .order("created_at",{ascending:false}).limit(1);
    if(!next.error&&next.data?.[0])activeStory=next.data[0];
@@ -3547,7 +3549,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
  if(!locked)try{
   const requestedStory=new URLSearchParams(location.search).get("story");
   const exact=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestedStory||"");
-  let query=client.from("stories").select("id,body,theme,expires_at,media_kind,media_path")
+  let query=client.from("stories").select("id,body,theme,created_at,expires_at,media_kind,media_path,visibility")
    .eq("author_vatra_id",targetId).gt("expires_at",new Date().toISOString());
   if(exact)query=query.eq("id",requestedStory);
   const {data,error}=await query.order("created_at",{ascending:false}).limit(1);
