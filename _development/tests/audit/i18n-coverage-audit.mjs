@@ -202,7 +202,7 @@ for(const key of postEngagementKeys){
  assert.ok(postInteractionsRuntime.includes(key)&&typeof en[key]==="string"&&en[key].trim(),
   "Missing English post engagement string: "+key);
 }
-const communityRuntime=(await Promise.all(["community-core","communities","club"].map(name=>readFile("assets/js/communities/"+name+".js","utf8")))).join("\n");
+const communityRuntime=(await Promise.all(["community-core","communities","club"].map(name=>readFile("assets/js/"+name+".js","utf8")))).join("\n");
 const communityPages=[
  await readFile("communities.html","utf8"),
  await readFile("club.html","utf8")
