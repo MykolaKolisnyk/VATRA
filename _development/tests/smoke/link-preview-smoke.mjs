@@ -43,7 +43,15 @@ await tick();assert.equal(canonicalRequests.length,1,"Keep the active canonical 
 assert.equal(canonicalRequests[0].signal.aborted,false);
 canonicalRequests[0].resolve({requestUrl:canonicalRequests[0].url,title:"Shared metadata"});
 await tick();assert.equal(canonicalEvents.at(-1).preview.url,"https://example.com/page?utm_source=three#top");
+canonical.dismiss();
+canonical.update("https://example.com/page?utm_source=four#other");
+await tick();
+assert.equal(canonicalEvents.at(-1).state,"empty","Dismissal survives tracking and fragment edits");
+assert.equal(canonicalRequests.length,1);
+canonical.retry();await tick();assert.equal(canonicalRequests.length,2);
 canonical.dispose();
+for(const url of ["https://example.com/reset-password/secret","https://example.com/%69nvite/secret","https://example.com/auth/session","https://example.com/%2569nvite/secret"])assert.equal(candidate(url,base),null,"Sensitive or ambiguous path: "+url);
+assert.equal(metadata({requestUrl:link.requestUrl,title:"a".repeat(1000000)},link).title.length,200);
 assert.equal(candidate("https://example.com/a"+")".repeat(10000),base),null,"Bound URL before parenthesis processing");
 assert.equal(candidate("https://example.com/a(b)))",base).destination,"https://example.com/a(b)");
 const cacheEvents=[],cacheRequests=[];
