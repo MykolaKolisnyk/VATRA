@@ -975,7 +975,7 @@
     verificationRow.append(make("span","vatra-profile-editor-verification-label-001",tr("Верифікація","Verification")),verificationStatus,verificationButton);
     identity.append(verificationRow);
     let verificationState=null,verificationBusy=false;
-    const statusLabels={none:tr("Сторінка не верифікована","Profile is not verified"),pending:tr("Заявка на розгляді","Application under review"),verified:tr("Сторінка верифікована","Profile is verified"),rejected:tr("Заявку відхилено","Application declined"),revoked:tr("Верифікацію скасовано","Verification revoked")};
+    const statusLabels={none:tr("Профіль не верифіковано","Profile is not verified"),pending:tr("Заявка на розгляді","Application under review"),verified:tr("Профіль верифіковано","Profile is verified"),rejected:tr("Заявку відхилено","Application declined"),revoked:tr("Верифікацію скасовано","Verification revoked")};
     const canApply=()=>verificationState&&!["pending","verified"].includes(verificationState.status)&&!(verificationState.status==="rejected"&&Date.parse(verificationState.retry_at)>Date.now());
     const paintVerification=()=>{
      verificationStatus.textContent=statusLabels[verificationState.status]||statusLabels.none;
@@ -1016,7 +1016,7 @@
        shape.setAttribute("class","ui-profile-verification-symbol-shape-001");shape.setAttribute("d","M12 0.35L14.511 2.631L17.825 1.911L18.859 5.141L22.089 6.175L21.369 9.489L23.65 12L21.369 14.511L22.089 17.825L18.859 18.859L17.825 22.089L14.511 21.369L12 23.65L9.489 21.369L6.175 22.089L5.141 18.859L1.911 17.825L2.631 14.511L0.35 12L2.631 9.489L1.911 6.175L5.141 5.141L6.175 1.911L9.489 2.631Z");shape.setAttribute("fill","#2478ef");
        check.setAttribute("class","ui-profile-verification-symbol-check-001");check.setAttribute("d","M7.2 12.2l3.1 3.1 6.5-6.5");check.setAttribute("fill","none");check.setAttribute("stroke","white");check.setAttribute("stroke-width","2.35");check.setAttribute("stroke-linecap","round");check.setAttribute("stroke-linejoin","round");mark.append(shape,check);badge.append(mark);body.append(badge);
        heading(tr("Верифікація профілю","Profile verification"));
-       body.append(make("p","vatra-profile-verification-description-001",tr("Верифікація підтверджує справжність сторінки. Подати заявку може лише її власник. Після схвалення поруч з іменем з’явиться позначка верифікації.","Verification confirms the authenticity of a profile. Only its owner may apply. If approved, a verification badge will appear next to the name.")));
+       body.append(make("p","vatra-profile-verification-description-001",tr("Верифікація підтверджує справжність профілю. Подати заявку може лише його власник. Після схвалення поруч з іменем з’явиться позначка верифікації.","Verification confirms the authenticity of a profile. Only its owner may apply. If approved, a verification badge will appear next to the name.")));
        footer.append(button(tr("Далі","Next"),()=>{step=1;render()},true));
       }else if(step===1){
        heading(tr("Переконайтеся, що виконані умови","Check the requirements"));
