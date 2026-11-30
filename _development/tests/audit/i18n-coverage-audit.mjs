@@ -45,6 +45,13 @@ for(const locale of ["pl","de","fr","it","ka","bg"]){
 assert.equal(events({VATRA_LANGUAGE:names},()=>"pl",()=>{}).messageFor("post_like","Anna","unknown"),"Polubienie Twojego posta od Anny");
 assert.equal(events({VATRA_LANGUAGE:names},()=>"pl",()=>{}).messageFor("post_share","Anna","unknown"),"Udostępnienie Twojego posta przez Annę");
 assert.equal(events({VATRA_LANGUAGE:names},()=>"ka",()=>{}).messageFor("member_story","გიორგი","unknown"),"გიორგის ახალი ისტორია");
+const unread=Function("language",eventSource.slice(eventSource.indexOf("const unreadForms="),eventSource.indexOf("const relativeFormatters="))+";return unreadLabel;")(()=>"uk");
+for(const [locale,n,expected] of [
+ ["uk",1,"1 непрочитане сповіщення"],["uk",2,"2 непрочитані сповіщення"],["uk",5,"5 непрочитаних сповіщень"],["uk",21,"21 непрочитане сповіщення"],
+ ["pl",1,"1 nieprzeczytane powiadomienie"],["pl",22,"22 nieprzeczytane powiadomienia"],["pl",12,"12 nieprzeczytanych powiadomień"],
+ ["en",1,"1 unread notification"],["de",2,"2 ungelesene Benachrichtigungen"],["fr",2,"2 notifications non lues"],["it",1,"1 notifica non letta"],["ka",5,"5 წაუკითხავი შეტყობინება"],["bg",2,"2 непрочетени известия"]
+])assert.equal(unread(n,locale),expected);
+
 
 
 const read=async code=>JSON.parse(await readFile("assets/i18n/"+code+".json","utf8"));
@@ -424,7 +431,7 @@ assert.ok(notificationRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")
  notificationRuntime.includes("const feminineEvents={")&&
  notificationRuntime.includes("const neutralEvents={")&&
  notificationRuntime.includes("format(text,en,{name:first})")&&
- notificationRuntime.includes('format("Сповіщення: {count} непрочитаних"')&&
+ notificationRuntime.includes("unreadLabel(n)")&&notificationRuntime.includes("new Intl.PluralRules(code)")&&
  notificationRuntime.includes('format("Користувач VATRA ID {id}"')&&
  notificationRuntime.includes('format("Сторінка {page}"')&&
  notificationRuntime.includes("const timeValue=date=>{")&&
