@@ -99,7 +99,6 @@ body.feed-page :is(.feed-story-view-media,.profile-story-viewer-media,.vatra-fee
 body.feed-page :is(.feed-story-view-media,.profile-story-viewer-media) :is(img,video){display:block;width:100%;height:100%;min-height:0;object-fit:contain}
 body.feed-page .ui-vatra-story-view-stage-001:has(:is(.feed-story-view-media,.profile-story-viewer-media):not([hidden])) :is(.vatra-feed-story-view-body-001,.profile-story-viewer-text){align-self:start;z-index:1;max-height:28%;padding:8px 10px;background:#101827b3;font:550 13px/1.4 Onest,sans-serif}
 
-/* Keep the image as the central card; overlay real author and playback controls. */
 body.feed-page :is(.feed-story-view[open],.profile-story-viewer-content){grid-template-columns:minmax(0,var(--vatra-story-view-width));grid-template-rows:auto auto auto;justify-content:center;gap:6px}
 body.feed-page .profile-story-viewer[open]{grid-template-columns:minmax(0,1fr);justify-content:center}
 body.feed-page .ui-vatra-story-view-stage-001{grid-row:1;grid-column:1}
