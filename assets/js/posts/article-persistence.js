@@ -60,6 +60,13 @@ async function list(client,userId,{limit=30,offset=0}={}){
  const {data,error}=await client.from("article_drafts").select(summaryFields).eq("user_id",userId).order("updated_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+limit-1);
  if(error)throw error;return data||[];
 }
+async function removeDraft(client,userId,draftId,revision){
+ if(!client||typeof userId!=="string"||!uuid.test(userId)||typeof draftId!=="string"||!uuid.test(draftId)||!Number.isSafeInteger(revision)||revision<0)throw Error("article-delete-options");
+ const {data,error}=await client.from("article_drafts").delete().eq("id",draftId).eq("user_id",userId).eq("revision",revision).select("id").maybeSingle();
+ if(error)throw error;
+ if(data?.id!==draftId)throw Error("article-draft-conflict");
+ return true;
+}
 async function loadPublished(client,postId,{signal}={}){
  const m=window.VATRA_ARTICLE_MODEL;
  if(!m||!client||typeof postId!=="string"||!uuid.test(postId))throw Error("article-id");
@@ -79,5 +86,5 @@ async function convertPost(client,{userId,owner,body,visibility,comments_enabled
  try{return await session.saveDraft(window.VATRA_ARTICLE_MODEL.fromPost(body,visibility,comments_enabled));}
  finally{session.dispose();}
 }
-window.VATRA_ARTICLE_PERSISTENCE=Object.freeze({create,list,loadPublished,convertPost});
+window.VATRA_ARTICLE_PERSISTENCE=Object.freeze({create,list,removeDraft,loadPublished,convertPost});
 })();
