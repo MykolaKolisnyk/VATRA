@@ -3113,8 +3113,10 @@ assert.ok(profileBehavior.includes("cachedFriends.slice(0,4)")&&profileBehavior.
 assert.ok(settingsRuntime.includes("VATRA_FORM_SELECT.fillBirthdays(day,month,year)")&&settingsRuntime.includes("VATRA_FORM_SELECT.wireSelects([...dateParts,gender])")&&!settingsRuntime.includes('field(form,"birthdate"'),"VATRA ID must reuse the registration date and gender component");
 
 assert.ok(!/sticker|стікер/i.test(storyEditorRuntime)&&!/sticker/i.test(storyEditorStyles),"Retired sticker tools must not remain in stories");
+assert.ok(storyEditorStyles.includes(".ui-vatra-story-editor-footer-001{")&&!storyEditorStyles.includes(".ui-vatra-story-footer-001{")&&storyEditorRuntime.includes('e("footer","editor-footer")'),"Story editor and viewer must have distinct footer classes");
+assert.equal((storyEditorStyles.match(/\.ui-vatra-story-tools-001\{display:grid;/g)||[]).length,1,"One canonical story tool layout");
 
-assert.ok(storyEditorRuntime.includes('audience.value="friends"')&&storyEditorRuntime.includes('visibility=audience.value==="public"?"public":"friends"')&&storyEditorRuntime.includes("theme:0,visibility,media_kind"),"Story audience is explicit, defaults to friends and persists on insert");
+assert.ok(storyEditorRuntime.includes('audience.value="friends"')&&storyEditorRuntime.includes('visibility=drafts[0].visibility==="public"?"public":"friends"')&&storyEditorRuntime.includes('visibility:audience.value')&&storyEditorRuntime.includes('audience.value=drafts[index].visibility')&&storyEditorRuntime.includes("theme:0,visibility,media_kind"),"Story audience is explicit, defaults to friends and persists on insert");
 
 // Social settings own their media controls; account actions remain in VATRA ID.
 assert.ok(settingsRuntime.includes('document.body.dataset.page==="settings"')&&settingsRuntime.includes('vatra-id#home')&&!settingsRuntime.includes('const accountCard=settingsCard("VATRA ID")'));
