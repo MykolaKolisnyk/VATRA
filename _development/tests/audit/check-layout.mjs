@@ -396,7 +396,7 @@ for(const match of languageSection.matchAll(/\["[a-z]+","[^"]+","[^"]+","([a-z]+
  assert.ok(["ua","gb"].includes(code)||flagSymbols.has(code),
   "Flag SVG missing for "+code);
 }
-assert.ok(lang.includes('const ROOT=new URL("../../../",scriptUrl).pathname;'),
+assert.ok(lang.includes('const ROOT=new URL("../../",scriptUrl).pathname;'),
  "Language assets must resolve from the current site root, not a hard-coded /VATRA/");
 assert.ok(network.includes("projectBase.pathname")&&network.includes('new URL("sw.js",projectBase)')&&
  network.includes('updateViaCache:"none"')&&
