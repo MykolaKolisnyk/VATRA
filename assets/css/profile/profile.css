@@ -2190,18 +2190,18 @@ body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page)
  margin-top:-38px!important;
 }
 body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-identity{
- position:static;align-self:center;min-height:0;padding:0;margin-top:-38px;
+ position:static;align-self:center;min-height:0;padding:0;margin-top:0;transform:translateY(-26px);
 }
 body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-avatar-wrap .profile-avatar:not(.has-photo){
  background-size:contain!important;background-position:center center!important;background-repeat:no-repeat!important;
 }
 @media(max-width:970px){
  body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-avatar-wrap{margin-top:-30px!important}
- body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-identity{margin-top:-30px}
+ body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-identity{transform:translateY(-30px)}
 }
 @media(max-width:600px){
  body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-avatar-wrap{margin-top:-24px!important}
- body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-identity{margin-top:-24px}
+ body.profile-page.feed-page[data-vatra-profile-unavailable]:not(.community-page) .profile-identity{transform:translateY(-28px)}
 }
 
 body.profile-page .profile-edit-workspace{margin:0 auto;padding:18px 0 45px}
