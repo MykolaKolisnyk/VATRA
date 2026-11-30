@@ -36,6 +36,22 @@ async function authenticatePassword(email,password,form){
 }
 
 
+function showLoginRestriction(error){
+ // Auth denies a banned account before issuing a session. Never look up private
+ // restriction details by email or bypass the ban to display them.
+ const code=String(error?.code||"");
+ const message=String(error?.message||"").trim().toLowerCase();
+ if(code!=="user_banned"&&!(code===""&&["user is banned","user is banned."].includes(message)))return false;
+ clearFeedback();
+ const panel=window.VATRA_SERVICE_NOTICE?.show("blocked",{
+  locked:true,support:true,
+  description:translate("Вхід до акаунта заблоковано адміністрацією VATRA. Для уточнення причини, терміну блокування та подання звернення скористайтеся техпідтримкою."),
+  actionLabel:translate("Повернутися до входу"),
+  onAction:()=>{if(panel?.open)panel.close();}
+ });
+ if(!panel)feedback(translate("Акаунт заблоковано. Зверніться до техпідтримки VATRA."),"error");
+ return true;
+}
 function wireSavedAccountTooltip(button){
  if(!button)return;
  const tip=document.createElement("span");
@@ -181,6 +197,7 @@ function wireRememberedAccount(){
   busy(savedForm,true);
   try{await authenticatePassword(remembered.email,password.value,savedForm);}
   catch(error){
+   if(showLoginRestriction(error))return;
    const code=String(error?.code||"");
    const detail=String(error?.message||"").toLowerCase();
    const invalidPassword=code==="invalid_credentials"||detail.includes("invalid login credentials");
@@ -206,7 +223,7 @@ function wireLogin(){
   busy(form,true);
   try{
    await authenticatePassword(email,password,form);
-  }catch(error){feedback(getMessage(error),"error");}finally{resetCaptcha(form);busy(form,false);}
+  }catch(error){if(!showLoginRestriction(error))feedback(getMessage(error),"error");}finally{resetCaptcha(form);busy(form,false);}
  });
 }
 
