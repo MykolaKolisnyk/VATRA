@@ -8,7 +8,7 @@ import {readFile} from "node:fs/promises";
 const nameRuntime=await readFile("assets/js/shared/lang.js","utf8");
 const nameSource=nameRuntime.slice(nameRuntime.indexOf("  const nameForms="),nameRuntime.indexOf("  window.VATRA_LANGUAGE = {"));
 assert.ok(nameSource.includes("function nameCase")&&nameSource.includes("function personLabel"));
-const names=Function("const current='uk';"+nameSource+";return {nameCase,personLabel};")();
+const names=Function("const current='uk';"+nameSource+";return {nameCase,personLabel,personPhrase};")();
 for(const [name,kind,expected] of [
  ["Микола","genitive","Миколи"],["Микола","accusative","Миколу"],["Микола","dative","Миколі"],
  ["Мар’яна","genitive","Мар’яни"],["Мар'яна","accusative","Мар'яну"],["Маряна","accusative","Маряну"],
@@ -19,6 +19,33 @@ assert.equal(names.nameCase("Микола Колісник","genitive"),"Мик�
 assert.equal(names.nameCase("Мар’яна","accusative","en"),"Мар’яна");
 assert.equal(names.personLabel("Alex","genitive"),"користувача «Alex»");
 assert.equal(names.personLabel("12345","accusative"),"");
+const phraseCases=[
+ ["uk","Микола","profilePhoto","Фотографія профілю Миколи"],["uk","Мар’яна","block","Заблокувати Мар’яну"],
+ ["en","Anna","profilePhoto","Profile photo of Anna"],["pl","Anna","block","Zablokuj Annę"],["pl","Jan","photo","Zdjęcie Jana"],["pl","ANNA","unblock","Odblokuj ANNĘ"],
+ ["de","Anna","block","Anna blockieren"],["de","Anna","postPhoto","Foto aus einem Beitrag von Anna"],
+ ["fr","Anna","photo","Photo d’Anna"],["fr","Marie","profilePhoto","Photo de profil de Marie"],
+ ["it","Anna","profilePhoto","Foto del profilo di Anna"],["ka","გიორგი","profilePhoto","გიორგის პროფილის ფოტო"],["ka","მარიამი","block","მარიამის დაბლოკვა"],
+ ["bg","Иван","profilePhoto","Профилна снимка на Иван"],["bg","Мария","block","Блокиране на Мария"]
+];
+for(const [locale,name,kind,expected] of phraseCases)assert.equal(names.personPhrase(kind,name,locale),expected);
+assert.equal(names.personLabel("Alex","dative","pl"),"osobie „Alex”");
+assert.equal(names.personPhrase("block","Unknown","pl"),"Zablokuj osobę „Unknown”");
+assert.equal(names.nameCase("Микола","genitive","de"),"Микола");
+assert.equal(names.personPhrase("photo","12345","fr"),"");
+const eventSource=await readFile("assets/js/notifications/notifications.js","utf8");
+const events=Function("window","language","format",eventSource.slice(eventSource.indexOf("const notificationTemplates={"),eventSource.indexOf("async function authorNames("))+";return {messageFor,localizedEvents,notificationTemplates};");
+for(const locale of ["pl","de","fr","it","ka","bg"]){
+ const api=events({VATRA_LANGUAGE:names},()=>locale,(uk,en,values)=>uk.replace("{name}",values.name));
+ assert.deepEqual(Object.keys(api.localizedEvents[locale]),Object.keys(api.notificationTemplates));
+ for(const kind of Object.keys(api.notificationTemplates)){
+  const message=api.messageFor(kind,locale==="ka"?"გიორგი":"Anna","unknown");
+  assert.ok(message&&!message.includes("{name}"),locale+" "+kind);
+ }
+}
+assert.equal(events({VATRA_LANGUAGE:names},()=>"pl",()=>{}).messageFor("post_like","Anna","unknown"),"Polubienie Twojego posta od Anny");
+assert.equal(events({VATRA_LANGUAGE:names},()=>"pl",()=>{}).messageFor("post_share","Anna","unknown"),"Udostępnienie Twojego posta przez Annę");
+assert.equal(events({VATRA_LANGUAGE:names},()=>"ka",()=>{}).messageFor("member_story","გიორგი","unknown"),"გიორგის ახალი ისტორია");
+
 
 const read=async code=>JSON.parse(await readFile("assets/i18n/"+code+".json","utf8"));
 const uk=await read("uk");
