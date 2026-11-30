@@ -4,7 +4,7 @@ import {runInNewContext} from "node:vm";
 import {randomUUID} from "node:crypto";
 const window={};
 for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/posts/"+name+".js","utf8"),{window,crypto:{randomUUID}});
-const {create,list,loadPublished,convertPost}=window.VATRA_ARTICLE_PERSISTENCE;
+const {create,list,removeDraft,loadPublished,convertPost}=window.VATRA_ARTICLE_PERSISTENCE;
 const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),calls=[];
 let failPublish=false;
 const client={
@@ -12,7 +12,7 @@ const client={
   assert.equal(table,"article_drafts");
   let op="select",payload,fields,filters=[],orders=[],range;
   const q={
-   select(value){fields=value;return q;},insert(value){op="insert";payload=value;return q;},update(value){op="update";payload=value;return q;},
+   select(value){fields=value;return q;},insert(value){op="insert";payload=value;return q;},update(value){op="update";payload=value;return q;},delete(){op="delete";return q;},
    eq(key,value){filters.push([key,value]);return q;},order(key,value){orders.push([key,value]);return q;},range(a,b){range=[a,b];return q;},
    async single(){return q.maybeSingle();},
    async maybeSingle(){
@@ -20,6 +20,7 @@ const client={
     if(op==="insert"){const row={...payload,revision:0};rows.set(row.id,row);return {data:row};}
     const row=[...rows.values()].find(r=>filters.every(([k,v])=>r[k]===v));
     if(!row)return {data:null};
+    if(op==="delete"){rows.delete(row.id);return {data:{id:row.id}};}
     if(op==="update"){const next={...row,...payload,revision:row.revision+1};rows.set(next.id,next);return {data:next};}
     return {data:row};
    },
@@ -51,6 +52,19 @@ assert.equal(rows.get(convertedId).comments_enabled,false);
 assert.equal(rows.get(convertedId).user_id,uid);
 assert.equal((await create(client,{userId:uid,owner:"42",draftId:convertedId}).load()).blocks[0].text,original);
 await assert.rejects(create(client,{userId:other,owner:"99",draftId:convertedId}).load(),/unavailable/);
+const disposable=create(client,{userId:uid,owner:"42"});
+const deleteId=await disposable.saveDraft(value("Delete me"));
+await assert.rejects(removeDraft(client,other,deleteId,0),/conflict/);
+assert.equal(rows.has(deleteId),true);
+await disposable.saveDraft(value("Changed elsewhere"));
+await assert.rejects(removeDraft(client,uid,deleteId,0),/conflict/);
+assert.equal(rows.has(deleteId),true);
+await assert.rejects(removeDraft(client,uid,deleteId,-1),/options/);
+assert.equal(await removeDraft(client,uid,deleteId,1),true);
+assert.equal(rows.has(deleteId),false);
+await assert.rejects(removeDraft(client,uid,deleteId,1),/conflict/);
+assert.equal(rows.has(convertedId),true);
+disposable.dispose();
 const controller=new AbortController();
 let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_vatra_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){
