@@ -414,3 +414,10 @@ console.log("VATRA lazy styles: shared pending CSS, dependency retry, bounded ti
  assert.equal(elements.length,2,"Successful retry must be reused");
 }
 console.log("VATRA lazy scripts: shared request, bounded timeout, late callback isolation and retry passed.");
+
+const audienceMarkup=profileHtml.slice(profileHtml.indexOf('id="profile-avatar-post-audience-row"'),profileHtml.indexOf('class="ui-profile-avatar-publish-story-label-001"'));
+for(const value of ["public","friends","only_me"])assert.ok(audienceMarkup.includes('value="'+value+'"'),"Avatar post must offer "+value);
+assert.ok(audienceMarkup.includes('value="friends"')&&audienceMarkup.includes("selected")&&audienceMarkup.includes("hidden"));
+assert.ok(avatarEditor.includes('audience.value="friends";syncAudience()')&&avatarEditor.includes('!["public","friends","only_me"].includes(visibility)')&&avatarEditor.includes('body:"",visibility,media_items:uploaded'));
+assert.ok(!avatarEditor.includes('body:"",visibility:"friends",media_items:uploaded'));
+console.log("Avatar post audience selector and validated insert contract passed.");
