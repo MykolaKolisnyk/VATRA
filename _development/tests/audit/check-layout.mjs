@@ -47,13 +47,13 @@ assert.ok(
 
 
 const authPageModules=[
- ["index","login","log-in/log-in","log-in/log-in"],
- ["create-account","create-account","create-account/create-account","create-account/create-account"],
- ["forgot","forgot","recovery/recovery","recovery/recovery"],
- ["reset","reset","recovery/recovery","recovery/recovery"],
- ["verify","verify","verify/verify","verify/verify"]
+ ["index","login","log-in","log-in"],
+ ["create-account","create-account","create-account","create-account"],
+ ["forgot","forgot","recovery","recovery"],
+ ["reset","reset","recovery","recovery"],
+ ["verify","verify","verify","verify"]
 ];
-const authControllerNames=["log-in/log-in","create-account/create-account","recovery/recovery","verify/verify"];
+const authControllerNames=["log-in","create-account","recovery","verify"];
 for(const [name,pageId,controller,stylesheet] of authPageModules){
  const html=await read(name+".html");
  const js='src="assets/js/'+controller+'.js';
@@ -74,7 +74,7 @@ assert.ok(
 
 
 const missingPage=await read("404.html");
-assert.ok(/src="\/VATRA\/assets\/js\/errors\/not-found\.js(?:\?rev=[a-f0-9]{40})?"/.test(missingPage)&&
+assert.ok(/src="\/VATRA\/assets\/js\/not-found\.js(?:\?rev=[a-f0-9]{40})?"/.test(missingPage)&&
  missingPage.includes('href="/VATRA/assets/css/not-found.css"')&&
  !missingPage.includes('const dynamic=location.pathname.match(')&&
  notFoundCss.includes('html.vatra-dynamic-route-pending body.error-page > :not(.vatra-route-loading)'),
@@ -1313,7 +1313,7 @@ const storyViewerCss=await read("assets/css/story-viewer.css");
 for(const route of ["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"]){
  const markup=await read(route+".html");const needsStories=route==="feed"||route==="profile";
  assert.equal(markup.includes("assets/css/story-viewer.css"),needsStories,route+" story viewer stylesheet");
- for(const asset of ["story-views.js","story-view-progress.js","story-reactions.js"])assert.ok(!markup.includes("assets/js/stories/"+asset),route+" must defer "+asset+" until opening a story");
+ for(const asset of ["story-views.js","story-view-progress.js","story-reactions.js"])assert.ok(!markup.includes("assets/js/"+asset),route+" must defer "+asset+" until opening a story");
 }
 assert.ok(storyViewerCss.includes(".ui-vatra-story-view-stage-001{")&&!sharedCss.includes(".ui-vatra-story-view-stage-001{"),"Story viewer styles belong in the route-only stylesheet");
 const memberCss=await read("assets/css/profile.css");
@@ -1781,7 +1781,7 @@ assert.ok(profileScript.includes('search.setAttribute("aria-autocomplete","list"
 
 assert.ok(profileScript.includes('key==="country"?countryCodes.map')&&profileScript.includes('key!=="country"&&selectedValue')&&profileScript.includes('citiesForCountry(draft.get("country")?.value)'));
 
-assert.equal((memberProfileMarkup.match(/src="assets\/js\/profile\/profile\.js(?:\?rev=[a-f0-9]{40})?"/g)||[]).length,1,
+assert.equal((memberProfileMarkup.match(/src="assets\/js\/profile\.js(?:\?rev=[a-f0-9]{40})?"/g)||[]).length,1,
  "Exactly one page-level profile controller must be loaded");
 assert.doesNotThrow(()=>new Function(detailsModule),"Profile information module has invalid JavaScript");
 assert.ok(memberProfileMarkup.includes('assets/js/profile.js') &&
@@ -2999,13 +2999,13 @@ assert.ok(!settingsRuntime.includes('settingsCard(t("Сповіщення на �
 const editorRuntime=await read("assets/js/marketplace-editor.js");
 const clipComposerRuntime=await read("assets/js/clip-composer.js");
 const sectionsRuntime=[marketplaceRuntime,editorRuntime,clipsRuntime,clipComposerRuntime,settingsRuntime,coreRuntime].join("\n");
-const sectionsStyle=(await Promise.all(["shared/core","marketplace/marketplace","clips/clips","settings/settings","communities/communities"].map(name=>read("assets/css/"+name+".css")))).join("\n");
+const sectionsStyle=(await Promise.all(["core","marketplace","clips","settings","communities"].map(name=>read("assets/css/"+name+".css")))).join("\n");
 for(const runtime of [coreRuntime,marketplaceRuntime,clipsRuntime,settingsRuntime,ownerAdminGuard])assert.doesNotThrow(()=>new Function(runtime));
 for(const module of [editorRuntime,clipComposerRuntime])assert.doesNotThrow(()=>new Function(module.replace(/^export /gm,"")));
-for(const [section,stem] of [["clips","clips/clips"],["marketplace","marketplace/marketplace"],["vatra-id","settings/settings"]]){
+for(const [section,stem] of [["clips","clips"],["marketplace","marketplace"],["vatra-id","settings"]]){
  const markup=await read(section+".html");
  assert.ok(markup.includes('data-page="'+section+'"')&&markup.includes('assets/js/core.js')&&markup.includes('assets/js/'+stem+'.js')&&markup.includes('assets/css/core.css')&&markup.includes('assets/css/'+stem+'.css'));
- for(const other of ["clips/clips","marketplace/marketplace","settings/settings"].filter(name=>name!==stem)){
+ for(const other of ["clips","marketplace","settings"].filter(name=>name!==stem)){
   assert.ok(!markup.includes('assets/js/'+other+'.js')&&!markup.includes('assets/css/'+other+'.css'),section+" must not load another section");
  }
  assert.ok(!markup.includes("sections.js")&&!markup.includes("sections.css")&&!markup.includes("marketplace-editor.js")&&!markup.includes("clip-composer.js"));

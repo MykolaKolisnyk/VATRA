@@ -145,7 +145,7 @@ try{
   await accountDesign.setViewportSize({width:1440,height:900});
   await accountDesign.route("**/VATRA/design-probe",route=>route.fulfill({contentType:"text/html",body:
    '<!doctype html><html lang="uk"><head>'+
-   ["shared/base","feed/feed","shared/core","shared/form-select","settings/settings"].map(name=>'<link rel="stylesheet" href="'+base+'assets/css/'+name+'.css">').join("")+
+   ["base","feed","core","form-select","settings"].map(name=>'<link rel="stylesheet" href="'+base+'assets/css/'+name+'.css">').join("")+
    '</head><body class="vatra-section-page" data-page="vatra-id"><main class="ui-vatra-section-main-001"><h1 id="design-title"></h1><p id="design-subtitle"></p><div id="design-content"></div></main></body></html>'}));
   await accountDesign.goto(base+"design-probe#personal");
   await accountDesign.evaluate(()=>{
@@ -6311,7 +6311,7 @@ try{
   const rawProfile=await profilePage.request.get(base+"id789012");
   assert.equal(rawProfile.status(),404,"GitHub Pages cannot serve dynamic member URLs with HTTP 200");
   const routerHTML=await rawProfile.text();
-  assert.ok(/src="\/VATRA\/assets\/js\/errors\/not-found\.js(?:\?rev=[a-f0-9]{40})?"/.test(routerHTML),
+  assert.ok(/src="\/VATRA\/assets\/js\/not-found\.js(?:\?rev=[a-f0-9]{40})?"/.test(routerHTML),
    "Deep member URLs must use the custom 404 router");
   const templateResponse=await profilePage.request.get(base+"profile.html");
   assert.equal(templateResponse.status(),200,"Internal profile template must remain fetchable");

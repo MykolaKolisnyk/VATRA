@@ -341,7 +341,7 @@ assert.ok(storyViewerBrowser.requests.every(r=>r.tag==="SCRIPT"));
 await storyViewerBrowser.window.VATRA_FEATURES.loadStoryViewer();
 assert.equal(storyViewerBrowser.requests.length,3,"Story navigation reuses the loaded runtime");
 for(const html of [profileHtml,feedHtml])for(const name of ["story-views","story-view-progress","story-reactions"])
- assert.ok(!html.includes("assets/js/stories/"+name+".js"),"Story viewer modules must not be eager");
+ assert.ok(!html.includes("assets/js/"+name+".js"),"Story viewer modules must not be eager");
 
 {
  const elements=[],removed=[],timers=new Map();let nextTimer=0;
