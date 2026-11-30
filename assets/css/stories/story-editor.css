@@ -98,3 +98,7 @@ body.feed-page .ui-vatra-story-editor-001 .vatra-story-filter-001[aria-pressed="
 body.feed-page .ui-vatra-story-text-layers-001{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
 body.feed-page .vatra-story-text-layer-001{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0}
 body.feed-page .vatra-story-stop-publish-001{width:100%;color:var(--vatra-action-danger)}
+
+body.feed-page .ui-vatra-story-brush-preview-001{display:block;width:100%;height:auto;aspect-ratio:12/5;background:var(--vatra-action-soft);border:1px solid var(--line);border-radius:12px}
+body.feed-page .ui-vatra-story-sidebar-001:not([data-panel="overview"]) .ui-vatra-story-tools-001{border-inline-end:1px solid var(--line);padding-inline-end:4px}
+@media(max-width:720px){body.feed-page .ui-vatra-story-sidebar-001:not([data-panel="overview"]) .ui-vatra-story-tools-001{border-inline-end:0;border-bottom:1px solid var(--line);padding-inline-end:0;padding-bottom:6px}}
