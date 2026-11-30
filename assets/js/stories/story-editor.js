@@ -57,7 +57,8 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  const save=button("publish",tr("Опублікувати","Publish"),()=>{},prefix+"-save");save.type="submit";save.disabled=true;
  const progress=e("progress","publish-progress");progress.hidden=true;progress.max=1;progress.value=0;progress.setAttribute("aria-label",tr("Опублікувати","Publish"));
  const stop=button("stop-publish",tr("Скасувати","Cancel"),()=>{if(publishing){stopRequested=true;stop.disabled=true;}});stop.hidden=true;
- footer.append(info,error,progress,stop,save);form.append(header,work,footer);const confirm=e("dialog","discard-dialog");const confirmTitle=node("h3","vatra-story-discard-title-001",tr("Закрити редактор?","Close editor?"));confirmTitle.id=prefix+"-discard-title";confirm.setAttribute("aria-labelledby",confirmTitle.id);const confirmCopy=node("p","vatra-story-discard-copy-001",tr("Незбережені зміни буде втрачено.","Unsaved changes will be lost."));const confirmActions=e("div","discard-actions");const keep=button("discard-keep",tr("Продовжити","Continue editing"),()=>confirm.close());keep.autofocus=true;const discard=button("discard-confirm",tr("Закрити","Close"),()=>{confirm.close();dialog.close();});confirmActions.append(keep,discard);confirm.append(confirmTitle,confirmCopy,confirmActions);dialog.replaceChildren(form,confirm);
+ const uploadStatus=e("div","upload-status");uploadStatus.hidden=true;const uploadCopy=node("span","vatra-story-upload-copy-001",tr("Завантаження медіа…","Loading media…"));uploadCopy.setAttribute("role","status");uploadStatus.append(uploadCopy,stop,progress);surface.append(uploadStatus);
+ footer.append(info,error,save);form.append(header,work,footer);const confirm=e("dialog","discard-dialog");const confirmTitle=node("h3","vatra-story-discard-title-001",tr("Закрити редактор?","Close editor?"));confirmTitle.id=prefix+"-discard-title";confirm.setAttribute("aria-labelledby",confirmTitle.id);const confirmCopy=node("p","vatra-story-discard-copy-001",tr("Незбережені зміни буде втрачено.","Unsaved changes will be lost."));const confirmActions=e("div","discard-actions");const keep=button("discard-keep",tr("Продовжити","Continue editing"),()=>confirm.close());keep.autofocus=true;const discard=button("discard-confirm",tr("Закрити","Close"),()=>{confirm.close();dialog.close();});confirmActions.append(keep,discard);confirm.append(confirmTitle,confirmCopy,confirmActions);dialog.replaceChildren(form,confirm);
  let state=fresh(),back=[],forward=[],assets=new Map(),assetSerial=0,layerSerial=0,active="overview",selected=null,brush={color:"#ffffff",width:18,opacity:1},pointer=null,loading=false,publishing=false,request=0;
  let drafts=[],draftIndex=0,replaceNext=false,publishedAny=false,stopRequested=false;
  let previewBase=null,previewKey="",inlineEdit=null;
@@ -92,7 +93,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  const changed=()=>{rememberDraft();pruneAssets();render();paintStrip();};
  const mutate=fn=>{if(publishing||loading)return;checkpoint();fn();changed();};
  const restore=dir=>{if(publishing||loading||pointer)return;const src=dir<0?back:forward,dst=dir<0?forward:back;if(!src.length)return;dst.push(clone());state=src.pop();selected=null;changed();setPanel(active);};
- const reset=()=>{inlineEdit=null;inlineInput.hidden=true;previewBase=null;previewKey="";request++;loading=false;pointer=null;state=fresh();audience.value="friends";selected=null;back=[];forward=[];for(const a of assets.values())if(a.url)URL.revokeObjectURL(a.url);assets.clear();file.value="";video.pause();video.removeAttribute("src");video.load();note("");progress.hidden=true;progress.value=0;active="overview";brush={color:"#ffffff",width:18,opacity:1};replaceNext=false;publishedAny=false;stopRequested=false;stop.hidden=true;stop.disabled=false;draftIndex=0;drafts=[snapshot()];render();setPanel("overview");paintStrip();};
+ const reset=()=>{inlineEdit=null;inlineInput.hidden=true;previewBase=null;previewKey="";request++;loading=false;pointer=null;state=fresh();audience.value="friends";selected=null;back=[];forward=[];for(const a of assets.values())if(a.url)URL.revokeObjectURL(a.url);assets.clear();file.value="";video.pause();video.removeAttribute("src");video.load();note("");progress.hidden=true;progress.value=0;active="overview";brush={color:"#ffffff",width:18,opacity:1};replaceNext=false;publishedAny=false;stopRequested=false;stop.hidden=true;stop.disabled=false;uploadStatus.hidden=true;draftIndex=0;drafts=[snapshot()];render();setPanel("overview");paintStrip();};
  const hasArt=()=>!!(state.media||state.background||state.texts.some(a=>a.text.trim())||state.strokes.length);
  const requestClose=()=>{if(publishing)return;if(hasArt()||drafts.some((d,i)=>i!==draftIndex&&hasDraftArt(d.state))||loading){if(!confirm.open)confirm.showModal();}else dialog.close();};
  const addAsset=(file,img,url)=>{const key=String(++assetSerial);assets.set(key,{file,img,url});return key;};
@@ -270,7 +271,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  canvas.addEventListener("pointermove",event=>{if(!pointer||pointer.id!==event.pointerId)return;const p=point(event);if(pointer.photo){for(const axis of ["x","y"]){const limit=axis==="x"?pointer.dx:pointer.dy;state.photo[axis]=limit>0?Math.round(clamp(pointer[axis]+(p[axis]-pointer.start[axis])*100/limit,-100,100)):0;const input=panel.querySelector(".ui-vatra-story-photo-"+axis+"-range-001"),output=panel.querySelector(".vatra-story-photo-"+axis+"-value-001");if(input)input.value=String(state.photo[axis]);if(output)output.value=String(state.photo[axis]);}}else if(pointer.stroke){if(pointer.stroke.points.length<2000)pointer.stroke.points.push(p);}else{pointer.layer.x=clamp(p.x+pointer.dx,0,W);pointer.layer.y=clamp(p.y+pointer.dy,0,H);}render();});
  for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,()=>{pointer=null;});
  form.addEventListener("submit",async event=>{
-  event.preventDefault();if(save.disabled||publishing)return;rememberDraft();drafts=drafts.filter(d=>hasDraftArt(d.state));if(!drafts.length)return;draftIndex=0;({state,back,forward,selected,active,brush}=drafts[0]);audience.value=drafts[0].visibility;publishing=true;stopRequested=false;stop.hidden=false;stop.disabled=false;progress.max=drafts.length;progress.value=0;progress.hidden=false;note("");render();paintStrip();
+  event.preventDefault();if(save.disabled||publishing)return;rememberDraft();drafts=drafts.filter(d=>hasDraftArt(d.state));if(!drafts.length)return;draftIndex=0;({state,back,forward,selected,active,brush}=drafts[0]);audience.value=drafts[0].visibility;publishing=true;stopRequested=false;stop.hidden=false;stop.disabled=false;progress.max=drafts.length;progress.value=0;progress.hidden=false;uploadStatus.hidden=false;note("");render();paintStrip();
   while(drafts.length&&!stopRequested){let uploaded=null,inserted=false;
   try{let fileToPublish,body="";
    if(state.kind==="video"){fileToPublish=assets.get(state.media)?.file;body=state.caption.trim();}
@@ -279,6 +280,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
     if(!fileToPublish)throw Error("Missing story media");
    uploaded=await window.VATRA_POST_MEDIA.uploadStory(client,id,fileToPublish);
    if(!uploaded||!["image","video"].includes(uploaded.media_kind)||typeof uploaded.media_path!=="string"||!uploaded.media_path.startsWith(String(id)+"/story-media/"))throw Error("Invalid uploaded story metadata");
+   if(stopRequested){try{const cleanup=await window.VATRA_POST_MEDIA.remove(client,uploaded);if(cleanup?.error)throw cleanup.error;}catch(_){note(tr("Не вдалося опублікувати історію. Спробуйте ще раз.","Could not publish the story. Try again."));}break;}
    const visibility=drafts[0].visibility==="public"?"public":"friends";
    const {error:insertError}=await client.from("stories").insert({author_vatra_id:String(id),body,theme:0,visibility,media_kind:uploaded.media_kind,media_path:uploaded.media_path});
    if(insertError){const failure=Error("Story insert failed");failure.code=insertError.code;failure.constraint=insertError.message?.match(/vatra_stories_[a-z_]+_check/)?.[0];throw failure;}inserted=true;
@@ -287,7 +289,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
    publishedAny=true;drafts.shift();progress.value++;if(!drafts.length)break;
    ({state,back,forward,selected,active,brush}=drafts[0]);audience.value=drafts[0].visibility;pruneAssets();render();paintStrip();
   }
-  publishing=false;stop.hidden=true;stop.disabled=false;progress.hidden=true;
+  publishing=false;stop.hidden=true;stop.disabled=false;progress.hidden=true;uploadStatus.hidden=true;
   if(!drafts.length){dialog.close();return;}
   draftIndex=0;render();setPanel(active);paintStrip();
  });
