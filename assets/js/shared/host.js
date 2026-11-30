@@ -51,15 +51,16 @@
         if(enabled===true){
           redirecting=true;
           location.replace(new URL("maintenance.html",root).href);
-          return;
+          return true;
         }
+        return false;
       }finally{
         checking=false;initial=false;
         if(!redirecting)reveal();
         if(recheck&&!redirecting){recheck=false;void check();}
       }
     }
-    void check();
+    window.VATRA_MAINTENANCE_READY=check();
     const timer=setInterval(check,15000);
     document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void check();});
     window.addEventListener("pageshow",event=>{if(event.persisted)void check();});
