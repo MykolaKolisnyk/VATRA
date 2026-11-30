@@ -94,6 +94,17 @@ do $$ declare aid uuid; begin
   raise exception 'Duplicate album report accepted';
  exception when unique_violation then null;end;
 end $$;
+-- Legacy targets must not allow a user to pre-resolve or dismiss their own report.
+do $ begin
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,resolution) values(101,'other','Forged profile resolution','dismissed');
+  raise exception 'Pre-resolved profile report accepted';
+ exception when insufficient_privilege then null; end;
+ begin
+  insert into public.profile_reports(target_vatra_id,category,reason,photo_path,resolved_at) values(101,'specific_photo','Forged avatar resolution','101/avatar/old.jpg',now());
+  raise exception 'Pre-resolved avatar report accepted';
+ exception when insufficient_privilege then null; end;
+end $;
 -- Album reports must keep the same authorization boundaries as post reports.
 do $$ declare viewer int; begin
  foreach viewer in array array[1,4,5] loop

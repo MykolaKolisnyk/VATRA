@@ -51,4 +51,8 @@ create policy report_visible_album_target on public.profile_reports as restricti
  )
  )
 );
+-- Clients may submit reports, but only the moderation backend may resolve them.
+-- Apply this to legacy profile/avatar reports as well as new material types.
+create policy report_pending_insert on public.profile_reports as restrictive for insert to authenticated
+with check (resolution='' and resolved_at is null);
 commit;
