@@ -156,6 +156,14 @@ const messageFor=(kind,name,form)=>{
  const [uk,en]=notificationTemplates[kind]||["{name}: нова подія","{name}: new activity"];
  const text=form==="feminine"?feminineEvents[kind]||uk:
   form==="masculine"?uk:neutralEvents[kind]||uk;
+ if(language()==="uk"&&form!=="feminine"&&form!=="masculine"){
+  const name=window.VATRA_LANGUAGE?.personLabel?.(first,"genitive")||"";
+  if(name){
+   if(kind==="member_post")return "Нова публікація "+name;
+   if(kind==="member_story")return "Нова історія "+name;
+   if(text.includes("від {name}"))return format(text,en,{name});
+  }
+ }
  return language()==="uk"?format(text,en,{name:first}):format(uk,en,{name:first});
 };
 async function authorNames(rows){
