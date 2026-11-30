@@ -117,3 +117,5 @@ body.feed-page :is(.feed-story-view,.profile-story-viewer) .ui-vatra-story-foote
 body.feed-page .ui-vatra-story-view-navigation-001{grid-row:3;grid-column:1}
 body.feed-page .ui-vatra-story-view-stage-001:has(:is(.feed-story-view-media,.profile-story-viewer-media):not([hidden])) :is(.vatra-feed-story-view-body-001,.profile-story-viewer-text){align-self:end}
 @media(max-width:480px){body.feed-page :is(.vatra-feed-story-view-close-001,.profile-story-viewer-close){inset-block-start:4px;inset-inline-end:4px;width:30px;height:30px}}
+
+body.feed-page .ui-vatra-story-view-navigation-001[hidden]{display:none!important}
