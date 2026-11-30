@@ -101,7 +101,7 @@ assert.equal(statesCalls,5,"Account states must be loaded for every friend");
 assert.deepEqual(nameBatches.slice(2).map(ids=>ids.length),[100,100,5]);
 assert.deepEqual(stateBatches.slice(2).map(ids=>ids.length),[100,100,5]);
 assert.deepEqual(pathBatches.slice(2).map(ids=>ids.length),[100,100,5]);
-assert.equal(all[204].name,"Акаунт заблоковано");
+assert.equal(all[204].name,"Користувача заблоковано");
 assert.equal(all[204].state,"blocked");
 assert.equal(all[204].avatar,null,"Blocked member at the end must not expose a portrait");
 assert.equal(all[203].name,"Користувача видалено");
