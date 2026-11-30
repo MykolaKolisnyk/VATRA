@@ -968,6 +968,89 @@
     const idLink=make("a","vatra-profile-editor-id-link-001",tr("Змінити ім’я у VATRA ID","Edit name in VATRA ID"));idLink.href=new URL("vatra-id#personal",location.href).href;
     nameLine.append(idLink);identityInfo.append(nameLine);
     identityInfo.prepend(avatarPreview);identity.append(coverPreview,identityInfo);fields.append(identity);
+    const verificationRow=make("div","ui-profile-editor-verification-row-001");
+    const verificationStatus=make("span","vatra-profile-editor-verification-status-001",tr("Завантаження…","Loading…"));
+    const verificationButton=make("button","vatra-profile-editor-verification-open-001",tr("Подати заявку","Apply"));
+    verificationButton.type="button";verificationButton.disabled=true;
+    verificationRow.append(make("span","vatra-profile-editor-verification-label-001",tr("Верифікація","Verification")),verificationStatus,verificationButton);
+    identity.append(verificationRow);
+    let verificationState=null,verificationBusy=false;
+    const statusLabels={none:tr("Сторінка не верифікована","Profile is not verified"),pending:tr("Заявка на розгляді","Application under review"),verified:tr("Сторінка верифікована","Profile is verified"),rejected:tr("Заявку відхилено","Application declined"),revoked:tr("Верифікацію скасовано","Verification revoked")};
+    const canApply=()=>verificationState&&!["pending","verified"].includes(verificationState.status)&&!(verificationState.status==="rejected"&&Date.parse(verificationState.retry_at)>Date.now());
+    const paintVerification=()=>{
+     verificationStatus.textContent=statusLabels[verificationState.status]||statusLabels.none;
+     verificationStatus.dataset.status=verificationState.status;
+     verificationButton.hidden=!canApply();
+     if(verificationState.status==="rejected"&&Date.parse(verificationState.retry_at)>Date.now())verificationStatus.textContent+=" · "+tr("Повторно з","Apply again from")+" "+new Date(verificationState.retry_at).toLocaleDateString();
+    };
+    const readVerification=async()=>{
+     if(verificationBusy)return false;
+     verificationBusy=true;verificationButton.disabled=true;
+     try{
+      const {data,error}=await client.rpc("verification_state");
+      if(error||!data?.checks)throw error||Error("Invalid status");
+      verificationState=data;paintVerification();return true;
+     }catch(_){verificationState=null;verificationStatus.textContent=tr("Не вдалося завантажити","Unable to load");verificationButton.hidden=false;return false;}
+     finally{verificationBusy=false;verificationButton.disabled=false;}
+    };
+    void readVerification();
+    verificationButton.addEventListener("click",async()=>{
+     if(verificationBusy||document.querySelector(".ui-profile-verification-dialog-001"))return;
+     if(!await readVerification()||!identity.isConnected||!canApply())return;
+     const dialog=make("dialog","ui-profile-verification-dialog-001"),body=make("div","ui-profile-verification-body-001"),footer=make("div","ui-profile-verification-footer-001"),close=make("button","vatra-profile-verification-close-001","×");
+     close.type="button";close.setAttribute("aria-label",tr("Закрити","Close"));
+     dialog.setAttribute("aria-labelledby","profile-verification-heading");dialog.append(close,body,footer);document.body.append(dialog);
+     let step=0,busy=false,statement="";
+     const button=(label,fn,primary=false)=>{const b=make("button",primary?"vatra-profile-verification-primary-001":"vatra-profile-verification-secondary-001",label);b.type="button";b.addEventListener("click",fn);return b;};
+     const heading=label=>{const h=make("h2","vatra-profile-verification-heading-001",label);h.id="profile-verification-heading";body.append(h)};
+     const dismiss=()=>{if(!busy)dialog.close()};
+     close.addEventListener("click",dismiss);
+     dialog.addEventListener("cancel",e=>{if(busy)e.preventDefault()});
+     dialog.addEventListener("close",()=>{dialog.remove();if(verificationButton.isConnected&&!verificationButton.hidden)verificationButton.focus()},{once:true});
+     const render=()=>{
+      body.replaceChildren();footer.replaceChildren();
+      if(step===0){
+       const badge=make("div","ui-profile-verification-symbol-001");
+       const ns="http://www.w3.org/2000/svg",mark=document.createElementNS(ns,"svg"),shape=document.createElementNS(ns,"path"),check=document.createElementNS(ns,"path");
+       mark.setAttribute("viewBox","0 0 64 64");mark.setAttribute("class","ui-profile-verification-symbol-svg-001");mark.setAttribute("aria-hidden","true");
+       shape.setAttribute("class","ui-profile-verification-symbol-shape-001");shape.setAttribute("d","M32 2 41 8 52 9 55 20 62 32 55 43 52 54 41 56 32 62 22 56 11 54 8 43 2 32 8 20 11 9 22 8Z");shape.setAttribute("fill","#2478ef");
+       check.setAttribute("class","ui-profile-verification-symbol-check-001");check.setAttribute("d","M19 32 28 41 46 23");check.setAttribute("fill","none");check.setAttribute("stroke","white");check.setAttribute("stroke-width","6");check.setAttribute("stroke-linecap","round");check.setAttribute("stroke-linejoin","round");mark.append(shape,check);badge.append(mark);body.append(badge);
+       heading(tr("Верифікація профілю","Profile verification"));
+       body.append(make("p","vatra-profile-verification-description-001",tr("Верифікація підтверджує справжність сторінки. Подати заявку може лише її власник. Після схвалення поруч з іменем з’явиться позначка верифікації.","Verification confirms the authenticity of a profile. Only its owner may apply. If approved, a verification badge will appear next to the name.")));
+       footer.append(button(tr("Далі","Next"),()=>{step=1;render()},true));
+      }else if(step===1){
+       heading(tr("Переконайтеся, що виконані умови","Check the requirements"));
+       const list=make("ul","ui-profile-verification-checklist-001");
+       for(const [key,label] of [["age",tr("Профіль створено не менше 7 днів тому","Profile is at least 7 days old")],["photo",tr("Встановлено фотографію профілю","Profile photo is set")],["public",tr("Профіль відкритий","Profile is public")],["post",tr("Є публічний власний допис за останні 90 днів","Original public post in the last 90 days")],["email",tr("Електронну пошту підтверджено","Email is confirmed")],["active",tr("Користувача не заблоковано","Member is not blocked")]]){
+        const item=make("li","ui-profile-verification-check-001"),passed=verificationState.checks[key]===true,indicator=make("span","vatra-profile-verification-check-indicator-001",passed?"✓":"○");indicator.dataset.passed=String(passed);indicator.setAttribute("aria-label",passed?tr("Виконано","Met"):tr("Не виконано","Not met"));item.append(indicator,make("span","vatra-profile-verification-check-label-001",label));list.append(item);
+       }
+       body.append(list);const next=button(tr("Перейти до заявки","Continue to application"),()=>{step=2;render()},true);next.disabled=verificationState.eligible!==true;
+       footer.append(button(tr("Назад","Back"),()=>{step=0;render()}),next);
+      }else if(step===2){
+       heading(tr("Заявка на верифікацію","Verification application"));
+       const label=make("label","vatra-profile-verification-statement-label-001",tr("Розкажіть про себе та додайте посилання, які підтверджують вашу діяльність.","Describe yourself and add links that support your application."));
+       const input=make("textarea","vatra-profile-verification-statement-001");input.rows=5;input.minLength=10;input.maxLength=1500;input.value=statement;label.append(input);body.append(label);
+       const error=make("p","vatra-profile-verification-error-001");error.setAttribute("role","alert");body.append(error);
+       const send=button(tr("Подати заявку","Apply"),async()=>{
+        if(busy)return;statement=input.value.trim();
+        if(statement.length<10){error.textContent=tr("Введіть щонайменше 10 символів.","Enter at least 10 characters.");return;}
+        busy=true;send.disabled=true;back.disabled=true;close.disabled=true;input.disabled=true;error.textContent="";
+        try{
+         const {data,error:rpcError}=await client.rpc("verification_submit",{p_statement:statement});
+         if(rpcError||!["pending","verified"].includes(data?.status))throw rpcError||Error("Submission not confirmed");
+         verificationState=data;paintVerification();step=3;render();
+        }catch(_){error.textContent=tr("Не вдалося подати заявку. Перевірте умови та повторіть спробу.","Unable to submit. Check the requirements and try again.");}
+        finally{busy=false;send.disabled=false;back.disabled=false;close.disabled=false;input.disabled=false;}
+       },true);
+       const back=button(tr("Назад","Back"),()=>{statement=input.value;step=1;render()});
+       footer.append(back,send);
+      }else{
+       heading(statusLabels[verificationState.status]);footer.append(button(tr("Готово","Done"),dismiss,true));
+      }
+     };
+     render();dialog.showModal();
+    });
+
 
    }
    if(["education","career","military"].includes(id)){
