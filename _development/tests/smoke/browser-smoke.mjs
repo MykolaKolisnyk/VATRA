@@ -4825,7 +4825,15 @@ try{
   assert.equal(await feedProbe.locator(".vatra-story-photo-cover-001").getAttribute("aria-pressed"),"true");
   await feedProbe.locator(".vatra-story-tool-text-001").click();
   await feedProbe.locator(".vatra-story-add-text-001").click();
-  await feedProbe.locator(".ui-vatra-story-text-001").fill("First");
+  const inlineStoryText=feedProbe.locator(".ui-vatra-story-inline-text-001");
+  assert.equal(await inlineStoryText.isVisible(),true,"New text opens directly on the canvas");
+  await inlineStoryText.fill("First");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"First","Canvas text updates the same layer as the side panel");
+  await inlineStoryText.press("Escape");
+  assert.equal(await inlineStoryText.isVisible(),false);
+  await feedProbe.locator(".vatra-story-edit-inline-001").click();
+  assert.equal(await inlineStoryText.inputValue(),"First");
+  await inlineStoryText.press("Escape");
   await feedProbe.locator(".vatra-story-add-text-001").click();
   await feedProbe.locator(".ui-vatra-story-text-001").fill("Second");
   assert.equal(await feedProbe.locator(".vatra-story-text-layer-001").count(),2);
