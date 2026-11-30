@@ -15,9 +15,9 @@ const t=(uk,english)=>{
 
 const format=(uk,english,values)=>t(uk,english).replace(/\{(name|count|page|id)\}/g,
  (_,key)=>String(values[key]??""));
-const officialKind=k=>k==="vatra_announcement"||k==="vatra_verified";
-const officialTitle=r=>r.kind==="vatra_verified"?t("VATRA верифікувала Ваш профіль","VATRA has verified your profile"):String(r.official_title||"VATRA");
-const officialBody=r=>r.kind==="vatra_verified"?t("Вітаємо! Ваш профіль отримав позначку верифікації.","Congratulations! Your profile has received a verification badge."):String(r.official_body||"");
+const officialKind=k=>k==="official_announcement"||k==="profile_verified";
+const officialTitle=r=>r.kind==="profile_verified"?t("VATRA верифікувала Ваш профіль","VATRA has verified your profile"):String(r.official_title||"VATRA");
+const officialBody=r=>r.kind==="profile_verified"?t("Вітаємо! Ваш профіль отримав позначку верифікації.","Congratulations! Your profile has received a verification badge."):String(r.official_body||"");
 const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id??""));
 const make=(tag,cls,text)=>{
  const el=document.createElement(tag);

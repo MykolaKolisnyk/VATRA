@@ -14,15 +14,15 @@ do $$ declare r jsonb; begin
 end $$;
 reset role;
 do $$ begin
- if (select count(*) from public.member_notifications where kind='vatra_announcement')<>3 then raise exception 'incorrect fanout'; end if;
+ if (select count(*) from public.member_notifications where kind='official_announcement')<>3 then raise exception 'incorrect fanout'; end if;
  if (select count(*) from admin_private.admin_audit where action='official_notification')<>1 then raise exception 'duplicate audit'; end if;
  if (select count(*) from public.member_notifications where kind='album_comment')<>1 then raise exception 'legacy event lost'; end if;
 end $$;
 insert into public.verified_accounts values(2) on conflict do nothing;
 insert into public.verified_accounts values(2) on conflict do nothing;
 do $$ begin
- if (select count(*) from public.member_notifications where kind='vatra_verified' and recipient_vatra_id=2)<>1 then raise exception 'duplicate verification'; end if;
- if exists(select 1 from public.member_notifications where kind='vatra_verified' and recipient_vatra_id<>2) then raise exception 'verification sent to wrong member'; end if;
+ if (select count(*) from public.member_notifications where kind='profile_verified' and recipient_vatra_id=2)<>1 then raise exception 'duplicate verification'; end if;
+ if exists(select 1 from public.member_notifications where kind='profile_verified' and recipient_vatra_id<>2) then raise exception 'verification sent to wrong member'; end if;
 end $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
@@ -30,14 +30,14 @@ do $$ begin
  if (select count(*) from public.member_notifications)<>3 then raise exception 'recipient RLS failed'; end if;
  if exists(select 1 from public.member_notifications where recipient_vatra_id<>2) then raise exception 'cross-account read'; end if;
  begin update public.member_notifications set official_body='spoof'; raise exception 'ordinary member edited official copy'; exception when insufficient_privilege then null; end;
- begin update public.member_notifications set kind='vatra_verified'; raise exception 'ordinary member forged official sender'; exception when insufficient_privilege then null; end;
- update public.member_notifications set read_at=now() where kind='vatra_announcement';
- if not exists(select 1 from public.member_notifications where kind='vatra_announcement' and read_at is not null) then raise exception 'read status failed'; end if;
- delete from public.member_notifications where kind='vatra_announcement';
- if exists(select 1 from public.member_notifications where kind='vatra_announcement') then raise exception 'delete failed'; end if;
+ begin update public.member_notifications set kind='profile_verified'; raise exception 'ordinary member forged official sender'; exception when insufficient_privilege then null; end;
+ update public.member_notifications set read_at=now() where kind='official_announcement';
+ if not exists(select 1 from public.member_notifications where kind='official_announcement' and read_at is not null) then raise exception 'read status failed'; end if;
+ delete from public.member_notifications where kind='official_announcement';
+ if exists(select 1 from public.member_notifications where kind='official_announcement') then raise exception 'delete failed'; end if;
 end $$;
 reset role;
 do $$ begin
- if (select count(*) from public.member_notifications where kind='vatra_announcement')<>2 then raise exception 'recipient deletion affected other users'; end if;
+ if (select count(*) from public.member_notifications where kind='official_announcement')<>2 then raise exception 'recipient deletion affected other users'; end if;
 end $$;
 rollback;

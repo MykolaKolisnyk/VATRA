@@ -5,19 +5,19 @@ alter table public.member_notifications add column official_title text, add colu
 do $fn$
 declare name text; expr text; extra text;
 begin
- for name,extra in select * from (values ('member_notifications_kind_check','kind in (''vatra_announcement'',''vatra_verified'')'),('member_notifications_target_kind_check','target_kind = ''system''')) v loop
+ for name,extra in select * from (values ('member_notifications_kind_check','kind in (''official_announcement'',''profile_verified'')'),('member_notifications_target_kind_check','target_kind = ''system''')) v loop
   select pg_get_expr(conbin,conrelid) into strict expr from pg_constraint where conrelid='public.member_notifications'::regclass and conname=name and contype='c';
   execute format('alter table public.member_notifications drop constraint %I, add constraint %I check ((%s) or (%s))',name,name,expr,extra);
  end loop;
 end;
 $fn$;
 alter table public.member_notifications add constraint member_notifications_official_shape check (
- (kind='vatra_announcement' and target_kind='system' and actor_vatra_id is null and official_title is not null and char_length(btrim(official_title)) between 1 and 120 and official_body is not null and char_length(btrim(official_body)) between 1 and 2000)
- or (kind='vatra_verified' and target_kind='system' and actor_vatra_id is null and official_title is null and official_body is null)
- or (kind not in ('vatra_announcement','vatra_verified') and target_kind<>'system' and actor_vatra_id is not null and official_title is null and official_body is null)
+ (kind='official_announcement' and target_kind='system' and actor_vatra_id is null and official_title is not null and char_length(btrim(official_title)) between 1 and 120 and official_body is not null and char_length(btrim(official_body)) between 1 and 2000)
+ or (kind='profile_verified' and target_kind='system' and actor_vatra_id is null and official_title is null and official_body is null)
+ or (kind not in ('official_announcement','profile_verified') and target_kind<>'system' and actor_vatra_id is not null and official_title is null and official_body is null)
 );
 alter policy block_hide_member_notifications on public.member_notifications using (
- (actor_vatra_id is null and kind in ('vatra_announcement','vatra_verified')) or not public.vatra_has_block_between(actor_vatra_id)
+ (actor_vatra_id is null and kind in ('official_announcement','profile_verified')) or not public.vatra_has_block_between(actor_vatra_id)
 );
 revoke insert,update on public.member_notifications from public,anon,authenticated;
 do $fn$
@@ -50,7 +50,7 @@ begin
   return jsonb_build_object('ok',true,'recipients',existing.recipient_count,'duplicate',true);
  end if;
  insert into public.member_notifications(recipient_vatra_id,actor_vatra_id,kind,target_kind,event_key,official_title,official_body)
- select a.vatra_id,null,'vatra_announcement','system','vatra_announcement:'||p_id,btrim(p_title),btrim(p_body)
+ select a.vatra_id,null,'official_announcement','system','official_announcement:'||p_id,btrim(p_title),btrim(p_body)
  from public.accounts a join public.member_directory d using(vatra_id) join auth.users u on u.id=a.user_id
  where u.email_confirmed_at is not null and u.deleted_at is null
  on conflict(recipient_vatra_id,event_key) do nothing;
@@ -71,7 +71,7 @@ create function admin_private.verified_notification() returns trigger
 language plpgsql security definer set search_path='' as $fn$
 begin
  insert into public.member_notifications(recipient_vatra_id,actor_vatra_id,kind,target_kind,event_key)
- select new.vatra_id,null,'vatra_verified','system','vatra_verified:'||gen_random_uuid()
+ select new.vatra_id,null,'profile_verified','system','profile_verified:'||gen_random_uuid()
  where exists(select 1 from public.member_directory where vatra_id=new.vatra_id);
  return new;
 end;

@@ -8,7 +8,7 @@ let read=0,removed=0,changed=0;
 const ctx={URL,root:"https://example.test/VATRA/",make,t:uk=>uk,timeValue:()=> "now",icon:()=>make("svg","icon"),markRead:async id=>{assert.equal(id,"test");read++;return true},remove:async id=>{assert.equal(id,"test");removed++}};
 runInNewContext(section("const officialKind=","const validId=")+section("function createOfficialRow(","function createRow(")+"globalThis.render=createOfficialRow;globalThis.isOfficial=officialKind;",ctx);
 const visit=n=>[n,...n.children.flatMap(visit)];
-const row=ctx.render({id:"test",kind:"vatra_announcement",official_title:"Новина",official_body:"<img onerror=alert(1)>",created_at:"2026-11-30T12:00:00Z"},1,async()=>{changed++});
+const row=ctx.render({id:"test",kind:"official_announcement",official_title:"Новина",official_body:"<img onerror=alert(1)>",created_at:"2026-11-30T12:00:00Z"},1,async()=>{changed++});
 const nodes=visit(row);
 assert.ok(nodes.some(n=>n.textContent==="VATRA"));
 assert.ok(nodes.some(n=>n.textContent==="<img onerror=alert(1)>"),"Admin content must be literal text");
@@ -17,7 +17,7 @@ assert.ok(nodes.some(n=>n.style.backgroundImage?.includes("assets/logo/logo_app-
 await nodes.find(n=>n.attrs["aria-label"]==="Позначити як прочитане").handlers.click();
 await nodes.find(n=>n.attrs["aria-label"]==="Видалити сповіщення").handlers.click();
 assert.equal(read,1);assert.equal(removed,1);assert.equal(changed,2);
-const verified=ctx.render({id:"test",kind:"vatra_verified",read_at:"now"},2,async()=>{});
+const verified=ctx.render({id:"test",kind:"profile_verified",read_at:"now"},2,async()=>{});
 assert.ok(visit(verified).some(n=>n.textContent==="VATRA верифікувала Ваш профіль"));
 assert.ok(!visit(verified).some(n=>n.attrs["aria-label"]==="Позначити як прочитане"));
 assert.equal(ctx.isOfficial("post_like"),false);
