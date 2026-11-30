@@ -340,8 +340,8 @@ const legacyScript=await read("assets/js/errors/not-found.js");
 assert.ok(legacyScript,"Previous locale URLs must keep their redirect");
 const oldBookmark={pathname:"/VATRA/ua/index.html",search:"",hash:"",
  replace(url){this.redirectedTo=url;}};
-new Function("document","location","localStorage",legacyScript)
- (mockDocument,oldBookmark,mockStorage);
+await new Function("document","location","localStorage","window","return "+legacyScript)
+ (mockDocument,oldBookmark,mockStorage,{VATRA_MAINTENANCE_READY:Promise.resolve(false)});
 assert.equal(memory.get("vatra-language"),"en",
  "Old /ua/ bookmark must not overwrite a previously selected English locale");
 assert.equal(oldBookmark.redirectedTo,"/VATRA/","Legacy bookmark should redirect to root");
@@ -352,7 +352,7 @@ assert.ok(legacyScript.includes('const staticPage=location.pathname.match(')&&
  "Clean profile and Friends URLs must mount their HTML in place, not navigate to a visible .html URL");
 const outdatedId={pathname:"/VATRA/id=789012",search:"",hash:"",
  replace(url){this.redirectedTo=url;}};
-new Function("document","location","localStorage",legacyScript)(mockDocument,outdatedId,mockStorage);
+await new Function("document","location","localStorage","window","return "+legacyScript)(mockDocument,outdatedId,mockStorage,{VATRA_MAINTENANCE_READY:Promise.resolve(false)});
 assert.equal(outdatedId.redirectedTo,undefined,
  "Unsupported id= URLs must not be redirected to member profiles");
 
