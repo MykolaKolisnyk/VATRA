@@ -24,3 +24,24 @@ assert.equal(ctx.isOfficial("post_like"),false);
 const sql=readFileSync("_development/supabase/vatra-official-notifications-staged.sql","utf8");
 for(const fragment of ["admin_private.require_staff() is distinct from 'owner'","on conflict(id) do nothing","grant update(read_at)","after insert on public.verified_accounts","enable row level security"])assert.ok(sql.includes(fragment),fragment);
 console.log("VATRA official notification row, literal text, read/delete and verification message passed; SQL contract checked (not executed).");
+
+const selections=[];
+let failure={code:"42703",message:"column member_notifications.official_title does not exist"};
+const fallbackRun={id:"42",client:{from(table){
+ assert.equal(table,"member_notifications");
+ let fields;
+ return {select(value){fields=value;selections.push(value);return this},eq(key,id){assert.equal(key,"recipient_vatra_id");assert.equal(id,"42");return this},is(){return this},not(){return this},order(){return this},range(){return Promise.resolve(fields.includes("official_title")&&failure?{error:failure}:{data:[{id:"legacy",kind:"post_like"}],error:null})}};
+}}};
+const fetchContext={notificationRun:fallbackRun,applyDisplayFilter:q=>q};
+runInNewContext(section("async function fetchRows(","async function markRead(")+"globalThis.fetchPage=fetchRows;",fetchContext);
+const legacy=await fetchContext.fetchPage({page:0,size:10});
+assert.equal(legacy.rows[0].id,"legacy");
+assert.equal(selections.length,2);
+assert.ok(!selections[1].includes("official_title"));
+failure={code:"42501",message:"permission denied"};
+await assert.rejects(fetchContext.fetchPage({page:0,size:10}),err=>err.code==="42501");
+assert.equal(selections.length,3);
+failure=null;
+await fetchContext.fetchPage({page:0,size:10});
+assert.equal(selections.length,4);
+console.log("VATRA official notifications: legacy schema compatibility and fail-closed permission errors passed.");

@@ -226,18 +226,23 @@ async function unreadCount(){
 async function fetchRows({page,size,filter="all",sort="new"}){
  const run=notificationRun;
  if(!run)return {rows:[],hasNext:false};
- let query=run.client.from("member_notifications").select(
-  "id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at,official_title,official_body")
-  .eq("recipient_vatra_id",run.id);
- query=applyDisplayFilter(query,run.id);
- if(filter==="unread")query=query.is("read_at",null);
- if(filter==="read")query=query.not("read_at","is",null);
- const oldest=sort==="old";
- const start=page*size;
- const {data,error}=await query.order("created_at",{ascending:oldest})
-  .order("id",{ascending:oldest}).range(start,start+size);
- if(error)throw error;
- const entries=data||[];
+ const columns="id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at";
+ const oldest=sort==="old",start=page*size;
+ const fetchPage=async fields=>{
+  let query=run.client.from("member_notifications").select(fields).eq("recipient_vatra_id",run.id);
+  query=applyDisplayFilter(query,run.id);
+  if(filter==="unread")query=query.is("read_at",null);
+  if(filter==="read")query=query.not("read_at","is",null);
+  return query.order("created_at",{ascending:oldest}).order("id",{ascending:oldest}).range(start,start+size);
+ };
+ let result=await fetchPage(columns+",official_title,official_body");
+ if(run!==notificationRun)return {rows:[],hasNext:false};
+ if(result.error&&["42703","PGRST204"].includes(String(result.error.code))&&/\bofficial_(title|body)\b/i.test(String(result.error.message||""))){
+  result=await fetchPage(columns);
+ }
+ if(run!==notificationRun)return {rows:[],hasNext:false};
+ if(result.error)throw result.error;
+ const entries=result.data||[];
  return {rows:entries.slice(0,size),hasNext:entries.length>size};
 }
 async function markRead(id){
@@ -829,7 +834,22 @@ async function findSite(term,signal){
  }
  return consumeSiteSearch(entry,signal,state,key);
 }
-window.VATRA_SITE_SEARCH={search:findSite,avatarUrl:(id,path)=>{if(!client||!path||typeof path!=="string"||!path.startsWith(String(id)+"/avatar/"))return null;return client.storage.from("avatars").getPublicUrl(path).data?.publicUrl||null;},attachVerified:(target,id)=>{if(client)void window.VATRA_VERIFIED?.attach(client,target,id);}};
+async function recentPeople(ids){
+ const viewer=client;
+ const requested=[...new Set((ids||[]).map(String).filter(validId))].slice(0,20);
+ if(!viewer||!requested.length)return [];
+ const [states,profiles,media]=await Promise.all([
+  viewer.from("account_states").select("vatra_id,state,blocked_until").in("vatra_id",requested),
+  viewer.from("public_profiles").select("vatra_id,display_name").in("vatra_id",requested),
+  viewer.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",requested)
+ ]);
+ if(client!==viewer||states.error||profiles.error||media.error)throw Error("Recent profiles unavailable");
+ const restricted=new Map((states.data||[]).filter(r=>r.state==="deleted"||(r.state==="blocked"&&(!r.blocked_until||Date.parse(r.blocked_until)>Date.now()))).map(r=>[String(r.vatra_id),r.state]));
+ const names=new Map((profiles.data||[]).map(r=>[String(r.vatra_id),r.display_name]));
+ const paths=new Map((media.data||[]).map(r=>[String(r.vatra_id),r.avatar_path]));
+ return requested.flatMap(id=>restricted.has(id)?[{vatra_id:id,state:restricted.get(id)}]:names.has(id)?[{vatra_id:id,display_name:names.get(id),avatar_path:paths.get(id)||null}]:[]);
+}
+window.VATRA_SITE_SEARCH={search:findSite,recentPeople,avatarUrl:(id,path)=>{if(!client||!path||typeof path!=="string"||!path.startsWith(String(id)+"/avatar/"))return null;return client.storage.from("avatars").getPublicUrl(path).data?.publicUrl||null;},attachVerified:(target,id)=>{if(client)void window.VATRA_VERIFIED?.attach(client,target,id);}};
 
 function stop(){
  const run=notificationRun;
