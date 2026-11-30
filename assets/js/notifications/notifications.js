@@ -41,6 +41,13 @@ let notificationRun=null,panelLoadPending=null,panelLoadQueued=false;
 let sectionPage=0,sectionFilter="all",sectionSort="new",sectionLoading=false,sectionQueued=false,sectionScope=null;
 const pageURL=()=>new URL("notifications",root).href;
 const plural=(n,a,b,c)=>{const x=n%100,d=n%10;return n+" "+(d===1&&x!==11?a:d>=2&&d<=4&&(x<12||x>14)?b:c)};
+const unreadForms={"uk":{"one":"непрочитане сповіщення","few":"непрочитані сповіщення","many":"непрочитаних сповіщень","other":"непрочитаних сповіщень"},"en":{"one":"unread notification","other":"unread notifications"},"pl":{"one":"nieprzeczytane powiadomienie","few":"nieprzeczytane powiadomienia","many":"nieprzeczytanych powiadomień","other":"nieprzeczytanych powiadomień"},"de":{"one":"ungelesene Benachrichtigung","other":"ungelesene Benachrichtigungen"},"fr":{"one":"notification non lue","other":"notifications non lues"},"it":{"one":"notifica non letta","other":"notifiche non lette"},"ka":{"other":"წაუკითხავი შეტყობინება"},"bg":{"one":"непрочетено известие","other":"непрочетени известия"}};
+const countFormatters=new Map();
+const unreadLabel=(n,locale=language())=>{
+ const code=Object.hasOwn(unreadForms,locale)?locale:"uk",forms=unreadForms[code];
+ let rules=countFormatters.get(code);if(!rules){rules=new Intl.PluralRules(code);countFormatters.set(code,rules);}
+ return n+" "+(forms[rules.select(n)]||forms.other);
+};
 const relativeFormatters=new Map();
 const timeValue=date=>{
  const d=new Date(date),ms=Math.max(0,Date.now()-d.getTime());if(!Number.isFinite(d.getTime()))return "";
@@ -55,9 +62,9 @@ const timeValue=date=>{
  }
  if(ms<3600000)return language()==="en"?n+" minute"+(n===1?"":"s")+" ago":plural(n,"хвилину","хвилини","хвилин")+" тому";
  if(ms<86400000)return language()==="en"?h+" hour"+(h===1?"":"s")+" ago":plural(h,"годину","години","годин")+" тому";
- if(days<30)return language()==="en"?days+" days ago":plural(days,"день","дні","днів")+" тому";
- const m=Math.floor(days/30);if(days<365)return language()==="en"?m+" months ago":plural(m,"місяць","місяці","місяців")+" тому";
- const y=Math.floor(days/365);return language()==="en"?y+" years ago":plural(y,"рік","роки","років")+" тому";
+ if(days<30)return language()==="en"?days+" day"+(days===1?"":"s")+" ago":plural(days,"день","дні","днів")+" тому";
+ const m=Math.floor(days/30);if(days<365)return language()==="en"?m+" month"+(m===1?"":"s")+" ago":plural(m,"місяць","місяці","місяців")+" тому";
+ const y=Math.floor(days/365);return language()==="en"?y+" year"+(y===1?"":"s")+" ago":plural(y,"рік","роки","років")+" тому";
 };
 const interactionKinds=new Set(["post_comment","post_reply","avatar_comment","album_comment","album_photo_like","post_share","post_mention","comment_mention"]);
 const exactNoticeUUID=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(id||""));
@@ -336,7 +343,7 @@ async function unreadCount(){
   if(run!==notificationRun)return; 
   const n=Number(count||0);
   badge.hidden=n===0;badge.textContent=n>99?"99+":String(n);
-  bell.setAttribute("aria-label",n?format("Сповіщення: {count} непрочитаних","Notifications: {count} unread",{count:n}):
+  bell.setAttribute("aria-label",n?unreadLabel(n):
    t("Сповіщення","Notifications"));
  }catch(_){if(run===notificationRun)badge.hidden=true;}
  finally{
