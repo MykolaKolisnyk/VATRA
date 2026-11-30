@@ -157,14 +157,24 @@
   });
   return mark;
  }
- async function attach(client,target,id){
+ async function attach(client,target,id,fresh=false){
   if(!target)return;
   const token={};requests.set(target,token);
   const previous=target.querySelector(":scope > .vatra-verified-badge");
   if(previous===active)close();
   previous?.remove();
   const name=target.textContent;
-  if(!await lookup(client,id)||requests.get(target)!==token||target.textContent!==name)return;
+  let verified;
+  if(fresh){
+   try{
+    const key=String(id??"");
+    if(!/^[1-9][0-9]{0,18}$/.test(key))return;
+    const {data,error}=await client.from("verified_accounts").select("vatra_id").eq("vatra_id",key).maybeSingle();
+    if(error)throw error;
+    verified=!!data;
+   }catch(_){verified=await lookup(client,id);}
+  }else verified=await lookup(client,id);
+  if(!verified||requests.get(target)!==token||target.textContent!==name)return;
   if(target.matches(".profile-name,.feed-post-name,.vatra-profile-photo-owner-001,.vatra-global-search-name-001,[class*='vatra-search-live-primary-people-'],[class^='vatra-friends-name-'],[class^='vatra-profile-friend-name-']")){
    if(!target.querySelector(":scope > .vatra-verified-name-text")){
     const text=document.createElement("span");text.className="vatra-verified-name-text";text.textContent=name;target.replaceChildren(text);
