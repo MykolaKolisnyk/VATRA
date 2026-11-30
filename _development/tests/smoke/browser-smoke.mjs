@@ -6614,8 +6614,8 @@ try{
   assert.equal(await profilePage.locator("#feed-header-avatar").evaluate(el=>el.classList.contains("has-photo")),true,
    "Own header photo must persist on a missing VATRA ID");
   for(const [state,title] of [
-   ["deleted",language==="en"?"Account deleted":"Акаунт видалено"],
-   ["blocked",language==="en"?"Account blocked":"Акаунт заблоковано"]
+   ["deleted",language==="en"?"User deleted":"Користувача видалено"],
+   ["blocked",language==="en"?"User blocked":"Користувача заблоковано"]
   ]){
    await profilePage.goto(base+"id999999?state-test="+state,{waitUntil:"domcontentloaded"});
    await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
