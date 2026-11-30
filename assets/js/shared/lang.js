@@ -307,7 +307,7 @@
     if(!name.startsWith("«"))return name;
     const raw=name.slice(1,-1);
     if(locale==="uk")return (grammaticalCase==="dative"?"користувачеві ":"користувача ")+name;
-    if(locale==="pl")return (grammaticalCase==="accusative"?"osobę ":"osoby ")+"„"+raw+"”";
+    if(locale==="pl")return (grammaticalCase==="accusative"?"osobę ":grammaticalCase==="dative"?"osobie ":"osoby ")+"„"+raw+"”";
     if(locale==="ka")return (grammaticalCase==="genitive"?"მომხმარებლის ":"მომხმარებელს ")+"„"+raw+"“";
     return name;
   }
