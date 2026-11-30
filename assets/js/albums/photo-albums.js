@@ -461,7 +461,7 @@
   photoClose.setAttribute("aria-label",t("Закрити фото","Close photo"));
   const photoBottom=make("footer","ui-vatra-post-media-footer-001 ui-vatra-album-viewer-bottom-001");
   const photoCaption=make("span","vatra-album-viewer-caption-001");
-  const paintPhotoCaption=()=>{const name=window.VATRA_LANGUAGE?.personLabel?.(photoAuthorName.textContent,"genitive")||"";const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";photoCaption.textContent=t("Фотографія","Photograph")+(isMine||!name?"":locale==="uk"?" "+name:locale==="en"?" of "+name:": "+name);};
+  const paintPhotoCaption=()=>{photoCaption.textContent=(!isMine&&window.VATRA_LANGUAGE?.personPhrase?.("photo",photoAuthorName.textContent))||t("Фотографія","Photograph");};
   let originalBusy=false,photoViewerGeneration=-1;
   let photoLikeTicket=0,photoLiked=false,photoLikeCount=0,photoLikeBusy=false,photoLikeController=null;
   const photoLike=addIcon(button("vatra-album-viewer-like-001","",()=>void togglePhotoLike()),"like");
