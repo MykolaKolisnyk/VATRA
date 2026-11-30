@@ -54,10 +54,13 @@
       }finally{checking=false;}
     }
     void check();
-    const timer=setInterval(check,60000);
+    const timer=setInterval(check,15000);
     document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void check();});
     window.addEventListener("pageshow",event=>{if(event.persisted)void check();});
     window.addEventListener("vatra-maintenance-changed",check);
+    window.addEventListener("storage",event=>{if(event.key==="vatra-maintenance-refresh")void check();});
+    window.addEventListener("online",check);
+    window.addEventListener("focus",check);
     window.addEventListener("pagehide",event=>{if(!event.persisted)clearInterval(timer);},{once:false});
     return;
   }
