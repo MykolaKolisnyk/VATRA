@@ -85,7 +85,7 @@ execFileSync(process.execPath,["_development/tools/revision-assets.mjs"],{stdio:
 execFileSync(process.execPath,["_development/tests/audit/check-asset-structure.mjs"],{stdio:"inherit"});
 for(const next of moved.values()){
  const s=await readFile(next,"utf8");
- if(next.endsWith(".js"))new Function(s);
+ if(next.endsWith(".js"))execFileSync(process.execPath,["--check",next],{stdio:"inherit"});
  assert.ok(!/assets\/(?:js|css)\/[a-z0-9-]+\/[a-z0-9-]+\.(?:js|css)/i.test(s),next+": stale nested asset reference");
 }
 console.log("Flat assets: "+JSON.stringify({js:[...moved.values()].filter(f=>f.endsWith(".js")).length,css:[...moved.values()].filter(f=>f.endsWith(".css")).length,edited:edits.length}));
