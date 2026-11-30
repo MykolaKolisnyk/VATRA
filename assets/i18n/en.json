@@ -4180,5 +4180,8 @@
   "Максимум 6 історій за раз.": "Up to 6 stories at once.",
   "Опублікувати повторно": "Publish again",
   "Історію опубліковано.": "Story published.",
-  "Не вдалося видалити історію.": "Could not delete story."
+  "Не вдалося видалити історію.": "Could not delete story.",
+  "VATRA верифікувала Ваш профіль": "VATRA has verified your profile",
+  "Вітаємо! Ваш профіль отримав позначку верифікації.": "Congratulations! Your profile has received a verification badge.",
+  "Позначити як прочитане": "Mark as read"
 }
