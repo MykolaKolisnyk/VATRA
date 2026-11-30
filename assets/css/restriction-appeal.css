@@ -12,3 +12,5 @@
 .vatra-restriction-appeal-statement-001,.vatra-restriction-appeal-response-001{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:14px;line-height:1.55}
 .ui-vatra-restriction-appeal-001 :is(button,input,textarea):focus-visible{outline:3px solid #9dbbf9;outline-offset:3px}
 @media(max-width:480px){.vatra-restriction-appeal-heading-001{font-size:19px}.ui-vatra-restriction-appeal-001{gap:12px}}
+
+.ui-vatra-login-restriction-details-001{display:grid;gap:12px}.ui-vatra-login-restriction-details-001[hidden],.ui-vatra-login-restriction-appeal-host-001[hidden]{display:none!important}.ui-vatra-login-restriction-appeal-host-001{width:100%;min-width:0}

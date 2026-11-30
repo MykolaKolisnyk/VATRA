@@ -63,6 +63,8 @@ jobs:
         run: node _development/tests/smoke/service-notice-lifecycle-smoke.mjs
       - name: Verify dedicated restriction appeal validation
         run: node _development/tests/smoke/restriction-appeal-smoke.mjs
+      - name: Verify restricted login without email code
+        run: node _development/tests/smoke/restriction-password-login-smoke.mjs
       - name: Check retired administration console and presence privacy
         run: node _development/tests/smoke/retired-admin-presence-smoke.mjs
       - name: Check comment thread viewer cache

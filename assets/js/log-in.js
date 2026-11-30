@@ -67,14 +67,16 @@ async function showLoginRestriction(error,email,password,form){
  const details=make("div","ui-vatra-login-restriction-details-001");
  const host=make("div","ui-vatra-login-restriction-appeal-host-001");host.hidden=true;
  const date=value=>new Date(value).toLocaleString(window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk");
- const row=(label,value)=>{const item=make("div","ui-vatra-login-restriction-field-001");item.append(make("strong","vatra-login-restriction-label-001",label),make("p","vatra-login-restriction-value-001",String(value)));details.append(item)};
+ const row=(label,value)=>{const item=make("div","ui-vatra-login-restriction-field-001"),copy=make("p","vatra-login-restriction-value-001",String(value));item.append(make("strong","vatra-login-restriction-label-001",label),copy);details.append(item);return copy;};
  const minutes=Math.max(1,Math.ceil((Date.parse(notice.blocked_until)-Date.parse(notice.blocked_at))/60000));
  const permanent=minutes>=36500*24*60;
- const duration=[Math.floor(minutes/1440)?Math.floor(minutes/1440)+" "+tr("дн.","d"):"",Math.floor(minutes%1440/60)?Math.floor(minutes%1440/60)+" "+tr("год.","h"):"",minutes%60?minutes%60+" "+tr("хв.","min"):""].filter(Boolean).join(" ");
+ const durationText=m=>[Math.floor(m/1440)?Math.floor(m/1440)+" "+tr("дн.","d"):"",Math.floor(m%1440/60)?Math.floor(m%1440/60)+" "+tr("год.","h"):"",m%60?m%60+" "+tr("хв.","min"):""].filter(Boolean).join(" ")||tr("Менше хвилини","Less than a minute");
+ const duration=durationText(minutes);
  row(tr("Причина","Reason"),notice.reason);row(tr("Опис порушення","Description"),notice.description);
  row(tr("Дата блокування","Blocked on"),date(notice.blocked_at));
  row(tr("Термін блокування","Duration"),permanent?tr("Назавжди","Permanently"):duration);
- if(!permanent)row(tr("Дата розблокування","Blocked until"),date(notice.blocked_until));
+ let countdown=null;
+ if(!permanent){row(tr("Дата розблокування","Blocked until"),date(notice.blocked_until));const remaining=row(tr("Залишилося","Remaining"),"");const update=()=>{remaining.textContent=durationText(Math.max(0,Math.ceil((Date.parse(notice.blocked_until)-Date.now())/60000)))};update();countdown=setInterval(update,60000);}
  const appeal=make("button","vatra-service-notice-action-001",tr("Оскаржити блокування","Appeal restriction"));appeal.type="button";
  appeal.addEventListener("click",()=>{
   if(!token||!window.VATRA_RESTRICTION_APPEAL?.mount)return;
@@ -84,9 +86,9 @@ async function showLoginRestriction(error,email,password,form){
  details.append(appeal);box.append(details,host);
  if(actions)panel.insertBefore(box,actions);else panel.append(box);
  const expiry=setTimeout(()=>{if(panel.open)panel.close();feedback(tr("Термін доступу до оскарження минув. Увійдіть ще раз.","Appeal access expired. Sign in again."),"error");},600000);
- const dispose=()=>{clearTimeout(expiry);if(token){void request("revoke").catch(()=>{});token="";}host.replaceChildren();details.replaceChildren();};
+ const dispose=()=>{clearTimeout(expiry);if(countdown!==null)clearInterval(countdown);if(token){void request("revoke").catch(()=>{});token="";}host.replaceChildren();details.replaceChildren();};
  panel.addEventListener("close",dispose,{once:true});
- window.addEventListener("pagehide",dispose,{once:true});
+ window.addEventListener("pagehide",()=>{dispose();if(panel.open)panel.close();},{once:true});
  return true;
 }
 function wireSavedAccountTooltip(button){
