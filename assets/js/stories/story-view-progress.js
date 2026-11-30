@@ -28,7 +28,7 @@ function stop(dialog){
  dialog.removeEventListener("close",state.close);
  document.removeEventListener("visibilitychange",state.visibility);
  state.row.hidden=true;state.bar.value=0;
- for(const track of state.row.querySelectorAll(".vatra-story-progress-segment-001"))track.remove();
+ for(const track of state.segments)track.remove();
 }
 function start(dialog,slot,story,onComplete,blocked=()=>false,onViewed=()=>{},group={}){
  stop(dialog);
@@ -43,16 +43,17 @@ function start(dialog,slot,story,onComplete,blocked=()=>false,onViewed=()=>{},gr
  const report=()=>{if(!reported){reported=true;onViewed();}};
  row.hidden=false;bar.value=0;bar.setAttribute("aria-label",words[0]);button.hidden=false;
  const count=Math.max(1,Math.min(60,Number.isInteger(group.count)?group.count:1)),index=Math.max(0,Math.min(count-1,Number.isInteger(group.index)?group.index:0));
+ const segments=[];
  for(let i=0;i<count;i++){
   if(i===index)continue;
   const segment=document.createElement("span");segment.className="vatra-story-progress-segment-001";segment.setAttribute("aria-hidden","true");segment.dataset.done=String(i<index);
-  row.insertBefore(segment,i<index?bar:button);
+  row.insertBefore(segment,i<index?bar:button);segments.push(segment);
  }
  const sync=()=>{button.setAttribute("aria-pressed",String(paused));button.setAttribute("aria-label",words[paused?2:1]);button.title=words[paused?2:1];};
  const toggle=()=>{paused=!paused;last=performance.now();sync();const video=videoStory?slot.querySelector("video"):null;if(video&&!paused&&!document.hidden&&!blocked()&&video.paused&&!video.ended){heldVideo=null;void Promise.resolve(video.play?.()).catch(()=>{});}};
  const close=()=>{if(!dialog.open)stop(dialog);};
  const visibility=()=>{last=performance.now();lastMediaTime=null;sampleElapsed=0;};
- const state={row,bar,button,toggle,close,visibility,frame:0};
+ const state={row,bar,button,toggle,close,visibility,segments,frame:0};
  const finish=()=>{if(active.get(dialog)!==state)return;stop(dialog);onComplete();};
  const tick=()=>{
   if(active.get(dialog)!==state)return;
