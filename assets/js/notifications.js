@@ -808,7 +808,22 @@ async function findSite(term,signal){
  }
  return consumeSiteSearch(entry,signal,state,key);
 }
-window.VATRA_SITE_SEARCH={search:findSite,avatarUrl:(id,path)=>{if(!client||!path||typeof path!=="string"||!path.startsWith(String(id)+"/avatar/"))return null;return client.storage.from("avatars").getPublicUrl(path).data?.publicUrl||null;},attachVerified:(target,id)=>{if(client)void window.VATRA_VERIFIED?.attach(client,target,id);}};
+async function recentPeople(ids){
+ const viewer=client;
+ const requested=[...new Set((ids||[]).map(String).filter(validId))].slice(0,20);
+ if(!viewer||!requested.length)return [];
+ const [states,profiles,media]=await Promise.all([
+  viewer.from("account_states").select("vatra_id,state,blocked_until").in("vatra_id",requested),
+  viewer.from("public_profiles").select("vatra_id,display_name").in("vatra_id",requested),
+  viewer.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",requested)
+ ]);
+ if(client!==viewer||states.error||profiles.error||media.error)throw Error("Recent profiles unavailable");
+ const restricted=new Map((states.data||[]).filter(r=>r.state==="deleted"||(r.state==="blocked"&&(!r.blocked_until||Date.parse(r.blocked_until)>Date.now()))).map(r=>[String(r.vatra_id),r.state]));
+ const names=new Map((profiles.data||[]).map(r=>[String(r.vatra_id),r.display_name]));
+ const paths=new Map((media.data||[]).map(r=>[String(r.vatra_id),r.avatar_path]));
+ return requested.flatMap(id=>restricted.has(id)?[{vatra_id:id,state:restricted.get(id)}]:names.has(id)?[{vatra_id:id,display_name:names.get(id),avatar_path:paths.get(id)||null}]:[]);
+}
+window.VATRA_SITE_SEARCH={search:findSite,recentPeople,avatarUrl:(id,path)=>{if(!client||!path||typeof path!=="string"||!path.startsWith(String(id)+"/avatar/"))return null;return client.storage.from("avatars").getPublicUrl(path).data?.publicUrl||null;},attachVerified:(target,id)=>{if(client)void window.VATRA_VERIFIED?.attach(client,target,id);}};
 
 function stop(){
  const run=notificationRun;
