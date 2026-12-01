@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
 const friends=await readFile("assets/js/friends.js","utf8");
+const columnContract=await readFile("assets/js/column-contract.js","utf8");
 const friendStart=friends.indexOf("async function data(){");
 const friendEnd=friends.indexOf("function actionButton(",friendStart);
 assert.ok(friendStart>=0&&friendEnd>friendStart,"Find real friends data loader");
@@ -126,6 +127,7 @@ const fallbackContext={
  ...context,client:direct,window:{VATRA_AVATAR:{}},
  rows:[],names:new Map(),photos:new Map(),accountStates:new Map()
 };
+runInNewContext(columnContract,fallbackContext);
 runInNewContext(friends.slice(friendStart,friendEnd)+
  "\nglobalThis.loadFriendsData=data;",fallbackContext);
 await fallbackContext.loadFriendsData();

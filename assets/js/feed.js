@@ -154,7 +154,7 @@
    const [stateResult,pathResult]=await Promise.allSettled([
     window.VATRA_AVATAR?.states(client,lookup)||Promise.resolve(new Map()),
     window.VATRA_AVATAR?.paths?.(client,lookup)||
-     client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",lookup)
+     window.VATRA_COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),lookup))
    ]);
    if(stateResult.status==="rejected")throw stateResult.reason;
    const states=stateResult.value;
@@ -187,7 +187,7 @@
   if(!needed.length)return;
   try{
    const {data,error}=await (window.VATRA_PUBLIC_NAMES?.get(client,needed.slice(0,100))||
-    client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",needed.slice(0,100)));
+    window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),needed.slice(0,100))));
    if(error)throw error;
    for(const profile of data||[])publicNames.set(String(profile.vatra_id),profile.display_name);
   }catch(_){ }
@@ -370,11 +370,14 @@
   searchHeading.textContent=t("Пошук у VATRA","Search VATRA")+": "+phrase;
   const escaped=phrase.replace(/[\\%_]/g,character=>String.fromCharCode(92)+character);
   const exact=phrase.match(/^(?:(?:vatra *)?id *#? *)?([1-9][0-9]{0,18})$/i);
-  const memberQuery=client.from("public_profiles").select("vatra_id,display_name,status_text");
+  const abortable=query=>typeof query.abortSignal==="function"?query.abortSignal(controller.signal):query;
   const queries=[
-   (exact?memberQuery.eq("vatra_id",exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8),
-   client.from("public_profiles").select("vatra_id,display_name,status_text")
-    .ilike("status_text","%"+escaped+"%").limit(8),
+   window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>{
+    const memberQuery=client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"));
+    return abortable((exact?memberQuery.eq(fields.column("vatra_id"),exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8));
+   },{signal:controller.signal}),
+   window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>abortable(client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"))
+    .ilike("status_text","%"+escaped+"%").limit(8)),{signal:controller.signal}),
    client.from("communities").select("club_id,name,description").ilike("name","%"+escaped+"%").limit(8),
    client.from("communities").select("club_id,name,description").ilike("description","%"+escaped+"%").limit(8)
   ];
@@ -631,7 +634,7 @@
    stage="author-visibility";
    const authorIds=[...new Set(page.map(post=>String(post.author_vatra_id)).filter(validId))];
    if(authorIds.length){
-    const {data,error}=await feedQueryDeadline(client.from("account_states").select("vatra_id,state,blocked_until").in("vatra_id",authorIds));
+    const {data,error}=await feedQueryDeadline(window.VATRA_COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),authorIds)));
     if(error)throw error;
     if(version!==feedRequestVersion)return;
     const restricted=new Set((data||[]).filter(row=>row.state==="deleted"||(row.state==="blocked"&&(!row.blocked_until||Date.parse(row.blocked_until)>Date.now()))).map(row=>String(row.vatra_id)));
@@ -1114,7 +1117,7 @@
    const parts=[metadata.first_name,metadata.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim());
    displayName=parts.join(" ")||String(metadata.full_name||"").trim()||t("Мій акаунт","My account");
    displayName=Array.from(displayName).slice(0,80).join("");
-   const profile=await feedDeadline(client.from("accounts").select("vatra_id").eq("user_id",user.id).maybeSingle());
+   const profile=await feedDeadline(window.VATRA_COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle()));
    if(profile.error||!validId(profile.data?.vatra_id))throw profile.error||Error("Account unavailable");
    vatraId=String(profile.data.vatra_id);
    pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,vatraId));

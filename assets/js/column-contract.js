@@ -7,6 +7,7 @@ const maps=Object.freeze({
  marketplace_suspensions:[{seller_vatra_id:"seller_member-id"}],
  member_blocks:[{blocker_vatra_id:"blocker_member-id",blocked_vatra_id:"blocked_member-id"}],
  profile_presence:[{last_seen_at:"last_seen-at"},identity],
+ profile_gifts:[{recipient_vatra_id:"recipient_member-id"}],
  accounts:[identity],account_states:[identity],public_profiles:[identity],profile_media:[identity],profile_preferences:[identity],member_directory:[identity],verified_accounts:[identity],profile_details:[identity],onboarding_done:[identity],"post_poll-voters":[identity]
 });
 const clients=new WeakMap();
