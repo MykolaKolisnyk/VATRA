@@ -4,7 +4,7 @@ set local lock_timeout='3s';
 set local statement_timeout='45s';
 set local search_path=pg_catalog;
 do $migration$
-declare r record; g record; d record; obj oid; alias_oid oid; bm jsonb; am jsonb; bd jsonb; ad jsonb; ca jsonb; cb jsonb; grant_before jsonb; grant_after jsonb; cron_ref boolean; renamed int:=0;
+declare r record; g record; default_col record; obj oid; alias_oid oid; bm jsonb; am jsonb; bd jsonb; ad jsonb; ca jsonb; cb jsonb; grant_before jsonb; grant_after jsonb; cron_ref boolean; renamed int:=0;
 begin
  for r in select * from (values ('album_photo_likes','album_photo-likes'),('photo_album_comments','photo_album-comments')) as m(old_name,new_name)
  loop
@@ -41,8 +41,8 @@ begin
    execute format('grant %s on table public.%I to %I',g.privileges,r.old_name,pg_get_userbyid(g.grantee));
   end loop;
   -- Explicitly copy base defaults so API metadata can discover omitted values.
-  for d in select a.attname,pg_get_expr(x.adbin,x.adrelid) as expression from pg_attrdef x join pg_attribute a on a.attrelid=x.adrelid and a.attnum=x.adnum where x.adrelid=obj loop
-   execute format('alter view public.%I alter column %I set default %s',r.old_name,d.attname,d.expression);
+  for default_col in select a.attname,pg_get_expr(x.adbin,x.adrelid) as expression from pg_attrdef x join pg_attribute a on a.attrelid=x.adrelid and a.attnum=x.adnum where x.adrelid=obj loop
+   execute format('alter view public.%I alter column %I set default %s',r.old_name,default_col.attname,default_col.expression);
   end loop;
   select jsonb_agg(jsonb_build_array(attname,atttypid,atttypmod,attcollation) order by attnum) into cb from pg_attribute where attrelid=alias_oid and attnum>0 and not attisdropped;
   select jsonb_agg(to_jsonb(a) order by a.grantee,a.grantor,a.privilege_type) into grant_after from pg_class c cross join lateral aclexplode(c.relacl) a where c.oid=alias_oid and a.grantee<>c.relowner and a.privilege_type in ('SELECT','INSERT','UPDATE','DELETE');
