@@ -204,7 +204,7 @@ assert.ok(
  script.includes('photoCaptionEditor.reset()')&&
  !profile.includes('VATRA_POST_MEDIA.mediaDescription({kind:"avatar-photo"')&&
  !profile.includes("loadAvatarDescription")&&
- !profile.includes('from("avatar_photo_descriptions").upsert')&&
+ !profile.includes('from("avatar_photo_descriptions").upsert')&&!profile.includes('from("avatar_photo-descriptions").upsert')&&
  profile.includes("VATRA_USE_PHOTO_AS_AVATAR"),
  "Only single-post and ordinary album photos may have descriptions; preserve owner-scoped writes and avatar selection"
 );
@@ -237,7 +237,7 @@ assert.ok(
 );
 console.log("VATRA albums: syntax, navigation, CRUD, private Storage, RLS, responsive UI and cache isolation passed.");
 
-assert.ok(!profile.includes('from("avatar_photo_descriptions").select')&&!profile.includes('from("avatar_photo_descriptions").upsert'),"Avatar viewer must not read or edit descriptions");
+assert.ok(!profile.includes('from("avatar_photo_descriptions").select')&&!profile.includes('from("avatar_photo-descriptions").select')&&!profile.includes('from("avatar_photo_descriptions").upsert')&&!profile.includes('from("avatar_photo-descriptions").upsert'),"Avatar viewer must not read or edit descriptions");
 assert.ok(script.includes("selectedPhotos=new Map()")&&script.includes("selectPhoto(photo)")&&script.includes("bulkDelete"),"Album multi-selection must manage actual photo rows");
 
 const photoActions=await readFile("_development/supabase/migrations/20261124065500_avatar_photo_descriptions.sql","utf8");
