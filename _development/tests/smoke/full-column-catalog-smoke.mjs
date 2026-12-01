@@ -225,7 +225,7 @@ try{
 
  // Exact compatibility alias retirement is a separate post-release operation.
  const aliasManifest=JSON.parse(await read("docs/final-alias-retirement-manifest.json"));
- assert.equal(aliasManifest.views.length,11);assert.equal(aliasManifest.functions.length,5);
+ assert.equal(aliasManifest.views.length,11);assert.equal(aliasManifest.functions.length,7);
  const sqlLiteral=s=>s==null?"NULL":"'"+s.replaceAll("'","''")+"'";
  const aliasNames=new Set(aliasManifest.views.map(v=>v.name));
  // The catalog fixture omits object comments; restore only captured public alias descriptions.
@@ -256,7 +256,7 @@ try{
  assert.deepEqual(await aliasState(),aliasesBefore);
  await db.query("drop view public.synthetic_alias_dependency");
  await aliasTransaction(aliasForward);
- assert.deepEqual(await aliasState(),{views:Array(11).fill(null),functions:Array(5).fill(null)});
+ assert.deepEqual(await aliasState(),{views:Array(11).fill(null),functions:Array(7).fill(null)});
  assert.deepEqual(await relationMetadata(),relationsBeforeRetirement.filter(r=>!aliasNames.has(r.relname)));
  assert.deepEqual(await snapshotRows(),allBefore);
  await behavior(true);await sessionBehavior(true);
@@ -264,11 +264,11 @@ try{
  assert.deepEqual(await aliasState(),aliasesBefore,"Exact alias definitions, grants and descriptions must survive rollback");
  assert.deepEqual(await snapshotRows(),allBefore);
  await aliasTransaction(aliasForward);
- assert.deepEqual(await aliasState(),{views:Array(11).fill(null),functions:Array(5).fill(null)});
+ assert.deepEqual(await aliasState(),{views:Array(11).fill(null),functions:Array(7).fill(null)});
  assert.deepEqual(await snapshotRows(),allBefore);
  assert.deepEqual(await sessionRows(),sessionsBefore);
  await behavior(true);await sessionBehavior(true);
- console.log("VATRA final alias candidate: 11 views and 5 RPCs removed, dependent-object rejection, exact rollback/reapply, canonical behavior and row/session preservation passed.");
+ console.log("VATRA final alias candidate: 11 views and 7 RPCs removed, dependent-object rejection, exact rollback/reapply, canonical behavior and row/session preservation passed.");
 
  if(restFailures.length)throw new AggregateError(restFailures,"HTTP regression remains unresolved; SQL and session checks above ran independently");
 }finally{try{await rest?.stop();}finally{await db.end();}}

@@ -1,11 +1,11 @@
--- CANDIDATE: retire 11 compatibility views and 5 RPC wrappers.
+-- CANDIDATE: retire 11 compatibility views and 7 RPC wrappers.
 -- Only after the canonical client release, column migration and verified observation window.
 -- Excludes restriction notice. Execute as one transaction; no table or user row deletion.
 set local lock_timeout='3s';
 set local statement_timeout='60s';
 set local search_path=pg_catalog;
 do $retire$
-declare r record; t oid; c oid; acl jsonb; refs boolean; retiring text[]:=array['album_photo_likes','avatar_comment_likes','avatar_photo_descriptions','avatar_photo_tags','photo_album_comments','photo_album_summaries','post_comment_likes','post_poll_counts','post_poll_voters','post_poll_votes','scheduled_feed_posts','my_sessions-v3','vatra_avatar_comment_page','vatra_comment_thread_page','vatra_my_sessions_v3','vatra_register_browser_session'];
+declare r record; t oid; c oid; acl jsonb; refs boolean; retiring text[]:=array['album_photo_likes','avatar_comment_likes','avatar_photo_descriptions','avatar_photo_tags','photo_album_comments','photo_album_summaries','post_comment_likes','post_poll_counts','post_poll_voters','post_poll_votes','scheduled_feed_posts','my_sessions-v3','vatra_avatar_comment_page','vatra_comment_thread_page','vatra_my_sessions_v3','vatra_register_browser_session','comment_reply_counts','post_engagement_page'];
 begin
  if current_user<>'postgres' then raise exception 'Unexpected owner'; end if;
  for r in select * from (values
@@ -41,7 +41,9 @@ begin
  ('vatra_comment_thread_page','public.vatra_comment_thread_page(text,uuid,text,integer,integer,uuid)','public."comment_thread-page"(text,uuid,text,integer,integer,uuid)','32bd86fd6c2aa6bc434d2f432dfb28a8','Temporary compatibility endpoint; migrate clients to comment_thread-page then remove after deployment verification.'),
  ('vatra_my_sessions_v3','public.vatra_my_sessions_v3()','public.my_sessions()','73d49768ac20427b28b946d749a666f0','Temporary compatibility endpoint; migrate clients to my_sessions-v3 then remove after deployment verification.'),
  ('vatra_register_browser_session','public.vatra_register_browser_session(uuid,uuid)','public."register_browser-session"(uuid,uuid)','cdc158b0ee437388caba5ddcbd652845','Temporary compatibility endpoint; migrate clients to register_browser-session then remove after deployment verification.'),
- ('my_sessions-v3','public."my_sessions-v3"()','public.my_sessions()','7c546ad8b93ca5fcffeb98a3d5e27194',NULL)
+ ('my_sessions-v3','public."my_sessions-v3"()','public.my_sessions()','7c546ad8b93ca5fcffeb98a3d5e27194',NULL),
+ ('comment_reply_counts','public.comment_reply_counts(text,uuid,uuid[])','public."comment_reply-counts"(text,uuid,uuid[])','af8b93b750533ec5a666507e34c96ed5','Temporary compatibility endpoint; migrate clients to comment_reply-counts then remove after deployment verification.'),
+ ('post_engagement_page','public.post_engagement_page(jsonb)','public."post_engagement-page"(jsonb)','e30861498ca83a20fa4624a684b80420','Temporary compatibility endpoint; migrate clients to post_engagement-page then remove after deployment verification.')
  ) v(name,signature,canonical,source_hash,description)
  loop
   t:=to_regprocedure(r.signature); c:=to_regprocedure(r.canonical);
@@ -66,6 +68,8 @@ begin
  execute 'drop function public.vatra_my_sessions_v3() restrict';
  execute 'drop function public.vatra_register_browser_session(uuid,uuid) restrict';
  execute 'drop function public."my_sessions-v3"() restrict';
+ execute 'drop function public.comment_reply_counts(text,uuid,uuid[]) restrict';
+ execute 'drop function public.post_engagement_page(jsonb) restrict';
  execute 'drop view public."album_photo_likes" restrict';
  execute 'drop view public."avatar_comment_likes" restrict';
  execute 'drop view public."avatar_photo_descriptions" restrict';

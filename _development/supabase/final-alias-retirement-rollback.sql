@@ -22,6 +22,8 @@ begin
  if to_regprocedure('public.vatra_my_sessions_v3()') is not null or to_regprocedure('public.my_sessions()') is null then raise exception 'Function rollback collision: vatra_my_sessions_v3'; end if;
  if to_regprocedure('public.vatra_register_browser_session(uuid,uuid)') is not null or to_regprocedure('public."register_browser-session"(uuid,uuid)') is null then raise exception 'Function rollback collision: vatra_register_browser_session'; end if;
  if to_regprocedure('public."my_sessions-v3"()') is not null or to_regprocedure('public.my_sessions()') is null then raise exception 'Function rollback collision: my_sessions-v3'; end if;
+ if to_regprocedure('public.comment_reply_counts(text,uuid,uuid[])') is not null or to_regprocedure('public."comment_reply-counts"(text,uuid,uuid[])') is null then raise exception 'Function rollback collision: comment_reply_counts'; end if;
+ if to_regprocedure('public.post_engagement_page(jsonb)') is not null or to_regprocedure('public."post_engagement-page"(jsonb)') is null then raise exception 'Function rollback collision: post_engagement_page'; end if;
 end
 $guard$;
 create view public."album_photo_likes" with (security_invoker=true) as select "photo_id", "liker_id", "created_at" from public."album_photo-likes";
@@ -137,4 +139,24 @@ AS $function$select * from public."avatar_comment-page"($1, $2, $3, $4, $5)$func
 revoke all on function public.vatra_avatar_comment_page(bigint,text,text,integer,integer) from public,anon,authenticated,service_role;
 grant execute on function public.vatra_avatar_comment_page(bigint,text,text,integer,integer) to authenticated,service_role;
 comment on function public.vatra_avatar_comment_page(bigint,text,text,integer,integer) is 'Temporary compatibility endpoint; migrate clients to avatar_comment-page then remove after deployment verification.';
+CREATE OR REPLACE FUNCTION public.comment_reply_counts(p_kind text, p_post_id uuid, p_parents uuid[])
+ RETURNS TABLE(parent_id uuid, reply_count bigint)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$select * from public."comment_reply-counts"($1, $2, $3)$function$;
+revoke all on function public.comment_reply_counts(text,uuid,uuid[]) from public,anon,authenticated,service_role;
+grant execute on function public.comment_reply_counts(text,uuid,uuid[]) to authenticated,service_role;
+comment on function public.comment_reply_counts(text,uuid,uuid[]) is 'Temporary compatibility endpoint; migrate clients to comment_reply-counts then remove after deployment verification.';
+
+CREATE OR REPLACE FUNCTION public.post_engagement_page(p_posts jsonb)
+ RETURNS TABLE(post_kind text, post_id uuid, like_count bigint, comment_count bigint, share_count bigint, viewer_liked boolean, viewer_saved boolean)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$select * from public."post_engagement-page"($1)$function$;
+revoke all on function public.post_engagement_page(jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.post_engagement_page(jsonb) to authenticated,service_role;
+comment on function public.post_engagement_page(jsonb) is 'Temporary compatibility endpoint; migrate clients to post_engagement-page then remove after deployment verification.';
+
 notify pgrst,'reload schema';
