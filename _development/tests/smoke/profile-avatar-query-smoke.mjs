@@ -135,6 +135,7 @@ const ownEnv={
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id)),
  window:{VATRA_AVATAR:{fromPath(...args){headerCalls.push(args);}}}
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),ownEnv);
 runInNewContext(profile.slice(ownStart,ownEnd)+
  "\nglobalThis.loadOwnerMedia=loadOwnHeaderAvatar;",ownEnv);
 const response=await ownEnv.loadOwnerMedia(ownClient,"18","owner@example.invalid");
