@@ -155,8 +155,8 @@ try{
  await moderate(second.id);
  assertListing(checked(await readListing(buyer,second.id),200)[0]);
 
- checked(await upsertPresence(seller,2),201);
- checked(await upsertPresence(seller),201);
+ assert.deepEqual(checked(await upsertPresence(seller,2),200),[{vatra_id:101}]);
+ assert.deepEqual(checked(await upsertPresence(seller),200),[{vatra_id:101}]);
  const p=checked(await readPresence(seller,101),200)[0];
  assert.equal(p.form,"masculine");
  assert.ok(new Date(p.last_seen_at).getUTCFullYear()>2000);
