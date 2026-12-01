@@ -1662,7 +1662,8 @@ assert.ok(feedMarkup.includes('data-page="feed"')&&
  !feedScript.includes("vatra-feed-story-skeleton-001")&&
  memberProfileMarkup.includes('id="profile-compose-dialog"')&&
  memberProfileMarkup.includes('id="profile-compose-form"')&&
- profileScript.includes('client.from(publishAt?"scheduled_feed-posts":"feed_posts").insert(payload)')&&
+ profileScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
+ profileScript.includes('client.from(table).insert(fields.payload(payload))')&&
  feedScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
  feedScript.includes('.insert(fields.payload(payload))')&&
  feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled"')&&
@@ -2294,7 +2295,7 @@ assert.ok(
  !postInteractionFields.includes('.eq("parent_comment_id",item.id)') &&
  postInteractionFields.includes('p_parent:item.id') &&
  postInteractionFields.includes('payload.parent_comment_id=target.id') &&
- postInteractionFields.includes('client.from("post_comments").insert(payload)') &&
+ postInteractionFields.includes('window.VATRA_COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)))') &&
  postInteractionFields.includes('form.append(ownPortrait,composer)') &&
  postInteractionFields.includes('make("div","vatra-post-comment-emoji-panel') &&
  postInteractionFields.includes('make("div","vatra-post-comment-attach-menu') &&

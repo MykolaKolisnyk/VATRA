@@ -37,7 +37,7 @@ const required={
  ],
  composer:["function getPoll()","const getScheduledAt=()=>","const pollQuestion=","const scheduleInput="],
  feed:["getPoll?.()","getScheduledAt?.()",'const table=publishAt?"scheduled_feed-posts":"feed_posts";','.insert(fields.payload(payload))'],
- profile:["getPoll?.()","getScheduledAt?.()",'client.from(publishAt?"scheduled_feed-posts":"feed_posts")',
+ profile:["getPoll?.()","getScheduledAt?.()",'const table=publishAt?"scheduled_feed-posts":"feed_posts";','client.from(table).insert(fields.payload(payload))',
   "postSaved=true","if(uploaded&&!postSaved)","try{await loadPosts(client,ownId,ownId,user.id);}" ],
  interactions:['client.from("post_poll-votes")','client.from("post_poll-counts")',
   'client.from("post_poll-voters")','.contains("choices",[index])',

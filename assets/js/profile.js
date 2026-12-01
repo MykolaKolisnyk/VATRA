@@ -1916,7 +1916,8 @@ function bindPostComposer(client,user,ownId){
     media_items:uploaded||[],poll
    };
    if(publishAt)payload.publish_at=publishAt;
-   const {error}=await client.from(publishAt?"scheduled_feed-posts":"feed_posts").insert(payload);
+   const table=publishAt?"scheduled_feed-posts":"feed_posts";
+   const {error}=await window.VATRA_COLUMN_CONTRACT.run(client,table,fields=>client.from(table).insert(fields.payload(payload)));
    if(error)throw error;
    postSaved=true;
    input.value="";picker?.reset();composerUI?.reset();
@@ -2140,9 +2141,9 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
   communitiesLoaded=true;
   communityList.replaceChildren();
   try{
-   const {data:follows,error}=await client.from("community_follows")
-    .select("club_id,created_at").eq("member_vatra_id",targetId)
-    .order("created_at",{ascending:false}).limit(150);
+   const {data:follows,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows")
+    .select("club_id,created_at").eq(fields.column("member_vatra_id"),targetId)
+    .order("created_at",{ascending:false}).limit(150));
    if(error)throw error;
    const ids=[...new Set((follows||[]).map(x=>String(x.club_id)).filter(validId))];
    if(ids.length){
