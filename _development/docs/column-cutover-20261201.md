@@ -15,3 +15,7 @@ Rollback requires the tested consolidated rollback SQL, subject to exact source/
 ## Remaining identity sequence names
 
 Production migration `20261201155655_normalize_remaining_identity_sequence_names` applied. Two sequences renamed: `admin_private.admin_audit-id-seq` and `public.communities_club-id-seq`. Both original names absent; identity dependencies, sequence properties, ACLs and values unchanged (44 and 6 respectively). First attempt failed before rename and rolled back; corrected scalar sequence-state read succeeded. No account or content changes. Archive now contains 40 applied migrations.
+
+## Compatibility API retirement
+
+Production migration `20261201160528_retire_final_18_compatibility_aliases` applied after consolidated catalog/HTTP CI, source and dependency checks, and about 30 minutes of post-cutover observation (423 events, 7 canonical name matches, zero legacy matches). This is not proof that every previously opened tab has upgraded; refresh may be needed. Exact restoration SQL retained. All 11 canonical relations and 7 canonical RPCs remain, 18 compatibility objects absent, 38 accounts and profiles, 16 feed posts, 12 comments, no invalid indexes or foreign keys, no public base tables without RLS. Restriction notice and managed event trigger excluded. Archive contains 41 applied migrations.

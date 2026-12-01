@@ -4,8 +4,8 @@ import {createHash} from "node:crypto";
 const path="_development/docs/applied-migration-history-20261201.json";
 const manifest=JSON.parse(await readFile(path,"utf8"));
 assert.equal(manifest.status,"applied");
-assert.equal(manifest.through,"20261201155655");
-assert.equal(manifest.migrations.length,40);
+assert.equal(manifest.through,"20261201160528");
+assert.equal(manifest.migrations.length,41);
 const versions=new Set(),expectedFiles=[];
 for(const entry of manifest.migrations){
  assert.match(entry.version,/^20261201\d{6}$/);
@@ -24,4 +24,4 @@ assert.deepEqual([...versions],[...versions].sort());
 assert.equal([...versions].at(-1),manifest.through);
 const files=(await readdir("_development/supabase/migrations")).filter(name=>/^20261201\d{6}_.*\.sql$/.test(name)&&name.slice(0,14)<=manifest.through).sort();
 assert.deepEqual(files,expectedFiles.sort(),"Archived migration inventory mismatch");
-console.log("VATRA applied migration archive: 40 exact file lengths and MD5 hashes, unique versions, complete recorded interval.");
+console.log("VATRA applied migration archive: 41 exact file lengths and MD5 hashes, unique versions, complete recorded interval.");
