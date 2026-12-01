@@ -1,0 +1,73 @@
+/* Disposable CI session rename regression. No live authentication operations. */
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {randomUUID} from "node:crypto";
+import pg from "pg";
+const url=new URL(process.env.DATABASE_URL||"postgresql://invalid");
+assert.equal(url.hostname,"localhost");assert.equal(url.port,"5432");assert.equal(url.pathname,"/session_function_rename_ci");assert.equal(url.username,"vatra_test");assert.equal(process.env.GITHUB_ACTIONS,"true");
+const db=new pg.Client({connectionString:url.href});await db.connect();
+const q=(sql,params=[])=>db.query(sql,params);
+const rows=async(sql,params=[]) => (await q(sql,params)).rows;
+const root=async()=>{await q("reset role");await q("select set_config('request.jwt.claims','',false)");};
+const as=async(user,session)=>{await root();await q("set role authenticated");await q("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,session_id:session})]);};
+const alice=randomUUID(),bob=randomUUID(),current=randomUUID(),sameBrowser=randomUUID(),other=randomUUID(),otherSibling=randomUUID(),foreign=randomUUID(),expired=randomUUID(),missing=randomUUID(),key=randomUUID(),otherKey=randomUUID(),forgedKey=randomUUID();
+const scalar=async(sql,params=[]) => Object.values((await rows(sql,params))[0])[0];
+const reject=async(sql,params,code)=>{
+ await q("savepoint denied_call");
+ try{await assert.rejects(q(sql,params),e=>e.code===code);}
+ finally{await q("rollback to savepoint denied_call");await q("release savepoint denied_call");}
+};
+const signatures=['my_sessions_v2()','my_sessions_v3()','register_browser_session(uuid,uuid)','revoke_browser_sessions(uuid)'];
+const canonical=['"my_sessions-v2"()','"my_sessions-v3"()','"register_browser-session"(uuid,uuid)','"revoke_browser-sessions"(uuid)'];
+const identities=async(names)=>rows("select x.ord,to_regprocedure('session_api.'||x.signature)::oid oid from unnest($1::text[]) with ordinality x(signature,ord) order by ord",[names]);
+try{
+ await q("begin");
+ await q(await readFile("_development/supabase/session-function-rename-ci-fixture.sql","utf8"));
+ for(const [id,user] of [[current,alice],[sameBrowser,alice],[other,alice],[otherSibling,alice],[foreign,bob],[expired,alice]])await q("insert into auth.sessions(id,user_id,user_agent,not_after) values($1,$2,'Synthetic browser',case when $1=$3 then now()-interval '1 hour' else null end)",[id,user,expired]);
+ await q("insert into session_api.browser_sessions values($1,$2),($3,$4),($5,$4),($6,$4)",[sameBrowser,key,other,otherKey,otherSibling,foreign]);
+ await as(alice,current);
+ const before=await rows('select * from public."my_sessions-v2"() order by session_id');
+ assert.equal(before.length,4);assert.ok(before.some(s=>s.session_id===current&&s.current_session));
+ await root();
+ const original=await identities(signatures);
+ assert.ok(original.every(x=>x.oid));
+ await q(await readFile("_development/supabase/session-function-rename-candidate.sql","utf8"));
+ assert.deepEqual(await identities(canonical),original);assert.ok((await identities(signatures)).every(x=>x.oid===null));
+ await as(alice,current);
+ assert.deepEqual(await rows('select * from public."my_sessions-v2"() order by session_id'),before);
+ assert.deepEqual(await rows("select * from public.vatra_my_sessions_v2() order by session_id"),before);
+ assert.equal(await scalar('select public."register_browser-session"($1,$2)',[current,key]),true);
+ assert.equal(await scalar("select public.vatra_register_browser_session($1,$2)",[current,key]),true);
+ assert.equal(await scalar('select public."register_browser-session"($1,$2)',[current,forgedKey]),false);
+ assert.equal(await scalar('select public."register_browser-session"($1,$2)',[foreign,key]),false);
+ assert.equal(await scalar('select public."register_browser-session"($1,$2)',[other,key]),false);
+ const grouped=await rows('select * from public."my_sessions-v3"() order by session_id');
+ assert.equal(grouped.length,2);assert.ok(grouped.some(s=>s.session_id===current&&s.current_session&&s.session_count===2));
+ assert.deepEqual(await rows("select * from public.vatra_my_sessions_v3() order by session_id"),grouped);
+ assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[current]),false);
+ assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[sameBrowser]),false);
+ assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[foreign]),false);
+ await reject("select * from auth.sessions",[],"42501");
+ await reject("select * from session_api.browser_sessions",[],"42501");
+ await as(alice,missing);
+ assert.deepEqual(await rows('select * from public."my_sessions-v3"()'),[]);
+ assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[other]),false);
+ await as(alice,expired);
+ assert.deepEqual(await rows('select * from public."my_sessions-v2"()'),[]);
+ assert.equal(await scalar('select public."register_browser-session"($1,$2)',[expired,key]),false);
+ await as(alice,current);
+ assert.equal(await scalar("select public.vatra_revoke_browser_sessions($1)",[other]),true);
+ assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[other]),false);
+ await root();
+ assert.deepEqual((await rows("select id from auth.sessions order by id")).map(s=>s.id),[current,sameBrowser,foreign,expired].sort());
+ assert.equal((await rows("select count(*)::int n from session_api.browser_sessions where session_id=any($1::uuid[])",[[other,otherSibling]]))[0].n,0);
+ await as(bob,foreign);
+ assert.equal((await rows('select * from public."my_sessions-v3"()')).length,1);
+ await root();await q("set role anon");
+ await reject('select * from public."my_sessions-v2"()',[],"42501");
+ await reject('select * from public."my_sessions-v3"()',[],"42501");
+ await reject('select public."register_browser-session"($1,$2)',[current,key],"42501");
+ await reject('select public."revoke_browser-sessions"($1)',[current],"42501");
+ await root();
+ console.log("VATRA session rename: original OIDs, legacy and canonical wrappers, idempotent registration, own-session grouping, current/foreign/expired-session protection, revocation and cascade passed.");
+}finally{try{await q("rollback");}finally{await db.end();}}
