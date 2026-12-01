@@ -586,7 +586,7 @@ function appendAudience(container,level,isGroup=false){
    if(!promise){
     const offset=previous.length;
     promise=(async()=>{
-     const {data:rows,error}=await client.from("post_poll_voters")
+     const {data:rows,error}=await client.from("post_poll-voters")
       .select("vatra_id,display_name").eq("post_id",post.id)
       .contains("choices",[index]).order("vatra_id",{ascending:true})
       .range(offset,offset+votersPageSize-1);
