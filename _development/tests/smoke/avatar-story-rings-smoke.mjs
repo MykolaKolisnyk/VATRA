@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const src=await readFile("assets/js/shared/avatar.js","utf8");
+const src=await readFile("assets/js/avatar.js","utf8");
 const start=src.indexOf("const STORY_REFRESH_MS="),end=src.indexOf("function safeUrl",start);
 assert.ok(start>=0&&end>start);
 let now=Date.parse("2026-11-29T10:00:00Z"),seq=0;

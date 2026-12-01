@@ -4,8 +4,8 @@ const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1000,height:800}});
  await page.setContent('<html lang="uk"><body></body></html>');
- await page.addScriptTag({path:"assets/js/profile/photo-editor.js"});
- await page.addStyleTag({path:"assets/css/profile/photo-editor.css"});
+ await page.addScriptTag({path:"assets/js/photo-editor.js"});
+ await page.addStyleTag({path:"assets/css/photo-editor.css"});
  await page.evaluate(async()=>{
   const c=document.createElement("canvas");c.width=120;c.height=80;const g=c.getContext("2d");g.fillStyle="#c06030";g.fillRect(0,0,120,80);
   const blob=await new Promise(resolve=>c.toBlob(resolve,"image/png"));

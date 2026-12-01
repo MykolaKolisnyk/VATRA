@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const runtime=await readFile("assets/js/shared/ads.js","utf8");
+const runtime=await readFile("assets/js/ads.js","utf8");
 function fixture({enabled=true,consent=false,hidden=true,width=210,adSlot="1234567890"}={}){
  const listeners=new Map(),scripts=[],placeholder={tag:"p"};
  const app={hidden},body={dataset:{authReady:hidden?"false":"true"}};

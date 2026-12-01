@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const full=await readFile("assets/js/posts/post-interactions.js","utf8");
+const full=await readFile("assets/js/post-interactions.js","utf8");
 const start=full.indexOf(" const COMMENT_PAGE_TTL_MS=15_000,COMMENT_PAGE_MAX=32;");
 const end=full.indexOf(" const engagementQueryCache=new WeakMap()",start);
 assert.ok(start>0&&end>start,"Locate the real comment page implementation");

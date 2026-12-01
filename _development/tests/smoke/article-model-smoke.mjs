@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const source=await readFile("assets/js/posts/article-model.js","utf8");
+const source=await readFile("assets/js/article-model.js","utf8");
 const window={};
 runInNewContext(source,{window,URL});
 const m=window.VATRA_ARTICLE_MODEL;

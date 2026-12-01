@@ -33,7 +33,7 @@ const client={
    then(resolve,reject){calls.push({op,filters,fields,orders,range});return Promise.resolve({data:[...rows.values()].filter(r=>filters.every(([k,v])=>r[k]===v)).map(({blocks,user_id,...r})=>r)}).then(resolve,reject);}
   };return q;
  },
- async rpc(name,args){assert.equal(name,"vatra_publish_article_draft");const row=rows.get(args.p_id);assert.equal(row.revision,args.p_revision);if(failPublish)return {error:new Error("publish failed")};rows.delete(args.p_id);return {data:post};}
+ async rpc(name,args){assert.equal(name,"publish_article_draft");const row=rows.get(args.p_id);assert.equal(row.revision,args.p_revision);if(failPublish)return {error:new Error("publish failed")};rows.delete(args.p_id);return {data:post};}
 };
 const value=(title,text="Body")=>({title,blocks:[{type:"paragraph",text}],cover:null,visibility:"friends",comments_enabled:false});
 const a=create(client,{userId:uid,owner:"42"});

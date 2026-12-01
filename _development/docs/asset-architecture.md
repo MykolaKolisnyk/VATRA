@@ -63,7 +63,7 @@ Each runtime and stylesheet has one canonical path. Shared resources remain in `
 | `css/marketplace/` | `marketplace.css` |
 | `css/media/` | `vatra-player.css` |
 | `css/onboarding/` | `onboarding.css` |
-| `css/posts/` | `article.css`, `post-composer.css` |
+| `css/posts/` | `post-composer.css` |
 | `css/profile/` | `profile.css` |
 | `css/recovery/` | `recovery.css` |
 | `css/settings/` | `settings.css` |
@@ -84,7 +84,7 @@ Each runtime and stylesheet has one canonical path. Shared resources remain in `
 | `js/media/` | `vatra-player.js` |
 | `js/notifications/` | `notifications.js` |
 | `js/onboarding/` | `onboarding.js` |
-| `js/posts/` | `article-model.js`, `article-persistence.js`, `article-ui.js`, `comment-picker.js`, `post-composer-ui.js`, `post-interactions.js`, `post-media.js` |
+| `js/posts/` | `comment-picker.js`, `post-composer-ui.js`, `post-interactions.js`, `post-media.js` |
 | `js/profile/` | `profile-avatar-comment-row.js`, `profile-avatar-editor.js`, `profile-cover-editor.js`, `profile-cover-viewer.js`, `profile-gallery.js`, `profile.js` |
 | `js/recovery/` | `recovery.js` |
 | `js/settings/` | `settings.js` |
@@ -118,11 +118,3 @@ Shared avatar story indicators cover friends, profile friend cards, notification
 
 
 Public-name lookup retains its existing per-client cache, 48-ID batch size and RLS-scoped fallback. At most three batches are dispatched concurrently per current session generation; waiting batches are discarded on account change. Already-started old-session requests may finish but cannot populate the new cache. This is a concurrency bound, not a measured production speedup.
-
-The article model is staged and not loaded by any public page until the database access contract and article routes are integrated. It contains no network requests or HTML execution. The proposed article limit is 200,000 Unicode code points; server-side enforcement is still required.
-
-Staged article UI uses an injected authenticated persistence adapter, text-only rendering, eight localized label sets, deferred comment mounting and a dedicated stylesheet. No production route is enabled until the full storage, draft, media and interaction contracts are implemented and reviewed.
-
-Staged article persistence uses an authenticated client and owner-scoped queries, bounded metadata-only draft listing (30 default, 50 maximum), serialized writes, server-maintained draft revisions and conditional updates. Publishing checks the saved revision inside the locked transaction. A real public route and production migration remain gated; the adapter contract is tested with an isolated client double, and SQL authorization/revisions are tested on disposable PostgreSQL.
-
-The staged article workspace reuses the existing editor, persistence adapter and stylesheet. Draft list pages contain at most 30 metadata records; the selected draft alone loads full text. Leaving a modified editor or a converted post requires successful save; failed saves retain the current editor. The workspace is not yet attached to a production route.

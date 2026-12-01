@@ -4,9 +4,9 @@ const browser=await chromium.launch({headless:true});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}});
  await page.setContent('<html lang="uk"><body><main id="app"></main></body></html>');
- await page.addScriptTag({path:"assets/js/posts/article-model.js"});
- await page.addScriptTag({path:"assets/js/posts/article-ui.js"});
- await page.addStyleTag({path:"assets/css/posts/article.css"});
+ await page.addScriptTag({path:"assets/js/article-model.js"});
+ await page.addScriptTag({path:"assets/js/article-ui.js"});
+ await page.addStyleTag({path:"assets/css/article.css"});
  const id="abc12345-1234-1234-1234-abcdef123456";
  await page.evaluate(id=>{
   window.saved=[];window.published=[];window.done=null;
@@ -181,13 +181,13 @@ try{
    window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:"abc12345-1234-1234-1234-abcdef123456",email_confirmed_at:"2026-11-01"}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},from(table){accountCalls.push(table);return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:table==="accounts"?{vatra_id:42}:{state:blocked?"blocked":"active"}};}};}})};
    window.VATRA_FEATURES={load:async name=>({mountRoute(app,options){routeMounts.push({name,owner:options.owner,url:options.url});app.textContent="Ready";return ()=>app.replaceChildren();}})};
   });
-  await routePage.addScriptTag({path:"assets/js/posts/article-route.js"});
+  await routePage.addScriptTag({path:"assets/js/article-route.js"});
   await routePage.waitForFunction(()=>document.querySelector("#vatra-article-status").hidden);
   assert.equal(await routePage.locator("#vatra-article-app").textContent(),"Ready");
   assert.deepEqual(await routePage.evaluate(()=>accountCalls),["accounts","account_states"]);
   assert.deepEqual(await routePage.evaluate(()=>routeMounts),[{name:"article",owner:"42",url:"https://example.com/VATRA/article?id="+id}]);
   await routePage.evaluate(()=>{blocked=true;document.querySelector("#vatra-article-status").hidden=false;document.querySelector("#vatra-article-app").replaceChildren();});
-  await routePage.addScriptTag({path:"assets/js/posts/article-route.js"});
+  await routePage.addScriptTag({path:"assets/js/article-route.js"});
   await routePage.waitForFunction(()=>document.querySelector("#vatra-article-status").textContent.includes("недоступні"));
   assert.equal(await routePage.evaluate(()=>routeMounts.length),1,"Blocked accounts must never mount articles");
  }finally{await routePage.close();}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const source=await readFile("assets/js/shared/verified.js","utf8");
+const source=await readFile("assets/js/verified.js","utf8");
 const start=source.indexOf(" const states="),end=source.indexOf(" let active=",start);
 assert.ok(start>=0&&end>start);
 function fixture(enabled,rows,fail=false){

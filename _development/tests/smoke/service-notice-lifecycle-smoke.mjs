@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const source=await readFile("assets/js/shared/network.js","utf8");
+const source=await readFile("assets/js/network.js","utf8");
 class Node{
  constructor(tag){this.tag=tag;this.dataset={};this.children=[];this.listeners={};this.isConnected=false;this.open=false;this.disabled=false;}
  addEventListener(name,fn){this.listeners[name]=fn;}
@@ -11,7 +11,7 @@ class Node{
  close(){this.open=false;this.listeners.close?.();}
  showModal(){this.open=true;}
 }
-const window={},body=new Node("body"),document={currentScript:{src:"https://example.com/VATRA/assets/js/shared/network.js"},baseURI:"https://example.com/VATRA/",documentElement:{lang:"uk"},body,createElement:tag=>new Node(tag),addEventListener(){}};
+const window={},body=new Node("body"),document={currentScript:{src:"https://example.com/VATRA/assets/js/network.js"},baseURI:"https://example.com/VATRA/",documentElement:{lang:"uk"},body,createElement:tag=>new Node(tag),addEventListener(){}};
 body.append=function(...nodes){this.children.push(...nodes);for(const n of nodes)n.isConnected=true;};
 runInNewContext(source,{window,document,URL});
 const api=window.VATRA_SERVICE_NOTICE,action=p=>p.children.at(-1).children.at(-1);
@@ -35,6 +35,6 @@ assert.equal(api.show("500"),null);assert.equal(locked.isConnected,true);
 assert.equal(api.classify({status:429}),"429");
 assert.equal(api.classify({code:"42501"}),"403");
 assert.equal(api.classify({code:"42501"},{access:false}),null);
-const css=await readFile("assets/css/shared/base.css","utf8");
+const css=await readFile("assets/css/base.css","utf8");
 assert.ok(css.includes("align-content:center;align-content:safe center;"),"Overflowing dialog must keep the start of its content reachable in supporting browsers");
 console.log("VATRA service notices: allowed types, detached actions, retry isolation, cleanup and accessible overflow passed.");

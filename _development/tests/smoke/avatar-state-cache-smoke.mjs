@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const src=await readFile("assets/js/shared/avatar.js","utf8");
+const src=await readFile("assets/js/avatar.js","utf8");
 const start=src.indexOf("const STATE_TTL_MS=10_000,STATE_CACHE_MAX=256;");
 const end=src.indexOf("function safeUrl(input){",start);
 assert.ok(start>=0&&end>start,"Find the state cache module");
@@ -87,4 +87,9 @@ console.log("VATRA account-state cache: batch dedupe, negative TTL, expiry, bloc
  const client={from:()=>({select:()=>({in:async(_,ids)=>({data:ids.map(id=>({vatra_id:id,state:"deleted"})),error:null})})})};
  const results=await Promise.all(Array.from({length:4},(_,i)=>states(client,Array.from({length:100},(_,j)=>String(i*100+j+1)))));
  assert.ok(results.every(result=>result.size===100),"Cache pressure must not discard account state results needed by concurrent callers");
+}
+
+{
+ const client={from:()=>({select:()=>({in:async()=>({data:[{vatra_id:42,state:"blocked",blocked_until:null}],error:null})})})};
+ assert.equal((await states(client,["42"])).get("42"),"blocked","Indefinite block must retain its blocked avatar");
 }

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const code=await readFile("assets/js/notifications/notifications.js","utf8");
+const code=await readFile("assets/js/notifications.js","utf8");
 function section(start,end){
  const i=code.indexOf(start),j=code.indexOf(end,i+start.length);
  assert.ok(i>=0&&j>i,"Missing live notification function: "+start);
@@ -257,7 +257,7 @@ console.log("VATRA notifications: in-flight coalescing, session teardown, no sta
 }
 
 {
- const shell=await readFile("assets/js/shared/social-shell.js","utf8");
+ const shell=await readFile("assets/js/social-shell.js","utf8");
  const start=shell.indexOf(" const soundFiles="),end=shell.indexOf(" function setupHeaderDismiss(",start);
  const prefs=new Map(),played=[];
  let now=1000;
@@ -275,7 +275,7 @@ console.log("VATRA notifications: in-flight coalescing, session teardown, no sta
  now+=400;env.document.hidden=true;assert.equal(play("notification"),false);
  assert.equal(played.length,3);
  assert.ok(code.includes('!hiddenNotificationKinds(run.id).includes(String(payload?.new?.kind||""))'));
- const settings=await readFile("assets/js/settings/settings.js","utf8");
+ const settings=await readFile("assets/js/settings.js","utf8");
  assert.ok(settings.includes('key="vatra:sound:"+ownId+":"+kind')&&settings.includes('localStorage.setItem(key,control.checked?"on":"off")'));
  console.log("VATRA sound preferences: actual playback gating, independent categories, account isolation and hidden realtime notifications passed.");
 }
