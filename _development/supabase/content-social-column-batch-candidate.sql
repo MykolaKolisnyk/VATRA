@@ -12,7 +12,7 @@ begin
  if (select count(*) from pg_proc where prosrc ~ '\m(owner_vatra_id|author_vatra_id|tagged_vatra_id|show_in_photos|member_vatra_id|shared_post_id|shared_post_kind|parent_comment_id|actor_vatra_id|avatar_owner_vatra_id|recipient_vatra_id|album_photo_id|target_vatra_id|reactor_vatra_id|viewer_vatra_id)\M')<>19 then raise exception 'Routine inventory drift'; end if;
  for r in select * from (values
  ('album_photos','r','owner_vatra_id','owner_member-id','bigint',3,true,false,'','',12,'',false),
- ('avatar_comments','r','owner_vatra_id','owner_member-id','bigint',2,true,false,'','',8,'',false),
+ ('avatar_comments','r','owner_vatra_id','owner_member-id','bigint',2,true,false,'','',7,'',false),
  ('avatar_comments','r','author_vatra_id','author_member-id','bigint',7,true,false,'','',4,'',false),
  ('avatar_likes','r','owner_vatra_id','owner_member-id','bigint',1,true,false,'','',7,'',false),
  ('avatar_photo-descriptions','r','owner_vatra_id','owner_member-id','bigint',1,true,false,'','',10,'',false),
