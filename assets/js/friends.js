@@ -47,10 +47,10 @@ async function data(){
  const [profiles,media,states]=await Promise.all([
   Promise.allSettled(batches.map(batch=>
    window.VATRA_PUBLIC_NAMES?.get?.(client,batch)||
-   client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",batch))),
+   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),batch)))),
   Promise.allSettled(batches.map(batch=>
    window.VATRA_AVATAR?.paths?.(client,batch)||
-   client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",batch))),
+   window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),batch)))),
   Promise.allSettled(batches.map(batch=>
    window.VATRA_AVATAR?.states?.(client,batch)||Promise.resolve(new Map())))
  ]);
@@ -79,7 +79,7 @@ async function refreshPresence(){
   const ids=[...new Set(rows.filter(item=>stateFor(item)==="accepted").map(counterpart).filter(validId))];
   const next=new Map(),requests=[];
   for(let i=0;i<ids.length;i+=100)
-   requests.push(client.from("profile_presence").select("vatra_id,last_seen_at,form,device_type").in("vatra_id",ids.slice(i,i+100)));
+   requests.push(window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>client.from("profile_presence").select(fields.select("vatra_id,last_seen_at,form,device_type")).in(fields.column("vatra_id"),ids.slice(i,i+100))));
   const results=await Promise.all(requests);
   for(const {data,error} of results){
    if(error){presence=new Map();presenceAvailable=false;return;}
@@ -230,7 +230,7 @@ async function boot(){
   const [{data:auth,error:authError}]=await Promise.all([client.auth.getUser(),window.VATRA_LANGUAGE?.ready]);
   if(authError||!auth?.user?.id||!auth.user.email_confirmed_at){location.replace(root.href);return;}
   const user=auth.user;
-  const account=await client.from("accounts").select("vatra_id").eq("user_id",user.id).maybeSingle();
+  const account=await window.COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle());
   if(account.error||!validId(account.data?.vatra_id))throw Error("Missing member ID");
   ownId=String(account.data.vatra_id);
   window.VATRA_PUBLIC_NAMES?.bindViewer?.(client,user.id);
@@ -255,7 +255,7 @@ async function boot(){
   });
   if(!me){
    for(const el of document.querySelectorAll("[data-friends-tab]"))el.hidden=["incoming","outgoing"].includes(el.dataset.friendsTab);
-   const identity=await (window.VATRA_PUBLIC_NAMES?.get?.(client,[targetId])||client.from("public_profiles").select("vatra_id,display_name").eq("vatra_id",targetId));
+   const identity=await (window.VATRA_PUBLIC_NAMES?.get?.(client,[targetId])||window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).eq(fields.column("vatra_id"),targetId)));
    targetName=identity.data?.[0]?.display_name||t("Користувач VATRA","VATRA user");
    const heading=q("#friends-heading");heading.removeAttribute("data-social-uk");heading.removeAttribute("data-social-en");heading.textContent=t("Друзі: ","Friends: ")+targetName;
    const back=make("a","vatra-friends-owner-link-001",t("До профілю","Back to profile"));back.href=new URL("id"+targetId,root).href;heading.after(back);
@@ -276,7 +276,7 @@ async function boot(){
   };
   q("#friends-find")?.addEventListener("click",findPeople);
   if(!me){
-   const [pref,blocked]=await Promise.all([client.from("profile_preferences").select("profile_visibility").eq("vatra_id",targetId).maybeSingle(),client.from("member_blocks").select("blocker_vatra_id,blocked_vatra_id").or("and(blocker_vatra_id.eq."+ownId+",blocked_vatra_id.eq."+targetId+"),and(blocker_vatra_id.eq."+targetId+",blocked_vatra_id.eq."+ownId+")").limit(2)]);
+   const [pref,blocked]=await Promise.all([window.COLUMN_CONTRACT.run(client,"profile_preferences",fields=>client.from("profile_preferences").select("profile_visibility").eq(fields.column("vatra_id"),targetId).maybeSingle()),window.COLUMN_CONTRACT.run(client,"member_blocks",fields=>{const blocker=fields.column("blocker_vatra_id"),blocked=fields.column("blocked_vatra_id");return client.from("member_blocks").select(fields.select("blocker_vatra_id,blocked_vatra_id")).or("and("+blocker+".eq."+ownId+","+blocked+".eq."+targetId+"),and("+blocker+".eq."+targetId+","+blocked+".eq."+ownId+")").limit(2);})]);
    if(pref.error||blocked.error||(blocked.data||[]).length>0||pref.data?.profile_visibility==="friends"){
     listRestricted=true;
     for(const tab of document.querySelectorAll("[data-friends-tab]"))tab.disabled=true;

@@ -1,0 +1,294 @@
+{
+  "source": "Supabase migration history",
+  "through": "20261201160528",
+  "status": "applied",
+  "migrations": [
+    {
+      "version": "20261201071110",
+      "name": "normalize_independent_indexes",
+      "md5": "e354f8dfc055a6e84263d06c8308ea28",
+      "bytes": 2317,
+      "path": "_development/supabase/migrations/20261201071110_normalize_independent_indexes.sql"
+    },
+    {
+      "version": "20261201071609",
+      "name": "normalize_check_primary_unique_constraints",
+      "md5": "8e0258c82eb7c72a1bf0425c6f063cb6",
+      "bytes": 2904,
+      "path": "_development/supabase/migrations/20261201071609_normalize_check_primary_unique_constraints.sql"
+    },
+    {
+      "version": "20261201071834",
+      "name": "normalize_application_rls_policy_names",
+      "md5": "bde2d7603a8b20c3c7917c7086922ef3",
+      "bytes": 2259,
+      "path": "_development/supabase/migrations/20261201071834_normalize_application_rls_policy_names.sql"
+    },
+    {
+      "version": "20261201071954",
+      "name": "normalize_application_trigger_names",
+      "md5": "76d0bd6fa1cdeff1faad15037810d01c",
+      "bytes": 2631,
+      "path": "_development/supabase/migrations/20261201071954_normalize_application_trigger_names.sql"
+    },
+    {
+      "version": "20261201072806",
+      "name": "schedule_job_run_details_cleanup",
+      "md5": "6e04d1e8a0b85c18d045f33effa7e9ba",
+      "bytes": 479,
+      "path": "_development/supabase/migrations/20261201072806_schedule_job_run_details_cleanup.sql"
+    },
+    {
+      "version": "20261201075255",
+      "name": "normalize_application_foreign_key_names",
+      "md5": "1abbc8abbb8d91ad39bc7d20f2d2eea1",
+      "bytes": 11754,
+      "path": "_development/supabase/migrations/20261201075255_normalize_application_foreign_key_names.sql"
+    },
+    {
+      "version": "20261201075541",
+      "name": "normalize_internal_trigger_function_names",
+      "md5": "d6de900b1c81707fb887c6ee0e1c0413",
+      "bytes": 3873,
+      "path": "_development/supabase/migrations/20261201075541_normalize_internal_trigger_function_names.sql"
+    },
+    {
+      "version": "20261201080153",
+      "name": "remove_legacy_prefix_from_internal_functions",
+      "md5": "1939bb4037b2b1a272b4c70010aee10b",
+      "bytes": 4867,
+      "path": "_development/supabase/migrations/20261201080153_remove_legacy_prefix_from_internal_functions.sql"
+    },
+    {
+      "version": "20261201080556",
+      "name": "transition_public_rpc_names_without_legacy_prefix",
+      "md5": "8f5cd5099301b3c92f9f87a808457797",
+      "bytes": 6093,
+      "path": "_development/supabase/migrations/20261201080556_transition_public_rpc_names_without_legacy_prefix.sql"
+    },
+    {
+      "version": "20261201081131",
+      "name": "switch_search_to_canonical_block_rpc",
+      "md5": "bc2d8c021c419e5f6d8b095783beae13",
+      "bytes": 1267,
+      "path": "_development/supabase/migrations/20261201081131_switch_search_to_canonical_block_rpc.sql"
+    },
+    {
+      "version": "20261201081525",
+      "name": "normalize_counter_and_moderation_sequence_names",
+      "md5": "e55b693c492f48a5f1d4fffb8b34f946",
+      "bytes": 3770,
+      "path": "_development/supabase/migrations/20261201081525_normalize_counter_and_moderation_sequence_names.sql"
+    },
+    {
+      "version": "20261201081829",
+      "name": "normalize_three_private_schema_names",
+      "md5": "6608422152212259ffa0e678fb58269e",
+      "bytes": 3997,
+      "path": "_development/supabase/migrations/20261201081829_normalize_three_private_schema_names.sql"
+    },
+    {
+      "version": "20261201082146",
+      "name": "normalize_session_and_security_schema_names",
+      "md5": "42b49d08cccc3d611c9715fa4d77dc23",
+      "bytes": 4874,
+      "path": "_development/supabase/migrations/20261201082146_normalize_session_and_security_schema_names.sql"
+    },
+    {
+      "version": "20261201082600",
+      "name": "normalize_scheduler_and_publish_function_names",
+      "md5": "80d43728cdc392ca1aa688ca28318268",
+      "bytes": 3990,
+      "path": "_development/supabase/migrations/20261201082600_normalize_scheduler_and_publish_function_names.sql"
+    },
+    {
+      "version": "20261201082705",
+      "name": "normalize_media_cleanup_queue_name",
+      "md5": "77cf3bddbe6a99677ff403c0dd4f119e",
+      "bytes": 4863,
+      "path": "_development/supabase/migrations/20261201082705_normalize_media_cleanup_queue_name.sql"
+    },
+    {
+      "version": "20261201083116",
+      "name": "normalize_last_prefixed_schema_name",
+      "md5": "7a341329facdccb4cb445de431e99e4d",
+      "bytes": 2707,
+      "path": "_development/supabase/migrations/20261201083116_normalize_last_prefixed_schema_name.sql"
+    },
+    {
+      "version": "20261201083213",
+      "name": "normalize_moderation_history_table_name",
+      "md5": "0b0225bd4f830ba612e5ad1ee990b78b",
+      "bytes": 3767,
+      "path": "_development/supabase/migrations/20261201083213_normalize_moderation_history_table_name.sql"
+    },
+    {
+      "version": "20261201083522",
+      "name": "normalize_summary_and_poll_view_names",
+      "md5": "456bd244e209ac11f48a1430177e7f31",
+      "bytes": 5214,
+      "path": "_development/supabase/migrations/20261201083522_normalize_summary_and_poll_view_names.sql"
+    },
+    {
+      "version": "20261201084105",
+      "name": "normalize_poll_statistics_table_names",
+      "md5": "dd7d0b76736693e9ebae731ca4a3b8e1",
+      "bytes": 6133,
+      "path": "_development/supabase/migrations/20261201084105_normalize_poll_statistics_table_names.sql"
+    },
+    {
+      "version": "20261201084525",
+      "name": "normalize_post_like_members_name",
+      "md5": "7664e88084df118211db06442d425cd5",
+      "bytes": 5755,
+      "path": "_development/supabase/migrations/20261201084525_normalize_post_like_members_name.sql"
+    },
+    {
+      "version": "20261201085613",
+      "name": "normalize_writable_photo_relation_names",
+      "md5": "fa485484afe61c3c6482a2bf09bebb3d",
+      "bytes": 6336,
+      "path": "_development/supabase/migrations/20261201085613_normalize_writable_photo_relation_names.sql"
+    },
+    {
+      "version": "20261201090904",
+      "name": "normalize_comment_like_relation_names",
+      "md5": "81a09c5cd04a656f103e4f3407e0a8ca",
+      "bytes": 8940,
+      "path": "_development/supabase/migrations/20261201090904_normalize_comment_like_relation_names.sql"
+    },
+    {
+      "version": "20261201092035",
+      "name": "normalize_avatar_metadata_relation_names",
+      "md5": "cacc6916016e33ecf4cf500fc5fc0caf",
+      "bytes": 6640,
+      "path": "_development/supabase/migrations/20261201092035_normalize_avatar_metadata_relation_names.sql"
+    },
+    {
+      "version": "20261201092952",
+      "name": "normalize_poll_scheduler_relation_names",
+      "md5": "19086564770394979cfcc2234110d059",
+      "bytes": 7859,
+      "path": "_development/supabase/migrations/20261201092952_normalize_poll_scheduler_relation_names.sql"
+    },
+    {
+      "version": "20261201093519",
+      "name": "normalize_presence_trigger_function_name",
+      "md5": "56862bd99d085bf6cc3771e858d2547e",
+      "bytes": 2793,
+      "path": "_development/supabase/migrations/20261201093519_normalize_presence_trigger_function_name.sql"
+    },
+    {
+      "version": "20261201094250",
+      "name": "normalize_engagement_rpc_names",
+      "md5": "aa13df3a24e87ddd78e25f9545fee5ca",
+      "bytes": 5421,
+      "path": "_development/supabase/migrations/20261201094250_normalize_engagement_rpc_names.sql"
+    },
+    {
+      "version": "20261201102257",
+      "name": "normalize_social_metadata_columns_batch",
+      "md5": "b190a5b6c24b403ddd27d3d260d3b236",
+      "bytes": 6841,
+      "path": "_development/supabase/migrations/20261201102257_normalize_social_metadata_columns_batch.sql"
+    },
+    {
+      "version": "20261201102916",
+      "name": "normalize_notice_metadata_column_names",
+      "md5": "c7450220a8e69ee822073046699abf10",
+      "bytes": 3720,
+      "path": "_development/supabase/migrations/20261201102916_normalize_notice_metadata_column_names.sql"
+    },
+    {
+      "version": "20261201103206",
+      "name": "normalize_admin_session_metadata_column",
+      "md5": "0ee7428d2b46b958a048ec1b506b7063",
+      "bytes": 4769,
+      "path": "_development/supabase/migrations/20261201103206_normalize_admin_session_metadata_column.sql"
+    },
+    {
+      "version": "20261201104502",
+      "name": "normalize_integrity_report_columns_batch",
+      "md5": "10549bd654a796f8c5987e7a71f387e0",
+      "bytes": 7420,
+      "path": "_development/supabase/migrations/20261201104502_normalize_integrity_report_columns_batch.sql"
+    },
+    {
+      "version": "20261201120241",
+      "name": "retire_six_unused_compatibility_aliases",
+      "md5": "3cb3df27bc2ba999318ec5a252a2dc2e",
+      "bytes": 5270,
+      "path": "_development/supabase/migrations/20261201120241_retire_six_unused_compatibility_aliases.sql"
+    },
+    {
+      "version": "20261201130238",
+      "name": "retire_legacy_media_cleanup_rpc_aliases",
+      "md5": "a577fd100fcf54b4f6c04fddcba2a399",
+      "bytes": 2729,
+      "path": "_development/supabase/migrations/20261201130238_retire_legacy_media_cleanup_rpc_aliases.sql"
+    },
+    {
+      "version": "20261201130735",
+      "name": "normalize_report_evidence_helper_name",
+      "md5": "49535c9e14d43cc58b7dbb1de650c823",
+      "bytes": 2697,
+      "path": "_development/supabase/migrations/20261201130735_normalize_report_evidence_helper_name.sql"
+    },
+    {
+      "version": "20261201131442",
+      "name": "consolidate_equivalent_permissive_policies",
+      "md5": "d7de8dd6e622c70f02a0627f3db90b4b",
+      "bytes": 2330,
+      "path": "_development/supabase/migrations/20261201131442_consolidate_equivalent_permissive_policies.sql"
+    },
+    {
+      "version": "20261201132318",
+      "name": "consolidate_grouped_session_list",
+      "md5": "ae690ab07ea088ec8c9fb69b2d9965e6",
+      "bytes": 4774,
+      "path": "_development/supabase/migrations/20261201132318_consolidate_grouped_session_list.sql"
+    },
+    {
+      "version": "20261201132933",
+      "name": "consolidate_browser_session_management",
+      "md5": "c5f2dc7d04554cbe58d68becbc43d95f",
+      "bytes": 6460,
+      "path": "_development/supabase/migrations/20261201132933_consolidate_browser_session_management.sql"
+    },
+    {
+      "version": "20261201133704",
+      "name": "consolidate_avatar_comment_pagination_index",
+      "md5": "1ffd747f29e11d410d14facea7733f3c",
+      "bytes": 2132,
+      "path": "_development/supabase/migrations/20261201133704_consolidate_avatar_comment_pagination_index.sql"
+    },
+    {
+      "version": "20261201134144",
+      "name": "retire_unused_member_rpc_aliases",
+      "md5": "9e90e63b4b2caee82d73618505f5c8ad",
+      "bytes": 3140,
+      "path": "_development/supabase/migrations/20261201134144_retire_unused_member_rpc_aliases.sql"
+    },
+    {
+      "version": "20261201153429",
+      "name": "consolidate_remaining_51_member_and_content_columns",
+      "md5": "227343c068c7e0e823ff57a0a3231176",
+      "bytes": 50389,
+      "path": "_development/supabase/migrations/20261201153429_consolidate_remaining_51_member_and_content_columns.sql"
+    },
+    {
+      "version": "20261201155655",
+      "name": "normalize_remaining_identity_sequence_names",
+      "md5": "b5cc8c602c73b901d115ec8ba2ec7e9e",
+      "bytes": 3806,
+      "path": "_development/supabase/migrations/20261201155655_normalize_remaining_identity_sequence_names.sql"
+    },
+    {
+      "version": "20261201160528",
+      "name": "retire_final_18_compatibility_aliases",
+      "md5": "f31bc317da55d9f94ec10df94a7c46d9",
+      "bytes": 24963,
+      "path": "_development/supabase/migrations/20261201160528_retire_final_18_compatibility_aliases.sql"
+    }
+  ]
+}

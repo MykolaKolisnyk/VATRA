@@ -144,7 +144,7 @@ function open(client,target,{active=()=>true,previewUrl=""}={}){
   const details=String(dialog.dataset.reportDraft||"").trim().slice(0,1500);
   const data=target.type==="profile"?{target_vatra_id:owner,category,reason,details}:target.type==="avatar"?{target_vatra_id:owner,category:"specific_photo",reason,details,photo_path:target.path}:photoReportPayload(target,reason,details);
   if(!data)return;sending=true;submit.disabled=back.disabled=close.disabled=true;message("");
-  try{const {error:failure}=await client.from("profile_reports").insert(data);if(!current())return;if(failure){if(failure.code==="23505"){message(t("Ви вже надсилали таку скаргу.","You've already sent this report."));return;}throw failure;}step="success";render();}
+  try{const {error:failure}=await window.COLUMN_CONTRACT.run(client,"profile_reports",fields=>client.from("profile_reports").insert(fields.payload(data)),{signal});if(!current())return;if(failure){if(failure.code==="23505"){message(t("Ви вже надсилали таку скаргу.","You've already sent this report."));return;}throw failure;}step="success";render();}
   catch(_){if(current())message(t("Не вдалося надіслати скаргу. Спробуйте ще раз.","Could not submit the report. Please retry."));}
   finally{sending=false;if(current())submit.disabled=back.disabled=close.disabled=false;}
  },{signal});

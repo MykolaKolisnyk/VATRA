@@ -62,10 +62,13 @@ function start(client,ownId,gender){
    state.controller.signal.addEventListener("abort",cancel,{once:true});
    let timer;
    try{
-    let query=client.from("profile_presence")
-     .upsert({vatra_id:id,last_seen_at:new Date().toISOString(),form:grammar(gender),device_type:deviceType()},
-      {onConflict:"vatra_id"}).select("vatra_id").maybeSingle();
-    if(typeof query.abortSignal==="function")query=query.abortSignal(controller.signal);
+    const query=window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
+     let request=client.from("profile_presence")
+      .upsert(fields.payload({vatra_id:id,last_seen_at:new Date().toISOString(),form:grammar(gender),device_type:deviceType()}),
+       {onConflict:fields.column("vatra_id")}).select(fields.select("vatra_id")).maybeSingle();
+     if(typeof request.abortSignal==="function")request=request.abortSignal(controller.signal);
+     return request;
+    },{signal:controller.signal});
     const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("Presence heartbeat timed out"));},12000);});
     const {data,error}=await Promise.race([query,timeout]);
     if(error||String(data?.vatra_id)!==id)throw error||Error("Presence heartbeat not confirmed");
@@ -168,10 +171,12 @@ async function load(client,targetId){
  const entry={pending:null,controller,expires:0,value:null};
  const request=(async()=>{
   try{
-   let query=client.from("profile_presence")
-    .select("last_seen_at,form,device_type").eq("vatra_id",key).maybeSingle();
-   if(typeof query.abortSignal==="function")query=query.abortSignal(controller.signal);
-   const {data,error}=await query;
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
+    let query=client.from("profile_presence")
+     .select(fields.select("last_seen_at,form,device_type")).eq(fields.column("vatra_id"),key).maybeSingle();
+    if(typeof query.abortSignal==="function")query=query.abortSignal(controller.signal);
+    return query;
+   },{signal:controller.signal});
    if(controller.signal.aborted||state.generation!==generation||error)return null;
    const record=data?{last_seen_at:data.last_seen_at,form:data.form,device_type:["desktop","mobile","tablet"].includes(data.device_type)?data.device_type:null}:null;
    if(state.entries.get(key)===entry){

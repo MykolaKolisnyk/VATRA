@@ -154,7 +154,7 @@
    const [stateResult,pathResult]=await Promise.allSettled([
     window.VATRA_AVATAR?.states(client,lookup)||Promise.resolve(new Map()),
     window.VATRA_AVATAR?.paths?.(client,lookup)||
-     client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",lookup)
+     window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),lookup))
    ]);
    if(stateResult.status==="rejected")throw stateResult.reason;
    const states=stateResult.value;
@@ -187,7 +187,7 @@
   if(!needed.length)return;
   try{
    const {data,error}=await (window.VATRA_PUBLIC_NAMES?.get(client,needed.slice(0,100))||
-    client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",needed.slice(0,100)));
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),needed.slice(0,100))));
    if(error)throw error;
    for(const profile of data||[])publicNames.set(String(profile.vatra_id),profile.display_name);
   }catch(_){ }
@@ -209,8 +209,8 @@
    connectionsAvailable=true;
   }catch(_){ }
   try{
-   const query=client.from("community_follows").select("club_id");
-   followedQuery=query.eq("member_vatra_id",viewerId).limit(500);
+   followedQuery=window.COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id")
+    .eq(fields.column("member_vatra_id"),viewerId).limit(500));
    followsAvailable=true;
   }catch(_){ }
   const [connections,subscriptions]=await Promise.allSettled([feedQueryDeadline(connectionQuery,7000),feedQueryDeadline(followedQuery,7000)]);
@@ -301,9 +301,9 @@
      deleteDialog?.showModal();q("#feed-delete-cancel")?.focus();
     },
     onArchive:post.kind==="person"?async()=>{
-     const {data,error}=await client.from("feed_posts")
+     const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts")
       .update({archived_at:new Date().toISOString(),pinned_at:null}).eq("id",post.id)
-      .eq("author_vatra_id",vatraId).select("id").maybeSingle();
+      .eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle());
      if(error||!data){message(t("Не вдалося архівувати публікацію.","Could not archive post."));return;}
      invalidateFeedPages(client);void loadPosts(true);
     }:null
@@ -372,11 +372,14 @@
   searchHeading.textContent=t("Пошук у VATRA","Search VATRA")+": "+phrase;
   const escaped=phrase.replace(/[\\%_]/g,character=>String.fromCharCode(92)+character);
   const exact=phrase.match(/^(?:(?:vatra *)?id *#? *)?([1-9][0-9]{0,18})$/i);
-  const memberQuery=client.from("public_profiles").select("vatra_id,display_name,status_text");
+  const abortable=query=>typeof query.abortSignal==="function"?query.abortSignal(controller.signal):query;
   const queries=[
-   (exact?memberQuery.eq("vatra_id",exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8),
-   client.from("public_profiles").select("vatra_id,display_name,status_text")
-    .ilike("status_text","%"+escaped+"%").limit(8),
+   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>{
+    const memberQuery=client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"));
+    return abortable((exact?memberQuery.eq(fields.column("vatra_id"),exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8));
+   },{signal:controller.signal}),
+   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>abortable(client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"))
+    .ilike("status_text","%"+escaped+"%").limit(8)),{signal:controller.signal}),
    client.from("communities").select("club_id,name,description").ilike("name","%"+escaped+"%").limit(8),
    client.from("communities").select("club_id,name,description").ilike("description","%"+escaped+"%").limit(8)
   ];
@@ -528,20 +531,20 @@
    const clubIds=isPerson?[]:[...followedClubs.keys()];
    const sourceKey=JSON.stringify([source.kind,feedFilter,searchTerm,source.offset,
     [...personIds].sort(),[...clubIds].sort()]);
-   const {data,error}=await readFeedPage(client,sourceKey,()=>{
-    let query=client.from(isPerson?"feed_posts":"community_posts")
-     .select(isPerson?personFields:clubFields);
+   const table=isPerson?"feed_posts":"community_posts";
+   const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline(window.COLUMN_CONTRACT.run(client,table,fields=>{
+    let query=client.from(table).select(fields.select(isPerson?personFields:clubFields));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
-     query=query.in("author_vatra_id",personIds);
+     query=query.in(fields.column("author_vatra_id"),personIds);
     }
     if(isPerson){query=query.eq("is_clip",false);if(typeof query.is==="function")query=query.is("archived_at",null);}
     if(!isPerson&&!searchTerm&&typeof query.in==="function")
      query=query.in("club_id",clubIds);
     if(searchTerm&&typeof query.ilike==="function")
      query=query.ilike("body","%"+searchTerm.replace(/[\%_]/g,"\\$&")+"%");
-    return feedQueryDeadline(query.order("created_at",{ascending:false})
-     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1));
-   });
+    return query.order("created_at",{ascending:false})
+     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1);
+   })));
    if(error){if(isPerson)throw error;source.done=true;return;}
    const raw=data||[];
    source.offset+=raw.length;
@@ -617,8 +620,8 @@
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     client.from("feed_posts").select(personFields).eq("id",requested).maybeSingle(),
-     client.from("community_posts").select(clubFields).eq("id",requested).maybeSingle()
+     window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select(personFields)).eq("id",requested).maybeSingle()),
+     window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(clubFields)).eq("id",requested).maybeSingle())
     ]);
     if(version!==feedRequestVersion)return;
     const person=found[0].status==="fulfilled"&&!found[0].value.error?found[0].value.data:null;
@@ -633,7 +636,7 @@
    stage="author-visibility";
    const authorIds=[...new Set(page.map(post=>String(post.author_vatra_id)).filter(validId))];
    if(authorIds.length){
-    const {data,error}=await feedQueryDeadline(client.from("account_states").select("vatra_id,state,blocked_until").in("vatra_id",authorIds));
+    const {data,error}=await feedQueryDeadline(window.COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),authorIds)));
     if(error)throw error;
     if(version!==feedRequestVersion)return;
     const restricted=new Set((data||[]).filter(row=>row.state==="deleted"||(row.state==="blocked"&&(!row.blocked_until||Date.parse(row.blocked_until)>Date.now()))).map(row=>String(row.vatra_id)));
@@ -786,11 +789,10 @@
   try{
    await feedDeadline(ensureSubscriptions());
    if(generation!==storyLoadGeneration)return;
-   const query=client.from("stories")
-    .select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility")
+   const {data,error}=await feedDeadline(window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories")
+    .select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))
     .gt("expires_at",new Date().toISOString())
-    .order("created_at",{ascending:false});
-   const {data,error}=await feedDeadline(query.limit(60));
+    .order("created_at",{ascending:false}).limit(60)));
    if(generation!==storyLoadGeneration)return;
    if(error)throw error;
    const items=[],seen=new Set(),groups=new Map();
@@ -971,8 +973,9 @@
      media_items:uploaded||[],poll
     };
     if(publishAt)payload.publish_at=publishAt;
-    const {error:insertError}=await client.from(publishAt?"scheduled_feed_posts":"feed_posts")
-     .insert(payload);
+    const table=publishAt?"scheduled_feed-posts":"feed_posts";
+    const {error:insertError}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
+     .insert(fields.payload(payload)));
     if(insertError)throw insertError;
    }catch(ex){
     if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
@@ -1022,7 +1025,7 @@
    const story=pendingStoryDelete;if(!story?.id||String(story.author_vatra_id)!==vatraId||storyAccept.disabled)return;
    storyAccept.disabled=storyDelete.disabled=true;
    try{
-    const result=await client.from("stories").delete().eq("id",story.id).eq("author_vatra_id",vatraId).select("id");
+    const result=await window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").delete().eq("id",story.id).eq(fields.column("author_vatra_id"),vatraId).select("id"));
     if(result.error||!result.data?.some(row=>String(row.id)===String(story.id)))throw result.error||Error("Story not deleted");
     if(story.media_path)try{await window.VATRA_POST_MEDIA?.remove(client,story);}catch(_){}
     storyConfirm.close();if(storyViewer.open)storyViewer.close();
@@ -1050,8 +1053,8 @@
   const toDelete=pendingDelete;deleteConfirm.disabled=true;
   const commit=async()=>{
    const table=toDelete.kind==="group"?"community_posts":"feed_posts";
-   const {data,error}=await client.from(table).delete().eq("id",toDelete.id)
-    .eq("author_vatra_id",vatraId).select("id").maybeSingle();
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table).delete().eq("id",toDelete.id)
+    .eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle());
    if(error||String(data?.id)!==String(toDelete.id))throw error||Error("Post not deleted");
    if(toDelete.media_path)void window.VATRA_POST_MEDIA?.remove(client,toDelete).catch(()=>{});
    if(toDelete.media_items?.length)void window.VATRA_POST_MEDIA?.removeGallery(client,toDelete.media_items);
@@ -1116,7 +1119,7 @@
    const parts=[metadata.first_name,metadata.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim());
    displayName=parts.join(" ")||String(metadata.full_name||"").trim()||t("Мій акаунт","My account");
    displayName=Array.from(displayName).slice(0,80).join("");
-   const profile=await feedDeadline(client.from("accounts").select("vatra_id").eq("user_id",user.id).maybeSingle());
+   const profile=await feedDeadline(window.COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle()));
    if(profile.error||!validId(profile.data?.vatra_id))throw profile.error||Error("Account unavailable");
    vatraId=String(profile.data.vatra_id);
    pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,vatraId));

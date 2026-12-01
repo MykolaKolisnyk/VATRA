@@ -100,7 +100,8 @@ console.log("VATRA content preferences: lazy read, independent toggles, session 
  assert.ok(start>=0&&end>start);
  const calls=[],requests=[];
  const client={from(table){let fields,id;return {select(value){fields=value;return this;},eq(key,value){assert.equal(key,"id");id=value;return this;},maybeSingle(){calls.push([table,fields,id]);const request=deferred();requests.push(request);return request.promise;}};}};
- const run={client},ctx={notificationRun:run};
+ const run={client},ctx={notificationRun:run,window:{}};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),ctx);
  runInNewContext(notices.slice(start,end)+"\nglobalThis.read=noticeContent;",ctx);
  const read=(fields="id,body",id="post-1",table="feed_posts",viewer=run)=>ctx.read(viewer,table,fields,id);
  const first=read(),second=read(),otherProjection=read("id"),otherPost=read("id,body","post-2"),otherTable=read("id,body","post-1","community_posts");

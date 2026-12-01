@@ -9,6 +9,8 @@ assert.ok(start>=0&&end>start,"Find the state cache module");
 let now=Date.parse("2026-11-13T19:00:00Z");
 class FakeDate extends Date { static now(){return now;} }
 const env={Map,Set,WeakMap,Promise,String,Date:FakeDate};
+env.window={};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
 runInNewContext(src.slice(start,end)+"\nglobalThis.stateTest=states;",env);
 const states=env.stateTest;
 {

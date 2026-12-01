@@ -4,8 +4,8 @@ if(window.VATRA_HOST_ALLOWED===false)return;
 async function archivePhotoPost(client,post,ownId){
  const owner=String(ownId||"");
  if(!/^[1-9][0-9]{0,18}$/.test(owner)||String(post?.author_vatra_id)!==owner||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(post?.id||"")))return false;
- const {data,error}=await client.from("feed_posts").update({archived_at:new Date().toISOString(),pinned_at:null})
-  .eq("id",post.id).eq("author_vatra_id",ownId).is("archived_at",null).select("id").maybeSingle();
+ const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update({archived_at:new Date().toISOString(),pinned_at:null})
+  .eq("id",post.id).eq(fields.column("author_vatra_id"),ownId).is("archived_at",null).select("id").maybeSingle());
  return !error&&data?.id===post.id;
 }
 function mount({client,targetId,ownId,userId,q,node,t,home}){
@@ -43,13 +43,14 @@ function mount({client,targetId,ownId,userId,q,node,t,home}){
    empty.hidden=true;
    try{
     const contains=JSON.stringify([{media_kind:settings.kind}]);
+    const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
     let query=client.from("feed_posts")
-     .select("id,author_vatra_id,body,visibility,comments_enabled,created_at,media_kind,media_path,media_items")
-     .eq("author_vatra_id",targetId).eq("is_clip",!!settings.clip)
+     .select(fields.select("id,author_vatra_id,body,visibility,comments_enabled,created_at,media_kind,media_path,media_items"))
+     .eq(fields.column("author_vatra_id"),targetId).eq("is_clip",!!settings.clip)
      .or("media_kind.eq."+settings.kind+",media_items.cs."+contains);
     if(typeof query.is==="function")query=query.is("archived_at",null);
-    const {data,error}=await query.order("created_at",{ascending:false}).order("id",{ascending:false})
-     .range(offset,offset+batchSize-1);
+    return query.order("created_at",{ascending:false}).order("id",{ascending:false})
+     .range(offset,offset+batchSize-1);});
     if(error)throw error;
     if(!append)list.replaceChildren();
     for(const post of data||[]){
