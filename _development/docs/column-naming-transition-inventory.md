@@ -73,3 +73,13 @@ Numeric member identifiers are kept distinct from authentication UUIDs: `vatra_i
 Text-hit counts are global substring matches, not proof of per-column dependence; parsed catalog dependencies miss dynamic SQL and JSON property names. Column grants and managed API exposure require separate verification. Do not use this table as a bulk rename script.
 
 Start with internal columns without direct client DML. Three candidates in admin_private: notice_used_sent_at, notice_window_at, unlocked_session_id. The latter has catalog dependencies; all have function text hits. Preserve restriction notices and session verification semantics. Public columns require coordinated API/client transition, including returned RPC fields, JSON keys, FK hints, realtime payloads, legacy views and cached clients. Do not add duplicate writable columns just to preserve compatibility. No DROP authorized solely by a zero reference count.
+
+## First internal-column dependency review
+
+| Original | Proposed | Reviewed routine references |
+|---|---|---|
+| notice_used_sent_at | notice_used-sent-at | restriction_private.read_notice(text,text): 2 |
+| notice_window_at | notice_window-at | restriction_private.read_notice(text,text): 8 |
+| unlocked_session_id | unlocked_session-id | admin_private.lock_panel(): 2; require_staff(): 1; unlock(text): 1 |
+
+All three columns are internal; anon/authenticated lack direct table DML. Preserve notice deduplication/rate-window semantics and administrator session binding. Exact routine hashes were captured by read-only preflight. No claim of retirement: these are active dependencies. No change to live columns or restriction Edge deployment. Test the actual functions on isolated fixtures before proposing application. The managed API schema setting is unavailable from the project-details connector, and the role-setting lookup returned no explicit pgrst.db_schemas setting. This does not establish that private schemas are unexposed.
