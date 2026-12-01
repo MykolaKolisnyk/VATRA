@@ -11,8 +11,11 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
  assert.equal(url.pathname,"/vatra_full_column_ci");
  assert.equal((await db.query("select current_database() db")).rows[0].db,"vatra_full_column_ci");
  const scope={window:{}};
+ const publishedScope={window:{},document:{currentScript:{dataset:{columnSchema:"canonical"}}}};
  await runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
+ await runInNewContext(await readFile("assets/js/column-contract.js","utf8"),publishedScope);
  const {run}=scope.window.VATRA_COLUMN_CONTRACT;
+ const published=publishedScope.window.VATRA_COLUMN_CONTRACT;
  const secret=randomBytes(48).toString("hex"),password=randomBytes(24).toString("hex");
  const container="vatra-full-column-rest-"+randomUUID(),api="http://127.0.0.1:37658";
  const health="http://127.0.0.1:37659/ready";
@@ -120,6 +123,17 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
      return request(table,{select:f.select(projection),limit:"0"});
     });
     checked(cached,table+" cached contract");
+    if(canonical){
+     let productionAttempts=0;
+     const direct=await published.run({},table,f=>{
+      productionAttempts++;
+      const query={select:f.select(projection),limit:"0"};
+      for(const c of items)query[f.column(c.from)]="not.is.null";
+      return request(table,query);
+     });
+     checked(direct,table+" canonical-first published contract");
+     assert.equal(productionAttempts,1,table+" published contract must avoid a failed legacy probe");
+    }
     fieldsChecked+=items.length;
    }
    const account=checked(await run(client,"accounts",f=>request("accounts",{select:f.select("vatra_id"),limit:"10"})),"own account");

@@ -24,3 +24,24 @@ await run(stages,"profile_presence",f=>{assert.equal(f.column("vatra_id"),"membe
 const partial={};await run(partial,"profile_presence",f=>f.column("last_seen_at")==="last_seen_at"?unknown("last_seen_at"):ok);await run(partial,"profile_presence",f=>{assert.equal(f.column("vatra_id"),"vatra_id");assert.equal(f.column("last_seen_at"),"last_seen-at");return ok;});
 await run(stages,"accounts",f=>f.column("vatra_id")==="vatra_id"?unknown("vatra_id"):ok);await run(stages,"accounts",f=>{assert.equal(f.select("vatra_id"),"vatra_id:member_id");return ok;});
 console.log("Independent presence migration stages and identity columns passed.");
+
+// Match the explicitly configured published page: canonical is the first request.
+const canonicalScope={window:{},document:{currentScript:{dataset:{columnSchema:"canonical"}}}};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),canonicalScope);
+const production=canonicalScope.window.VATRA_COLUMN_CONTRACT;
+assert.equal(production.preferredColumn("member_notifications","recipient_vatra_id"),"recipient_member-id");
+const fresh={},canonicalTrail=[];
+await production.run(fresh,"profile_presence",f=>{canonicalTrail.push([f.column("last_seen_at"),f.column("vatra_id")]);return ok;});
+assert.deepEqual(canonicalTrail,[["last_seen-at","member_id"]]);
+const reverse={},reverseTrail=[];
+await production.run(reverse,"profile_presence",f=>{
+ reverseTrail.push([f.column("last_seen_at"),f.column("vatra_id")]);
+ if(f.column("last_seen_at")==="last_seen-at")return unknown("last_seen-at");
+ if(f.column("vatra_id")==="member_id")return unknown("member_id","PGRST204");
+ return ok;
+});
+assert.deepEqual(reverseTrail,[["last_seen-at","member_id"],["last_seen_at","member_id"],["last_seen_at","vatra_id"]]);
+await production.run(reverse,"profile_presence",f=>{assert.equal(f.column("vatra_id"),"vatra_id");return ok;});
+await production.run(reverse,"profile_presence",f=>f.column("vatra_id")==="vatra_id"?unknown("vatra_id"):ok);
+await production.run(reverse,"profile_presence",f=>{assert.equal(f.column("vatra_id"),"member_id");return ok;});
+console.log("VATRA published canonical-first contract: zero initial retries, reverse and mixed-schema negotiation verified.");

@@ -928,7 +928,7 @@ function start(c,id){
     .subscribe(status=>{if(notificationRun===run&&version===subscriptionVersion)subscribed=status==="SUBSCRIBED";});
   }catch(_){subscribed=false;liveChannel=null;}
  };
- run.subscribe("recipient_vatra_id");
+ run.subscribe(window.VATRA_COLUMN_CONTRACT?.preferredColumn?.("member_notifications","recipient_vatra_id")||"recipient_vatra_id");
 
  try{
   run.authSubscription=c.auth?.onAuthStateChange?.(event=>{

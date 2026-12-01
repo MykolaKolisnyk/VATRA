@@ -29,6 +29,10 @@ const maps=Object.freeze({
  "story_views":[{"viewer_vatra_id":"viewer_member-id"}],
  accounts:[identity],account_states:[identity],public_profiles:[identity],profile_media:[identity],profile_preferences:[identity],member_directory:[identity],verified_accounts:[identity],profile_details:[identity],onboarding_done:[identity],"post_poll-voters":[identity]
 });
+// The published entry pages explicitly select the deployed schema; standalone legacy
+// consumers still negotiate from their original contract until they opt in.
+const canonicalFirst=typeof document!=="undefined"&&document.currentScript?.dataset?.columnSchema==="canonical";
+const initialMask=table=>canonicalFirst?(1<<maps[table].length)-1:0;
 const clients=new WeakMap();
 function fields(table,mask){
  const groups=maps[table];
@@ -48,7 +52,7 @@ function missingGroup(error,table,mask){
 async function run(client,table,operation,{signal}={}){
  if(!Object.hasOwn(maps,table))throw Error("Unsupported column contract table");
  let state=clients.get(client);if(!state){state=new Map();clients.set(client,state);}
- let mask=state.get(table)||0;
+ let mask=state.get(table)??initialMask(table);
  const tried=new Set();
  for(let attempt=0;attempt<=maps[table].length;attempt++){
   tried.add(mask);
@@ -61,5 +65,5 @@ async function run(client,table,operation,{signal}={}){
   mask=next;
  }
 }
-window.VATRA_COLUMN_CONTRACT=Object.freeze({run});
+window.VATRA_COLUMN_CONTRACT=Object.freeze({run,preferredColumn:(table,name)=>fields(table,initialMask(table)).column(name)});
 })();
