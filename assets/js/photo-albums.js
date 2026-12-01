@@ -488,8 +488,8 @@
    const current=()=>ticket===photoLikeTicket&&state.currentPhoto===photo&&photoDialog.open&&photoViewerGeneration===signatureGeneration;
    try{
     const [countResult,meResult]=await Promise.all([
-     readViewerQuery(client.from("album_photo_likes").select("photo_id",{head:true,count:"exact"}).eq("photo_id",photo.id),controller),
-     readViewerQuery(client.from("album_photo_likes").select("photo_id").eq("photo_id",photo.id).eq("liker_id",userId).maybeSingle(),controller)
+     readViewerQuery(client.from("album_photo-likes").select("photo_id",{head:true,count:"exact"}).eq("photo_id",photo.id),controller),
+     readViewerQuery(client.from("album_photo-likes").select("photo_id").eq("photo_id",photo.id).eq("liker_id",userId).maybeSingle(),controller)
     ]);
     if(!current())return;
     if(!countResult.error)photoLikeCount=Math.max(0,Number(countResult.count)||0);
@@ -507,8 +507,8 @@
    paintPhotoLike();
    try{
     const {error}=await (previous?
-     client.from("album_photo_likes").delete().eq("photo_id",photo.id).eq("liker_id",userId):
-     client.from("album_photo_likes").insert({photo_id:photo.id,liker_id:userId}));
+     client.from("album_photo-likes").delete().eq("photo_id",photo.id).eq("liker_id",userId):
+     client.from("album_photo-likes").insert({photo_id:photo.id,liker_id:userId}));
     if(error)throw error;
    }catch(_){
     if(state.currentPhoto===photo){
@@ -679,7 +679,7 @@
     const remove=button("vatra-album-comment-delete-001",t("Видалити","Delete"),async()=>{
      if(!await askDelete(t("Видалити коментар?","Delete comment?"),t("Коментар буде видалено без відновлення.","This comment cannot be restored.")))return;
      remove.disabled=true;
-     const {error}=await client.from("photo_album_comments").delete().eq("id",item.id);
+     const {error}=await client.from("photo_album-comments").delete().eq("id",item.id);
      if(error){remove.disabled=false;notify(t("Не вдалося видалити коментар.","Could not delete comment."));}
      else{row.remove();commentOffset=Math.max(0,commentOffset-1);}
     });
@@ -696,7 +696,7 @@
    if(!append){commentOffset=0;commentsMore.hidden=true;loading(commentsList);}
    try{
     const offset=commentOffset;
-    let query=client.from("photo_album_comments")
+    let query=client.from("photo_album-comments")
      .select("id,author_vatra_id,author_id,body,created_at")
      .eq("album_id",album.id);
     query=photo?query.eq("photo_id",photo.id):query.is("photo_id",null);
@@ -708,7 +708,7 @@
     const params=new URLSearchParams(location.search),linked=params.get("comment");
     const focus=!append&&photo&&params.get("album")===album.id&&params.get("photo")===photo.id&&validUUID(linked);
     if(focus&&!rows.some(row=>row.id===linked)){
-     const match=await readViewerQuery(client.from("photo_album_comments").select("id,author_vatra_id,author_id,body,created_at").eq("album_id",album.id).eq("photo_id",photo.id).eq("id",linked).maybeSingle(),controller);
+     const match=await readViewerQuery(client.from("photo_album-comments").select("id,author_vatra_id,author_id,body,created_at").eq("album_id",album.id).eq("photo_id",photo.id).eq("id",linked).maybeSingle(),controller);
      if(!match.error&&match.data&&sameDiscussion(album,photo)&&ticket===commentsTicket)rows.unshift(match.data);
     }
     if(!sameDiscussion(album,photo)||ticket!==commentsTicket)return;
@@ -778,7 +778,7 @@
    commentsList.prepend(pending);
    commentsSend.disabled=true;
    try{
-    const {data,error}=await client.from("photo_album_comments").insert({
+    const {data,error}=await client.from("photo_album-comments").insert({
      album_id:album.id,photo_id:photo?.id||null,author_id:userId,
      author_vatra_id:Number(ownId),body
     }).select("id,author_vatra_id,author_id,body,created_at").single();
