@@ -4,6 +4,7 @@ on:
     paths:
       - '_development/supabase/column-catalog-ci/**'
       - '_development/supabase/*column-batch-candidate.sql'
+      - '_development/supabase/full-column-batch-rollback.sql'
       - '_development/tests/smoke/full-column-catalog-*.mjs'
       - '_development/docs/*column-batch-manifest.json'
       - '_development/docs/bulk-column-source-preflight.json'

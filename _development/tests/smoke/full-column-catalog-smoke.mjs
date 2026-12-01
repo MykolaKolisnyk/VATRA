@@ -108,6 +108,7 @@ try{
  rest=await createCatalogRestCheck(db,url,columns,bob,post);
  await checkRest(false);
  const start=new Map();
+ const originalRoutines=(await db.query("select oid::text,md5(prosrc) hash,to_jsonb(p)-'prosrc' metadata from pg_proc p where p.pronamespace in (select oid from pg_namespace where nspname=any($1)) order by p.oid",[["public","private","admin_private","internal","market_private","scheduler","guest_private","restriction_private","session_api","security_private"]])).rows;
  for(const c of columns){const key=rel(c)+"."+c.from;const old=await checkColumn(c,c.from);assert.ok(old,key+" missing");assert.equal(await checkColumn(c,c.to),null,key+" collision");start.set(key,old);}
  for(let i=0;i<groups.length;i++){
   await db.query("begin");
@@ -128,6 +129,27 @@ try{
  assert.deepEqual(await snapshotRows(),seeded,"51 renames changed seeded row values");
  await behavior(true);
  await checkRest(true);
+ // Test exact all-or-nothing rollback and reapply, without touching any live data.
+ const rollback=await read("supabase/full-column-batch-rollback.sql");
+ const assertLegacy=async()=>{
+  for(const c of columns){assert.deepEqual(await checkColumn(c,c.from),start.get(rel(c)+"."+c.from));assert.equal(await checkColumn(c,c.to),null);}
+  assert.deepEqual(await relationMetadata(),baseline);
+  assert.deepEqual(await snapshotRows(),seeded);
+  const routines=(await db.query("select oid::text,md5(prosrc) hash,to_jsonb(p)-'prosrc' metadata from pg_proc p where p.pronamespace in (select oid from pg_namespace where nspname=any($1)) order by p.oid",[["public","private","admin_private","internal","market_private","scheduler","guest_private","restriction_private","session_api","security_private"]])).rows;
+  assert.deepEqual(routines,originalRoutines,"Rollback must restore exact routine source and metadata");
+ };
+ await db.query("begin");
+ try{await db.query(rollback);await db.query("commit");}catch(error){await db.query("rollback");throw error;}
+ await assertLegacy();await behavior(false);
+ await db.query("begin");
+ try{await assert.rejects(db.query(rollback),/Rollback column state drift/);}finally{await db.query("rollback");}
+ await assertLegacy();
+ await db.query("begin");
+ try{for(const name of names)await db.query(await read("supabase/"+name+"-column-batch-candidate.sql"));await db.query("commit");}catch(error){await db.query("rollback");throw error;}
+ for(const c of columns){assert.equal(await checkColumn(c,c.from),null);assert.deepEqual(await checkColumn(c,c.to),start.get(rel(c)+"."+c.from));}
+ for(const [sig,hash] of finalHashes){const r=await db.query("select md5(prosrc) hash from pg_proc where oid=to_regprocedure($1)",[sig]);assert.equal(r.rows[0]?.hash,hash,sig);}
+ assert.deepEqual(await relationMetadata(),baseline);assert.deepEqual(await snapshotRows(),seeded);await behavior(true);
+ console.log("VATRA all 51 columns and 41 distinct routines: exact guarded rollback, repeated-rollback rejection, atomic three-batch reapply and row preservation verified.");
  console.log("VATRA catalog-backed 51-column sequential migration, final routine hashes and seeded row preservation passed; synthetic managed services.");
 
  // Exercise the exact two applied production session consolidations in the same disposable catalog.

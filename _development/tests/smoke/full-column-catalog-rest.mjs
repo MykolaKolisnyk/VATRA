@@ -31,9 +31,9 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
   if(!grouped.has(c.relation))grouped.set(c.relation,[]);
   grouped.get(c.relation).push(c);
  }
- assert.ok(grouped.size>=24,"Expected broad browser-facing column coverage");
- assert.ok([...grouped.values()].flat().length>=40,"Expected broad readable column coverage");
- await db.query("create role full_column_rest_authenticator login noinherit password '"+password+"'; grant anon,authenticated to full_column_rest_authenticator; alter role full_column_rest_authenticator set statement_timeout='12s'");
+ assert.equal(grouped.size,33,"Readable browser relation inventory changed");
+ assert.equal([...grouped.values()].flat().length,45,"Readable browser column inventory changed");
+ await db.query("create role full_column_rest_authenticator login noinherit password '"+password+"'; grant anon,authenticated to full_column_rest_authenticator; alter role full_column_rest_authenticator set statement_timeout='12s'; alter role full_column_rest_authenticator set jit=off");
  let started=false;
  async function request(table,query,authenticated=true){
   const diagnostic=setTimeout(async()=>{
@@ -53,6 +53,12 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
   if(started){
    execFileSync("docker",["rm","-f",container],{stdio:"ignore",timeout:15000});
    started=false;
+   // A disconnected HTTP client does not necessarily cancel server-side SQL immediately.
+   // Only terminate the synthetic authenticator on this explicitly guarded disposable DB.
+   assert.equal((await db.query("select current_database() db")).rows[0].db,"vatra_full_column_ci");
+   await db.query("select pg_terminate_backend(pid,5000) from pg_stat_activity where datname=current_database() and usename='full_column_rest_authenticator' and pid<>pg_backend_pid()");
+   const remaining=await db.query("select count(*)::int n from pg_stat_activity where datname=current_database() and usename='full_column_rest_authenticator'");
+   assert.equal(remaining.rows[0].n,0,"Synthetic HTTP sessions must not hold locks during migration");
   }
  }
  async function start(canonical){
@@ -86,7 +92,7 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
   const col=canonical?'"owner_member-id"':"owner_vatra_id";
   await db.query("begin");
   try{
-   await db.query("set local statement_timeout='8s'; set local role authenticated");
+   await db.query("set local statement_timeout='8s'; set local jit=off; set local role authenticated");
    await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:"authenticated",sub:viewer})]);
    const startedAt=Date.now();
    await db.query('explain (costs off) select '+col+' from public."avatar_photo-descriptions" where '+col+' is not null limit 0');
