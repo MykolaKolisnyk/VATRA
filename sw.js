@@ -1,9 +1,10 @@
-const CACHE="vatra-offline-shell-v106";
+const CACHE="vatra-offline-shell-v107";
 const ROOT=new URL("./",self.location.href).pathname;
 const OFFLINE=ROOT+"offline.html";
 const ASSETS=[
  OFFLINE,
  ROOT+"assets/js/lang.js",
+ ROOT+"assets/js/column-contract.js",
  ROOT+"assets/js/public-name-cache.js",
  ROOT+"assets/css/base.css",
  ROOT+"assets/css/not-found.css",

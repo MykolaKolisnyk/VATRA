@@ -27,6 +27,8 @@ const pathsStart=avatar.indexOf("const PATH_TTL_MS=15_000");
 const pathsEnd=avatar.indexOf("function safeUrl(input){",pathsStart);
 assert.ok(pathsStart>0&&pathsEnd>pathsStart,"Find real shared avatar path cache");
 const cacheEnv={Date,Map,Set,WeakMap,Promise,String,Error};
+cacheEnv.window={};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),cacheEnv);
 runInNewContext(avatar.slice(pathsStart,pathsEnd)+
  "\nglobalThis.profileAvatarCache={paths,invalidatePath};",cacheEnv);
 const cachedPaths=cacheEnv.profileAvatarCache;

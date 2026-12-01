@@ -115,8 +115,7 @@
    }
   }
   if(state.generation!==generation)throw Error("Session changed while loading public names");
-  const {data,error}=await client.from("public_profiles")
-   .select("vatra_id,display_name").in("vatra_id",ids);
+  const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids));
   if(error)throw error;
   const allowed=new Set(ids);
   return (data||[]).filter(validName).filter(row=>allowed.has(validId(row.vatra_id)));

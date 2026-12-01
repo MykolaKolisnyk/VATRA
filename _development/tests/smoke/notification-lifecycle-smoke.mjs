@@ -124,7 +124,9 @@ assert.equal(context.window.VATRA_ACCOUNT_CONTEXT,undefined);
 assert.deepEqual(guardEnds,[["A","12"],["B","13"]]);
 assert.equal(notices.run(),null,"Sign-out must discard the viewer");
 assert.equal(badge.hidden,true);
-const third=clientFor("C"),priorRemoved=removedChannels.length;
+assert.equal(removedChannels.length,2);
+assert.equal(cleared.length,4);
+const third=clientFor("C"),priorRemoved=removedChannels.length,priorCleared=cleared.length;
 notices.start(third,"14");
 assert.equal(third.state.channel.config.filter,"recipient_vatra_id=eq.14");
 const oldChannel=third.state.channel;
@@ -137,8 +139,8 @@ assert.equal(third.state.channel.config.filter,"recipient_member-id=eq.14");
 assert.equal(removedChannels.length,priorRemoved+1);
 assert.equal(removedChannels.at(-1).channel,oldChannel);
 notices.stop();
-assert.equal(removedChannels.length,2);
-assert.equal(cleared.length,4);
+assert.equal(removedChannels.length,priorRemoved+2);
+assert.equal(cleared.length,priorCleared+1);
 assert.equal(timers.size,0);
 
 const shown=Array.from({length:7},(_,i)=>({
