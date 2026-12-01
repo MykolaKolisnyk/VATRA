@@ -334,6 +334,10 @@ jobs:
         run: |
           node --input-type=module -e 'import pg from "pg"; const db=new pg.Client({connectionString:process.env.DATABASE_URL}); await db.connect(); try { await db.query("CREATE DATABASE session_function_rename_ci"); } finally { await db.end(); }'
           DATABASE_URL=postgresql://vatra_test:test_password@localhost:5432/session_function_rename_ci node _development/tests/smoke/session-function-rename-rls-smoke.mjs
+      - name: Verify session RPC HTTP compatibility and isolation on disposable PostgREST
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/session_function_rename_ci
+        run: node _development/tests/smoke/session-function-rename-rest-smoke.mjs
 
   minified-assets:
     needs: development
