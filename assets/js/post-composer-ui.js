@@ -348,10 +348,10 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
   scheduleList.replaceChildren(make("p","vatra-post-composer-queue-status-001",t("Завантаження…","Loading…")));
   if(!client)return;
   try{
-   const {data,error}=await client.from("scheduled_feed-posts")
+   const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"scheduled_feed-posts",fields=>client.from("scheduled_feed-posts")
     .select("id,body,poll,publish_at,status")
-    .eq("author_vatra_id",ownerId).in("status",["queued","failed"])
-    .order("publish_at",{ascending:true}).limit(30);
+    .eq(fields.column("author_vatra_id"),ownerId).in("status",["queued","failed"])
+    .order("publish_at",{ascending:true}).limit(30));
    if(error)throw error;
    scheduleList.replaceChildren();
    for(const item of data||[]){
