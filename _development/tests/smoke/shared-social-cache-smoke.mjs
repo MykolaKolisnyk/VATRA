@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
+import {stripTypeScriptTypes} from "node:module";
 
 const friends=await readFile("assets/js/friends.js","utf8");
 const columnContract=await readFile("assets/js/column-contract.js","utf8");
@@ -162,6 +163,50 @@ console.log("VATRA shared social cache: 205 friends, RLS fallbacks, notification
   assert.ok(!/await (?:cache\.(?:mGet|get|set)|writes\.exec)\(/.test(edge));
  }
  const names=await readFile("_development/supabase/functions/public-profile-names/index.ts","utf8");
- assert.ok(names.includes("const names = (canonical: boolean) => Promise.all([")&&names.includes("if (error || badgeError)")&&names.includes("results = await names(true)"));
+ assert.ok(names.includes("const readIdentity = async")&&names.includes("if (error || badgeError)")&&names.includes("await Promise.all([\n      readIdentity("));
 }
 console.log("VATRA Redis: bounded connection/read/write operations, stalled socket retirement and parallel profile reads verified.");
+
+{
+ const source=await readFile("_development/supabase/functions/public-profile-names/index.ts","utf8");
+ const executable=stripTypeScriptTypes(source.replace(/^import .*;\r?$/gm,""));
+ async function exercise({canonical=[],failures={},authorized=true}={}){
+  const reads=[],writes=[];let handler,authChecks=0,cacheReads=0;
+  const client={
+   auth:{async getUser(){authChecks++;return authorized?{data:{user:{id:"synthetic-user"}},error:null}:{data:null,error:{code:"401"}};}},
+   from(table){assert.ok(["public_profiles","verified_accounts"].includes(table));return {
+    select(projection){return {async in(key,ids){
+     reads.push({table,projection,key,ids:Array.from(ids)});
+     if(failures[table])return {data:null,error:failures[table]};
+     const expected=canonical.includes(table)?"member_id":"vatra_id";
+     if(key!==expected)return {data:null,error:{code:"42703",message:"column "+table+"."+key+" does not exist"}};
+     assert.equal(projection,table==="public_profiles"?(key==="member_id"?"vatra_id:member_id,display_name":"vatra_id,display_name"):(key==="member_id"?"vatra_id:member_id":"vatra_id"));
+     return {data:table==="public_profiles"?[{vatra_id:5,display_name:"Member Five"},{vatra_id:999,display_name:"Unrequested"}]:[{vatra_id:5}],error:null};
+    }};}
+   };}
+  };
+  const cache={isReady:true,on(){},async connect(){},destroy(){},async mGet(keys){cacheReads++;return keys.map(()=>null);},multi(){return {set(key,value,options){writes.push({key,value:JSON.parse(value),ttl:options.EX});return this;},async exec(){return [];}};}};
+  const env={URL,Response,Request,Deno:{env:{get(name){return {SUPABASE_URL:"https://example.invalid",SUPABASE_ANON_KEY:"synthetic-key",REDIS_ENABLED:"true",REDIS_URL:"redis://example.invalid"}[name];}},serve(fn){handler=fn;}},
+   createSupabaseClient(_url,_key,options){assert.equal(options.global.headers.Authorization,"Bearer synthetic-token");assert.equal(options.auth.persistSession,false);return client;},
+   createRedisClient(){return cache;},redisDeadline:task=>task()};
+  runInNewContext(executable,env);
+  const response=await handler(new Request("https://example.invalid/public-profile-names",{method:"POST",headers:{Authorization:"Bearer synthetic-token","Content-Type":"application/json"},body:JSON.stringify({ids:[5]})}));
+  return {status:response.status,body:await response.json(),reads,writes,authChecks,cacheReads};
+ }
+ const legacy=await exercise();
+ assert.equal(legacy.status,200);assert.equal(legacy.reads.length,2);
+ assert.deepEqual(legacy.body,{data:[{vatra_id:5,display_name:"Member Five",verified:true}]});
+ assert.equal(legacy.writes.length,1);assert.equal(legacy.writes[0].ttl,120);
+ assert.equal(legacy.writes[0].key,"vatra:public:profile-name:5");
+ const migrated=await exercise({canonical:["public_profiles","verified_accounts"]});
+ assert.equal(migrated.status,200);assert.equal(migrated.reads.length,4);assert.deepEqual(migrated.body,legacy.body);
+ const mixed=await exercise({canonical:["verified_accounts"]});
+ assert.equal(mixed.status,200);assert.equal(mixed.reads.length,3);assert.deepEqual(mixed.body,legacy.body);
+ for(const failure of [{code:"42501",message:"permission denied"},{code:"42703",message:"column unrelated does not exist"},{code:"42703",message:"unexpected vatra_id error"}]){
+  const denied=await exercise({failures:{verified_accounts:failure}});
+  assert.equal(denied.status,503);assert.equal(denied.reads.length,2);assert.equal(denied.writes.length,0);
+ }
+ const unauthorized=await exercise({authorized:false});
+ assert.equal(unauthorized.status,401);assert.equal(unauthorized.authChecks,1);assert.equal(unauthorized.cacheReads,0);assert.equal(unauthorized.reads.length,0);
+}
+console.log("VATRA profile-name Edge handler: legacy/canonical/mixed schema reads, JWT gate and fail-closed errors verified.");
