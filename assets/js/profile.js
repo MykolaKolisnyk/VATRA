@@ -2964,7 +2964,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   }
   avatarCommentPages.delete(key);
   const pending=(async()=>{
-   const {data,error}=await client.rpc("vatra_avatar_comment_page",{
+   const {data,error}=await client.rpc("avatar_comment-page",{
     p_owner:Number(targetId),p_avatar_path:path,p_sort:sort,
     p_offset:offset,p_limit:12
    });
