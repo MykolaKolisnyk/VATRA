@@ -163,7 +163,7 @@ function userClient(author){
  const edge=readFileSync("_development/supabase/functions/public-profile-names/index.ts","utf8");
  const verified=readFileSync("assets/js/verified.js","utf8");
  assert.ok(edge.includes('const PREFIX = "vatra:public:profile-name:"')&&
-  edge.includes('client.from("verified_accounts")')&&
+  edge.includes('readIdentity("verified_accounts", "vatra_id", "vatra_id:member_id")')&&
   edge.includes('typeof row.verified === "boolean"'));
  assert.ok(!edge.includes("service_role")&&!edge.includes("SUPABASE_SECRET_KEYS"));
  assert.ok(verified.includes("window.VATRA_PUBLIC_NAMES.get(client,batch)")&&

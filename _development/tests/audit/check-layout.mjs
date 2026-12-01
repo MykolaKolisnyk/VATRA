@@ -2785,7 +2785,9 @@ assert.ok(
  !publicNameBrowser.includes('const memory=new Map(),inflight=new Map()')&&
  publicNameBrowser.includes('client.from("public_profiles")')&&
  publicNameEdge.includes('client.auth.getUser(token)')&&
- publicNameEdge.includes('client.from("public_profiles")')&&
+ publicNameEdge.includes('client.from(table)')&&
+ publicNameEdge.includes('readIdentity("public_profiles", "vatra_id,display_name", "vatra_id:member_id,display_name")')&&
+ publicNameEdge.includes('readIdentity("verified_accounts", "vatra_id", "vatra_id:member_id")')&&
  publicNameEdge.includes('const TTL_SECONDS = 120')&&
  publicNameEdge.includes('if (!cache) return reply([], "disabled", 503)')&&
  !publicNameEdge.includes('SERVICE_ROLE_KEY'),
