@@ -5,6 +5,8 @@ on:
       - '_development/supabase/column-catalog-ci/**'
       - '_development/supabase/*column-batch-candidate.sql'
       - '_development/supabase/full-column-batch-rollback.sql'
+      - '_development/supabase/final-alias-retirement-*.sql'
+      - '_development/docs/final-alias-retirement-manifest.json'
       - '_development/tests/smoke/full-column-catalog-*.mjs'
       - '_development/docs/*column-batch-manifest.json'
       - '_development/docs/bulk-column-source-preflight.json'

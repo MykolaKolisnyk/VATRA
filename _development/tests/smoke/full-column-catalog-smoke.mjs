@@ -215,5 +215,53 @@ try{
  await sessionBehavior();
  console.log("VATRA applied session migrations: grouped listing, registration, own/foreign/current/expired protection, revocation, anonymous denial, exact data preservation, rollback and reapply passed.");
 
+
+ // Exact compatibility alias retirement is a separate post-release operation.
+ const aliasManifest=JSON.parse(await read("docs/final-alias-retirement-manifest.json"));
+ assert.equal(aliasManifest.views.length,11);assert.equal(aliasManifest.functions.length,5);
+ const sqlLiteral=s=>s==null?"NULL":"'"+s.replaceAll("'","''")+"'";
+ const aliasNames=new Set(aliasManifest.views.map(v=>v.name));
+ // The catalog fixture omits object comments; restore only captured public alias descriptions.
+ for(const v of aliasManifest.views)await db.query("comment on view public."+quote(v.name)+" is "+sqlLiteral(v.description));
+ for(const f of aliasManifest.functions)await db.query("comment on function "+f.signature+" is "+sqlLiteral(f.description));
+ async function aliasState(){
+  const views=[],functions=[];
+  for(const v of aliasManifest.views){
+   const r=(await db.query("select pg_get_viewdef(c.oid,false) definition,c.reloptions,obj_description(c.oid,'pg_class') description,(select jsonb_agg(x::text order by x::text) from aclexplode(c.relacl) x) acl from pg_class c where c.oid=to_regclass($1)",["public."+quote(v.name)])).rows[0];
+   views.push(r??null);
+  }
+  for(const f of aliasManifest.functions){
+   const r=(await db.query("select pg_get_functiondef(p.oid) definition,obj_description(p.oid,'pg_proc') description,(select jsonb_agg(x::text order by x::text) from aclexplode(p.proacl) x) acl from pg_proc p where p.oid=to_regprocedure($1)",[f.signature])).rows[0];
+   functions.push(r??null);
+  }
+  return {views,functions};
+ }
+ const aliasesBefore=await aliasState();
+ assert.ok(aliasesBefore.views.every(Boolean)&&aliasesBefore.functions.every(Boolean));
+ const relationsBeforeRetirement=await relationMetadata();
+ const aliasForward=await read("supabase/final-alias-retirement-candidate.sql");
+ const aliasRollback=await read("supabase/final-alias-retirement-rollback.sql");
+ async function aliasTransaction(sql){await db.query("begin");try{await db.query(sql);await db.query("commit");}catch(error){await db.query("rollback");throw error;}}
+ // A dependent object must abort the whole removal; no CASCADE.
+ await db.query("create view public.synthetic_alias_dependency as select * from public.album_photo_likes");
+ await db.query("begin");
+ try{await assert.rejects(db.query(aliasForward),/Unreviewed alias reference|dependent objects/);}finally{await db.query("rollback");}
+ assert.deepEqual(await aliasState(),aliasesBefore);
+ await db.query("drop view public.synthetic_alias_dependency");
+ await aliasTransaction(aliasForward);
+ assert.deepEqual(await aliasState(),{views:Array(11).fill(null),functions:Array(5).fill(null)});
+ assert.deepEqual(await relationMetadata(),relationsBeforeRetirement.filter(r=>!aliasNames.has(r.relname)));
+ assert.deepEqual(await snapshotRows(),allBefore);
+ await behavior(true);await sessionBehavior();
+ await aliasTransaction(aliasRollback);
+ assert.deepEqual(await aliasState(),aliasesBefore,"Exact alias definitions, grants and descriptions must survive rollback");
+ assert.deepEqual(await snapshotRows(),allBefore);
+ await aliasTransaction(aliasForward);
+ assert.deepEqual(await aliasState(),{views:Array(11).fill(null),functions:Array(5).fill(null)});
+ assert.deepEqual(await snapshotRows(),allBefore);
+ assert.deepEqual(await sessionRows(),sessionsBefore);
+ await behavior(true);await sessionBehavior();
+ console.log("VATRA final alias candidate: 11 views and 5 RPCs removed, dependent-object rejection, exact rollback/reapply, canonical behavior and row/session preservation passed.");
+
  if(restFailures.length)throw new AggregateError(restFailures,"HTTP regression remains unresolved; SQL and session checks above ran independently");
 }finally{try{await rest?.stop();}finally{await db.end();}}
