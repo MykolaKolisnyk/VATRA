@@ -14,9 +14,9 @@ const features=Object.freeze({
  "avatar-editor":{js:"assets/js/profile-avatar-editor.js?rev=8902cd675d0320fc19a7d706f941c84abfe45d72",key:"VATRA_PROFILE_AVATAR_EDITOR"},
  "photo-editor":{css:"assets/css/photo-editor.css?rev=73080d627798ab91f57bc37d7c561c9e3521c2d0",js:"assets/js/photo-editor.js?rev=6c4d77c695aa352d19e34ec1aa473d3659762c4c",key:"VATRA_PHOTO_EDITOR"},
  "cover-viewer":{js:"assets/js/profile-cover-viewer.js?rev=76c58fa2ec10543ad3e015b57a4b53b4037b78ca",key:"VATRA_PROFILE_COVER_VIEWER"},
- "story-views":{js:"assets/js/story-views.js?rev=e74a77af06a8c4c1685ab1f570ab58f1da8feb46",key:"VATRA_STORY_VIEWS"},
+ "story-views":{js:"assets/js/story-views.js?rev=5d5741d66c276e6df168c401e1377f6f37690281",key:"VATRA_STORY_VIEWS"},
  "story-progress":{js:"assets/js/story-view-progress.js?rev=4eecaf29fe36b12c09594a23c07a5b724b05ee02",key:"VATRA_STORY_PROGRESS"},
- "story-reactions":{js:"assets/js/story-reactions.js?rev=c6c9ab12002cf930857c22e1bcffcfcf766bf25a",key:"VATRA_STORY_REACTIONS"},
+ "story-reactions":{js:"assets/js/story-reactions.js?rev=d3c4f73eccdc8625d61c833239f691ee42375330",key:"VATRA_STORY_REACTIONS"},
  "avatar-comment-row":{js:"assets/js/profile-avatar-comment-row.js?rev=5e7b5962058285d03968b91547c9aed818463c68",key:"VATRA_PROFILE_AVATAR_COMMENT_ROW"}
 });
 const pending=new Map();

@@ -787,11 +787,10 @@
   try{
    await feedDeadline(ensureSubscriptions());
    if(generation!==storyLoadGeneration)return;
-   const query=client.from("stories")
-    .select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility")
+   const {data,error}=await feedDeadline(window.VATRA_COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories")
+    .select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))
     .gt("expires_at",new Date().toISOString())
-    .order("created_at",{ascending:false});
-   const {data,error}=await feedDeadline(query.limit(60));
+    .order("created_at",{ascending:false}).limit(60)));
    if(generation!==storyLoadGeneration)return;
    if(error)throw error;
    const items=[],seen=new Set(),groups=new Map();
@@ -1023,7 +1022,7 @@
    const story=pendingStoryDelete;if(!story?.id||String(story.author_vatra_id)!==vatraId||storyAccept.disabled)return;
    storyAccept.disabled=storyDelete.disabled=true;
    try{
-    const result=await client.from("stories").delete().eq("id",story.id).eq("author_vatra_id",vatraId).select("id");
+    const result=await window.VATRA_COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").delete().eq("id",story.id).eq(fields.column("author_vatra_id"),vatraId).select("id"));
     if(result.error||!result.data?.some(row=>String(row.id)===String(story.id)))throw result.error||Error("Story not deleted");
     if(story.media_path)try{await window.VATRA_POST_MEDIA?.remove(client,story);}catch(_){}
     storyConfirm.close();if(storyViewer.open)storyViewer.close();
