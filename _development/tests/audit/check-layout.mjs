@@ -1201,7 +1201,7 @@ assert.ok(notificationMarkup.includes('data-page="notifications"')&&
  notificationScript.includes('vatra-notification-count')&&
  notificationScript.includes('{page:0,size:3},panelLoad')&&
  notificationScript.includes('pageLoad(false)')&&
- notificationScript.includes('c.channel("vatra-notices-"+run.id)')&&
+ notificationScript.includes('c.channel("vatra-notices-"+run.id+"-"+column)')&&
  notificationScript.includes('run.client.from("member_notifications")')&&
  (await read("feed.html")).includes('data-feed-filter="all"')&&
  (await read("feed.html")).includes('ui-feed-empty-document-icon-001'),
@@ -2961,9 +2961,9 @@ assert.ok(individualSessionSQL.includes("s.id=target_session and s.user_id=calle
  individualSessionSQL.includes("revoke all on function public.vatra_revoke_session(uuid) from public,anon,authenticated")&&
  individualSessionSQL.includes("security invoker set search_path=''")&&
  settingsRuntime.includes('else if(typeof entry.session_id==="string"')&&
- settingsRuntime.includes('client.rpc("revoke_session",{target_session:entry.session_id})')&&
+ settingsRuntime.includes('client.rpc("revoke_browser-sessions",{target_session:entry.session_id})')&&!settingsRuntime.includes('client.rpc("revoke_session"')&&
  settingsRuntime.includes('result.data!==true')&&settingsRuntime.includes('client.rpc("my_sessions")'),
- "Individual session revocation must be owner-scoped, protect the current session and tolerate an older API");
+ "Session revocation must protect the current session and use the grouped canonical RPC");
 const settingsStyle=await read("assets/css/settings.css");
 assert.ok(settingsRuntime.includes('["home",t("Головна","Home")]')&&
  settingsRuntime.includes('logo_symbol.svg')&&settingsRuntime.includes('vatra-id-brand-label-001')&&
