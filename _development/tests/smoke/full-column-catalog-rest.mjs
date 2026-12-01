@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 import {randomBytes,randomUUID,createHmac} from "node:crypto";
-import {execFileSync} from "node:child_process";
+import {execFileSync,spawnSync} from "node:child_process";
 
 export async function createCatalogRestCheck(db,url,columns,viewer,post){
  assert.equal(process.env.GITHUB_ACTIONS,"true");
@@ -33,14 +33,21 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
  }
  assert.ok(grouped.size>=24,"Expected broad browser-facing column coverage");
  assert.ok([...grouped.values()].flat().length>=40,"Expected broad readable column coverage");
- await db.query("create role full_column_rest_authenticator login noinherit password '"+password+"'; grant anon,authenticated to full_column_rest_authenticator");
+ await db.query("create role full_column_rest_authenticator login noinherit password '"+password+"'; grant anon,authenticated to full_column_rest_authenticator; alter role full_column_rest_authenticator set statement_timeout='12s'");
  let started=false;
  async function request(table,query,authenticated=true){
+  const diagnostic=setTimeout(async()=>{
+   try{
+    const active=await db.query("select state,wait_event_type,wait_event,extract(epoch from clock_timestamp()-query_start)::int seconds,left(query,500) query from pg_stat_activity where datname=current_database() and usename='full_column_rest_authenticator' and state<>'idle'");
+    console.error("VATRA HTTP slow request "+table+" "+JSON.stringify(active.rows));
+   }catch(error){console.error("Database diagnostic unavailable: "+error.message);}
+  },3000);
   try{
    const response=await fetch(api+"/"+table+"?"+new URLSearchParams(query),{headers:{Connection:"close",...(authenticated?{Authorization:"Bearer "+jwt}:{})},signal:AbortSignal.timeout(20000)});
    const data=await response.json();
    return {status:response.status,data:response.ok?data:null,error:response.ok?null:data};
   }catch(error){throw Error("PostgREST request failed: "+table+" "+JSON.stringify(query)+" ("+error.name+")",{cause:error});}
+  finally{clearTimeout(diagnostic);}
  }
  async function stop(){
   if(started){
@@ -75,6 +82,17 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
  const checked=(r,context)=>{assert.equal(r.status,200,context+": "+JSON.stringify(r.error));return r.data;};
  let baseline;
  async function verify(canonical){
+  // Check the suspect relation in SQL as the real authenticated role, with its original RLS intact.
+  const col=canonical?'"owner_member-id"':"owner_vatra_id";
+  await db.query("begin");
+  try{
+   await db.query("set local statement_timeout='8s'; set local role authenticated");
+   await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:"authenticated",sub:viewer})]);
+   const startedAt=Date.now();
+   await db.query('explain (costs off) select '+col+' from public."avatar_photo-descriptions" where '+col+' is not null limit 0');
+   console.log("VATRA SQL planning probe "+(canonical?"canonical":"legacy")+" avatar_photo-descriptions: "+(Date.now()-startedAt)+"ms");
+  }catch(error){console.error("VATRA SQL planning probe failed "+(canonical?"canonical":"legacy")+": "+error.code+" "+error.message);}
+  finally{await db.query("rollback");}
   try{
    await start(canonical);
    let fieldsChecked=0,retries=0;
@@ -113,7 +131,8 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
   }catch(error){
    if(started){
     try{
-     const logs=execFileSync("docker",["logs","--tail","80",container],{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:10000});
+     const output=spawnSync("docker",["logs","--tail","80",container],{encoding:"utf8",timeout:10000});
+     const logs=(output.stdout||"")+"\n"+(output.stderr||"");
      console.error(logs.replaceAll(password,"[redacted]").replaceAll(secret,"[redacted]").replaceAll(jwt,"[redacted]"));
     }catch(_){console.error("PostgREST diagnostics unavailable");}
    }
