@@ -84,7 +84,7 @@ assert.ok(
  script.includes(".range(offset,offset+PAGE_SIZE)")&&
  script.includes("state.photoHasMore")&&
  script.includes("state.photosBusy")&&
- script.includes("new IntersectionObserver(entries=>")&&
+ script.includes("new IntersectionObserver(records=>")&&script.includes("observer.observe(entry.tile)")&&script.includes("const limit=constrained()?2:4")&&
  script.includes("pendingSignatures.has(path)")&&
  script.includes('client.auth?.onAuthStateChange?.((event,session)=>')&&
  script.includes('viewer===signatureViewer)return')&&
