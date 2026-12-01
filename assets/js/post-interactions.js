@@ -836,8 +836,8 @@ function appendAudience(container,level,isGroup=false){
  }
  async function readCommentLikeState(client,commentId,userId){
   const [mine,total]=await Promise.all([
-   client.from("post_comment_likes").select("comment_id").eq("comment_id",commentId).eq("liker_id",userId).maybeSingle(),
-   client.from("post_comment_likes").select("comment_id",{count:"exact",head:true}).eq("comment_id",commentId)
+   client.from("post_comment-likes").select("comment_id").eq("comment_id",commentId).eq("liker_id",userId).maybeSingle(),
+   client.from("post_comment-likes").select("comment_id",{count:"exact",head:true}).eq("comment_id",commentId)
   ]);
   if(mine.error||total.error)throw mine.error||total.error;
   if((mine.data&&String(mine.data.comment_id)!==String(commentId))||!Number.isSafeInteger(total.count)||total.count<0)
@@ -1401,10 +1401,10 @@ function appendAudience(container,level,isGroup=false){
      }
      try{
       await toggleCommentLike({ownLiked,count:likeCount,commentId:item.id,paint,
-       persist:wasLiked=>wasLiked?client.from("post_comment_likes").delete()
+       persist:wasLiked=>wasLiked?client.from("post_comment-likes").delete()
         .eq("comment_id",item.id).eq("liker_id",userId)
         .select("comment_id").maybeSingle():
-        client.from("post_comment_likes").insert({comment_id:item.id,liker_id:userId})
+        client.from("post_comment-likes").insert({comment_id:item.id,liker_id:userId})
       });
      }catch(error){likeNeedsRefresh=true;throw error;}
      finally{invalidateComments(client,kind,post.id);}
@@ -1444,7 +1444,7 @@ function appendAudience(container,level,isGroup=false){
       const rows=(data||[]).slice(0,replySize),ids=rows.map(x=>x.id);
       const [people,likes]=await Promise.all([
        authorMap(client,rows),
-       ids.length?client.from("post_comment_likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+       ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
       ]);
       const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
       if(!viewerCurrent()||replyReload)return;
@@ -1524,7 +1524,7 @@ function appendAudience(container,level,isGroup=false){
      ids.length?client.rpc("comment_reply_counts",{
       p_kind:kind,p_post_id:post.id,p_parents:ids
      }):Promise.resolve({data:[],error:null}),
-     ids.length?client.from("post_comment_likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+     ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
     ]);
     const replyCounts=new Map(
      (replyResult?.error?[]:replyResult?.data||[])
@@ -1575,7 +1575,7 @@ function appendAudience(container,level,isGroup=false){
       if(!result.error&&found&&token===ticket&&viewerCurrent()&&panel.isConnected){
        const people=await authorMap(client,[found]);
        if(token===ticket&&viewerCurrent()){
-        const ownLike=await client.from("post_comment_likes")
+        const ownLike=await client.from("post_comment-likes")
          .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle();
         if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),
