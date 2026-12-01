@@ -3161,7 +3161,7 @@ try{
     }})}:
     table==="verified_accounts"?
     {select:()=>({in:async(_key,ids)=>({data:ids.filter(id=>String(id)==="654321").map(vatra_id=>({vatra_id})),error:null})})}:
-    table==="photo_album_summaries"?
+    table==="photo_album-summaries"?
     {select:()=>({eq(_field,id){this.owner=String(id);return this;},order(){return this;},async limit(){return {data:[{id:"11111111-1111-4111-8111-111111111111",title:"Album fixture",description:"",visibility:"public",comments_mode:"all",show_in_photos:false,created_at:"2026-11-20T00:00:00Z",photo_count:2,cover_path:this.owner+"/albums/11111111-1111-4111-8111-111111111111/latest.jpg",is_personal:false}],error:null};}})}:
     table==="profile_media"?
     {select:()=>({
@@ -4329,23 +4329,23 @@ try{
       async maybeSingle(){
        if(operation==="select"){
         state.reads.push(table);
-        return {data:table==="post_saves"&&state.saved?{post_id:postId}:table==="post_comment_likes"&&state.commentLiked?{comment_id:commentId}:null,error:null};
+        return {data:table==="post_saves"&&state.saved?{post_id:postId}:table==="post_comment-likes"&&state.commentLiked?{comment_id:commentId}:null,error:null};
        }
        state.deleted.push(table);
        if(!state.allow)return {data:null,error:null};
        if(table==="post_likes")state.liked=false;
        if(table==="post_saves")state.saved=false;
-       if(table==="post_comment_likes")state.commentLiked=false;
+       if(table==="post_comment-likes")state.commentLiked=false;
        return {data:table==="post_likes"?{liker_id:userId}:
         table==="post_saves"?{post_id:postId}:
-        table==="post_comment_likes"?{comment_id:commentId}:null,error:null};
+        table==="post_comment-likes"?{comment_id:commentId}:null,error:null};
       },
       then(resolve,reject){
-       if(countOnly&&table==="post_comment_likes"){
+       if(countOnly&&table==="post_comment-likes"){
         state.reads.push("comment_like_count");
         return Promise.resolve({data:null,error:null,count:state.commentLiked?1:0}).then(resolve,reject);
        }
-       return Promise.resolve({data:table==="post_comment_likes"&&operation==="select"&&state.commentLiked?
+       return Promise.resolve({data:table==="post_comment-likes"&&operation==="select"&&state.commentLiked?
         [{comment_id:commentId}]:[],error:null,count:0}).then(resolve,reject);
       }
      };
@@ -4356,7 +4356,7 @@ try{
       return {data:[{post_id:postId,post_kind:"person",like_count:state.liked?1:0,comment_count:1,share_count:0,viewer_liked:state.liked,viewer_saved:state.saved}],error:null};
      }
      if(name==="comment_reply-counts")return {data:[],error:null};
-     if(name==="vatra_comment_thread_page")return {data:[{
+     if(name==="comment_thread-page")return {data:[{
       id:commentId,author_vatra_id:"654321",body:"Reaction RLS smoke",
       created_at:"2026-11-14T12:00:00Z",moderation_status:"visible",
       likes:1,parent_comment_id:null
@@ -4400,7 +4400,7 @@ try{
   await commentHeart.waitFor({state:"visible"});
   assert.equal(await commentHeart.getAttribute("aria-pressed"),"true");
   await commentHeart.click();
-  await feedProbe.waitForFunction(()=>window.__vatraReactionTest.deleted.includes("post_comment_likes")&&
+  await feedProbe.waitForFunction(()=>window.__vatraReactionTest.deleted.includes("post_comment-likes")&&
    !document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001").disabled);
   assert.equal(await commentHeart.getAttribute("aria-pressed"),"true",
    "Silent zero-row comment unlike must preserve the heart");
@@ -4412,7 +4412,7 @@ try{
    const button=document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001");
    return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
   });
-  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_comment_likes")&&window.__vatraReactionTest.reads.includes("comment_like_count")),"Failed comment unlike must reconcile viewer state and count before retry");
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_comment-likes")&&window.__vatraReactionTest.reads.includes("comment_like_count")),"Failed comment unlike must reconcile viewer state and count before retry");
   await feedProbe.locator(".vatra-post-comment-dialog .vatra-post-comment-dialog-close-001").click();
   await reactLike.click();
   await feedProbe.waitForFunction(()=>{
@@ -4427,8 +4427,8 @@ try{
   assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement-page")),"Retry after ambiguous like failure must read authoritative engagement");
   assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_saves")),"Retry after ambiguous save failure must read authoritative bookmark");
   assert.deepEqual(await feedProbe.evaluate(()=>window.__vatraReactionTest.deleted),[
-   "post_likes","post_saves","post_comment_likes",
-   "post_comment_likes","post_likes","post_saves"
+   "post_likes","post_saves","post_comment-likes",
+   "post_comment-likes","post_likes","post_saves"
   ],"All three reaction DELETE operations must confirm their affected rows");
   await feedProbe.locator(reactHost).evaluate(el=>el.remove());
   console.log("VATRA reactions: RLS no-op and confirmed unlike/unsave preserved across Feed");
