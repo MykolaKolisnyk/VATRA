@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION admin_private.can_read_report_photo(p_bucket text, p_path text)
+CREATE OR REPLACE FUNCTION admin_private."can_read-report-photo"(p_bucket text, p_path text)
  RETURNS boolean
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER

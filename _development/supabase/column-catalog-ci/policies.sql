@@ -633,7 +633,7 @@ create policy "stories_media_read_allowed_clean_buckets" on "storage"."objects" 
    FROM stories s
   WHERE ((s.media_path = objects.name) AND (((s.media_kind = 'image'::text) AND (objects.bucket_id = 'post-images'::text)) OR ((s.media_kind = 'video'::text) AND (objects.bucket_id = 'videos'::text))))))));
 create policy "vatra_admin_active_account" on "storage"."objects" as RESTRICTIVE for ALL to "authenticated" using (( SELECT security_private.allowed() AS allowed)) with check (( SELECT security_private.allowed() AS allowed));
-create policy "vatra_admin_exact_report_photo" on "storage"."objects" as PERMISSIVE for SELECT to "authenticated" using (((bucket_id = ANY (ARRAY['post-images'::text, 'album-photos'::text])) AND admin_private.can_read_report_photo(bucket_id, name)));
+create policy "vatra_admin_exact_report_photo" on "storage"."objects" as PERMISSIVE for SELECT to "authenticated" using (((bucket_id = ANY (ARRAY['post-images'::text, 'album-photos'::text])) AND admin_private."can_read-report-photo"(bucket_id, name)));
 create policy "vatra_album_storage_owner_delete" on "storage"."objects" as PERMISSIVE for DELETE to "authenticated" using (((bucket_id = 'album-photos'::text) AND (EXISTS ( SELECT 1
    FROM accounts me
   WHERE ((me.user_id = ( SELECT auth.uid() AS uid)) AND (objects.name ~~ ((me.vatra_id)::text || '/albums/%'::text)))))));

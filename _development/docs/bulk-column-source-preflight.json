@@ -4,7 +4,7 @@
   "routines": [
     {
       "stage": "content",
-      "sig": "admin_private.can_read_report_photo(text,text)",
+      "sig": "admin_private.\"can_read-report-photo\"(text,text)",
       "ok": true,
       "target_hash": "48c6bb70c1e706f3cb1edbaaa7f2f647"
     },

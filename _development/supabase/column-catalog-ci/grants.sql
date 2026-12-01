@@ -891,7 +891,7 @@ grant INSERT ("reactor_vatra_id") on table "public"."story_reactions" to "authen
 grant INSERT ("story_id") on table "public"."story_reactions" to "authenticated";
 grant INSERT ("story_id") on table "public"."story_views" to "authenticated";
 grant INSERT ("viewer_vatra_id") on table "public"."story_views" to "authenticated";
-revoke all on function "admin_private"."can_read_report_photo"(p_bucket text, p_path text) from public,anon,authenticated,service_role;
+revoke all on function "admin_private"."can_read-report-photo"(p_bucket text, p_path text) from public,anon,authenticated,service_role;
 revoke all on function "admin_private"."current_staff"() from public,anon,authenticated,service_role;
 revoke all on function "admin_private"."lock_panel"() from public,anon,authenticated,service_role;
 revoke all on function "admin_private"."mutate"(p_action text, p_target text, p_value text, p_reason text) from public,anon,authenticated,service_role;
@@ -984,7 +984,7 @@ revoke all on function "session_api"."my_sessions_v3"() from public,anon,authent
 revoke all on function "session_api"."register_browser_session"(expected_session uuid, browser_key uuid) from public,anon,authenticated,service_role;
 revoke all on function "session_api"."revoke_browser_sessions"(target_session uuid) from public,anon,authenticated,service_role;
 revoke all on function "session_api"."revoke_session"(target_session uuid) from public,anon,authenticated,service_role;
-grant EXECUTE on function "admin_private"."can_read_report_photo"(p_bucket text, p_path text) to "authenticated";
+grant EXECUTE on function "admin_private"."can_read-report-photo"(p_bucket text, p_path text) to "authenticated";
 grant EXECUTE on function "admin_private"."lock_panel"() to "authenticated";
 grant EXECUTE on function "admin_private"."mutate"(p_action text, p_target text, p_value text, p_reason text) to "authenticated";
 grant EXECUTE on function "admin_private"."my_restriction"() to "authenticated";
