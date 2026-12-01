@@ -4,7 +4,7 @@ if(window.VATRA_HOST_ALLOWED===false)return;
 async function archivePhotoPost(client,post,ownId){
  const owner=String(ownId||"");
  if(!/^[1-9][0-9]{0,18}$/.test(owner)||String(post?.author_vatra_id)!==owner||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(post?.id||"")))return false;
- const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update({archived_at:new Date().toISOString(),pinned_at:null})
+ const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update({archived_at:new Date().toISOString(),pinned_at:null})
   .eq("id",post.id).eq(fields.column("author_vatra_id"),ownId).is("archived_at",null).select("id").maybeSingle());
  return !error&&data?.id===post.id;
 }
@@ -43,7 +43,7 @@ function mount({client,targetId,ownId,userId,q,node,t,home}){
    empty.hidden=true;
    try{
     const contains=JSON.stringify([{media_kind:settings.kind}]);
-    const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
+    const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
     let query=client.from("feed_posts")
      .select(fields.select("id,author_vatra_id,body,visibility,comments_enabled,created_at,media_kind,media_path,media_items"))
      .eq(fields.column("author_vatra_id"),targetId).eq("is_clip",!!settings.clip)

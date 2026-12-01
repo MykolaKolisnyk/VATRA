@@ -164,11 +164,11 @@ async function authorNames(rows){
  if(ids.length)try{
   const results=await Promise.allSettled([
    (window.VATRA_PUBLIC_NAMES?.get(client,ids)||
-    window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
    (window.VATRA_AVATAR?.paths?.(client,ids)||
-    window.VATRA_COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids))),
+    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids))),
    window.VATRA_AVATAR?.states(client,ids)||Promise.resolve(new Map()),
-   Promise.resolve().then(()=>window.VATRA_COLUMN_CONTRACT.run(client,"profile_presence",fields=>client.from("profile_presence").select(fields.select("vatra_id,form")).in(fields.column("vatra_id"),ids)))
+   Promise.resolve().then(()=>window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>client.from("profile_presence").select(fields.select("vatra_id,form")).in(fields.column("vatra_id"),ids)))
   ]);
   if(results[2].status==="fulfilled")for(const [id,state] of results[2].value)states.set(id,state);
   if(results[3].status==="fulfilled"&&!results[3].value.error)
@@ -205,7 +205,7 @@ async function unreadCount(){
  refreshBusy=true;
  try{
   let recipientColumn;
-  const {count,error}=await window.VATRA_COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>{
+  const {count,error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>{
    recipientColumn=fields.column("recipient_vatra_id");
    return applyDisplayFilter(run.client.from("member_notifications")
     .select("id",{count:"exact",head:true}).eq(recipientColumn,run.id).is("read_at",null),run.id);
@@ -228,7 +228,7 @@ async function unreadCount(){
 async function fetchRows({page,size,filter="all",sort="new"}){
  const run=notificationRun;
  if(!run)return {rows:[],hasNext:false};
- const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>{
+ const {data,error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>{
   let query=run.client.from("member_notifications").select(fields.select(
    "id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at"))
    .eq(fields.column("recipient_vatra_id"),run.id);
@@ -246,7 +246,7 @@ async function markRead(id){
  const run=notificationRun;
  if(!run)return false;
  try{
-  const {error}=await window.VATRA_COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications").update({read_at:new Date().toISOString()})
+  const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications").update({read_at:new Date().toISOString()})
    .eq(fields.column("recipient_vatra_id"),run.id).eq("id",id).is("read_at",null),{signal:run.controller.signal});
   if(error)throw error;
   if(run!==notificationRun)return false;
@@ -256,7 +256,7 @@ async function markRead(id){
 async function remove(id){
  const run=notificationRun;
  if(!run)throw Error("Notification session unavailable");
- const {error}=await window.VATRA_COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications").delete()
+ const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications").delete()
   .eq(fields.column("recipient_vatra_id"),run.id).eq("id",id),{signal:run.controller.signal});
  if(error)throw error;
  if(run===notificationRun)void unreadCount();
@@ -307,7 +307,7 @@ async function noticeContent(run,table,fields,id){
  if(!request){
   request=Promise.resolve().then(async()=>{
    if(run!==notificationRun)throw Error("Notification viewer changed");
-   const result=await window.VATRA_COLUMN_CONTRACT.run(run.client,table,contract=>run.client.from(table).select(contract.select(fields)).eq("id",id).maybeSingle());
+   const result=await window.COLUMN_CONTRACT.run(run.client,table,contract=>run.client.from(table).select(contract.select(fields)).eq("id",id).maybeSingle());
    if(run!==notificationRun||result.error||!result.data)throw Error("Notification content unavailable");
    return result.data;
   }).finally(()=>{if(pending.get(key)===request)pending.delete(key);});
@@ -622,7 +622,7 @@ async function panelLoad(){
 
   const unread=rows.filter(row=>!row.read_at).map(row=>row.id);
   if(unread.length)try{
-   const {error}=await window.VATRA_COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications")
+   const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications")
     .update({read_at:new Date().toISOString()})
     .eq(fields.column("recipient_vatra_id"),run.id).in("id",unread).is("read_at",null),{signal:run.controller.signal});
    if(error)throw error;
@@ -818,9 +818,9 @@ async function recentPeople(ids){
  const requested=[...new Set((ids||[]).map(String).filter(validId))].slice(0,20);
  if(!viewer||!requested.length)return [];
  const [states,profiles,media]=await Promise.all([
-  window.VATRA_COLUMN_CONTRACT.run(viewer,"account_states",fields=>viewer.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),requested)),
-  window.VATRA_COLUMN_CONTRACT.run(viewer,"public_profiles",fields=>viewer.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),requested)),
-  window.VATRA_COLUMN_CONTRACT.run(viewer,"profile_media",fields=>viewer.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),requested))
+  window.COLUMN_CONTRACT.run(viewer,"account_states",fields=>viewer.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),requested)),
+  window.COLUMN_CONTRACT.run(viewer,"public_profiles",fields=>viewer.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),requested)),
+  window.COLUMN_CONTRACT.run(viewer,"profile_media",fields=>viewer.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),requested))
  ]);
  if(client!==viewer||states.error||profiles.error||media.error)throw Error("Recent profiles unavailable");
  const restricted=new Map((states.data||[]).filter(r=>r.state==="deleted"||(r.state==="blocked"&&(!r.blocked_until||Date.parse(r.blocked_until)>Date.now()))).map(r=>[String(r.vatra_id),r.state]));
@@ -928,7 +928,7 @@ function start(c,id){
     .subscribe(status=>{if(notificationRun===run&&version===subscriptionVersion)subscribed=status==="SUBSCRIBED";});
   }catch(_){subscribed=false;liveChannel=null;}
  };
- run.subscribe(window.VATRA_COLUMN_CONTRACT?.preferredColumn?.("member_notifications","recipient_vatra_id")||"recipient_vatra_id");
+ run.subscribe(window.COLUMN_CONTRACT?.preferredColumn?.("member_notifications","recipient_vatra_id")||"recipient_vatra_id");
 
  try{
   run.authSubscription=c.auth?.onAuthStateChange?.(event=>{
@@ -1028,7 +1028,7 @@ async function pageBoot(){
    location.replace(root.href);return;
   }
   const user=data.user;
-  const {data:account,error:accountError}=await window.VATRA_COLUMN_CONTRACT.run(clientRef,"accounts",fields=>clientRef.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle());
+  const {data:account,error:accountError}=await window.COLUMN_CONTRACT.run(clientRef,"accounts",fields=>clientRef.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle());
   if(accountError||!validId(account?.vatra_id))throw Error("Missing member ID");
   const id=String(account.vatra_id);
   window.VATRA_PUBLIC_NAMES?.bindViewer?.(clientRef,user.id);

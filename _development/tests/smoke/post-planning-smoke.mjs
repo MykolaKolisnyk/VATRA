@@ -35,7 +35,7 @@ const required={
   "REVOKE ALL ON FUNCTION vatra_scheduler.publish_due_posts() FROM PUBLIC, anon, authenticated",
   "cron.schedule('vatra-publish-scheduled-feed'",
  ],
- composer:["function getPoll()","const getScheduledAt=()=>","const pollQuestion=","const scheduleInput=",'VATRA_COLUMN_CONTRACT.run(client,"scheduled_feed-posts"','.eq(fields.column("author_vatra_id"),ownerId).in("status",["queued","failed"])'],
+ composer:["function getPoll()","const getScheduledAt=()=>","const pollQuestion=","const scheduleInput=",'COLUMN_CONTRACT.run(client,"scheduled_feed-posts"','.eq(fields.column("author_vatra_id"),ownerId).in("status",["queued","failed"])'],
  feed:["getPoll?.()","getScheduledAt?.()",'const table=publishAt?"scheduled_feed-posts":"feed_posts";','.insert(fields.payload(payload))'],
  profile:["getPoll?.()","getScheduledAt?.()",'const table=publishAt?"scheduled_feed-posts":"feed_posts";','client.from(table).insert(fields.payload(payload))',
   "postSaved=true","if(uploaded&&!postSaved)","try{await loadPosts(client,ownId,ownId,user.id);}" ],

@@ -62,7 +62,7 @@ function start(client,ownId,gender){
    state.controller.signal.addEventListener("abort",cancel,{once:true});
    let timer;
    try{
-    const query=window.VATRA_COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
+    const query=window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
      let request=client.from("profile_presence")
       .upsert(fields.payload({vatra_id:id,last_seen_at:new Date().toISOString(),form:grammar(gender),device_type:deviceType()}),
        {onConflict:fields.column("vatra_id")}).select(fields.select("vatra_id")).maybeSingle();
@@ -171,7 +171,7 @@ async function load(client,targetId){
  const entry={pending:null,controller,expires:0,value:null};
  const request=(async()=>{
   try{
-   const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
     let query=client.from("profile_presence")
      .select(fields.select("last_seen_at,form,device_type")).eq(fields.column("vatra_id"),key).maybeSingle();
     if(typeof query.abortSignal==="function")query=query.abortSignal(controller.signal);

@@ -300,7 +300,7 @@ assert.ok(postMedia.includes("function configurePhotoFooter(")&&postMedia.includ
  const context={window:{}};
  runInNewContext(await read("assets/js/column-contract.js"),context);
  runInNewContext(await read("assets/js/report.js"),context);
- const api=context.window.VATRA_COLUMN_CONTRACT;
+ const api=context.window.COLUMN_CONTRACT;
  const payload=context.window.VATRA_REPORT.photoReportPayload({type:"album-photo",owner:"101",viewer:"102",albumId:"10000000-0000-0000-0000-000000000001",photoId:"20000000-0000-0000-0000-000000000001",path:"101/albums/10000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000001.jpg"},"Spam");
  assert.ok(payload);
  const client={},calls=[];
