@@ -360,6 +360,12 @@ jobs:
         run: |
           node --input-type=module -e 'import pg from "pg"; const db=new pg.Client({connectionString:process.env.DATABASE_URL}); await db.connect(); try { await db.query("CREATE DATABASE integrity_report_column_ci"); } finally { await db.end(); }'
           DATABASE_URL=postgresql://vatra_test:test_password@localhost:5432/integrity_report_column_ci node _development/tests/smoke/integrity-report-column-batch-smoke.mjs
+      - name: Verify market, block and presence column batch on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module -e 'import pg from "pg"; const db=new pg.Client({connectionString:process.env.DATABASE_URL}); await db.connect(); try { await db.query("CREATE DATABASE market_block_presence_ci"); } finally { await db.end(); }'
+          DATABASE_URL=postgresql://vatra_test:test_password@localhost:5432/market_block_presence_ci node _development/tests/smoke/market-block-presence-column-batch-smoke.mjs
 
   minified-assets:
     needs: development
