@@ -4158,11 +4158,11 @@ try{
     from:()=>query,
     storage:{from:bucket=>({upload:async(path,file)=>{window.__vatraSmokeStickerUpload={bucket,path,type:file.type,size:file.size};return {error:null};},remove:async()=>({error:null})})},
     rpc:async(name,args)=>{
-     if(name==="post_engagement_page")return {data:args.p_posts.map(item=>({
+     if(name==="post_engagement-page")return {data:args.p_posts.map(item=>({
       post_kind:item.kind,post_id:item.id,like_count:0,comment_count:0,
       share_count:0,viewer_liked:false,viewer_saved:false
      })),error:null};
-     if(name==="comment_reply_counts"){
+     if(name==="comment_reply-counts"){
       window.__vatraSmokeReplyBatches.push(args.p_parents);
       return {data:[{parent_id:rootA,reply_count:2},{parent_id:rootB,reply_count:1}],error:null};
      }
@@ -4306,7 +4306,7 @@ try{
    el.remove();return result;
   });
   assert.deepEqual(batchedPostStats,{
-   rpcCalls:1,rpcName:"post_engagement_page",postCount:2,records:2,rowQueries:0,
+   rpcCalls:1,rpcName:"post_engagement-page",postCount:2,records:2,rowQueries:0,
    likes:"9",comments:"3",shares:"2",liked:"true",saved:"true"
   },"Two posts must hydrate from one RPC without per-post network queries");
   // Reaction integrity: an RLS no-op must not toggle local like/bookmark
@@ -4351,11 +4351,11 @@ try{
      };
     },
     async rpc(name){
-     if(name==="post_engagement_page"){
+     if(name==="post_engagement-page"){
       state.reads.push(name);
       return {data:[{post_id:postId,post_kind:"person",like_count:state.liked?1:0,comment_count:1,share_count:0,viewer_liked:state.liked,viewer_saved:state.saved}],error:null};
      }
-     if(name==="comment_reply_counts")return {data:[],error:null};
+     if(name==="comment_reply-counts")return {data:[],error:null};
      if(name==="vatra_comment_thread_page")return {data:[{
       id:commentId,author_vatra_id:"654321",body:"Reaction RLS smoke",
       created_at:"2026-11-14T12:00:00Z",moderation_status:"visible",
@@ -4424,7 +4424,7 @@ try{
    const button=document.querySelector("#vatra-reaction-integrity-test .vatra-post-save-001");
    return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
   });
-  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement_page")),"Retry after ambiguous like failure must read authoritative engagement");
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement-page")),"Retry after ambiguous like failure must read authoritative engagement");
   assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_saves")),"Retry after ambiguous save failure must read authoritative bookmark");
   assert.deepEqual(await feedProbe.evaluate(()=>window.__vatraReactionTest.deleted),[
    "post_likes","post_saves","post_comment_likes",
