@@ -194,16 +194,16 @@ console.log("VATRA Redis: bounded connection/read/write operations, stalled sock
   return {status:response.status,body:await response.json(),reads,writes,authChecks,cacheReads};
  }
  const legacy=await exercise();
- assert.equal(legacy.status,200);assert.equal(legacy.reads.length,2);
+ assert.equal(legacy.status,200);assert.equal(legacy.reads.length,4);
  assert.deepEqual(legacy.body,{data:[{vatra_id:5,display_name:"Member Five",verified:true}]});
  assert.equal(legacy.writes.length,1);assert.equal(legacy.writes[0].ttl,120);
  assert.equal(legacy.writes[0].key,"vatra:public:profile-name:5");
  const migrated=await exercise({canonical:["public_profiles","verified_accounts"]});
- assert.equal(migrated.status,200);assert.equal(migrated.reads.length,4);assert.deepEqual(migrated.body,legacy.body);
+ assert.equal(migrated.status,200);assert.equal(migrated.reads.length,2);assert.deepEqual(migrated.body,legacy.body);
  const mixed=await exercise({canonical:["verified_accounts"]});
  assert.equal(mixed.status,200);assert.equal(mixed.reads.length,3);assert.deepEqual(mixed.body,legacy.body);
- for(const failure of [{code:"42501",message:"permission denied"},{code:"42703",message:"column unrelated does not exist"},{code:"42703",message:"unexpected vatra_id error"}]){
-  const denied=await exercise({failures:{verified_accounts:failure}});
+ for(const failure of [{code:"42501",message:"permission denied"},{code:"42703",message:"column unrelated does not exist"},{code:"42703",message:"unexpected member_id error"}]){
+  const denied=await exercise({canonical:["public_profiles","verified_accounts"],failures:{verified_accounts:failure}});
   assert.equal(denied.status,503);assert.equal(denied.reads.length,2);assert.equal(denied.writes.length,0);
  }
  const unauthorized=await exercise({authorized:false});

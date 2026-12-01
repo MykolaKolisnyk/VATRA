@@ -116,11 +116,11 @@ Deno.serve(async (request) => {
     const readIdentity = async (table: "public_profiles" | "verified_accounts", legacy: string, canonical: string) => {
       const read = (renamed: boolean) => client.from(table)
         .select(renamed ? canonical : legacy).in(renamed ? "member_id" : "vatra_id", missing);
-      const first = await read(false);
+      const first = await read(true);
       const failure = first.error;
       if (failure && ["42703", "PGRST204"].includes(failure.code) &&
-          /(?:^|[^a-zA-Z0-9_-])vatra_id(?:[^a-zA-Z0-9_-]|$)/.test(failure.message) &&
-          /does not exist|could not find/i.test(failure.message)) return await read(true);
+          /(?:^|[^a-zA-Z0-9_-])member_id(?:[^a-zA-Z0-9_-]|$)/.test(failure.message) &&
+          /does not exist|could not find/i.test(failure.message)) return await read(false);
       return first;
     };
     const [{ data, error }, { data: badges, error: badgeError }] = await Promise.all([
