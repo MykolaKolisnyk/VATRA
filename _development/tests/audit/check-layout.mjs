@@ -1863,7 +1863,7 @@ const feedLogic=await read("assets/js/feed.js");
 const searchLogic=await read("assets/js/social-shell.js");
 // Native three-dot owner menu in Feed and profiles, never an inline archive/delete toolbar.
 assert.ok(ownerMenus.includes('function addOwnerMenu(header,')&&
- ownerMenus.includes('tr("Архівувати","Archive")')&&ownerMenus.includes('vatra_set_post_pin')&&ownerMenus.includes('comments_enabled')&&
+ ownerMenus.includes('tr("Архівувати","Archive")')&&ownerMenus.includes('set_post-pin')&&ownerMenus.includes('comments_enabled')&&
  ownerMenus.includes('tr("Видалити","Delete")')&&
  feedLogic.includes('VATRA_POST_INTERACTIONS?.addOwnerMenu(head,')&&
  profileBehavior.includes('VATRA_POST_INTERACTIONS?.addOwnerMenu(header,')&&
@@ -2288,7 +2288,7 @@ const postInteractionFields=await read("assets/js/post-interactions.js");
 
 const commentsStyle=await read("assets/css/feed.css");
 assert.ok(
- postInteractionFields.includes('client.rpc("vatra_comment_thread_page"') &&
+ postInteractionFields.includes('client.rpc("comment_thread-page"') &&
  postInteractionFields.includes('client.rpc("comment_reply_counts"') &&
  !postInteractionFields.includes('.eq("parent_comment_id",item.id)') &&
  postInteractionFields.includes('p_parent:item.id') &&
@@ -2961,8 +2961,8 @@ assert.ok(individualSessionSQL.includes("s.id=target_session and s.user_id=calle
  individualSessionSQL.includes("revoke all on function public.vatra_revoke_session(uuid) from public,anon,authenticated")&&
  individualSessionSQL.includes("security invoker set search_path=''")&&
  settingsRuntime.includes('else if(typeof entry.session_id==="string"')&&
- settingsRuntime.includes('client.rpc("vatra_revoke_session",{target_session:entry.session_id})')&&
- settingsRuntime.includes('result.data!==true')&&settingsRuntime.includes('client.rpc("vatra_my_sessions")'),
+ settingsRuntime.includes('client.rpc("revoke_session",{target_session:entry.session_id})')&&
+ settingsRuntime.includes('result.data!==true')&&settingsRuntime.includes('client.rpc("my_sessions")'),
  "Individual session revocation must be owner-scoped, protect the current session and tolerate an older API");
 const settingsStyle=await read("assets/css/settings.css");
 assert.ok(settingsRuntime.includes('["home",t("Головна","Home")]')&&
