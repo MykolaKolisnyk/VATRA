@@ -2416,7 +2416,7 @@ assert.ok(memberProfileMarkup.includes('id="profile-avatar-story-delete"')&&
 assert.ok(memberProfileMarkup.includes('id="profile-photo-footer"')&&
  memberProfileMarkup.includes('id="profile-photo-footer-more"')&&
  memberProfileMarkup.includes('id="profile-photo-tag-picker"')&&
- profileScript.includes('client.from("avatar_photo_tags")')&&
+ profileScript.includes('client.from("avatar_photo-tags")')&&
  profileScript.includes('out.toBlob(resolve,fileTypes[mime]?mime:"image/webp",.94)')&&
  memberCss.includes('.ui-profile-photo-footer-menu-001.is-open')&&
  (await read("assets/css/feed.css")).includes('body.feed-page .vatra-scroll-rail')&&
