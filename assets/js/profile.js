@@ -3004,7 +3004,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
     if(error||!data||ticket!==activityTicket||path!==photoPath())return;
     const {names,images}=await window.VATRA_POST_INTERACTIONS?.authorMap(client,[data])
      ||{names:new Map(),images:new Map()};
-    const reaction=await client.from("avatar_comment_likes").select("comment_id")
+    const reaction=await client.from("avatar_comment-likes").select("comment_id")
      .eq("comment_id",id).eq("liker_id",userId).maybeSingle();
     const feature=await window.VATRA_FEATURES.load("avatar-comment-row");
     if(ticket!==activityTicket||path!==photoPath()||!mediaDialog.open)return;
@@ -3068,7 +3068,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
    const ids=rows.map(x=>x.id);
    let ownCommentLikes=new Set();
    if(ids.length){
-    const reaction=await client.from("avatar_comment_likes").select("comment_id")
+    const reaction=await client.from("avatar_comment-likes").select("comment_id")
      .in("comment_id",ids).eq("liker_id",userId);
     if(!reaction.error)ownCommentLikes=new Set((reaction.data||[]).map(x=>x.comment_id));
    }
