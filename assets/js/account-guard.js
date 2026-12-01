@@ -57,7 +57,7 @@ function session(client,id){
  const task=Promise.resolve().then(async()=>{
   if(context!==current||ticket!==epoch)return false;
   try{
-   const {data:state,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select("state,blocked_until,changed_at").eq(fields.column("vatra_id"),id).maybeSingle());
+   const {data:state,error}=await window.COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select("state,blocked_until,changed_at").eq(fields.column("vatra_id"),id).maybeSingle());
    if(context!==current||ticket!==epoch||error)return false;
    current.checked=true;
    if(state?.state==="deleted"||state?.state==="blocked"&&(!state.blocked_until||Date.parse(state.blocked_until)>Date.now())){

@@ -899,7 +899,7 @@ let photoActionGeneration=0;
   if(post&&kind==="image"&&attachmentCount===1){
    const mine=!!client&&!groupPost&&ownerId&&viewerId&&ownerId===viewerId;
    description=mediaDescription({kind:"post-photo",limit:20000,onSave:async body=>{
-    const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update({body}).eq("id",post.id).eq(fields.column("author_vatra_id"),ownerId).select("id,body").maybeSingle());if(error||!data)throw Error("Not saved");post.body=data.body;
+    const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update({body}).eq("id",post.id).eq(fields.column("author_vatra_id"),ownerId).select("id,body").maybeSingle());if(error||!data)throw Error("Not saved");post.body=data.body;
     const visible=postCard&&!postCard.classList.contains("ui-vatra-photo-source-context-001")?postCard:[...document.querySelectorAll(".feed-post-card")].find(card=>card!==container&&card.dataset.postId===String(post.id));
     if(visible){let paragraph=visible.querySelector(".feed-post-body");if(data.body){if(!paragraph){paragraph=document.createElement("p");paragraph.className="feed-post-body vatra-feed-post-body-001";visible.querySelector(".feed-post-header")?.after(paragraph);}delete paragraph.dataset.vatraCollapsed;paragraph.textContent=data.body;linkifyHashtags(paragraph);collapsibleBody(paragraph);}else paragraph?.remove();}
     window.dispatchEvent(new Event("vatra:profile-media-changed"));return data.body;

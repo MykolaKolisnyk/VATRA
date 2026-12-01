@@ -50,7 +50,7 @@ async function wireAccount(cameFromLink=false){
 
   const idBox=q("#vatra-id");
   if(idBox){
-   const {data:profile,error:profileError}=await window.VATRA_COLUMN_CONTRACT.run(auth,"accounts",fields=>auth
+   const {data:profile,error:profileError}=await window.COLUMN_CONTRACT.run(auth,"accounts",fields=>auth
     .from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle());
    if(!profileError&&profile&&Number.isSafeInteger(Number(profile.vatra_id))){
     idBox.textContent="VATRA ID "+String(profile.vatra_id);

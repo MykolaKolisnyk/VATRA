@@ -84,9 +84,9 @@
   if(!ids.length)return {names,images};
   const [profile,media]=await Promise.all([
    (window.VATRA_PUBLIC_NAMES?.get(client,ids)||
-    window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
    (window.VATRA_AVATAR?.paths?.(client,ids)||
-    window.VATRA_COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids)))
+    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids)))
   ]);
   if(!profile.error)for(const x of profile.data||[])names.set(String(x.vatra_id),x.display_name);
   if(!media.error)for(const x of media.data||[]){
@@ -353,7 +353,7 @@ function appendAudience(container,level,isGroup=false){
     const mediaChanged=files.length>0||next.length!==existing.length||next.some((e,i)=>e!==existing[i]);
     const changes=mediaChanged?{body,media_items:next,media_kind:null,media_path:null}:{body};
     if(["public","friends","only_me"].includes(post.visibility)&&visibility.value!==post.visibility)changes.visibility=visibility.value;
-    writeStarted=true;const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
+    writeStarted=true;const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
     let query=client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId);
     if(changes.visibility!==undefined)query=query.eq("visibility",post.visibility);
     if(post.body!==undefined)query=post.body===null?query.is("body",null):query.eq("body",post.body);
@@ -408,9 +408,9 @@ function appendAudience(container,level,isGroup=false){
     while(cursor<queue.length){
      const key=queue[cursor++],id=key.slice(prefix.length);
      try{
-      const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").delete().eq("id",id).eq(fields.column("author_vatra_id"),owner).select("id,media_kind,media_path,media_items").maybeSingle());
+      const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").delete().eq("id",id).eq(fields.column("author_vatra_id"),owner).select("id,media_kind,media_path,media_items").maybeSingle());
       if(error){if(error.code)clearQueuedDeletion(key);continue;}
-      if(!data){const result=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select("id").eq("id",id).eq(fields.column("author_vatra_id"),owner).maybeSingle());if(result.error)continue;clearQueuedDeletion(key);if(result.data)window.VATRA_TOAST?.show?.(tr("Не вдалося видалити.","Could not delete post."),"error");continue;}
+      if(!data){const result=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select("id").eq("id",id).eq(fields.column("author_vatra_id"),owner).maybeSingle());if(result.error)continue;clearQueuedDeletion(key);if(result.data)window.VATRA_TOAST?.show?.(tr("Не вдалося видалити.","Could not delete post."),"error");continue;}
       clearQueuedDeletion(key);
       const items=[...(Array.isArray(data.media_items)?data.media_items:[]),...(data.media_path?[data]:[])].filter(item=>typeof item.media_path==="string"&&item.media_path.startsWith(owner+"/posts/"));
       media.push(...items);
@@ -479,7 +479,7 @@ function appendAudience(container,level,isGroup=false){
    panel.append(button);
   };
   if(client&&post&&validUUID(post.id)&&post.kind!=="group"&&String(post.author_vatra_id)===String(ownId)&&typeof onDelete==="function"){
-   const update=async changes=>{const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId).select("id").maybeSingle());if(error||!data)throw Error("Not saved");onChange?.();};
+   const update=async changes=>{const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId).select("id").maybeSingle());if(error||!data)throw Error("Not saved");onChange?.();};
    option("pin",post.pinned_at?tr("Відкріпити","Unpin"):tr("Закріпити","Pin"),async()=>{const {data,error}=await client.rpc("set_post-pin",{p_post_id:post.id,p_pin:!post.pinned_at});if(error||data!==true)throw Error("Not pinned");onChange?.();});
    option("edit",tr("Редагувати","Edit"),()=>openPostEditor(client,post,ownId,onChange));
    option("copy",tr("Скопіювати посилання","Copy link"),async()=>{await navigator.clipboard.writeText(permalink(post));});
@@ -587,7 +587,7 @@ function appendAudience(container,level,isGroup=false){
    if(!promise){
     const offset=previous.length;
     promise=(async()=>{
-     const {data:rows,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"post_poll-voters",fields=>client.from("post_poll-voters")
+     const {data:rows,error}=await window.COLUMN_CONTRACT.run(client,"post_poll-voters",fields=>client.from("post_poll-voters")
       .select(fields.select("vatra_id,display_name")).eq("post_id",post.id)
       .contains("choices",[index]).order(fields.column("vatra_id"),{ascending:true})
       .range(offset,offset+votersPageSize-1));
@@ -897,7 +897,7 @@ function appendAudience(container,level,isGroup=false){
      const current=saveNeedsRefresh?null:await initialSnapshot;
      if(current){stored=!!current.viewer_saved;saveReady=true;refresh();return true;}
      if(initialEngagement&&!retry)return false;
-     const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"post_saves",fields=>client.from("post_saves").select("post_id")
+     const {data,error}=await window.COLUMN_CONTRACT.run(client,"post_saves",fields=>client.from("post_saves").select("post_id")
       .eq(fields.column("owner_vatra_id"),ownId).eq("post_kind",kind).eq("post_id",post.id).maybeSingle());
      if(error)throw error;
      stored=!!data;saveReady=true;saveNeedsRefresh=false;refresh();return true;
@@ -915,7 +915,7 @@ function appendAudience(container,level,isGroup=false){
      try{
       await togglePostSave({stored,postId:post.id,
        paint:value=>{stored=value;refresh();},
-       persist:wasStored=>window.VATRA_COLUMN_CONTRACT.run(client,"post_saves",fields=>wasStored?client.from("post_saves").delete()
+       persist:wasStored=>window.COLUMN_CONTRACT.run(client,"post_saves",fields=>wasStored?client.from("post_saves").delete()
         .eq(fields.column("owner_vatra_id"),ownId).eq("post_kind",kind).eq("post_id",post.id)
         .select("post_id").maybeSingle():
         client.from("post_saves").insert(fields.payload({owner_vatra_id:ownId,post_kind:kind,post_id:post.id})))
@@ -1569,7 +1569,7 @@ function appendAudience(container,level,isGroup=false){
       new URLSearchParams(location.search).get("post")===post.id){
      let target=document.getElementById("vatra-comment-"+deepComment);
      if(!target)try{
-      const result=await window.VATRA_COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments")
+      const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments")
        .select(fields.select("id,post_kind,post_id,author_vatra_id,author_id,body,media_kind,media_path,moderation_status,created_at,parent_comment_id"))
        .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle());
       const found=result.data;
@@ -1684,7 +1684,7 @@ function appendAudience(container,level,isGroup=false){
      uploaded={bucket,path};
      payload.media_kind=file.kind;payload.media_path=path;
     }
-    const result=await window.VATRA_COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)));
+    const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)));
     if(result.error)throw result.error;
     committed=true;
     invalidateEngagement(client,kind,post.id);invalidateComments(client,kind,post.id);
@@ -1824,7 +1824,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     const caption=shareCaption.value.trim();
     if(caption.length>shareCaption.maxLength){showShareError(tr("Текст надто довгий.","Text is too long."));repost.disabled=false;return;}
     const body=caption||tr("Поширена публікація","Shared a post");
-    const result=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").insert(fields.payload({
+    const result=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").insert(fields.payload({
      author_id:userId,author_vatra_id:ownId,
      body,visibility:shareAudience.value,shared_post_kind:kind,shared_post_id:post.id
     })));
@@ -1871,14 +1871,14 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   container.append(preview);
   try{
    const table=kind==="person"?"feed_posts":"community_posts";
-   const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
     .select(fields.select(kind==="group"?
      "id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at":
      "id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip"))
     .eq("id",id).maybeSingle());
    if(error||!data)throw Error("Original post unavailable");
    if(!preview.isConnected)return;
-   const member=await window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select("display_name")
+   const member=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select("display_name")
     .eq(fields.column("vatra_id"),data.author_vatra_id).maybeSingle());
    const name=!member.error&&member.data?.display_name?
     member.data.display_name:tr("Користувач VATRA","VATRA user");

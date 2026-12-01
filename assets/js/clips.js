@@ -101,7 +101,7 @@ async function clips(){
    }
    const cursorFilter=state.cursor?clipPageFilter(state.cursor):null;
    if(state.cursor&&!cursorFilter){state.hasMore=false;return;}
-   const result=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
+   const result=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
    let query=client.from("feed_posts").select(fields.select("id,author_vatra_id,body,media_items,created_at,is_clip")).eq("is_clip",true).is("archived_at",null);
    if(mode==="mine")query=query.eq(fields.column("author_vatra_id"),ownId);
    if(mode==="friends")query=query.in(fields.column("author_vatra_id"),friendIds);
@@ -195,7 +195,7 @@ async function clips(){
   const ticket=++renderTicket;++revision;stop();clearPreviews();watching=false;moving=false;items=[];pageState={cursor:null,hasMore:true,pending:null};viewer.hidden=true;gallery.hidden=false;gallery.setAttribute("aria-busy","true");message("");
   try{
    for(let attempt=0;attempt<3&&!items.length&&pageState.hasMore;attempt++){await fetchPage(ticket);if(ticket!==renderTicket)return;}
-   if(requestedClip){const requested=requestedClip;requestedClip=null;let at=items.findIndex(post=>post.id===requested);if(at<0){const direct=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select("id,author_vatra_id,body,media_items,created_at,is_clip")).eq("id",requested).eq("is_clip",true).is("archived_at",null).maybeSingle());if(ticket!==renderTicket)return;if(!direct.error&&direct.data&&acceptable(direct.data)){items.unshift(direct.data);at=0;}}if(at>=0){show(at);return;}message(t("Кліп недоступний.","Clip unavailable."),true);}
+   if(requestedClip){const requested=requestedClip;requestedClip=null;let at=items.findIndex(post=>post.id===requested);if(at<0){const direct=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select("id,author_vatra_id,body,media_items,created_at,is_clip")).eq("id",requested).eq("is_clip",true).is("archived_at",null).maybeSingle());if(ticket!==renderTicket)return;if(!direct.error&&direct.data&&acceptable(direct.data)){items.unshift(direct.data);at=0;}}if(at>=0){show(at);return;}message(t("Кліп недоступний.","Clip unavailable."),true);}
    if(items.length&&(mode==="all"||mode==="friends"))show(0);else browse();
   }catch(_){if(ticket===renderTicket){items=[];browse();message(t("Не вдалося завантажити кліпи.","Could not load clips."),true);}}
   finally{if(ticket===renderTicket)gallery.setAttribute("aria-busy","false");}

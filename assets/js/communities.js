@@ -60,7 +60,7 @@ async function openDirectory(client,ownId,userId){
 
   const PUBLIC_DIRECTORY_CACHE_ENABLED=window.VATRA_COMMUNITY_EDGE_ENABLED===true;
   const membershipTask=Promise.allSettled([
-   Promise.resolve().then(()=>ownId?window.VATRA_COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id").eq(fields.column("member_vatra_id"),ownId)):{data:[]}),
+   Promise.resolve().then(()=>ownId?window.COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id").eq(fields.column("member_vatra_id"),ownId)):{data:[]}),
    Promise.resolve().then(()=>client.from("communities").select("club_id").eq("owner_id",userId))
   ]);
   let data=null;
@@ -203,7 +203,7 @@ async function openDirectory(client,ownId,userId){
    const foot=node("div","ui-community-card-actions-001"),open=node("a","vatra-community-card-open-001",t("Переглянути","View"));open.href=clubURL(number);foot.append(open);
    if(ownId&&!owned.has(number)&&!filterError){
     const join=node("button","vatra-community-card-join-001",following.has(number)?t("Відписатися","Unfollow"):t("Приєднатися","Join"));join.type="button";join.setAttribute("aria-pressed",String(following.has(number)));
-    join.addEventListener("click",async()=>{join.disabled=true;try{const wasFollowing=following.has(number);const result=await window.VATRA_COLUMN_CONTRACT.run(client,"community_follows",fields=>wasFollowing?client.from("community_follows").delete().eq("club_id",number).eq(fields.column("member_vatra_id"),ownId):client.from("community_follows").insert(fields.payload({club_id:number,member_vatra_id:ownId})));if(result.error)throw result.error;if(following.has(number))following.delete(number);else following.add(number);render();}catch(_){status("#community-list-status",t("Не вдалося змінити підписку.","Could not update subscription."),"error");}finally{join.disabled=false;}});foot.append(join);
+    join.addEventListener("click",async()=>{join.disabled=true;try{const wasFollowing=following.has(number);const result=await window.COLUMN_CONTRACT.run(client,"community_follows",fields=>wasFollowing?client.from("community_follows").delete().eq("club_id",number).eq(fields.column("member_vatra_id"),ownId):client.from("community_follows").insert(fields.payload({club_id:number,member_vatra_id:ownId})));if(result.error)throw result.error;if(following.has(number))following.delete(number);else following.add(number);render();}catch(_){status("#community-list-status",t("Не вдалося змінити підписку.","Could not update subscription."),"error");}finally{join.disabled=false;}});foot.append(join);
    }
    detail.append(foot);card.append(cover,detail);list.append(card);
   }

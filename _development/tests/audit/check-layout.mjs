@@ -5,6 +5,15 @@ const pages=["index","404","create-account","forgot","reset","verify","feed","pr
 const emailNames=["confirmation","invite","recovery","magic-link","email-change","reauthentication","password-changed","email-address-changed"];
 const authBaseCss=await read("assets/css/base.css");
 const {assetFiles}=await import("../../tools/asset-files.mjs");
+// Keep the internal column contract name unprefixed throughout runtime and test code.
+const retiredColumnGlobal=["VATRA","COLUMN_CONTRACT"].join("_");
+for(const [root,extension] of [["assets/js",".js"],["_development/tests",".mjs"]]){
+ for(const file of await assetFiles(root,extension)){
+  const source=await read(root+"/"+file);
+  assert.ok(!source.includes(retiredColumnGlobal),root+"/"+file+": obsolete prefixed column contract");
+ }
+}
+
 const signInCss=await read("assets/css/log-in.css");
 const createAccountCss=await read("assets/css/create-account.css");
 const recoveryCss=await read("assets/css/recovery.css");
@@ -2295,7 +2304,7 @@ assert.ok(
  !postInteractionFields.includes('.eq("parent_comment_id",item.id)') &&
  postInteractionFields.includes('p_parent:item.id') &&
  postInteractionFields.includes('payload.parent_comment_id=target.id') &&
- postInteractionFields.includes('window.VATRA_COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)))') &&
+ postInteractionFields.includes('window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)))') &&
  postInteractionFields.includes('form.append(ownPortrait,composer)') &&
  postInteractionFields.includes('make("div","vatra-post-comment-emoji-panel') &&
  postInteractionFields.includes('make("div","vatra-post-comment-attach-menu') &&

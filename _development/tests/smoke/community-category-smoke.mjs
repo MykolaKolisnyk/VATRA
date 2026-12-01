@@ -45,8 +45,8 @@ assert.ok(src.indexOf("const membershipTask=Promise.allSettled(")<src.indexOf("i
 {
  const env={window:{}};
  runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
- const read=src.match(/ownId\?(window\.VATRA_COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\)):\{data:\[\]\}/)?.[1];
- const change=src.match(/const result=await (window\.VATRA_COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\));if\(result\.error\)/)?.[1];
+ const read=src.match(/ownId\?(window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\)):\{data:\[\]\}/)?.[1];
+ const change=src.match(/const result=await (window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\));if\(result\.error\)/)?.[1];
  assert.ok(read&&change,"Directory must use the same column contract for list, subscribe and unsubscribe");
  runInNewContext("globalThis.read=(client,ownId)=>"+read+";globalThis.change=(client,number,ownId,wasFollowing)=>"+change+";",env);
  let canonical=false,calls=[];

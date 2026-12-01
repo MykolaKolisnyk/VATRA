@@ -62,7 +62,7 @@ for(const [file,accountAnchor,binding] of [
  const testWindow={};
  const contract=await readFile("assets/js/column-contract.js","utf8");
  new Function("window",contract)(testWindow);
- assert.equal(typeof testWindow.VATRA_COLUMN_CONTRACT?.run,"function");
+ assert.equal(typeof testWindow.COLUMN_CONTRACT?.run,"function");
  const api=factory(client,testWindow);
  const work=api.data();
  await Promise.resolve();

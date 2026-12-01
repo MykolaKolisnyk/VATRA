@@ -63,5 +63,5 @@ async function run(client,table,operation,{signal}={}){
   mask=next;
  }
 }
-window.VATRA_COLUMN_CONTRACT=Object.freeze({run,preferredColumn:(table,name)=>fields(table,initialMask(table)).column(name)});
+window.COLUMN_CONTRACT=Object.freeze({run,preferredColumn:(table,name)=>fields(table,initialMask(table)).column(name)});
 })();

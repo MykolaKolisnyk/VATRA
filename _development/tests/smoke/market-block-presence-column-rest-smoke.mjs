@@ -17,7 +17,7 @@ await db.connect();
 const q=(sql,args=[])=>db.query(sql,args);
 const scope={window:{}};
 runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
-const {run}=scope.window.VATRA_COLUMN_CONTRACT;
+const {run}=scope.window.COLUMN_CONTRACT;
 const secret=randomBytes(48).toString("hex"),password=randomBytes(24).toString("hex");
 const container="vatra-market-column-rest-"+randomUUID(),api="http://127.0.0.1:37657";
 const seller={id:randomUUID(),session:randomUUID(),member:101};

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 const scope={window:{}};runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
-const {run}=scope.window.VATRA_COLUMN_CONTRACT,client={},other={};
+const {run}=scope.window.COLUMN_CONTRACT,client={},other={};
 const ok={data:[],error:null};
 const unknown=(name,code="42703")=>({data:null,error:{code,message:code==="PGRST204"?"Could not find the '"+name+"' column in the schema cache":"column "+name+" does not exist"}});
 const seen=[];
@@ -28,7 +28,7 @@ console.log("Independent presence migration stages and identity columns passed."
 // Match the explicitly configured published page: canonical is the first request.
 const canonicalScope={window:{},document:{currentScript:{dataset:{columnSchema:"canonical"}}}};
 runInNewContext(await readFile("assets/js/column-contract.js","utf8"),canonicalScope);
-const production=canonicalScope.window.VATRA_COLUMN_CONTRACT;
+const production=canonicalScope.window.COLUMN_CONTRACT;
 assert.equal(production.preferredColumn("member_notifications","recipient_vatra_id"),"recipient_member-id");
 const fresh={},canonicalTrail=[];
 await production.run(fresh,"profile_presence",f=>{canonicalTrail.push([f.column("last_seen_at"),f.column("vatra_id")]);return ok;});
