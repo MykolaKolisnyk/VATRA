@@ -40,8 +40,12 @@ function stateForClient(client){
  bucket={rows:new Map(),pending:new Map(),generation:0};
  stateLookupCaches.set(client,bucket);
  if(typeof client.auth?.onAuthStateChange==="function"){
-  client.auth.onAuthStateChange(event=>{
-   if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+  client.auth.onAuthStateChange((event,session)=>{
+   const viewer=session?.user?.id||null;
+   if(event==="INITIAL_SESSION"&&bucket.authViewer===undefined){bucket.authViewer=viewer;return;}
+   if(event==="TOKEN_REFRESHED"&&!session)return;
+   if(viewer&&viewer===bucket.authViewer&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event))return;
+   bucket.authViewer=viewer;
    bucket.generation++;
    bucket.rows.clear();
    bucket.pending.clear();
@@ -108,8 +112,12 @@ function pathsFor(client){
  state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0};
  pathLookupCaches.set(client,state);
  if(typeof client.auth?.onAuthStateChange==="function"){
-  client.auth.onAuthStateChange(event=>{
-   if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+  client.auth.onAuthStateChange((event,session)=>{
+   const viewer=session?.user?.id||null;
+   if(event==="INITIAL_SESSION"&&state.authViewer===undefined){state.authViewer=viewer;return;}
+   if(event==="TOKEN_REFRESHED"&&!session)return;
+   if(viewer&&viewer===state.authViewer&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event))return;
+   state.authViewer=viewer;
    state.generation++;
    state.rows.clear();
    state.queued.clear();
