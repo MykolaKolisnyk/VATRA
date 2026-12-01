@@ -12,7 +12,8 @@ const scalar=async(s,p=[])=>Object.values((await rows(s,p))[0])[0];
 const root=async()=>{await q("reset role");await q("select set_config('request.jwt.claims','',false)");};
 const claims=async(user,session)=>{await root();await q("set role authenticated");await q("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,session_id:session})]);};
 const reject=async(s,p,expected)=>{await q("savepoint denied");try{await assert.rejects(q(s,p),e=>expected.includes(e.code));}finally{await q("rollback to savepoint denied");await q("release savepoint denied");}};
-const seller=randomUUID(),buyer=randomUUID(),staff=randomUUID(),sellerSession=randomUUID(),buyerSession=randomUUID(),staffSession=randomUUID(),listing=randomUUID(),album=randomUUID(),image=randomUUID();
+const seller=randomUUID(),buyer=randomUUID(),staff=randomUUID(),sellerSession=randomUUID(),buyerSession=randomUUID(),staffSession=randomUUID(),album=randomUUID(),image=randomUUID();
+let listing;
 try{
  await q("begin");
  await q(await readFile("_development/supabase/market-block-presence-column-batch-ci-fixture.sql","utf8"));
@@ -36,7 +37,7 @@ try{
  await claims(seller,sellerSession);
  await reject('insert into public.marketplace_listings("seller_member-id",title,description,category,price,rules_accepted) values(102,\'Synthetic\',\'Test\',\'item\',1,true)',[],["42501"]);
  await reject('insert into public.marketplace_listings("seller_member-id",title,description,category,price,rules_accepted) values(101,\'Synthetic\',\'Test\',\'item\',1,false)',[],["P0001"]);
- await q('insert into public.marketplace_listings(id,"seller_member-id",title,description,category,price,image_path,image_paths,rules_accepted) values($1,101,\'Synthetic desk\',\'Test listing\',\'item\',25,$2,array[$2],true)',[listing,path]);
+ listing=await scalar('insert into public.marketplace_listings("seller_member-id",title,description,category,price,image_path,image_paths,rules_accepted) values(101,\'Synthetic desk\',\'Test listing\',\'item\',25,$1,array[$1],true) returning id',[path]);
  const own=(await rows('select "seller_member-id" seller,"rules_accepted-at" accepted,moderation_status from public.marketplace_listings where id=$1',[listing]))[0];
  assert.equal(Number(own.seller),101);assert.ok(own.accepted);assert.equal(own.moderation_status,"pending");
  await reject('update public.marketplace_listings set "seller_member-id"=102 where id=$1',[listing],["42501"]);
