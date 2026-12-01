@@ -2490,7 +2490,7 @@ assert.ok(
  
 assert.ok(
  profileScript.includes('rows.length?await window.VATRA_FEATURES.load("avatar-comment-row"):null')&&
- avatarCommentRowScript.includes('client.from("avatar_comment_likes").insert(')&&
+ avatarCommentRowScript.includes('client.from("avatar_comment-likes").insert(')&&
  avatarCommentRowScript.includes('client.from("avatar_comments").delete()')&&
  avatarCommentRowScript.includes('.eq("id",item.id).eq("author_id",userId).select("id").maybeSingle()')&&
  avatarCommentRowScript.includes('String(item.author_vatra_id)===String(ownId)'),
