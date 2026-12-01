@@ -39,7 +39,7 @@ function instance(){
  const c=instance();
  let requests=0;
  const client={rpc:async(name,args)=>{
-  assert.equal(name,"post_engagement_page");
+  assert.equal(name,"post_engagement-page");
   assert.equal(args.p_posts.length,1);
   requests++;
   return {data:[{post_kind:"person",post_id:uuid,like_count:2,
