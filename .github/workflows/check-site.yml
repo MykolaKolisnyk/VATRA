@@ -354,6 +354,12 @@ jobs:
         run: |
           node --input-type=module -e 'import pg from "pg"; const db=new pg.Client({connectionString:process.env.DATABASE_URL}); await db.connect(); try { await db.query("CREATE DATABASE admin_session_column_rename_ci"); } finally { await db.end(); }'
           DATABASE_URL=postgresql://vatra_test:test_password@localhost:5432/admin_session_column_rename_ci node _development/tests/smoke/admin-session-column-rename-smoke.mjs
+      - name: Verify four-column integrity and report batch on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module -e 'import pg from "pg"; const db=new pg.Client({connectionString:process.env.DATABASE_URL}); await db.connect(); try { await db.query("CREATE DATABASE integrity_report_column_ci"); } finally { await db.end(); }'
+          DATABASE_URL=postgresql://vatra_test:test_password@localhost:5432/integrity_report_column_ci node _development/tests/smoke/integrity-report-column-batch-smoke.mjs
 
   minified-assets:
     needs: development
