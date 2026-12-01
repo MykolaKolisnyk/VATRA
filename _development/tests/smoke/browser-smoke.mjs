@@ -3071,6 +3071,10 @@ try{
  await feedContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:`
   window.__feedTestPosts=[];window.__feedTestCounter=0;
+  const columnAliases={"author_member-id":"author_vatra_id","shared_post-kind":"shared_post_kind","shared_post-id":"shared_post_id","member_id":"vatra_id","parent_comment-id":"parent_comment_id"};
+  const fixtureColumn=key=>columnAliases[key]||key;
+  const fixtureRow=row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[fixtureColumn(key),value]));
+  window.__feedLastInsertKeys=[];
    window.__feedMockDenyDelete=false;window.__feedMockMediaRemovals=0;
    window.__vatraAvatarRemovedPaths=[];window.__vatraAvatarRestoredPaths=[];
    window.__vatraAvatarDownloadedPaths=[];
@@ -3203,7 +3207,7 @@ try{
       if(batch.attempts===2)return {error:{message:"Mock story insert failure"}};
       batch.saved.push(item.media_path);
      }
-     window.__feedMockStory={...item,id:"00000000-0000-4000-8000-000000000002",
+     window.__feedMockStory={...fixtureRow(item),id:"00000000-0000-4000-8000-000000000002",
       expires_at:"2099-12-31T23:59:59Z"};
      return {error:null};
     }}:
@@ -3238,7 +3242,8 @@ try{
         (!this.before||new Date(p.created_at)<new Date(this.before))
        ).slice(a,b+1),error:null};
       }}),
-     insert:async(data)=>{window.__feedTestPosts.unshift({...data,
+     insert:async(data)=>{if(table==="feed_posts")window.__feedLastInsertKeys=Object.keys(data);
+      window.__feedTestPosts.unshift({...fixtureRow(data),
       id:"feed-mock-"+(++window.__feedTestCounter),created_at:new Date().toISOString()});return {error:null};},
      update:changes=>({
       filters:[],
@@ -3247,9 +3252,9 @@ try{
       select(){return this;},
       async maybeSingle(){
        const post=table==="feed_posts"&&window.__feedTestPosts.find(row=>this.filters.every(([column,value])=>{
-        const actual=row[column];return value===null?actual===null:typeof actual==="object"?JSON.stringify(actual)===value:String(actual)===String(value);
+        const actual=row[fixtureColumn(column)];return value===null?actual===null:typeof actual==="object"?JSON.stringify(actual)===value:String(actual)===String(value);
        }));
-       if(post)Object.assign(post,changes);
+       if(post)Object.assign(post,fixtureRow(changes));
        return {data:post?{id:post.id}:null,error:null};
       }
      }),
@@ -3260,7 +3265,7 @@ try{
        async maybeSingle(){
         if(window.__feedMockDenyDelete)return {data:null,error:null};
         const deleted=window.__feedTestPosts.find(post=>
-         this.filters.every(([column,value])=>String(post[column])===value));
+         this.filters.every(([column,value])=>String(post[fixtureColumn(column)])===value));
         if(deleted)window.__feedTestPosts=window.__feedTestPosts.filter(p=>p!==deleted);
         return {data:deleted?{id:deleted.id}:null,error:null};
        },
@@ -4132,6 +4137,8 @@ try{
   assert.equal((await feedProbe.locator(".feed-post-body").textContent()).trim(),
    "VATRA Feed publishing smoke test",
    "Feed composer must save to the real feed_posts repository");
+  assert.equal(await feedProbe.evaluate(()=>window.__feedLastInsertKeys.includes("author_member-id")&&!window.__feedLastInsertKeys.includes("author_vatra_id")),true,
+   "Published Feed must write the canonical author column without falling back");
   // The feed storage mock uses non-UUID IDs for deletion tests, so mount a
   // realistic UUID post separately to cover inline comments and icon actions.
   await feedProbe.evaluate(()=>{
@@ -4142,7 +4149,7 @@ try{
     get(_target,key){
      if(key==="then")return resolve=>Promise.resolve({data:[],error:null,count:0}).then(resolve);
      return (...args)=>{
-      if(key==="eq"&&args[0]==="parent_comment_id")window.__vatraSmokeParentCountQueries++;
+      if(key==="eq"&&["parent_comment_id","parent_comment-id"].includes(args[0]))window.__vatraSmokeParentCountQueries++;
       if(key==="insert"&&args[0]?.media_path?.includes("/comments/sticker-"))window.__vatraSmokeStickerInsert=args[0];
       return query;
      };
