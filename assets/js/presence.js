@@ -65,7 +65,7 @@ function start(client,ownId,gender){
     const query=window.VATRA_COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
      let request=client.from("profile_presence")
       .upsert(fields.payload({vatra_id:id,last_seen_at:new Date().toISOString(),form:grammar(gender),device_type:deviceType()}),
-       {onConflict:"vatra_id"}).select("vatra_id").maybeSingle();
+       {onConflict:fields.column("vatra_id")}).select(fields.select("vatra_id")).maybeSingle();
      if(typeof request.abortSignal==="function")request=request.abortSignal(controller.signal);
      return request;
     },{signal:controller.signal});
@@ -173,7 +173,7 @@ async function load(client,targetId){
   try{
    const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
     let query=client.from("profile_presence")
-     .select(fields.select("last_seen_at,form,device_type")).eq("vatra_id",key).maybeSingle();
+     .select(fields.select("last_seen_at,form,device_type")).eq(fields.column("vatra_id"),key).maybeSingle();
     if(typeof query.abortSignal==="function")query=query.abortSignal(controller.signal);
     return query;
    },{signal:controller.signal});

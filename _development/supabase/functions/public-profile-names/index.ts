@@ -113,10 +113,14 @@ Deno.serve(async (request) => {
 
   if (missing.length) {
     // User JWT is forwarded to PostgREST: normal authenticated RLS and GRANTs apply.
-    const [{ data, error }, { data: badges, error: badgeError }] = await Promise.all([
-      client.from("public_profiles").select("vatra_id,display_name").in("vatra_id", missing),
-      client.from("verified_accounts").select("vatra_id").in("vatra_id", missing),
+    const names = (canonical: boolean) => Promise.all([
+      client.from("public_profiles").select(canonical ? "vatra_id:member_id,display_name" : "vatra_id,display_name").in(canonical ? "member_id" : "vatra_id", missing),
+      client.from("verified_accounts").select(canonical ? "vatra_id:member_id" : "vatra_id").in(canonical ? "member_id" : "vatra_id", missing),
     ]);
+    let results = await names(false);
+    const missingIdentity = results.some(({ error }) => error && ["42703", "PGRST204"].includes(error.code) && /(?:^|[^a-zA-Z0-9_-])vatra_id(?:[^a-zA-Z0-9_-]|$)/.test(error.message) && /does not exist|could not find/i.test(error.message));
+    if (missingIdentity && results.every(({ error }) => !error || (["42703", "PGRST204"].includes(error.code) && /(?:^|[^a-zA-Z0-9_-])vatra_id(?:[^a-zA-Z0-9_-]|$)/.test(error.message)))) results = await names(true);
+    const [{ data, error }, { data: badges, error: badgeError }] = results;
     if (error || badgeError) return reply([], "unavailable", 503);
     const verified = new Set((badges || []).filter(item => validId(item.vatra_id))
       .map(item => item.vatra_id));
