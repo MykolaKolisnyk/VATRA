@@ -176,7 +176,7 @@ try{
  for(const sig of ['public."my_sessions-v2"()','public.vatra_my_sessions()','public.vatra_my_sessions_v2()','session_api.my_sessions_v2()','session_api.my_sessions_v3()','public.revoke_session(uuid)','session_api.revoke_session(uuid)','public.vatra_revoke_session(uuid)']){
   assert.equal((await db.query("select to_regprocedure($1)::text sig",[sig])).rows[0].sig,null,sig);
  }
- async function sessionBehavior(){
+ async function sessionBehavior(aliasesRetired=false){
   await db.query("begin");
   const scalar=async(sql,params=[])=>Object.values((await db.query(sql,params)).rows[0])[0];
   const claims=async(user,id)=>db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:"authenticated",sub:user,session_id:id})]);
@@ -186,8 +186,14 @@ try{
    assert.equal(await scalar('select public."register_browser-session"($1,$2)',[foreign,key]),false);
    const grouped=(await db.query("select * from public.my_sessions()")).rows;
    assert.equal(grouped.length,2);assert.ok(grouped.some(x=>x.session_id===current&&x.current_session&&x.session_count===2));
+   if(!aliasesRetired){
    assert.deepEqual((await db.query('select * from public."my_sessions-v3"()')).rows,grouped);
    assert.deepEqual((await db.query("select * from public.vatra_my_sessions_v3()")).rows,grouped);
+   }else{
+    for(const signature of ['public."my_sessions-v3"()','public.vatra_my_sessions_v3()']){
+     assert.equal(await scalar("select to_regprocedure($1)::text",[signature]),null);
+    }
+   }
    for(const id of [current,same,foreign,expired])assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[id]),false);
    assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[other]),true);
    assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[other]),false);
@@ -253,7 +259,7 @@ try{
  assert.deepEqual(await aliasState(),{views:Array(11).fill(null),functions:Array(5).fill(null)});
  assert.deepEqual(await relationMetadata(),relationsBeforeRetirement.filter(r=>!aliasNames.has(r.relname)));
  assert.deepEqual(await snapshotRows(),allBefore);
- await behavior(true);await sessionBehavior();
+ await behavior(true);await sessionBehavior(true);
  await aliasTransaction(aliasRollback);
  assert.deepEqual(await aliasState(),aliasesBefore,"Exact alias definitions, grants and descriptions must survive rollback");
  assert.deepEqual(await snapshotRows(),allBefore);
@@ -261,7 +267,7 @@ try{
  assert.deepEqual(await aliasState(),{views:Array(11).fill(null),functions:Array(5).fill(null)});
  assert.deepEqual(await snapshotRows(),allBefore);
  assert.deepEqual(await sessionRows(),sessionsBefore);
- await behavior(true);await sessionBehavior();
+ await behavior(true);await sessionBehavior(true);
  console.log("VATRA final alias candidate: 11 views and 5 RPCs removed, dependent-object rejection, exact rollback/reapply, canonical behavior and row/session preservation passed.");
 
  if(restFailures.length)throw new AggregateError(restFailures,"HTTP regression remains unresolved; SQL and session checks above ran independently");
