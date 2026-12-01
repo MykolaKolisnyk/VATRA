@@ -1334,7 +1334,7 @@
    if(state.tab==="albums")loading(albumPane);
    const task=(async()=>{
     const [albumsResult,avatarResult]=await Promise.all([
-     client.from("photo_album_summaries")
+     client.from("photo_album-summaries")
       .select("id,title,description,visibility,comments_mode,show_in_photos,created_at,photo_count,cover_path,is_personal")
       .eq("owner_vatra_id",targetId).order("created_at",{ascending:false}).limit(200),
      client.from("profile_media").select("avatar_path").eq("vatra_id",targetId).maybeSingle()
