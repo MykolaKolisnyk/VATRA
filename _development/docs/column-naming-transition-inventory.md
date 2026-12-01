@@ -19,7 +19,7 @@ Numeric member identifiers are kept distinct from authentication UUIDs: `vatra_i
 | public | avatar_photo-descriptions | owner_vatra_id | owner_member-id | bigint | 10 | 6 | yes | 0 | no |
 | public | avatar_photo-tags | owner_vatra_id | owner_member-id | bigint | 9 | 6 | yes | 0 | no |
 | public | avatar_photo-tags | tagged_vatra_id | tagged_member-id | bigint | 7 | 0 | yes | 0 | no |
-| public | community_follows | member_vatra_id | member_member-id | bigint | 8 | 0 | yes | 0 | no |
+| public | community_follows | member_vatra_id | member_id | bigint | 8 | 0 | yes | 0 | no |
 | public | community_posts | author_vatra_id | author_member-id | bigint | 12 | 10 | yes | 0 | no |
 | public | feed_posts | author_vatra_id | author_member-id | bigint | 18 | 10 | yes | 0 | no |
 | public | feed_posts | shared_post_id | shared_post-id | uuid | 8 | 3 | yes | 0 | no |
@@ -83,3 +83,7 @@ Start with internal columns without direct client DML. Three candidates in admin
 | unlocked_session_id | unlocked_session-id | admin_private.lock_panel(): 2; require_staff(): 1; unlock(text): 1 |
 
 All three columns are internal; anon/authenticated lack direct table DML. Preserve notice deduplication/rate-window semantics and administrator session binding. Exact routine hashes were captured by read-only preflight. No claim of retirement: these are active dependencies. No change to live columns or restriction Edge deployment. Test the actual functions on isolated fixtures before proposing application. The managed API schema setting is unavailable from the project-details connector, and the role-setting lookup returned no explicit pgrst.db_schemas setting. This does not establish that private schemas are unexposed.
+
+## Derived-column and short-name review
+
+`community_follows.member_vatra_id` should become `member_id`, not `member_member-id`: the table has only club_id, member_vatra_id and created_at; the shorter proposed name does not collide. The three `person_post_id` fields in post_comments, post_likes and post_saves are stored generated columns, derived from post_kind and post_id. They support validated foreign keys for personal posts; they are not redundant copies that can be removed without replacing referential integrity. Preserve the generated expression, FK and cascade behavior during naming changes. No live changes.
