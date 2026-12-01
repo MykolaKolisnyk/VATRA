@@ -21,11 +21,11 @@ async function init(){
   if(!data?.user?.id||!data.user.email_confirmed_at){location.replace(root.href);return;}
   const userId=data.user.id;
   subscription=client.auth.onAuthStateChange?.((event,session)=>{if(event==="SIGNED_OUT"||session?.user?.id&&session.user.id!==userId){cleanup();app.replaceChildren();location.replace(root.href);}})?.data?.subscription;
-  const account=await deadline(client.from("accounts").select("vatra_id").eq("user_id",userId).maybeSingle());
+  const account=await deadline(client.from("accounts").select("member_id").eq("user_id",userId).maybeSingle());
   if(closed)return;
-  if(account.error||!(/^[1-9][0-9]{0,18}$/.test(String(account.data?.vatra_id||""))))throw Error("Article account unavailable");
-  const owner=String(account.data.vatra_id);
-  const state=await deadline(client.from("account_states").select("state,blocked_until").eq("vatra_id",owner).maybeSingle());
+  if(account.error||!(/^[1-9][0-9]{0,18}$/.test(String(account.data?.member_id||""))))throw Error("Article account unavailable");
+  const owner=String(account.data.member_id);
+  const state=await deadline(client.from("account_states").select("state,blocked_until").eq("member_id",owner).maybeSingle());
   if(closed)return;
   if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||Date.parse(state.data.blocked_until)>Date.now()))throw Error("Article account restricted");
   const module=await deadline(window.VATRA_FEATURES.load("article"),45000);if(closed)return;

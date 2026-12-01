@@ -76,12 +76,12 @@ async function loadPublished(client,postId,{signal}={}){
  const m=window.VATRA_ARTICLE_MODEL;
  if(!m||!client||typeof postId!=="string"||!uuid.test(postId))throw Error("article-id");
  const id=postId.toLowerCase();
- let query=client.from("articles").select("post_id,title,blocks,parent:feed_posts!inner(id,author_vatra_id,visibility,comments_enabled)").eq("post_id",id);
+ let query=client.from("articles").select("post_id,title,blocks,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)").eq("post_id",id);
  if(signal)query=query.abortSignal(signal);
  const {data,error}=await query.maybeSingle();
  if(error)throw error;
  if(!data||data.post_id!==id||data.parent?.id!==id)return null;
- const owner=data.parent.author_vatra_id;
+ const owner=data.parent.author_member_id;
  if(typeof owner!=="string"&&!Number.isSafeInteger(owner))throw Error("article-owner");
  const article=m.normalize({title:data.title,blocks:data.blocks,cover:null,visibility:data.parent.visibility,comments_enabled:data.parent.comments_enabled},String(owner),{publish:true});
  return {postId:id,owner:String(owner),article};

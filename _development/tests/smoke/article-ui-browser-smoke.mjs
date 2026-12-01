@@ -178,7 +178,7 @@ try{
   await routePage.goto("https://example.com/VATRA/article?id="+id);
   await routePage.evaluate(()=>{
    window.VATRA_HOST_ALLOWED=true;window.routeMounts=[];window.blocked=false;window.accountCalls=[];
-   window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:"abc12345-1234-1234-1234-abcdef123456",email_confirmed_at:"2026-11-01"}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},from(table){accountCalls.push(table);return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:table==="accounts"?{vatra_id:42}:{state:blocked?"blocked":"active"}};}};}})};
+   window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:"abc12345-1234-1234-1234-abcdef123456",email_confirmed_at:"2026-11-01"}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},from(table){accountCalls.push(table);return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:table==="accounts"?{member_id:42}:{state:blocked?"blocked":"active"}};}};}})};
    window.VATRA_FEATURES={load:async name=>({mountRoute(app,options){routeMounts.push({name,owner:options.owner,url:options.url});app.textContent="Ready";return ()=>app.replaceChildren();}})};
   });
   await routePage.addScriptTag({path:"assets/js/article-route.js"});

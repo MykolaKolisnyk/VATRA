@@ -29,13 +29,13 @@ alter table public.articles enable row level security;
 revoke all on public.articles from public,anon,authenticated;
 grant select,insert on public.articles to authenticated;
 create policy articles_read_parent on public.articles for select to authenticated using (
- exists(select 1 from public.feed_posts p where p.id=articles.post_id and p.archived_at is null and not p.is_clip and p.shared_post_id is null)
+ exists(select 1 from public.feed_posts p where p.id=articles.post_id and p.archived_at is null and not p.is_clip and p."shared_post-id" is null)
 );
 create policy articles_insert_own_parent on public.articles for insert to authenticated with check (
- exists(select 1 from public.feed_posts p where p.id=articles.post_id and p.author_id=(select auth.uid()) and p.archived_at is null and not p.is_clip and p.shared_post_id is null and p.poll is null)
+ exists(select 1 from public.feed_posts p where p.id=articles.post_id and p.author_id=(select auth.uid()) and p.archived_at is null and not p.is_clip and p."shared_post-id" is null and p.poll is null)
 );
 create policy articles_active_account on public.articles as restrictive for all to authenticated
- using ((select vatra_security_private.allowed())) with check ((select vatra_security_private.allowed()));
+ using ((select security_private.allowed())) with check ((select security_private.allowed()));
 
 create function public."publish_text-article"(p_title text,p_blocks jsonb,p_visibility text,p_comments_enabled boolean)
 returns uuid language plpgsql security invoker set search_path='' as $$
@@ -44,12 +44,12 @@ begin
  if actor is null or p_title is null or char_length(btrim(p_title)) not between 1 and 200
   or p_visibility is null or p_visibility not in ('public','friends','only_me') or p_comments_enabled is null
   or not public."article_text-valid"(p_blocks) then raise exception 'Invalid article' using errcode='22023'; end if;
- select a.vatra_id into owner_number from public.accounts a where a.user_id=actor;
+ select a.member_id into owner_number from public.accounts a where a.user_id=actor;
  if owner_number is null then raise exception 'Account unavailable' using errcode='42501'; end if;
  select btrim(regexp_replace(string_agg(b.value->>'text',' ' order by b.ordinality),'[[:space:]]+',' ','g')) into excerpt
  from jsonb_array_elements(p_blocks) with ordinality as b(value,ordinality);
  if char_length(excerpt)>280 then excerpt:=rtrim(left(excerpt,279))||'…'; end if;
- insert into public.feed_posts(author_id,author_vatra_id,body,visibility,comments_enabled)
+ insert into public.feed_posts(author_id,"author_member-id",body,visibility,comments_enabled)
  values(actor,owner_number,excerpt,p_visibility,p_comments_enabled) returning id into new_post;
  insert into public.articles(post_id,title,blocks) values(new_post,btrim(p_title),p_blocks);
  return new_post;
@@ -85,7 +85,7 @@ grant select,insert,update,delete on public.article_drafts to authenticated;
 create policy article_drafts_own on public.article_drafts for all to authenticated
  using(user_id=(select auth.uid())) with check(user_id=(select auth.uid()));
 create policy article_drafts_active on public.article_drafts as restrictive for all to authenticated
- using((select vatra_security_private.allowed())) with check((select vatra_security_private.allowed()));
+ using((select security_private.allowed())) with check((select security_private.allowed()));
 
 create function public."publish_article-draft"(p_id uuid,p_revision bigint default null)
 returns uuid language plpgsql security invoker set search_path='' as $$

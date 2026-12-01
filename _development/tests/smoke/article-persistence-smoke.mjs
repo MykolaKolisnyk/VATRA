@@ -92,10 +92,10 @@ await assert.rejects(uncertain.saveDraft(value("Stale retry")),/conflict/);
 assert.equal(rows.get(uncertainId).title,"Other tab");
 uncertain.dispose();otherTab.dispose();
 const controller=new AbortController();
-let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_vatra_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
+let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){
  assert.equal(table,"articles");reads++;
- const q={select(fields){assert.equal(fields,"post_id,title,blocks,parent:feed_posts!inner(id,author_vatra_id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.equal(signal,controller.signal);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
+ const q={select(fields){assert.equal(fields,"post_id,title,blocks,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.equal(signal,controller.signal);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
  return q;
 }};
 const published=await loadPublished(readerClient,post.toUpperCase(),{signal:controller.signal});
