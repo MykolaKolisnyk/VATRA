@@ -754,6 +754,7 @@
    else{slot.hidden=false;slot.textContent=String(story.body||"");}
   }
  };
+ const paintStoryIdentity=(dialog,story)=>{const id=String(story.author_vatra_id),name=memberName(id);q("#feed-story-view-heading").textContent=name;window.VATRA_STORY_PROGRESS?.decorate?.(dialog,{name,story,date:postedTime(story.created_at),avatar:element=>applyAvatar(element,id)});};
  const openStoryAt=(index,step=1)=>{
   while(index>=0&&index<viewSequence.length&&!storyLive(viewSequence[index]))index+=step;
   if(index<0||index>=viewSequence.length)return;
@@ -771,11 +772,13 @@
   void window.VATRA_POST_MEDIA?.renderStory(client,story,media);
   window.VATRA_STORY_VIEWS?.start(dialog,client,story,vatraId);
   window.VATRA_STORY_REACTIONS?.start(dialog,client,story,vatraId);
+  const authorStories=viewSequence.filter(item=>String(item.author_vatra_id)===String(story.author_vatra_id)&&storyLive(item));
   window.VATRA_STORY_PROGRESS?.start(dialog,media,story,()=>{
    if(!dialog.open||viewSequence[viewIndex]!==story)return;
    if(viewSequence.slice(viewIndex+1).some(storyLive))openStoryAt(viewIndex+1);
    else dialog.close();
-  },()=>actions.open||!!q("#feed-story-delete-dialog")?.open||deleteAction.disabled||window.VATRA_STORY_VIEWS?.blocked(dialog)||window.VATRA_STORY_REACTIONS?.blocked(dialog),()=>window.VATRA_STORY_VIEWS?.viewed(dialog));
+  },()=>actions.open||!!q("#feed-story-delete-dialog")?.open||deleteAction.disabled||window.VATRA_STORY_VIEWS?.blocked(dialog)||window.VATRA_STORY_REACTIONS?.blocked(dialog),()=>window.VATRA_STORY_VIEWS?.viewed(dialog),{count:authorStories.length,index:authorStories.indexOf(story)});
+  paintStoryIdentity(dialog,story);
   syncStoryNeighbors();
  };
  async function loadStories(){
@@ -860,7 +863,7 @@
      applyAvatar(storyAvatar,id);
     }
     const current=viewSequence[viewIndex],dialog=q("#feed-story-view");
-    if(current&&dialog?.open)q("#feed-story-view-heading").textContent=memberName(String(current.author_vatra_id));
+    if(current&&dialog?.open)paintStoryIdentity(dialog,current);
    }).catch(error=>reportFeedFailure("story metadata",error));
   }catch(error){
    if(generation===storyLoadGeneration){storyPreviewObserver?.disconnect();storyPreviewObserver=null;reportFeedFailure("stories",error);holder.replaceChildren();storySequence=[];refreshFeedStoryRings();if(storyRail){storyRail.hidden=true;storyRail.classList.add("is-empty");}}

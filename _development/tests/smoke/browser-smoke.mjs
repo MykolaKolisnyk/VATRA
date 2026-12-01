@@ -3192,6 +3192,14 @@ try{
       eq(){this.singleAuthor=true;return this;},
       gt(){return this;},order(){return this;},
       limit:async function(){
+       if(this.singleAuthor&&new URLSearchParams(location.search).has("story-sequence-test")){
+        window.__profileStoryReads=(window.__profileStoryReads||0)+1;
+        return {data:[
+         {id:"00000000-0000-4000-8000-000000000012",body:"Second story",theme:1,expires_at:"2099-12-31T23:59:59Z",created_at:"2026-11-30T06:00:00Z",visibility:"friends"},
+         {id:"00000000-0000-4000-8000-000000000013",body:"Expired story",theme:0,expires_at:"2000-01-01T00:00:00Z",created_at:"1999-12-31T00:00:00Z"},
+         {id:"00000000-0000-4000-8000-000000000011",body:"First story",theme:2,expires_at:"2099-12-31T23:59:59Z",created_at:"2026-11-30T05:00:00Z",visibility:"friends"}
+        ],error:null};
+       }
        return {data:window.__feedMockStory&&(this.singleAuthor||window.__feedMockStory.id==="00000000-0000-4000-8000-000000000002")?[window.__feedMockStory]:[],error:null};
       }
     }),
@@ -4831,6 +4839,41 @@ try{
   assert.equal(await feedProbe.locator(".ui-vatra-story-photo-zoom-range-001").inputValue(),"100");
   await feedProbe.locator(".vatra-story-photo-reset-001").click();
   assert.equal(await feedProbe.locator(".vatra-story-photo-cover-001").getAttribute("aria-pressed"),"true");
+  await feedProbe.locator(".vatra-story-tool-text-001").click();
+  await feedProbe.locator(".vatra-story-add-text-001").click();
+  const inlineStoryText=feedProbe.locator(".ui-vatra-story-inline-text-001");
+  assert.equal(await inlineStoryText.isVisible(),true,"New text opens directly on the canvas");
+  await inlineStoryText.fill("First");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"First","Canvas text updates the same layer as the side panel");
+  await inlineStoryText.press("Escape");
+  assert.equal(await inlineStoryText.isVisible(),false);
+  await feedProbe.locator(".vatra-story-edit-inline-001").click();
+  assert.equal(await inlineStoryText.inputValue(),"First");
+  await inlineStoryText.press("Escape");
+  await feedProbe.locator(".vatra-story-add-text-001").click();
+  await feedProbe.locator(".ui-vatra-story-text-001").fill("Second");
+  assert.equal(await feedProbe.locator(".vatra-story-text-layer-001").count(),2);
+  await feedProbe.locator(".vatra-story-text-layer-001").first().click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"First");
+  await feedProbe.locator(".ui-vatra-story-text-width-range-001").evaluate(el=>{el.value="200";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.equal(await feedProbe.locator(".vatra-story-text-width-value-001").textContent(),"200");
+  await feedProbe.locator(".vatra-story-text-layer-001").nth(1).click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"Second");
+  await feedProbe.locator(".vatra-story-delete-text-001").click();
+  await feedProbe.locator(".vatra-story-text-layer-001").first().click();
+  await feedProbe.locator(".vatra-story-delete-text-001").click();
+  await feedProbe.locator(".vatra-story-tool-brush-001").click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-brush-preview-001").count(),1);
+  await feedProbe.locator(".vatra-story-tool-adjust-001").click();
+  const beforeNoise=await storyCanvas.evaluate(el=>el.toDataURL());
+  await feedProbe.locator(".ui-vatra-story-noise-range-001").evaluate(el=>{el.value="75";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.notEqual(await storyCanvas.evaluate(el=>el.toDataURL()),beforeNoise,"Noise must change the actual canvas");
+  await feedProbe.locator(".vatra-story-undo-001").click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-noise-range-001").inputValue(),"0");
+  assert.equal(await storyCanvas.evaluate(el=>el.toDataURL()),beforeNoise);
+  await feedProbe.locator(".ui-vatra-story-sharpness-range-001").evaluate(el=>{el.value="50";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.equal(await feedProbe.locator(".vatra-story-sharpness-value-001").textContent(),"50");
+  await feedProbe.locator(".vatra-story-reset-adjust-001").click();
   await feedProbe.locator(".vatra-story-tool-filters-001").click();
   assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),20,"Every filter has a local visual preview");
   await feedProbe.locator(".vatra-story-filter-001").nth(1).click();
@@ -4880,6 +4923,30 @@ try{
   await feedProbe.waitForFunction(()=>!document.querySelector("#feed-story-dialog").open);
   assert.deepEqual(await feedProbe.evaluate(()=>({attempts:window.__feedStoryBatchTest.attempts,saved:window.__feedStoryBatchTest.saved.length,unique:new Set(window.__feedStoryBatchTest.saved).size})),{attempts:3,saved:2,unique:2},"Retry publishes the failed draft once, not the entire batch again");
   await feedProbe.evaluate(()=>{delete window.__feedStoryBatchTest;});
+  await feedProbe.evaluate(()=>{
+   window.__storyStopMount=document.createElement("dialog");document.body.append(window.__storyStopMount);
+   window.__storyStopTrigger=document.createElement("button");document.body.append(window.__storyStopTrigger);
+   window.__storyStopInserts=0;window.__storyStopRemoved=[];window.__storyStopRelease=null;
+   window.__storyStopMedia=window.VATRA_POST_MEDIA;
+   window.VATRA_POST_MEDIA={...window.__storyStopMedia,remove:async(client,attachment)=>{window.__storyStopRemoved.push(attachment.media_path);return {error:null};},uploadStory:()=>new Promise(resolve=>{window.__storyStopRelease=()=>resolve({media_kind:"video",media_path:"42/story-media/test.mp4"});})};
+   VATRA_STORY_EDITOR.mount({dialog:window.__storyStopMount,trigger:window.__storyStopTrigger,client:{from(){return {async insert(){window.__storyStopInserts++;return {error:null};}};}},id:"42",prefix:"cancel-probe"});
+   window.__storyStopTrigger.click();
+  });
+  const stopProbe=feedProbe.locator("#cancel-probe-form");
+  try{
+   await stopProbe.locator('input[type="file"]').setInputFiles([{name:"first.mp4",mimeType:"video/mp4",buffer:Buffer.from("first")},{name:"second.mp4",mimeType:"video/mp4",buffer:Buffer.from("second")}]);
+   await feedProbe.waitForFunction(()=>document.querySelectorAll("#cancel-probe-form .vatra-story-draft-item-001").length===2&&!document.querySelector("#cancel-probe-save").disabled);
+   await stopProbe.locator("#cancel-probe-save").evaluate(el=>el.click());
+   await feedProbe.waitForFunction(()=>typeof window.__storyStopRelease==="function");
+   assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),true);
+   await stopProbe.locator(".vatra-story-stop-publish-001").evaluate(el=>el.click());
+   await feedProbe.evaluate(()=>window.__storyStopRelease());
+   await feedProbe.waitForFunction(()=>!document.querySelector("#cancel-probe-save").disabled);
+   assert.equal(await feedProbe.evaluate(()=>window.__storyStopInserts),0,"Cancelling during upload must prevent story insertion");
+   assert.deepEqual(await feedProbe.evaluate(()=>window.__storyStopRemoved),["42/story-media/test.mp4"],"Cancelled upload is cleaned up");
+   assert.equal(await stopProbe.locator(".vatra-story-draft-item-001").count(),2,"Unpublished stories remain available");
+   assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),false);
+  }finally{await feedProbe.evaluate(()=>{window.__storyStopMount.close();window.__storyStopMount.remove();window.__storyStopTrigger.remove();window.VATRA_POST_MEDIA=window.__storyStopMedia;});}
   await openStoryComposer();
   assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"friends","New stories must reset to private friends-only visibility");
   assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false",
@@ -5487,6 +5554,10 @@ try{
   await profilePage.locator("#profile-story-viewer .vatra-story-progress-pause-001").click();
   assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-progress-pause-001").getAttribute("aria-pressed"),"true");
   const viewerStage=await profilePage.locator("#profile-story-viewer .ui-vatra-story-view-stage-001").boundingBox();
+  const viewerHeader=await profilePage.locator("#profile-story-viewer .ui-vatra-story-view-header-001").boundingBox();
+  assert.ok(viewerHeader.y>=viewerStage.y&&viewerHeader.y+viewerHeader.height<=viewerStage.y+viewerStage.height,"Viewer identity must be over the story card");
+  assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-view-avatar-001").count(),1);
+
   assert.ok(Math.abs(viewerStage.width/viewerStage.height-9/16)<.02,"Story viewer has a vertical 9:16 stage");
   const fullStory=await profilePage.locator("#profile-story-viewer").boundingBox();
   const storyViewport=profilePage.viewportSize();
@@ -6325,6 +6396,27 @@ try{
   assert.equal(templateResponse.status(),200,"Internal profile template must remain fetchable");
   assert.ok((await templateResponse.text()).includes('id="profile-app"'),
    "Router must load the genuine profile document");
+  if(language==="uk"){
+   await profilePage.goto(base+"id789012?story-sequence-test=1",{waitUntil:"domcontentloaded"});
+   await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
+   await profilePage.waitForFunction(()=>document.querySelector("#profile-avatar-wrap")?.classList.contains("has-active-story"));
+   await profilePage.locator("#profile-avatar-trigger").click();
+   await profilePage.locator("#profile-avatar-story").click();
+   await profilePage.locator("#profile-story-viewer").waitFor({state:"visible"});
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"First story");
+   assert.equal(await profilePage.locator("#profile-story-position").textContent(),"1 / 2");
+   assert.equal(await profilePage.locator("#profile-story-prev").isDisabled(),true);
+   assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-progress-segment-001").count(),1);
+   const reads=await profilePage.evaluate(()=>window.__profileStoryReads);
+   await profilePage.locator("#profile-story-next").click();
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"Second story");
+   assert.equal(await profilePage.locator("#profile-story-position").textContent(),"2 / 2");
+   assert.equal(await profilePage.locator("#profile-story-next").isDisabled(),true);
+   await profilePage.locator("#profile-story-prev").click();
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"First story");
+   assert.equal(await profilePage.evaluate(()=>window.__profileStoryReads),reads,"Profile navigation must reuse its authorized story snapshot");
+   await profilePage.locator("#profile-story-viewer-close").click();
+  }
   const profileResponse=await profilePage.goto(base+"id789012",{waitUntil:"domcontentloaded"});
   assert.equal(profileResponse?.status(),404,"Direct /idN navigation uses GitHub Pages fallback");
   await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
