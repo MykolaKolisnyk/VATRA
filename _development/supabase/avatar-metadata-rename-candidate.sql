@@ -15,7 +15,7 @@ begin
   if has_table_privilege('anon',obj,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') or not has_table_privilege('authenticated',obj,'SELECT') or not has_table_privilege('authenticated',obj,'INSERT') or not has_table_privilege('authenticated',obj,'DELETE')
    or exists(select 1 from pg_class c cross join lateral aclexplode(c.relacl) a where c.oid=obj and (a.grantee<>c.relowner and (a.grantee=0 or pg_get_userbyid(a.grantee) not in ('authenticated','service_role') or a.grantor<>c.relowner or a.is_grantable)))
    or exists(select 1 from pg_attribute where attrelid=obj and attnum>0 and not attisdropped and (attacl is not null or attidentity<>'' or attgenerated<>''))
-   or (select count(*) from pg_trigger where tgrelid=obj and not tgisinternal)<>case when r.old_name='avatar_photo_descriptions' then 1 else 0 end
+   or (select count(*) from pg_trigger where tgrelid=obj and not tgisinternal)<>(case when r.old_name='avatar_photo_descriptions' then 1 else 0 end)
    or (r.old_name='avatar_photo_descriptions' and not exists(select 1 from pg_trigger t join pg_proc p on p.oid=t.tgfoid where t.tgrelid=obj and not t.tgisinternal and t.tgenabled='O' and t.tgtype=19 and md5(p.prosrc)='0920f3184cce53407d87cbd85a7589c6'))
    or exists(select 1 from pg_publication_rel where prrelid=obj)
    or exists(select 1 from pg_depend where classid='pg_class'::regclass and objid=obj and deptype='e')
