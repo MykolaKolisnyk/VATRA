@@ -1,6 +1,6 @@
 -- Staged operation for isolated tests only. Do not apply to production.
 begin;
-create function public.article_text_valid(blocks jsonb, require_content boolean default true)
+create function public."article_text-valid"(blocks jsonb, require_content boolean default true)
 returns boolean language plpgsql immutable security invoker set search_path='' as $$
 declare b jsonb; total integer:=0; has_text boolean:=false; v text;
 begin
@@ -17,13 +17,13 @@ begin
  return not require_content or has_text;
 end;
 $$;
-revoke all on function public.article_text_valid(jsonb,boolean) from public,anon;
-grant execute on function public.article_text_valid(jsonb,boolean) to authenticated;
+revoke all on function public."article_text-valid"(jsonb,boolean) from public,anon;
+grant execute on function public."article_text-valid"(jsonb,boolean) to authenticated;
 
 create table public.articles (
  post_id uuid primary key references public.feed_posts(id) on delete cascade,
  title text not null check (char_length(btrim(title)) between 1 and 200),
- blocks jsonb not null check(public.article_text_valid(blocks))
+ blocks jsonb not null check(public."article_text-valid"(blocks))
 );
 alter table public.articles enable row level security;
 revoke all on public.articles from public,anon,authenticated;
@@ -37,13 +37,13 @@ create policy articles_insert_own_parent on public.articles for insert to authen
 create policy articles_active_account on public.articles as restrictive for all to authenticated
  using ((select vatra_security_private.allowed())) with check ((select vatra_security_private.allowed()));
 
-create function public.publish_text_article(p_title text,p_blocks jsonb,p_visibility text,p_comments_enabled boolean)
+create function public."publish_text-article"(p_title text,p_blocks jsonb,p_visibility text,p_comments_enabled boolean)
 returns uuid language plpgsql security invoker set search_path='' as $$
 declare actor uuid:=auth.uid(); owner_number bigint; new_post uuid; excerpt text;
 begin
  if actor is null or p_title is null or char_length(btrim(p_title)) not between 1 and 200
   or p_visibility is null or p_visibility not in ('public','friends','only_me') or p_comments_enabled is null
-  or not public.article_text_valid(p_blocks) then raise exception 'Invalid article' using errcode='22023'; end if;
+  or not public."article_text-valid"(p_blocks) then raise exception 'Invalid article' using errcode='22023'; end if;
  select a.vatra_id into owner_number from public.accounts a where a.user_id=actor;
  if owner_number is null then raise exception 'Account unavailable' using errcode='42501'; end if;
  select btrim(regexp_replace(string_agg(b.value->>'text',' ' order by b.ordinality),'[[:space:]]+',' ','g')) into excerpt
@@ -55,19 +55,19 @@ begin
  return new_post;
 end;
 $$;
-revoke all on function public.publish_text_article(text,jsonb,text,boolean) from public,anon;
-grant execute on function public.publish_text_article(text,jsonb,text,boolean) to authenticated;
+revoke all on function public."publish_text-article"(text,jsonb,text,boolean) from public,anon;
+grant execute on function public."publish_text-article"(text,jsonb,text,boolean) to authenticated;
 create table public.article_drafts (
  id uuid primary key default gen_random_uuid(),
  user_id uuid not null default auth.uid() references public.accounts(user_id) on delete cascade,
  title text not null default '' check(char_length(title)<=200),
- blocks jsonb not null default '[]'::jsonb check(public.article_text_valid(blocks,false)),
+ blocks jsonb not null default '[]'::jsonb check(public."article_text-valid"(blocks,false)),
  visibility text not null default 'only_me' check(visibility in ('public','friends','only_me')),
  comments_enabled boolean not null default true,
  revision bigint not null default 0 check(revision>=0),
  updated_at timestamptz not null default now()
 );
-create function public.article_draft_revision()
+create function public."article_draft-revision"()
 returns trigger language plpgsql security invoker set search_path='' as $$
 begin
  if tg_op='INSERT' then new.revision:=0; else new.revision:=old.revision+1; end if;
@@ -75,9 +75,9 @@ begin
  return new;
 end;
 $$;
-revoke all on function public.article_draft_revision() from public,anon,authenticated;
+revoke all on function public."article_draft-revision"() from public,anon,authenticated;
 create trigger article_drafts_revision before insert or update on public.article_drafts
- for each row execute function public.article_draft_revision();
+ for each row execute function public."article_draft-revision"();
 create index article_drafts_owner_updated_idx on public.article_drafts(user_id,updated_at desc,id);
 alter table public.article_drafts enable row level security;
 revoke all on public.article_drafts from public,anon,authenticated;
@@ -87,19 +87,19 @@ create policy article_drafts_own on public.article_drafts for all to authenticat
 create policy article_drafts_active on public.article_drafts as restrictive for all to authenticated
  using((select vatra_security_private.allowed())) with check((select vatra_security_private.allowed()));
 
-create function public.publish_article_draft(p_id uuid,p_revision bigint default null)
+create function public."publish_article-draft"(p_id uuid,p_revision bigint default null)
 returns uuid language plpgsql security invoker set search_path='' as $$
 declare d public.article_drafts%rowtype; new_post uuid;
 begin
  select * into d from public.article_drafts where id=p_id and user_id=(select auth.uid()) for update;
  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
  if p_revision is not null and d.revision<>p_revision then raise exception 'Draft changed' using errcode='40001'; end if;
- new_post:=public.publish_text_article(d.title,d.blocks,d.visibility,d.comments_enabled);
+ new_post:=public."publish_text-article"(d.title,d.blocks,d.visibility,d.comments_enabled);
  delete from public.article_drafts where id=d.id and user_id=(select auth.uid());
  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
  return new_post;
 end;
 $$;
-revoke all on function public.publish_article_draft(uuid,bigint) from public,anon;
-grant execute on function public.publish_article_draft(uuid,bigint) to authenticated;
+revoke all on function public."publish_article-draft"(uuid,bigint) from public,anon;
+grant execute on function public."publish_article-draft"(uuid,bigint) to authenticated;
 commit;

@@ -52,7 +52,7 @@ function create(client,{userId,owner,draftId=null}){
   saveDraft:value=>{const payload=normalize(value);return serialize(()=>write(payload));},
   publish:value=>{const payload=normalize(value,true);return serialize(async()=>{
    await write(payload);active();
-   const postId=checked(await client.rpc("publish_article_draft",{p_id:id,p_revision:revision}));
+   const postId=checked(await client.rpc("publish_article-draft",{p_id:id,p_revision:revision}));
    if(!uuid.test(postId))throw Error("article-publish-response");
    consumed=true;return postId;
   });},
