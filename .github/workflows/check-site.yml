@@ -328,6 +328,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/vatra_test
         run: node _development/tests/smoke/poll-scheduler-rename-rest-smoke.mjs
+      - name: Verify session function renames and account isolation on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module -e 'import pg from "pg"; const db=new pg.Client({connectionString:process.env.DATABASE_URL}); await db.connect(); try { await db.query("CREATE DATABASE session_function_rename_ci"); } finally { await db.end(); }'
+          DATABASE_URL=postgresql://vatra_test:test_password@localhost:5432/session_function_rename_ci node _development/tests/smoke/session-function-rename-rls-smoke.mjs
 
   minified-assets:
     needs: development
