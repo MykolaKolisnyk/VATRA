@@ -105,3 +105,38 @@ publishedRow=null;assert.equal(await loadPublished(readerClient,post),null);
 readError=new Error("Network unavailable");await assert.rejects(loadPublished(readerClient,post),/Network unavailable/);
 const before=reads;await assert.rejects(loadPublished(readerClient,"invalid"),/article-id/);assert.equal(reads,before);
 console.log("VATRA article persistence: serialized writes, owner scope, stale revision rejection, bounded listing and atomic publish contract");
+
+
+{
+ const source=await readFile("assets/js/post-interactions.js","utf8");
+ const start=source.indexOf(" const relativeRoot=()=>{"),end=source.indexOf(" const dateValue=",start);
+ assert.ok(start>=0&&end>start,"Article preview helpers must exist");
+ const make=(tag,className,text)=>({tag,className,textContent:text,children:[],append(...items){this.children.push(...items);}});
+ const location={pathname:"/VATRA/feed",origin:"https://example.com"};
+ const validUUID=value=>/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(String(value||""));
+ const validId=value=>/^[1-9]\d{0,18}$/.test(String(value||""));
+ const preview=runInNewContext(source.slice(start,end)+"\n({articleProjection,articleTitle,appendArticlePreview,permalink});",{make,location,URL,validUUID,validId});
+ const fields={select:projection=>projection.replace("author_vatra_id","author_vatra_id:author_member-id")};
+ assert.equal(preview.articleProjection(fields,"id,author_vatra_id,body"),"id,author_vatra_id:author_member-id,body,article:articles(title)");
+ assert.ok(!preview.articleProjection(fields,"id,body").includes("blocks"),"Feed must not download full article content");
+ const article={id:post,kind:"person",article:{title:"<img src=x onerror=alert(1)>"},body:"ї".repeat(300)};
+ const container=make("div","");
+ assert.equal(preview.appendArticlePreview(container,article),true);
+ assert.equal(container.children.length,1);
+ const link=container.children[0];
+ assert.equal(link.href,"https://example.com/VATRA/article?id="+post);
+ assert.equal(link.children[0].textContent,article.article.title);
+ assert.equal(Array.from(link.children[1].textContent).length,280);
+ assert.equal(preview.appendArticlePreview(container,{...article,kind:"group"}),false);
+ assert.equal(preview.appendArticlePreview(container,{...article,id:"invalid"}),false);
+ assert.equal(preview.appendArticlePreview(container,{...article,article:{title:"x".repeat(201)}}),false);
+ assert.equal(preview.permalink({id:post,kind:"person",article:null}),"https://example.com/VATRA/feed?post="+post);
+ assert.ok(source.includes("if(articleCard)row.append(like,share);else row.append(like,commentsButton,share);"));
+ assert.ok(source.includes("if(articleCard)return;"));
+ assert.ok(source.includes('if(!articleTitle(post))option("edit"'),"Excerpt must not be edited as the complete article");
+ for(const file of ["feed","profile"]){
+  const script=await readFile("assets/js/"+file+".js","utf8");
+  assert.ok(script.includes("articleProjection?.(fields,")&&script.includes("appendArticlePreview?.("));
+ }
+ console.log("Article previews: bounded projection, literal text, reader links, ordinary post compatibility and card actions verified.");
+}

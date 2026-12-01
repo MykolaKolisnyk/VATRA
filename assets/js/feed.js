@@ -308,7 +308,7 @@
    });
   }
   item.append(head);
-   if(post.body){
+   if(!window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post)&&post.body){
      const body=node("p","feed-post-body vatra-feed-post-body-001",post.body);
      optionalFeedFeature("hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
      item.append(body);
@@ -331,7 +331,7 @@
    item.dataset.postId=String(post.id);item.dataset.postKind=post.kind;
    const name=node("a","feed-post-name vatra-feed-post-name-001",memberName(String(post.author_vatra_id)));
    name.href=new URL("id"+String(post.author_vatra_id),home).href;item.append(name);
-   if(post.body){
+   if(!window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post)&&post.body){
     const body=node("p","feed-post-body vatra-feed-post-body-001",String(post.body));item.append(body);
     optionalFeedFeature("recovered hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
     optionalFeedFeature("recovered post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
@@ -531,7 +531,7 @@
     [...personIds].sort(),[...clubIds].sort()]);
    const table=isPerson?"feed_posts":"community_posts";
    const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline(window.COLUMN_CONTRACT.run(client,table,fields=>{
-    let query=client.from(table).select(fields.select(isPerson?personFields:clubFields));
+    let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields)||fields.select(personFields)):fields.select(clubFields));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
      query=query.in(fields.column("author_vatra_id"),personIds);
     }
@@ -618,7 +618,7 @@
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select(personFields)).eq("id",requested).maybeSingle()),
+     window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields)||fields.select(personFields)).eq("id",requested).maybeSingle()),
      window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(clubFields)).eq("id",requested).maybeSingle())
     ]);
     if(version!==feedRequestVersion)return;
