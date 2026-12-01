@@ -324,6 +324,10 @@ jobs:
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/vatra_test
         run: node _development/tests/smoke/post-planning-rls-smoke.mjs
+      - name: Verify final poll and scheduler relation renames on disposable PostgREST
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/vatra_test
+        run: node _development/tests/smoke/poll-scheduler-rename-rest-smoke.mjs
 
   minified-assets:
     needs: development
