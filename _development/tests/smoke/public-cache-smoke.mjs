@@ -305,3 +305,76 @@ console.log("VATRA names: same-turn batching, queued auth cancellation and stale
  await tick();assert.equal(reads,14,"Queued old-session batches never start");
 }
 console.log("VATRA names: bounded batch concurrency, queue cancellation and new-session recovery passed.");
+
+{
+ const api=build(true),a=userClient("Session");
+ await api.get(a.client,[1]);
+ api.bindViewer(a.client,"11111111-1111-4111-8111-111111111111");
+ await api.get(a.client,[1]);
+ const before=a.calls.length;
+ // Use real session events for this fixture instead of the minimal event mock.
+ const window={VATRA_NAME_CACHE_EDGE_ENABLED:false};let auth,reads=0;
+ runInNewContext(columnContract,{window});
+ runInNewContext(source,{window,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error});
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},from:()=>({select:()=>({in:async(_,ids)=>{
+  reads++;return {data:ids.map(id=>({vatra_id:Number(id),display_name:"Member "+id})),error:null};
+ }})})};
+ const session={user:{id:"11111111-1111-4111-8111-111111111111"}};
+ const names=window.VATRA_PUBLIC_NAMES;
+ names.bindViewer(client,session.user.id);await names.get(client,[1]);
+ auth("INITIAL_SESSION",session);auth("SIGNED_IN",session);auth("TOKEN_REFRESHED",session);
+ await names.get(client,[1]);assert.equal(reads,1,"Same-user auth events must preserve name cache");
+ auth("TOKEN_REFRESHED",{user:{id:"22222222-2222-4222-8222-222222222222"}});
+ await names.get(client,[1]);assert.equal(reads,2,"Changed viewer must refresh names even on token event");
+ assert.equal(a.calls.length,before);
+}
+{
+ const avatar=await readFile("assets/js/avatar.js","utf8");
+ const begin=avatar.indexOf("const STATE_TTL_MS="),end=avatar.indexOf("const STORY_REFRESH_MS=",begin);
+ assert.ok(begin>=0&&end>begin);
+ const window={},scope={window,Date,Map,Set,WeakMap,Promise,Error};
+ runInNewContext(columnContract,scope);
+ runInNewContext(avatar.slice(begin,end)+"\nglobalThis.avatarCache={states,paths};",scope);
+ const handlers=[],calls={account_states:0,profile_media:0};
+ const client={auth:{onAuthStateChange(fn){handlers.push(fn);}},from(table){return {select(){return {async in(_,ids){
+  calls[table]++;return {data:ids.map(id=>table==="account_states"?{vatra_id:id,state:"deleted"}:{vatra_id:id,avatar_path:id+"/avatar/test.webp"}),error:null};
+ }};}};}};
+ const {states,paths}=scope.avatarCache;
+ const session={user:{id:"viewer-a"}};
+ await states(client,[1]);await paths(client,[1]);
+ for(const event of ["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"])for(const fn of handlers)fn(event,session);
+ await states(client,[1]);await paths(client,[1]);assert.deepEqual(calls,{account_states:1,profile_media:1});
+ for(const fn of handlers)fn("TOKEN_REFRESHED",{user:{id:"viewer-b"}});
+ await states(client,[1]);await paths(client,[1]);assert.deepEqual(calls,{account_states:2,profile_media:2});
+}
+{
+ const verified=await readFile("assets/js/verified.js","utf8");
+ const begin=verified.indexOf(" const states="),end=verified.indexOf(" let active=",begin);
+ const attachStart=verified.indexOf(" async function attach("),attachEnd=verified.indexOf(' document.addEventListener("pointerdown"',attachStart);
+ assert.ok(begin>=0&&end>begin&&attachEnd>attachStart);
+ const scope={window:{},queueMicrotask,Date,Map,Set,WeakMap,Promise};
+ runInNewContext(columnContract,scope);
+ runInNewContext(verified.slice(begin,end)+"\nlet active={};function close(){};function badge(){return {};};\n"+verified.slice(attachStart,attachEnd)+"\nglobalThis.api={lookup,attach};",scope);
+ let auth,active=0,peak=0,reads=0,freshResolve;
+ const pending=[];
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},from(table){assert.equal(table,"verified_accounts");return {select(){return {
+  in(_,ids){reads++;active++;peak=Math.max(peak,active);return new Promise(resolve=>pending.push(()=>{active--;resolve({data:ids.map(id=>({vatra_id:id})),error:null});}));},
+  eq(){return {maybeSingle(){return new Promise(resolve=>{freshResolve=resolve;});}};}
+ };}};}};
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const session={user:{id:"viewer-a"}};
+ const first=scope.api.lookup(client,1);await tick();auth("INITIAL_SESSION",session);pending.shift()();assert.equal(await first,true);
+ auth("SIGNED_IN",session);assert.equal(await scope.api.lookup(client,1),true);assert.equal(reads,1);
+ const groups=Array.from({length:3},(_,i)=>Array.from({length:100},(_,j)=>scope.api.lookup(client,100+i*100+j)));
+ await tick();assert.equal(active,1);
+ const extra=scope.api.lookup(client,999);await tick();assert.equal(active,1);
+ while(pending.length){pending.shift()();await tick();}
+ assert.ok((await Promise.all(groups.flat())).every(Boolean));assert.equal(await extra,true);assert.equal(peak,1);
+ let appended=0;
+ const target={textContent:"Name",querySelector(){return null;},matches(){return false;},append(){appended++;}};
+ const fresh=scope.api.attach(client,target,1,true);await tick();
+ auth("TOKEN_REFRESHED",{user:{id:"viewer-b"}});freshResolve({data:{vatra_id:1},error:null});await fresh;
+ assert.equal(appended,0,"Old viewer's fresh verification must not render after account switch");
+ const next=scope.api.lookup(client,1);await tick();pending.shift()();assert.equal(await next,true);
+}
+console.log("VATRA identity caches: same-viewer reuse, changed-viewer refresh, serialized badge batches and stale fresh badge suppression passed.");

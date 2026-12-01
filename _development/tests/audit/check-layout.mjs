@@ -2781,7 +2781,11 @@ assert.ok(
  publicNameBrowser.includes('MISSING_TTL=15_000')&&
  publicNameBrowser.includes('state.pending.set(id,entry)')&&publicNameBrowser.includes('state.queued.set(id,entry)')&&
  publicNameBrowser.includes('state.rows.clear()')&&
- publicNameBrowser.includes('if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;')&&
+ publicNameBrowser.includes('if(event==="INITIAL_SESSION"&&state.authViewer===undefined)')&&
+ publicNameBrowser.includes('if(event==="TOKEN_REFRESHED"&&!session)return;')&&
+ publicNameBrowser.includes('viewer===state.authViewer&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)')&&
+ publicNameBrowser.includes('clearTab(state.viewer);state.viewer=null;')&&
+ publicNameBrowser.includes('reset(state);')&&
  !publicNameBrowser.includes('const memory=new Map(),inflight=new Map()')&&
  publicNameBrowser.includes('client.from("public_profiles")')&&
  publicNameEdge.includes('client.auth.getUser(token)')&&
