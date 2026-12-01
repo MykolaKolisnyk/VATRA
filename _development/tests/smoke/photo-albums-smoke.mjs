@@ -77,7 +77,7 @@ assert.ok(
  "Album summary must obey viewer RLS and return indexed covers with exact counts"
 );
 assert.ok(
- script.includes('client.from("photo_album_summaries")')&&
+ script.includes('client.from("photo_album-summaries")')&&
  script.includes('loadFeaturedPage(true)')&&
  script.includes('loadAvatarPage(true)')&&
  script.includes("const PAGE_SIZE=18,FEATURED_LIMIT=12")&&
