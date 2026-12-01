@@ -113,9 +113,19 @@ Deno.serve(async (request) => {
 
   if (missing.length) {
     // User JWT is forwarded to PostgREST: normal authenticated RLS and GRANTs apply.
+    const readIdentity = async (table: "public_profiles" | "verified_accounts", legacy: string, canonical: string) => {
+      const read = (renamed: boolean) => client.from(table)
+        .select(renamed ? canonical : legacy).in(renamed ? "member_id" : "vatra_id", missing);
+      const first = await read(false);
+      const failure = first.error;
+      if (failure && ["42703", "PGRST204"].includes(failure.code) &&
+          /(?:^|[^a-zA-Z0-9_-])vatra_id(?:[^a-zA-Z0-9_-]|$)/.test(failure.message) &&
+          /does not exist|could not find/i.test(failure.message)) return await read(true);
+      return first;
+    };
     const [{ data, error }, { data: badges, error: badgeError }] = await Promise.all([
-      client.from("public_profiles").select("vatra_id,display_name").in("vatra_id", missing),
-      client.from("verified_accounts").select("vatra_id").in("vatra_id", missing),
+      readIdentity("public_profiles", "vatra_id,display_name", "vatra_id:member_id,display_name"),
+      readIdentity("verified_accounts", "vatra_id", "vatra_id:member_id"),
     ]);
     if (error || badgeError) return reply([], "unavailable", 503);
     const verified = new Set((badges || []).filter(item => validId(item.vatra_id))

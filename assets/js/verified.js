@@ -51,7 +51,7 @@
      if(state.generation!==generation)return;
      const unresolved=batch.filter(key=>!known.has(key));
      if(unresolved.length)try{
-      const {data,error}=await client.from("verified_accounts").select("vatra_id").in("vatra_id",unresolved);
+      const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"verified_accounts",fields=>client.from("verified_accounts").select(fields.select("vatra_id")).in(fields.column("vatra_id"),unresolved));
       if(!error){
        const verified=new Set((data||[]).map(row=>String(row.vatra_id)));
        for(const key of unresolved)known.set(key,verified.has(key));
@@ -169,7 +169,7 @@
    try{
     const key=String(id??"");
     if(!/^[1-9][0-9]{0,18}$/.test(key))return;
-    const {data,error}=await client.from("verified_accounts").select("vatra_id").eq("vatra_id",key).maybeSingle();
+    const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"verified_accounts",fields=>client.from("verified_accounts").select(fields.select("vatra_id")).eq(fields.column("vatra_id"),key).maybeSingle());
     if(error)throw error;
     verified=!!data;
    }catch(_){verified=await lookup(client,id);}

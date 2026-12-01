@@ -8,6 +8,7 @@ let now=Date.parse("2026-11-29T10:00:00Z"),seq=0;
 class Clock extends Date{static now(){return now;}}
 const timers=new Map(),requests=[],listeners=[],document={hidden:false,addEventListener(){}},window={addEventListener(){}};
 const env={document,window,Date:Clock,Map,Set,WeakMap,Promise,queueMicrotask,setTimeout(fn,ms){timers.set(++seq,{fn,at:now+ms});return seq;},clearTimeout(id){timers.delete(id);}};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
 runInNewContext(src.slice(start,end)+"\nglobalThis.track=trackStory;",env);
 const client={auth:{onAuthStateChange(fn){listeners.push(fn);}},from(table){assert.equal(table,"stories");const q={select(fields){assert.equal(fields,"author_vatra_id,expires_at");return q;},in(field,ids){assert.equal(field,"author_vatra_id");q.ids=Array.from(ids);return q;},gt(){return q;},order(){return q;},limit(n){assert.equal(n,1000);return new Promise(resolve=>requests.push({ids:q.ids,resolve}));}};return q;}};
 const node=()=>({dataset:{},isConnected:true,classes:new Set(),classList:null});

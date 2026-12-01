@@ -1201,7 +1201,7 @@ assert.ok(notificationMarkup.includes('data-page="notifications"')&&
  notificationScript.includes('vatra-notification-count')&&
  notificationScript.includes('{page:0,size:3},panelLoad')&&
  notificationScript.includes('pageLoad(false)')&&
- notificationScript.includes('c.channel("vatra-notices-"+run.id)')&&
+ notificationScript.includes('c.channel("vatra-notices-"+run.id+"-"+column)')&&
  notificationScript.includes('run.client.from("member_notifications")')&&
  (await read("feed.html")).includes('data-feed-filter="all"')&&
  (await read("feed.html")).includes('ui-feed-empty-document-icon-001'),
@@ -1662,8 +1662,10 @@ assert.ok(feedMarkup.includes('data-page="feed"')&&
  !feedScript.includes("vatra-feed-story-skeleton-001")&&
  memberProfileMarkup.includes('id="profile-compose-dialog"')&&
  memberProfileMarkup.includes('id="profile-compose-form"')&&
- profileScript.includes('client.from(publishAt?"scheduled_feed-posts":"feed_posts").insert(payload)')&&
- feedScript.includes('client.from(publishAt?"scheduled_feed-posts":"feed_posts")')&&
+ profileScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
+ profileScript.includes('client.from(table).insert(fields.payload(payload))')&&
+ feedScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
+ feedScript.includes('.insert(fields.payload(payload))')&&
  feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled"')&&
  feedScript.includes('query.eq("is_clip",false)')&&
  !feedScript.includes("Independent, fixed-size Supabase cursors keep the two chronological feeds merged.\");")&&
@@ -1695,7 +1697,7 @@ assert.ok(/body\.feed-page > \.vatra-auth-loading\[hidden\],\s*body\.feed-page \
 assert.ok(
  profileScript.includes("async function resolveFriendships(friendships)")&&
  profileScript.includes(".order(\"created_at\",{ascending:false}).limit(4)")&&
- profileScript.includes(".eq(\"recipient_vatra_id\",targetId).order(\"created_at\",{ascending:false}).limit(3)")&&
+ profileScript.includes(".eq(fields.column(\"recipient_vatra_id\"),targetId).order(\"created_at\",{ascending:false}).limit(3)")&&
  profileScript.includes("allFriendsPending=(async()=>{")&&
  profileScript.includes("allGiftsPending=(async()=>{")&&
  profileScript.includes("window.VATRA_PROFILE_SHOW_FRIENDS=showFriends")&&
@@ -2068,7 +2070,7 @@ assert.ok(
  "Optional Redis must cache only globally public community data, fail open, and keep secrets server-side");
 
 assert.ok(
- feedScript.includes('.eq("author_vatra_id",vatraId).select("id").maybeSingle()')&&
+ feedScript.includes('.eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle()')&&
  feedScript.includes('String(data?.id)!==String(toDelete.id)')&&
  feedScript.includes('if(insertError)throw insertError;')&&
  feedScript.includes('if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}')&&
@@ -2293,7 +2295,7 @@ assert.ok(
  !postInteractionFields.includes('.eq("parent_comment_id",item.id)') &&
  postInteractionFields.includes('p_parent:item.id') &&
  postInteractionFields.includes('payload.parent_comment_id=target.id') &&
- postInteractionFields.includes('client.from("post_comments").insert(payload)') &&
+ postInteractionFields.includes('window.VATRA_COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)))') &&
  postInteractionFields.includes('form.append(ownPortrait,composer)') &&
  postInteractionFields.includes('make("div","vatra-post-comment-emoji-panel') &&
  postInteractionFields.includes('make("div","vatra-post-comment-attach-menu') &&
@@ -2379,7 +2381,7 @@ assert.ok(!memberProfileMarkup.includes('id="profile-avatar-upload-button"')&&
  profileScript.includes('bindMenu(avatarPreview,avatarButton,"avatar")')&&
  profileScript.includes('bindMenu(coverButton,coverButton,"cover")')&&
  profileScript.includes('storage.download(coverOriginal(path))')&&
- profileScript.includes('.eq("cover_path",path).select("vatra_id,cover_path")')&&
+ profileScript.includes('.eq("cover_path",path).select(fields.select("vatra_id,cover_path"))')&&
  profileScript.includes('remove([path,coverOriginal(path)])')&&
  !profileScript.includes('vatra-profile-editor-media-button-001')&&
  !profileScript.includes('vatra-profile-details-edit-001')&&
@@ -2409,7 +2411,7 @@ assert.ok(memberProfileMarkup.includes('id="profile-avatar-story-delete"')&&
  profileScript.includes('deleteStoryButton.hidden=true;')&&
  profileScript.includes('storyMenu.hidden=storyViewerDelete.hidden=!canEdit||!activeStory.id;')&&
  profileScript.includes('if(!canEdit||!activeStory?.id||deleteStoryButton.disabled)return;')&&
- profileScript.includes('.eq("id",removingId).eq("author_vatra_id",ownId).select("id")')&&
+ profileScript.includes('.eq("id",removingId).eq(fields.column("author_vatra_id"),ownId).select("id")')&&
  !profileScript.includes('remove([previous])')&&
  !sharedCss.includes('border-radius:0 14px 14px 14px'),
  "Only the owner deletes a story; previous profile photos are preserved");
@@ -2783,7 +2785,9 @@ assert.ok(
  !publicNameBrowser.includes('const memory=new Map(),inflight=new Map()')&&
  publicNameBrowser.includes('client.from("public_profiles")')&&
  publicNameEdge.includes('client.auth.getUser(token)')&&
- publicNameEdge.includes('client.from("public_profiles")')&&
+ publicNameEdge.includes('client.from(table)')&&
+ publicNameEdge.includes('readIdentity("public_profiles", "vatra_id,display_name", "vatra_id:member_id,display_name")')&&
+ publicNameEdge.includes('readIdentity("verified_accounts", "vatra_id", "vatra_id:member_id")')&&
  publicNameEdge.includes('const TTL_SECONDS = 120')&&
  publicNameEdge.includes('if (!cache) return reply([], "disabled", 503)')&&
  !publicNameEdge.includes('SERVICE_ROLE_KEY'),
@@ -2939,7 +2943,7 @@ assert.ok(
  feedStoryOptimization.includes("function ensureSubscriptions()")&&
  feedStoryOptimization.includes("if(subscriptionsInflight)return subscriptionsInflight;")&&
  feedStoryOptimization.includes("await feedDeadline(ensureSubscriptions());")&&
- feedStoryOptimization.includes('.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility")')&&
+ feedStoryOptimization.includes('.select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))')&&
  !feedStoryOptimization.includes('query=query.in("author_vatra_id",storyAuthors)')&&
  feedStoryOptimization.includes('if(!storyLive(story)||(id!==vatraId&&!friends.has(id)&&story.visibility!=="public"))continue;')&&
  feedStoryOptimization.includes('if(seen.has(id))continue;items.push(story);seen.add(id);')&&
@@ -2961,9 +2965,9 @@ assert.ok(individualSessionSQL.includes("s.id=target_session and s.user_id=calle
  individualSessionSQL.includes("revoke all on function public.vatra_revoke_session(uuid) from public,anon,authenticated")&&
  individualSessionSQL.includes("security invoker set search_path=''")&&
  settingsRuntime.includes('else if(typeof entry.session_id==="string"')&&
- settingsRuntime.includes('client.rpc("revoke_session",{target_session:entry.session_id})')&&
+ settingsRuntime.includes('client.rpc("revoke_browser-sessions",{target_session:entry.session_id})')&&!settingsRuntime.includes('client.rpc("revoke_session"')&&
  settingsRuntime.includes('result.data!==true')&&settingsRuntime.includes('client.rpc("my_sessions")'),
- "Individual session revocation must be owner-scoped, protect the current session and tolerate an older API");
+ "Session revocation must protect the current session and use the grouped canonical RPC");
 const settingsStyle=await read("assets/css/settings.css");
 assert.ok(settingsRuntime.includes('["home",t("Головна","Home")]')&&
  settingsRuntime.includes('logo_symbol.svg')&&settingsRuntime.includes('vatra-id-brand-label-001')&&

@@ -124,7 +124,7 @@ Candidate routine review: `private."stamp_profile-presence"()`.
 | public.profile_reports | album_photo_id | album_photo-id | 3 | yes |
 | public.profile_reports | target_vatra_id | target_member-id | 8 | yes |
 
-Candidate routine review: `admin_private.can_read_report_photo(text,text)`, `admin_private.read_data(text,text,text,integer)`.
+Candidate routine review: `admin_private."can_read-report-photo"(text,text)`, `admin_private.read_data(text,text,text,integer)`.
 
 ## stories
 

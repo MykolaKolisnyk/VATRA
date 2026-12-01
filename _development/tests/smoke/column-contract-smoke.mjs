@@ -16,3 +16,11 @@ for(const error of [{code:"42501",message:"permission denied"},{code:"23505",mes
 n=0;await assert.rejects(run(client,"profile_presence",()=>{n++;throw Error("network failure");}),/network failure/);assert.equal(n,1);
 const controller=new AbortController();controller.abort();n=0;await run(client,"profile_presence",()=>{n++;return unknown("last_seen_at");},{signal:controller.signal});assert.equal(n,1);
 console.log("VATRA column contract: legacy/canonical fields, payloads, client isolation, rollback and no ambiguous write retries passed.");
+
+const stages={},trail=[];
+const both=await run(stages,"profile_presence",f=>{trail.push([f.column("last_seen_at"),f.column("vatra_id")]);if(f.column("last_seen_at")==="last_seen_at")return unknown("last_seen_at");if(f.column("vatra_id")==="vatra_id")return unknown("vatra_id","PGRST204");assert.equal(f.select("vatra_id,last_seen_at"),"vatra_id:member_id,last_seen_at:last_seen-at");return ok;});
+assert.equal(both,ok);assert.deepEqual(trail,[["last_seen_at","vatra_id"],["last_seen-at","vatra_id"],["last_seen-at","member_id"]]);
+await run(stages,"profile_presence",f=>{assert.equal(f.column("vatra_id"),"member_id");return ok;});
+const partial={};await run(partial,"profile_presence",f=>f.column("last_seen_at")==="last_seen_at"?unknown("last_seen_at"):ok);await run(partial,"profile_presence",f=>{assert.equal(f.column("vatra_id"),"vatra_id");assert.equal(f.column("last_seen_at"),"last_seen-at");return ok;});
+await run(stages,"accounts",f=>f.column("vatra_id")==="vatra_id"?unknown("vatra_id"):ok);await run(stages,"accounts",f=>{assert.equal(f.select("vatra_id"),"vatra_id:member_id");return ok;});
+console.log("Independent presence migration stages and identity columns passed.");

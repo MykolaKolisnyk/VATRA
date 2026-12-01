@@ -4,10 +4,12 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 
 const source=await readFile("assets/js/public-name-cache.js","utf8");
+const columnContract=await readFile("assets/js/column-contract.js","utf8");
 let now=Date.parse("2026-11-14T09:00:00Z");
 class TestDate extends Date {static now(){return now;}}
 function build(edgeEnabled=false){
  const window={VATRA_NAME_CACHE_EDGE_ENABLED:edgeEnabled};
+ runInNewContext(columnContract,{window});
  runInNewContext(source,{window,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error});
  return window.VATRA_PUBLIC_NAMES;
 }
@@ -161,7 +163,7 @@ function userClient(author){
  const edge=readFileSync("_development/supabase/functions/public-profile-names/index.ts","utf8");
  const verified=readFileSync("assets/js/verified.js","utf8");
  assert.ok(edge.includes('const PREFIX = "vatra:public:profile-name:"')&&
-  edge.includes('client.from("verified_accounts")')&&
+  edge.includes('readIdentity("verified_accounts", "vatra_id", "vatra_id:member_id")')&&
   edge.includes('typeof row.verified === "boolean"'));
  assert.ok(!edge.includes("service_role")&&!edge.includes("SUPABASE_SECRET_KEYS"));
  assert.ok(verified.includes("window.VATRA_PUBLIC_NAMES.get(client,batch)")&&
@@ -174,7 +176,8 @@ console.log("VATRA public-name cache: overlapping singleflight, viewer isolation
  const storage={getItem:key=>entries.get(key)||null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};
  const reload=()=>{
   const window={VATRA_NAME_CACHE_EDGE_ENABLED:false};
-  runInNewContext(source,{window,sessionStorage:storage,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error,JSON});
+  runInNewContext(columnContract,{window});
+ runInNewContext(source,{window,sessionStorage:storage,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error,JSON});
   return window.VATRA_PUBLIC_NAMES;
  };
  const viewerA="11111111-1111-4111-8111-111111111111",viewerB="22222222-2222-4222-8222-222222222222";
@@ -209,6 +212,7 @@ console.log("VATRA public names: verified viewer tab reuse, original expiry, acc
  let writes=0,reads=0;
  const storage={getItem:k=>entries.get(k)||null,setItem(k,v){if(k===key)writes++;entries.set(k,v);},removeItem:k=>entries.delete(k)};
  const window={VATRA_NAME_CACHE_EDGE_ENABLED:false};
+ runInNewContext(columnContract,{window});
  runInNewContext(source,{window,sessionStorage:storage,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error,JSON});
  const api=window.VATRA_PUBLIC_NAMES;
  const client={from:()=>({select:()=>({in:async(_key,ids)=>{
@@ -239,6 +243,7 @@ console.log("VATRA names: one tab cache write per batch group and mutation-safe 
  const code=await readFile("assets/js/verified.js","utf8");
  const begin=code.indexOf(" const states="),end=code.indexOf(" let active=",begin);
  const scope={window:{},queueMicrotask,Date,Map,Set,WeakMap,Promise};
+ runInNewContext(columnContract,scope);
  runInNewContext(code.slice(begin,end)+"\nglobalThis.lookup=lookup;",scope);
  let auth,reads=0;const complete=[];
  const c={auth:{onAuthStateChange(fn){auth=fn;}},from:()=>({select:()=>({in:(_,ids)=>{

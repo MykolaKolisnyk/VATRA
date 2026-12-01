@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const guard=await readFile("assets/js/account-guard.js","utf8");
+const guard=(await readFile("assets/js/column-contract.js","utf8"))+"\n"+(await readFile("assets/js/account-guard.js","utf8"));
 function harness(allowed,blocked=false){
  const menu=[],styles=[],imports=[],calls=[],open=[],events=[],placements=[];
  function element(tag){return {tag,children:[],dataset:{},disabled:false,open:false,

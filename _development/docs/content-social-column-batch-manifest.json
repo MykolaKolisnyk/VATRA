@@ -17,7 +17,7 @@
       "from": "owner_vatra_id",
       "to": "owner_member-id",
       "attnum": 2,
-      "dependencies": 8,
+      "dependencies": 7,
       "realtime": false
     },
     {
@@ -275,7 +275,7 @@
   ],
   "routines": [
     {
-      "signature": "admin_private.can_read_report_photo(text,text)",
+      "signature": "admin_private.\"can_read-report-photo\"(text,text)",
       "expectedSourceHash": "9a0fb2aa9b0b448068f040784f1fed19",
       "reviewedLineEdits": 4
     },

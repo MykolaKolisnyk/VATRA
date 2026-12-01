@@ -136,7 +136,7 @@ assert.ok(
  media.includes("mediaFooterDelete.onclick=()=>settings.removePost(post)")&&
  script.includes('document.addEventListener("vatra:delete-whole-photo-post"')&&
  script.includes('if(isMine)void deleteWholePhotoPost(event.detail?.post_id)')&&
- script.includes('client.from("feed_posts").delete().eq("id",id).eq("author_vatra_id",ownId)')&&
+ script.includes('client.from("feed_posts").delete().eq("id",id).eq(fields.column("author_vatra_id"),ownId)')&&
  profile.includes("window.VATRA_OPEN_PROFILE_AVATAR=path=>")&&
  media.includes("openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory"),
  "Source-aware photographs, direct uploads, per-photo interactions and incremental loading must remain intact"
@@ -197,10 +197,10 @@ assert.ok(
  media.includes('function mediaDescription({kind,limit,translate=tr,onSave,onError})')&&
  media.includes('if(post&&kind==="image"&&attachmentCount===1)')&&
  media.includes('description.paint(post.body,mine)')&&
- media.includes('client.from("feed_posts").update({body}).eq("id",post.id).eq("author_vatra_id",ownerId)')&&
+ media.includes('client.from("feed_posts").update({body}).eq("id",post.id).eq(fields.column("author_vatra_id"),ownerId)')&&
  script.includes('VATRA_POST_MEDIA.mediaDescription({kind:"album-photo"')&&
  script.includes('photoCaptionEditor.paint(state.currentPhoto?.caption,isMine)')&&
- script.includes('client.from("album_photos").update({caption}).eq("id",row.id).eq("owner_vatra_id",ownId)')&&
+ script.includes('client.from("album_photos").update({caption}).eq("id",row.id).eq(fields.column("owner_vatra_id"),ownId)')&&
  script.includes('photoCaptionEditor.reset()')&&
  !profile.includes('VATRA_POST_MEDIA.mediaDescription({kind:"avatar-photo"')&&
  !profile.includes("loadAvatarDescription")&&
@@ -268,7 +268,9 @@ assert.ok(script.includes("if(!await window.VATRA_POST_MEDIA.removeGallery(")&&s
  const post={id:"p",author_vatra_id:2,media_kind:"image",media_path:"2/posts/photo.jpg"};
  const client={from(){requests++;const chain={};for(const k of ["select","eq","or","is","order"])chain[k]=()=>chain;
   chain.range=async()=>({data:[post],error:null});return chain}};
- runInNewContext(gallery,{window:mockWindow,MutationObserver:Observer,CustomEvent:class{constructor(type){this.type=type}}});
+ const galleryEnv={window:mockWindow,MutationObserver:Observer,CustomEvent:class{constructor(type){this.type=type}}};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),galleryEnv);
+ runInNewContext(gallery,galleryEnv);
  mockWindow.VATRA_PROFILE_GALLERY.mount({client,targetId:2,ownId:1,userId:"u",q:id=>elements[id],node:el,t:(uk,en)=>en,home:"https://example.test/"});
  const settle=()=>new Promise(resolve=>setImmediate(resolve));
  await settle();
@@ -402,7 +404,7 @@ console.log("VATRA album viewer: outside click, Escape, close and timed query ca
 {
  const start=gallery.indexOf("async function archivePhotoPost("),end=gallery.indexOf("function mount(",start);
  assert.ok(start>=0&&end>start);
- const env={};runInNewContext(gallery.slice(start,end)+"\nglobalThis.archive=archivePhotoPost;",env);
+ const env={window:{}};runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);runInNewContext(gallery.slice(start,end)+"\nglobalThis.archive=archivePhotoPost;",env);
  const calls=[];const id="00000000-0000-4000-8000-000000000001";
  const query={update(value){calls.push(["update",value]);return this;},eq(...args){calls.push(["eq",...args]);return this;},is(...args){calls.push(["is",...args]);return this;},select(...args){calls.push(["select",...args]);return this;},async maybeSingle(){return {data:{id},error:null};}};
  const client={from(table){calls.push(["from",table]);return query;}};

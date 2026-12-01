@@ -61,9 +61,8 @@ async function renderDevices(panel){
   if(refresh.disabled)return;refresh.disabled=true;refresh.setAttribute("aria-busy","true");list.setAttribute("aria-busy","true");
   try{
    await window.VATRA_REGISTER_BROWSER_SESSION?.(client,ownId);
-   let {data,error}=await client.rpc("my_sessions-v3");
-   if(error?.code==="PGRST202"||error?.code==="42883")({data,error}=await client.rpc("my_sessions-v2"));
-   if(error?.code==="PGRST202"||error?.code==="42883")({data,error}=await client.rpc("my_sessions"));
+   const {data,error}=await client.rpc("my_sessions");
+   if(!error&&(!Array.isArray(data)||data.some(entry=>!Number.isInteger(entry.session_count))))throw Error("Invalid grouped session response");
    if(error)throw error;if(!c.isConnected)return;
    list.replaceChildren();
    const date=value=>{const d=new Date(value);return value&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat(locale==="en"?"en-GB":"uk-UA",{dateStyle:"medium",timeStyle:"short"}).format(d):"—";};
@@ -83,7 +82,7 @@ async function renderDevices(panel){
       try{
        if(!await confirmRemove(t("Завершити цей сеанс?","Sign out this session?"),t("На цьому пристрої потрібно буде увійти повторно.","You will need to sign in again on this device."),t("Завершити сеанс","Sign out session")))return;
        if(!c.isConnected)return;
-       const result=Number.isInteger(entry.session_count)?await client.rpc("revoke_browser-sessions",{target_session:entry.session_id}):await client.rpc("revoke_session",{target_session:entry.session_id});
+       const result=await client.rpc("revoke_browser-sessions",{target_session:entry.session_id});
        if(result.error||result.data!==true)throw result.error||Error("Session was not revoked");
        if(c.isConnected){await load();message(t("Сеанс завершено. Доступ остаточно припиниться після спливу чинного токена.","Session revoked. Access ends when the existing token expires."));}
       }catch(_){if(c.isConnected)message(t("Не вдалося завершити сеанс.","Could not revoke session."),true);}
@@ -194,7 +193,7 @@ async function account(){
   info.append(display,number);identity.append(avatar,info);
   if(home){const edit=btn("","vatra-id-identity-open-001",()=>go("personal"));edit.append(idIcon("next"));edit.setAttribute("aria-label",t("Мої дані","My data"));identity.append(edit);}
   c.append(identity);
- void client.from("profile_media").select("avatar_path").eq("vatra_id",ownId).maybeSingle().then(({data,error})=>{if(!error&&data?.avatar_path&&data.avatar_path.startsWith(ownId+"/avatar/")&&avatar.isConnected){const url=client.storage.from("avatars").getPublicUrl(data.avatar_path).data?.publicUrl;if(url){avatar.style.backgroundImage="url("+JSON.stringify(url)+")";avatar.classList.add("has-photo");}}}).catch(()=>{});
+ void window.VATRA_COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select("avatar_path").eq(fields.column("vatra_id"),ownId).maybeSingle()).then(({data,error})=>{if(!error&&data?.avatar_path&&data.avatar_path.startsWith(ownId+"/avatar/")&&avatar.isConnected){const url=client.storage.from("avatars").getPublicUrl(data.avatar_path).data?.publicUrl;if(url){avatar.style.backgroundImage="url("+JSON.stringify(url)+")";avatar.classList.add("has-photo");}}}).catch(()=>{});
 
   return {c,display};
  };
@@ -292,7 +291,7 @@ async function account(){
    const a=first.value.trim(),b=last.value.trim(),name=a+" "+b;
    if(!a||!b||name.length>80||!/^\d{4}-\d{2}-\d{2}$/.test(birth.value)||birth.value<birth.min||birth.value>birth.max){message(t("Перевірте ім’я, прізвище та дату народження. VATRA доступна від 13 років.","Check your name and date of birth. VATRA is available from age 13."),true);return;}
    const value=new Date(birth.value+"T00:00:00Z");if(!Number.isFinite(value.getTime())||value.toISOString().slice(0,10)!==birth.value){message(t("Вкажіть правильну дату народження.","Enter a valid date of birth."),true);return;}
-   const {data,error}=await client.from("public_profiles").update({display_name:name}).eq("vatra_id",ownId).select("display_name").maybeSingle();if(error||data?.display_name!==name)throw error||Error("name not saved");display.textContent=name;
+   const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").update({display_name:name}).eq(fields.column("vatra_id"),ownId).select("display_name").maybeSingle());if(error||data?.display_name!==name)throw error||Error("name not saved");display.textContent=name;
    const auth=await client.auth.updateUser({data:{first_name:a,last_name:b,full_name:name,gender:gender.value||null,birthdate:birth.value}});if(auth.error){message(t("Ім’я у профілі змінено, але не вдалося синхронізувати акаунт. Повторіть збереження.","Profile name changed, but account sync failed. Save again."),true);return;}
    user=auth.data.user||user;window.VATRA_AVATAR?.setHeader({client,email:user.email,name:a.slice(0,28),fullName:name,initials:(a[0]+b[0]).toLocaleUpperCase(),id:ownId});message(t("Зміни збережено.","Changes saved."));
   });
@@ -363,12 +362,12 @@ async function preferences(){
    row(profile,t("Тип профілю","Profile visibility"),t("Кому доступна інформація вашої сторінки.","Who can access information on your profile."),visibility,"visibility");
    row(activity,t("Хто бачить, що я онлайн","Who can see when I am online"),t("Видимість статусу онлайн та останньої активності. Налаштування закритого профілю також діють.","Visibility of online status and last activity. Closed-profile restrictions also apply."),presence,"presence");
    panel.append(profile,activity);
-   const result=await client.from("profile_preferences").select("profile_visibility,presence_visibility").eq("vatra_id",ownId).maybeSingle();if(ticket!==renderTicket)return;
+   const result=await window.VATRA_COLUMN_CONTRACT.run(client,"profile_preferences",fields=>client.from("profile_preferences").select("profile_visibility,presence_visibility").eq(fields.column("vatra_id"),ownId).maybeSingle());if(ticket!==renderTicket)return;
    if(result.error){message(t("Не вдалося завантажити приватність.","Could not load privacy settings."),true);return;}
    const saved={profile_visibility:result.data?.profile_visibility||"public",presence_visibility:result.data?.presence_visibility||"public"};
    visibility.value=saved.profile_visibility;presence.value=saved.presence_visibility;visibility.disabled=presence.disabled=false;
    for(const [key,control] of [["profile_visibility",visibility],["presence_visibility",presence]])control.addEventListener("change",async()=>{const desired=control.value;visibility.disabled=presence.disabled=true;message("");
-    try{const result=await client.from("profile_preferences").upsert({vatra_id:ownId,[key]:desired,updated_at:new Date().toISOString()},{onConflict:"vatra_id"}).select(key).maybeSingle();if(result.error||result.data?.[key]!==desired)throw Error("Preference not saved");saved[key]=desired;if(ticket===renderTicket)message(t("Зміни збережено.","Changes saved."));}
+    try{const result=await window.VATRA_COLUMN_CONTRACT.run(client,"profile_preferences",fields=>client.from("profile_preferences").upsert(fields.payload({vatra_id:ownId,[key]:desired,updated_at:new Date().toISOString()}),{onConflict:fields.column("vatra_id")}).select(key).maybeSingle());if(result.error||result.data?.[key]!==desired)throw Error("Preference not saved");saved[key]=desired;if(ticket===renderTicket)message(t("Зміни збережено.","Changes saved."));}
     catch(_){control.value=saved[key];if(ticket===renderTicket)message(t("Не вдалося зберегти зміни.","Could not save changes."),true);}finally{visibility.disabled=presence.disabled=false;}
    });return;
   }
@@ -429,7 +428,7 @@ async function preferences(){
     const excluded=new Set((blocked.data||[]).map(x=>String(x.blocked_vatra_id)));
     const targets=clean.filter(id=>!excluded.has(id));
     const batches=[];for(let i=0;i<targets.length;i+=100)batches.push(targets.slice(i,i+100));
-    const pages=await Promise.all(batches.map(batch=>client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",batch)));
+    const pages=await Promise.all(batches.map(batch=>window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),batch))));
     if(pages.some(page=>page.error))throw Error("Profile lookup failed");
     if(!active(n))return;
     const profiles=new Map(pages.flatMap(page=>page.data||[]).map(row=>[String(row.vatra_id),row]));
