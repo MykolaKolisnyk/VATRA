@@ -784,3 +784,80 @@ console.log("VATRA media: dynamic network policy, stale callback guard and liste
  assert.ok(runtime.includes("renderTicket++;revision++;watching=false;clearTimeout(searchTimer);stop();clearPreviews();"));
 }
 console.log("VATRA clips: BFCache restoration, user pause, replacement, and terminal cleanup passed.");
+
+
+{
+ const code=await readFile("assets/js/photo-albums.js","utf8");
+ const begin=code.indexOf("  function createThumbnailQueue("),end=code.indexOf("  const thumbnailQueue=",begin);
+ assert.ok(begin>=0&&end>begin);
+ const observers=[],mutations=[],listeners=new Map(),connectionListeners=new Set(),calls=[];
+ const document={hidden:false,documentElement:{},addEventListener(k,fn){listeners.set(k,fn);},removeEventListener(k,fn){if(listeners.get(k)===fn)listeners.delete(k);}};
+ const connection={effectiveType:"4g",saveData:false,addEventListener(k,fn){connectionListeners.add(fn);},removeEventListener(k,fn){connectionListeners.delete(fn);}};
+ class IO{
+  constructor(cb,options){this.cb=cb;this.options=options;this.targets=new Set();observers.push(this);}
+  observe(target){this.targets.add(target);}
+  unobserve(target){this.targets.delete(target);}
+  disconnect(){this.closed=true;this.targets.clear();}
+ }
+ class MO{
+  constructor(cb){this.cb=cb;mutations.push(this);}
+  observe(){}
+  disconnect(){this.closed=true;}
+ }
+ let generation=1;
+ const create=new Function("IntersectionObserver","MutationObserver","document","navigator","queueMicrotask","AbortController",code.slice(begin,end)+"return createThumbnailQueue;")(IO,MO,document,{connection},queueMicrotask,AbortController);
+ const queue=create((image,path,epoch,signal)=>new Promise(resolve=>{
+  const job={image,path,epoch,signal,finish:resolve};calls.push(job);
+  signal.addEventListener("abort",resolve,{once:true});
+ }), (image,path,epoch)=>image.dataset.path===path&&epoch===generation);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const make=id=>({isConnected:true,parentElement:{id},dataset:{path:id}});
+ const images=Array.from({length:9},(_,i)=>make("photo-"+i));
+ for(const image of images)queue.watch(image,image.dataset.path,generation);
+ await tick();assert.equal(observers.length,1);assert.equal(observers[0].targets.size,9);
+ assert.equal(observers[0].options.rootMargin,"220px 0px");assert.equal(calls.length,0);
+ observers[0].cb(images.map(image=>({target:image.parentElement,isIntersecting:true})));
+ await tick();assert.equal(calls.length,4,"Four active thumbnail requests at most");
+ images[4].isConnected=false;mutations[0].cb([{removedNodes:[images[4]]}]);
+ observers[0].cb([{target:images[5].parentElement,isIntersecting:false}]);
+ await tick();calls[0].finish();await tick();
+ assert.equal(calls.length,5);assert.equal(calls[4].image,images[6]);
+ connection.saveData=true;for(const fn of connectionListeners)fn();
+ await tick();assert.ok(observers[0].closed);assert.equal(observers[1].options.rootMargin,"0px");
+ observers[0].cb([{target:images[8].parentElement,isIntersecting:true}]);
+ observers[1].cb([{target:images[8].parentElement,isIntersecting:true}]);
+ await tick();assert.equal(calls.length,5);
+ calls[1].finish();calls[2].finish();await tick();assert.equal(calls.length,5);
+ calls[3].finish();await tick();assert.equal(calls.length,6);assert.equal(calls[5].image,images[8]);
+ document.hidden=true;listeners.get("visibilitychange")();
+ observers[1].cb([{target:images[7].parentElement,isIntersecting:true}]);
+ calls[4].finish();await tick();assert.equal(calls.length,6,"Hidden tab must not start thumbnails");
+ document.hidden=false;listeners.get("visibilitychange")();await tick();assert.equal(calls.length,7);
+ assert.equal(calls[6].image,images[7]);
+ generation++;queue.cancel();await tick();assert.ok(calls[5].signal.aborted&&calls[6].signal.aborted);
+ assert.equal(connectionListeners.size,0);assert.equal(listeners.size,0);assert.ok(mutations[0].closed);
+ const fresh=make("new-user");queue.watch(fresh,fresh.dataset.path,generation);
+ await tick();observers.at(-1).cb([{target:fresh.parentElement,isIntersecting:true}]);
+ await tick();assert.equal(calls.length,8);assert.equal(calls[7].epoch,generation);
+ calls[7].finish();await tick();assert.equal(listeners.size,0);
+}
+console.log("VATRA album thumbnails: shared observer, four/two concurrency, detached and offscreen pruning, network policy, hidden tab and account cancellation passed.");
+{
+ const code=await readFile("assets/js/photo-albums.js","utf8");
+ const start=code.indexOf("  const signed=new Map(),pendingSignatures=new Map();"),end=code.indexOf("  function discardSignature(",start);
+ let listener,finish,batches=0;
+ const viewer="synthetic-viewer",host="https://cxrcycxrlkufozomsxcs.supabase.co";
+ const client={auth:{onAuthStateChange(fn){listener=fn;}},storage:{from:()=>({createSignedUrls(paths){
+  batches++;
+  return new Promise(resolve=>{finish=()=>resolve({data:paths.map(path=>({path,signedUrl:host+"/storage/v1/object/sign/album-photos/"+path})),error:null});});
+ }})}};
+ const api=new Function("client","BUCKET","userId","location","queueMicrotask","setTimeout","clearTimeout",code.slice(start,end)+"return {signedUrl};")(client,"album-photos",viewer,{origin:host},queueMicrotask,setTimeout,clearTimeout);
+ const pending=Promise.allSettled(Array.from({length:70},(_,i)=>api.signedUrl("7/albums/photo-"+i+".webp")));
+ await Promise.resolve();assert.equal(batches,1);
+ listener("SIGNED_OUT",null);finish();
+ const results=await pending;assert.ok(results.every(result=>result.status==="rejected"));
+ assert.equal(batches,1,"Do not send remaining old-session signing batches");
+ const next=api.signedUrl("8/albums/fresh.webp");
+ await Promise.resolve();assert.equal(batches,2);finish();assert.ok(await next);
+}
+console.log("VATRA album signing: queued old-session requests are rejected before network dispatch.");

@@ -185,12 +185,12 @@
   section.addEventListener("vatra:photo-tiles-rendered",()=>updateSelection());
   const signed=new Map(),pendingSignatures=new Map();
   let signatureGeneration=0,signatureViewer=String(userId||""),signatureQueue=new Map(),signatureScheduled=false;
-  let cancelDeleteConfirmation=()=>{},closeStalePhotoViewer=()=>{};
+  let cancelDeleteConfirmation=()=>{},closeStalePhotoViewer=()=>{},cancelThumbnailLoads=()=>{};
   client.auth?.onAuthStateChange?.((event,session)=>{
    const viewer=String(session?.user?.id||"");
    if((event==="INITIAL_SESSION"||event==="SIGNED_IN"||event==="TOKEN_REFRESHED")&&viewer===signatureViewer)return;
    signatureViewer=viewer;signatureGeneration++;signed.clear();pendingSignatures.clear();
-   cancelDeleteConfirmation();closeStalePhotoViewer();
+   cancelDeleteConfirmation();closeStalePhotoViewer();cancelThumbnailLoads();
    for(const entry of signatureQueue.values())entry.reject(Error("Session changed"));
    signatureQueue.clear();
   });
@@ -212,7 +212,11 @@
    const entries=[...signatureQueue.entries()];signatureQueue.clear();
    const bucket=client.storage.from(BUCKET);
    for(let i=0;i<entries.length;i+=32){
-    const batch=entries.slice(i,i+32);
+    const batch=entries.slice(i,i+32).filter(([,entry])=>{
+     if(entry.generation===signatureGeneration)return true;
+     entry.reject(Error("Session changed"));return false;
+    });
+    if(!batch.length)continue;
     try{
      if(typeof bucket.createSignedUrls==="function"){
       const {data,error}=await signatureDeadline(bucket.createSignedUrls(batch.map(([path])=>path),120));
@@ -223,7 +227,7 @@
       }
      }else{
       for(const [path,entry] of batch){
-       try{const {data,error}=await signatureDeadline(bucket.createSignedUrl(path,120));if(error)throw error;entry.resolve(storeSignature(path,data?.signedUrl,entry.generation));}catch(error){entry.reject(error);}
+       try{if(entry.generation!==signatureGeneration)throw Error("Session changed");const {data,error}=await signatureDeadline(bucket.createSignedUrl(path,120));if(error)throw error;entry.resolve(storeSignature(path,data?.signedUrl,entry.generation));}catch(error){entry.reject(error);}
       }
      }
     }catch(error){for(const [,entry] of batch)entry.reject(error);}
@@ -279,32 +283,123 @@
    }
    return false;
   }
-  async function revealImage(image){
-   const path=image.dataset.path;
-   if(!path||!image.isConnected)return;
-   const active=()=>image.isConnected&&image.dataset.path===path;
+  async function revealImage(image,path,generation,signal){
+   const active=()=>image.isConnected&&image.dataset.path===path&&generation===signatureGeneration&&!signal.aborted;
+   if(!active())return;
    try{
-    if(await loadAlbumImage(image,path,active))image.classList.remove("is-unavailable");
+    if(await loadAlbumImage(image,path,active,signal))image.classList.remove("is-unavailable");
    }catch(_){if(active())image.classList.add("is-unavailable");}
   }
-  const imageObserver=typeof IntersectionObserver==="function"?
-   new IntersectionObserver(entries=>{
-    for(const entry of entries){
-     if(!entry.isIntersecting)continue;
-     imageObserver.unobserve(entry.target);
-     const image=entry.target.querySelector("img[data-path]");
-     if(image)void revealImage(image);
+  function createThumbnailQueue(load,current){
+   const pending=new Map(),active=new Set();
+   let observer=null,mounts=null,margin=null,connection=null,scheduled=false,listening=false;
+   const constrained=()=>connection?.saveData===true||["slow-2g","2g","3g"].includes(connection?.effectiveType);
+   const valid=entry=>entry.image.isConnected&&entry.image.parentElement===entry.tile&&current(entry.image,entry.path,entry.generation);
+   function schedule(){
+    if(scheduled)return;
+    scheduled=true;queueMicrotask(drain);
+   }
+   function remove(entry){
+    if(pending.get(entry.tile)!==entry)return;
+    observer?.unobserve(entry.tile);pending.delete(entry.tile);
+   }
+   function stopObserver(){
+    observer?.disconnect();observer=null;margin=null;
+   }
+   function release(){
+    if(!pending.size)stopObserver();
+    if(pending.size||active.size||!listening)return;
+    mounts?.disconnect();mounts=null;
+    connection?.removeEventListener?.("change",schedule);connection=null;
+    document.removeEventListener("visibilitychange",schedule);listening=false;
+   }
+   function listen(){
+    if(listening)return;
+    listening=true;
+    connection=typeof navigator==="undefined"?null:navigator.connection||null;
+    connection?.addEventListener?.("change",schedule);
+    document.addEventListener("visibilitychange",schedule);
+    if(typeof MutationObserver==="function"){
+     mounts=new MutationObserver(records=>{
+      if(records.some(record=>record.removedNodes.length))schedule();
+     });
+     mounts.observe(document.documentElement,{childList:true,subtree:true});
     }
-   },{rootMargin:"220px 0px"}):null;
+   }
+   function observePending(){
+    if(typeof IntersectionObserver!=="function"){
+     for(const entry of pending.values())entry.ready=true;
+     return;
+    }
+    const nextMargin=constrained()?"0px":"220px 0px";
+    if(observer&&margin!==nextMargin){
+     stopObserver();
+     for(const entry of pending.values()){entry.observed=false;entry.ready=false;}
+    }
+    if(!pending.size)return;
+    if(!observer){
+     const instance=new IntersectionObserver(records=>{
+      if(observer!==instance)return;
+      for(const record of records){
+       const entry=pending.get(record.target);
+       if(entry)entry.ready=record.isIntersecting;
+      }
+      schedule();
+     },{rootMargin:nextMargin});
+     observer=instance;margin=nextMargin;
+    }
+    for(const entry of pending.values()){
+     if(entry.observed)continue;
+     entry.observed=true;observer.observe(entry.tile);
+    }
+   }
+   function drain(){
+    scheduled=false;
+    for(const entry of pending.values())if(!valid(entry))remove(entry);
+    for(const entry of active)if(!valid(entry))entry.controller.abort();
+    observePending();
+    if(!document.hidden){
+     const limit=constrained()?2:4;
+     for(const entry of pending.values()){
+      if(active.size>=limit)break;
+      if(!entry.ready)continue;
+      remove(entry);
+      const controller=new AbortController();entry.controller=controller;active.add(entry);
+      void Promise.resolve().then(()=>{
+       if(valid(entry)&&!controller.signal.aborted)return load(entry.image,entry.path,entry.generation,controller.signal);
+      }).catch(()=>{}).finally(()=>{active.delete(entry);schedule();});
+     }
+    }
+    release();
+   }
+   function watch(image,path,generation){
+    const tile=image.parentElement;
+    if(!tile||!image.isConnected||!current(image,path,generation))return;
+    const old=pending.get(tile);
+    if(old&&old.image===image&&old.path===path&&old.generation===generation)return;
+    if(old)remove(old);
+    for(const entry of active)if(entry.tile===tile){
+     if(entry.image===image&&entry.path===path&&entry.generation===generation&&!entry.controller.signal.aborted)return;
+     entry.controller.abort();
+    }
+    pending.set(tile,{image,tile,path,generation,ready:false,observed:false,controller:null});
+    listen();schedule();
+   }
+   function cancel(){
+    pending.clear();stopObserver();
+    for(const entry of active)entry.controller.abort();
+    release();
+   }
+   return {watch,cancel};
+  }
+  const thumbnailQueue=createThumbnailQueue(revealImage,(image,path,generation)=>image.dataset.path===path&&generation===signatureGeneration);
+  cancelThumbnailLoads=thumbnailQueue.cancel;
   function paintImage(image,path){
    image.alt="";image.loading="eager";image.decoding="async";
    if(!path)return;
    image.dataset.path=path;
-   queueMicrotask(()=>{
-    if(!image.isConnected)return;
-    if(imageObserver&&image.parentElement)imageObserver.observe(image.parentElement);
-    else void revealImage(image);
-   });
+   const generation=signatureGeneration;
+   queueMicrotask(()=>thumbnailQueue.watch(image,path,generation));
   }
   function loading(el){
    const skeleton=make("div","vatra-section-skeleton-001 ui-vatra-album-skeleton-001");skeleton.dataset.layout="tiles";skeleton.setAttribute("aria-hidden","true");for(let i=0;i<6;i++){const item=make("span","vatra-section-skeleton-item-001");item.append(make("span","vatra-skeleton-block vatra-section-skeleton-visual-001"));skeleton.append(item);}el.replaceChildren(skeleton);
