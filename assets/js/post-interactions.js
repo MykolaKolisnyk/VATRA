@@ -678,7 +678,7 @@ function appendAudience(container,level,isGroup=false){
    if(!userId)return;
    const [totalResponse,voteResponse]=await Promise.all([
     client.from("post_poll-counts").select("counts,total_voters").eq("post_id",post.id).maybeSingle(),
-    client.from("post_poll_votes").select("choices").eq("post_id",post.id)
+    client.from("post_poll-votes").select("choices").eq("post_id",post.id)
      .eq("voter_id",userId).maybeSingle()
    ]);
    if(totalResponse.error||voteResponse.error)throw totalResponse.error||voteResponse.error;
@@ -693,9 +693,9 @@ function appendAudience(container,level,isGroup=false){
    busy=true;refresh();message("");
    try{
     const operation=hasVote()?
-     client.from("post_poll_votes").update({choices:selected})
+     client.from("post_poll-votes").update({choices:selected})
       .eq("post_id",post.id).eq("voter_id",userId):
-     client.from("post_poll_votes").insert({post_id:post.id,voter_id:userId,choices:selected});
+     client.from("post_poll-votes").insert({post_id:post.id,voter_id:userId,choices:selected});
     const response=await operation.select("post_id").maybeSingle();
     if(response.error||!response.data)throw response.error||Error("Vote unavailable");
     showResults=true;votersCache.clear();
@@ -710,7 +710,7 @@ function appendAudience(container,level,isGroup=false){
    if(busy||!hasVote()||!data.allow_revote||closed())return;
    busy=true;refresh();message("");
    try{
-    const r=await client.from("post_poll_votes").delete()
+    const r=await client.from("post_poll-votes").delete()
      .eq("post_id",post.id).eq("voter_id",userId).select("post_id").maybeSingle();
     if(r.error||!r.data)throw r.error||Error("Vote unavailable");
     ownVote=null;selected=[];showResults=false;votersCache.clear();await hydrate();
