@@ -677,7 +677,7 @@ function appendAudience(container,level,isGroup=false){
   const hydrate=async()=>{
    if(!userId)return;
    const [totalResponse,voteResponse]=await Promise.all([
-    client.from("post_poll_counts").select("counts,total_voters").eq("post_id",post.id).maybeSingle(),
+    client.from("post_poll-counts").select("counts,total_voters").eq("post_id",post.id).maybeSingle(),
     client.from("post_poll_votes").select("choices").eq("post_id",post.id)
      .eq("voter_id",userId).maybeSingle()
    ]);
