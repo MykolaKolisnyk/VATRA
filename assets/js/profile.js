@@ -2226,13 +2226,13 @@ function setupProfileBlocks(client,ownId,targetId,isMine,blockAccess){
   button.disabled=true;if(direct){direct.disabled=true;direct.setAttribute("aria-busy","true");}
   const status=q("#profile-action-status");
   try{
-   const operation=blocked?
+   const operation=window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>blocked?
     client.from("member_blocks").delete()
-     .eq("blocker_vatra_id",ownId).eq("blocked_vatra_id",targetId)
-     .select("blocked_vatra_id").maybeSingle():
-    client.from("member_blocks").insert({
+     .eq(fields.column("blocker_vatra_id"),ownId).eq(fields.column("blocked_vatra_id"),targetId)
+     .select(fields.select("blocked_vatra_id")).maybeSingle():
+    client.from("member_blocks").insert(fields.payload({
      blocker_vatra_id:Number(ownId),blocked_vatra_id:Number(targetId)
-    });
+    })));
    const {data,error}=await operation;
 
    if(error||(blocked&&String(data?.blocked_vatra_id)!==String(targetId)))
@@ -4004,11 +4004,13 @@ async function start(){
   const prepared=profileDeadline(window.VATRA_PROFILE_DETAILS.prepare({client,ownId,targetId,isMine}));
   void prepared.catch(()=>{});
   const blockQuery=!isMine&&validId(ownId)?
-   Promise.resolve().then(()=>client.from("member_blocks")
-    .select("blocker_vatra_id,blocked_vatra_id")
-    .or("and(blocker_vatra_id.eq."+ownId+",blocked_vatra_id.eq."+targetId+"),"+
-        "and(blocker_vatra_id.eq."+targetId+",blocked_vatra_id.eq."+ownId+")")
-    .limit(2)):Promise.resolve({data:[],error:null});
+   window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>{
+    const blocker=fields.column("blocker_vatra_id"),blocked=fields.column("blocked_vatra_id");
+    return client.from("member_blocks")
+     .select(fields.select("blocker_vatra_id,blocked_vatra_id"))
+     .or("and("+blocker+".eq."+ownId+","+blocked+".eq."+targetId+"),"+
+         "and("+blocker+".eq."+targetId+","+blocked+".eq."+ownId+")").limit(2);
+   }):Promise.resolve({data:[],error:null});
   const [directoryOutcome,publicOutcome,stateOutcome,blockOutcome]=await profileDeadline(Promise.allSettled([
    client.from("member_directory")
     .select("vatra_id").eq("vatra_id",targetId).maybeSingle(),

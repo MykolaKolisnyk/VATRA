@@ -424,7 +424,7 @@ async function preferences(){
    async function showProfiles(ids,n){
     if(!active(n))return;
     const clean=[...new Set(ids.map(String))].filter(id=>valid(id)&&id!==String(ownId));
-    const blocked=await client.from("member_blocks").select("blocked_vatra_id").eq("blocker_vatra_id",ownId);
+    const blocked=await window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").select(fields.select("blocked_vatra_id")).eq(fields.column("blocker_vatra_id"),ownId));
     if(blocked.error)throw blocked.error;
     const excluded=new Set((blocked.data||[]).map(x=>String(x.blocked_vatra_id)));
     const targets=clean.filter(id=>!excluded.has(id));
@@ -454,7 +454,7 @@ async function preferences(){
       try{
        if(!await confirmRemove(t("Заблокувати користувача?","Block member?"),name,t("Заблокувати","Block")))return;
        if(!active(n))return;
-       const r=await client.from("member_blocks").insert({blocker_vatra_id:ownId,blocked_vatra_id:id});
+       const r=await window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").insert(fields.payload({blocker_vatra_id:ownId,blocked_vatra_id:id})));
        if(r.error)throw r.error;
        d.close();if(ticket===renderTicket)await readList();
       }catch(_){message(t("Не вдалося зберегти. Спробуйте ще раз.","Could not save. Please retry."),true);}
@@ -486,11 +486,11 @@ async function preferences(){
    d.showModal();query.focus();void showFriends();
   }
   let generation=0;
-  async function readList(){const n=++generation;list.replaceChildren(empty(t("Завантаження…","Loading…")));const result=await client.from("member_blocks").select("blocked_vatra_id,created_at").eq("blocker_vatra_id",ownId).order("created_at",{ascending:false}).limit(500);if(ticket!==renderTicket||n!==generation)return;
+  async function readList(){const n=++generation;list.replaceChildren(empty(t("Завантаження…","Loading…")));const result=await window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").select(fields.select("blocked_vatra_id,created_at")).eq(fields.column("blocker_vatra_id"),ownId).order("created_at",{ascending:false}).limit(500));if(ticket!==renderTicket||n!==generation)return;
    if(result.error){list.replaceChildren(empty(t("Не вдалося завантажити чорний список.","Could not load blocked members.")));return;}
    const items=result.data||[];list.replaceChildren();if(!items.length){const state=make("div","ui-vatra-preferences-block-empty-001"),symbol=sectionIcon("person");symbol.setAttribute("aria-hidden","true");state.append(symbol,make("p","vatra-preferences-block-empty-label-001",t("Ваш чорний список порожній","Your blocked list is empty")));list.append(state);return;}
    const names=await Promise.all(items.map(x=>nameOf(String(x.blocked_vatra_id)).catch(()=>t("Користувач VATRA","VATRA user"))));if(ticket!==renderTicket||n!==generation)return;
-   for(const [i,item] of items.entries()){const id=String(item.blocked_vatra_id),line=make("div","ui-vatra-preferences-block-row-001"),info=make("div","ui-vatra-preferences-block-copy-001");info.append(link(names[i],"id"+id,"vatra-preferences-block-name-001"),make("span","vatra-preferences-description-001","VATRA ID "+id));const remove=btn(t("Розблокувати","Unblock"),"vatra-preferences-action-001",async()=>{if(remove.disabled||ticket!==renderTicket)return;remove.disabled=true;try{const r=await client.from("member_blocks").delete().eq("blocker_vatra_id",ownId).eq("blocked_vatra_id",id).select("blocked_vatra_id").maybeSingle();if(r.error||!r.data)throw Error("Not removed");if(ticket===renderTicket)await readList();}catch(_){if(ticket===renderTicket)message(t("Не вдалося розблокувати користувача.","Could not unblock member."),true);}finally{remove.disabled=false;}});line.append(info,remove);list.append(line);}
+   for(const [i,item] of items.entries()){const id=String(item.blocked_vatra_id),line=make("div","ui-vatra-preferences-block-row-001"),info=make("div","ui-vatra-preferences-block-copy-001");info.append(link(names[i],"id"+id,"vatra-preferences-block-name-001"),make("span","vatra-preferences-description-001","VATRA ID "+id));const remove=btn(t("Розблокувати","Unblock"),"vatra-preferences-action-001",async()=>{if(remove.disabled||ticket!==renderTicket)return;remove.disabled=true;try{const r=await window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").delete().eq(fields.column("blocker_vatra_id"),ownId).eq(fields.column("blocked_vatra_id"),id).select(fields.select("blocked_vatra_id")).maybeSingle());if(r.error||!r.data)throw Error("Not removed");if(ticket===renderTicket)await readList();}catch(_){if(ticket===renderTicket)message(t("Не вдалося розблокувати користувача.","Could not unblock member."),true);}finally{remove.disabled=false;}});line.append(info,remove);list.append(line);}
   }
   await readList();
  }
