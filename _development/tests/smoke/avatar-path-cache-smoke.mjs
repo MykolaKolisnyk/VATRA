@@ -10,6 +10,8 @@ assert.ok(start>=0&&end>start,"Find the real avatar path cache");
 let now=Date.parse("2026-11-14T10:00:00Z");
 class FakeDate extends Date{static now(){return now;}}
 const env={Map,Set,WeakMap,Promise,String,Date:FakeDate};
+env.window={};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
 runInNewContext(source.slice(start,end)+
  "\nglobalThis.pathTest={paths,invalidatePath};",env);
 const {paths,invalidatePath}=env.pathTest;

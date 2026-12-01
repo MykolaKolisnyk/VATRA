@@ -40,8 +40,12 @@ function stateForClient(client){
  bucket={rows:new Map(),pending:new Map(),generation:0};
  stateLookupCaches.set(client,bucket);
  if(typeof client.auth?.onAuthStateChange==="function"){
-  client.auth.onAuthStateChange(event=>{
-   if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+  client.auth.onAuthStateChange((event,session)=>{
+   const viewer=session?.user?.id||null;
+   if(event==="INITIAL_SESSION"&&bucket.authViewer===undefined){bucket.authViewer=viewer;return;}
+   if(event==="TOKEN_REFRESHED"&&!session)return;
+   if(viewer&&viewer===bucket.authViewer&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event))return;
+   bucket.authViewer=viewer;
    bucket.generation++;
    bucket.rows.clear();
    bucket.pending.clear();
@@ -66,8 +70,7 @@ async function states(client,ids){
  });
  if(missing.length){
   const task=(async()=>{
-   const {data,error}=await client.from("account_states")
-    .select("vatra_id,state,blocked_until").in("vatra_id",missing);
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),missing));
    if(error)throw error;
    if(bucket.generation!==generation)return;
    const found=new Map((data||[]).map(row=>[String(row.vatra_id),row]));
@@ -109,8 +112,12 @@ function pathsFor(client){
  state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0};
  pathLookupCaches.set(client,state);
  if(typeof client.auth?.onAuthStateChange==="function"){
-  client.auth.onAuthStateChange(event=>{
-   if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+  client.auth.onAuthStateChange((event,session)=>{
+   const viewer=session?.user?.id||null;
+   if(event==="INITIAL_SESSION"&&state.authViewer===undefined){state.authViewer=viewer;return;}
+   if(event==="TOKEN_REFRESHED"&&!session)return;
+   if(viewer&&viewer===state.authViewer&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event))return;
+   state.authViewer=viewer;
    state.generation++;
    state.rows.clear();
    state.queued.clear();
@@ -154,7 +161,7 @@ function enqueuePath(client,state,id){
     void (async()=>{
      try{
       const needed=batch.map(([key])=>key);
-      const {data,error}=await client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",needed);
+      const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),needed));
       if(error)throw error;
       if(state.generation!==generation)return;
       const allowed=new Set(needed),found=new Map();
@@ -255,7 +262,7 @@ async function refreshStories(client,state){
  const work=async batch=>{
   let deadline;
   try{
-   const q=client.from("stories").select("author_vatra_id,expires_at").in("author_vatra_id",batch).gt("expires_at",new Date().toISOString()).order("expires_at",{ascending:false}).limit(1000);
+   const q=window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").select(fields.select("author_vatra_id,expires_at")).in(fields.column("author_vatra_id"),batch).gt("expires_at",new Date().toISOString()).order("expires_at",{ascending:false}).limit(1000));
    const {data,error}=await Promise.race([q,new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error("Story lookup timed out")),10000);})]);
    if(error)throw error;
    if(state.generation!==generation)return;

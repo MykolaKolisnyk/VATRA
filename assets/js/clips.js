@@ -50,16 +50,21 @@ async function clips(){
   if(!state.hasMore||ticket!==renderTicket||state!==pageState)return;
   if(state.pending)return state.pending;
   const job=(async()=>{
-   let query=client.from("feed_posts").select("id,author_vatra_id,body,media_items,created_at,is_clip").eq("is_clip",true).is("archived_at",null);
-   if(mode==="mine")query=query.eq("author_vatra_id",ownId);
    if(mode==="friends"){
     if(!friendIds){const f=await client.from("friendships").select("requester_id,recipient_id").eq("status","accepted").or("requester_id.eq."+ownId+",recipient_id.eq."+ownId).limit(350);if(f.error)throw f.error;friendIds=[...new Set((f.data||[]).map(x=>String(x.requester_id)===ownId?String(x.recipient_id):String(x.requester_id)).filter(valid))];}
     if(ticket!==renderTicket||state!==pageState)return;
-    if(!friendIds.length){state.hasMore=false;return;}query=query.in("author_vatra_id",friendIds);
+    if(!friendIds.length){state.hasMore=false;return;}
    }
+   const cursorFilter=state.cursor?clipPageFilter(state.cursor):null;
+   if(state.cursor&&!cursorFilter){state.hasMore=false;return;}
+   const result=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
+   let query=client.from("feed_posts").select(fields.select("id,author_vatra_id,body,media_items,created_at,is_clip")).eq("is_clip",true).is("archived_at",null);
+   if(mode==="mine")query=query.eq(fields.column("author_vatra_id"),ownId);
+   if(mode==="friends")query=query.in(fields.column("author_vatra_id"),friendIds);
    if(term)query=query.ilike("body","%"+term.replace(/[\\%_]/g,"\\$&")+"%");
-   if(state.cursor){const filter=clipPageFilter(state.cursor);if(!filter){state.hasMore=false;return;}query=query.or(filter);}
-   const result=await query.order("created_at",{ascending:false}).order("id",{ascending:false}).limit(pageSize);
+   if(state.cursor)query=query.or(cursorFilter);
+   return query.order("created_at",{ascending:false}).order("id",{ascending:false}).limit(pageSize);
+   });
    if(ticket!==renderTicket||state!==pageState)return;if(result.error)throw result.error;
    const rows=result.data||[],last=rows[rows.length-1];
    state.hasMore=rows.length===pageSize&&!!clipPageFilter(last);
@@ -140,7 +145,7 @@ async function clips(){
   const ticket=++renderTicket;++revision;stop();clearPreviews();watching=false;moving=false;items=[];pageState={cursor:null,hasMore:true,pending:null};viewer.hidden=true;gallery.hidden=false;gallery.setAttribute("aria-busy","true");message("");
   try{
    for(let attempt=0;attempt<3&&!items.length&&pageState.hasMore;attempt++){await fetchPage(ticket);if(ticket!==renderTicket)return;}
-   if(requestedClip){const requested=requestedClip;requestedClip=null;let at=items.findIndex(post=>post.id===requested);if(at<0){const direct=await client.from("feed_posts").select("id,author_vatra_id,body,media_items,created_at,is_clip").eq("id",requested).eq("is_clip",true).is("archived_at",null).maybeSingle();if(ticket!==renderTicket)return;if(!direct.error&&direct.data&&acceptable(direct.data)){items.unshift(direct.data);at=0;}}if(at>=0){show(at);return;}message(t("Кліп недоступний.","Clip unavailable."),true);}
+   if(requestedClip){const requested=requestedClip;requestedClip=null;let at=items.findIndex(post=>post.id===requested);if(at<0){const direct=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select("id,author_vatra_id,body,media_items,created_at,is_clip")).eq("id",requested).eq("is_clip",true).is("archived_at",null).maybeSingle());if(ticket!==renderTicket)return;if(!direct.error&&direct.data&&acceptable(direct.data)){items.unshift(direct.data);at=0;}}if(at>=0){show(at);return;}message(t("Кліп недоступний.","Clip unavailable."),true);}
    if(items.length&&(mode==="all"||mode==="friends"))show(0);else browse();
   }catch(_){if(ticket===renderTicket){items=[];browse();message(t("Не вдалося завантажити кліпи.","Could not load clips."),true);}}
   finally{if(ticket===renderTicket)gallery.setAttribute("aria-busy","false");}

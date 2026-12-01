@@ -10,7 +10,7 @@ try{
  const id="abc12345-1234-1234-1234-abcdef123456";
  await page.evaluate(id=>{
   window.saved=[];window.published=[];window.done=null;
-  window.editor=VATRA_ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:VATRA_ARTICLE_MODEL.fromPost("Оригінал\n  без втрат","friends",false),saveDraft:async value=>{saved.push(value);},publish:async value=>{published.push(value);return id;},onPublished:value=>{done=value;}});
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Оригінал\n  без втрат","friends",false),saveDraft:async value=>{saved.push(value);},publish:async value=>{published.push(value);return id;},onPublished:value=>{done=value;}});
  },id);
  assert.equal(await page.locator(".vatra-article-block-text").inputValue(),"Оригінал\n  без втрат");
  assert.equal(await page.locator(".vatra-article-audience").inputValue(),"friends");
@@ -37,7 +37,7 @@ try{
  await page.evaluate(id=>{
   editor.dispose();window.unsavedFailure=false;
   window.leaveBlocked=()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true}));
-  window.editor=VATRA_ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:VATRA_ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async()=>{if(unsavedFailure)throw Error("Offline");},publish:async()=>id});
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async()=>{if(unsavedFailure)throw Error("Offline");},publish:async()=>id});
  },id);
  assert.equal(await page.evaluate(()=>leaveBlocked()),false,"Untouched draft must not block navigation");
  await page.locator(".vatra-article-editor-title").fill("Unsaved");
@@ -54,7 +54,7 @@ try{
  assert.equal(await page.evaluate(()=>leaveBlocked()),false,"Disposal removes protection");
  await page.evaluate(id=>{
   window.raceWrites=[];window.rejectOlder=null;
-  window.editor=VATRA_ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:VATRA_ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async value=>{raceWrites.push(value);if(raceWrites.length===1)await new Promise((resolve,reject)=>{window.rejectOlder=reject;});},publish:async()=>id});
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async value=>{raceWrites.push(value);if(raceWrites.length===1)await new Promise((resolve,reject)=>{window.rejectOlder=reject;});},publish:async()=>id});
  },id);
  await page.locator(".vatra-article-editor-title").fill("Older edit");
  await page.evaluate(()=>{window.firstSave=editor.save();});
@@ -71,7 +71,7 @@ try{
 
  await page.evaluate(id=>{
   editor.dispose();window.mounted=0;
-  window.destroy=VATRA_ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async panel=>{mounted++;panel.textContent="Comment";}});
+  window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async panel=>{mounted++;panel.textContent="Comment";}});
  },id);
  assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"<img src=x onerror=alert(1)>");
  assert.equal(await page.locator("#app img,#app script").count(),0);
@@ -82,21 +82,21 @@ try{
  await page.locator(".vatra-article-comments-toggle").click();
  await page.locator(".vatra-article-comments-toggle").click();
  assert.equal(await page.evaluate(()=>mounted),1);
- await page.evaluate(id=>{destroy();VATRA_ARTICLE_UI.mountPreview(document.querySelector("#app"),{id,root:"https://example.com/VATRA/",title:"Title",excerpt:"Excerpt"});},id);
+ await page.evaluate(id=>{destroy();ARTICLE_UI.mountPreview(document.querySelector("#app"),{id,root:"https://example.com/VATRA/",title:"Title",excerpt:"Excerpt"});},id);
  assert.equal(await page.locator(".vatra-article-preview").getAttribute("href"),"https://example.com/VATRA/article?id="+id);
  assert.equal(await page.locator("#app button").count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.evaluate(id=>{
   window.workspaceRows=[{id,title:"Чернетка"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
-  window.VATRA_ARTICLE_PERSISTENCE={
+  window.ARTICLE_PERSISTENCE={
    async list(client,user,options){listCalls.push(options);return workspaceRows.slice(options.offset,options.offset+options.limit);},
    create(client,options){openedIds.push(options.draftId);return {
-    async load(){return {...VATRA_ARTICLE_MODEL.fromPost("Текст","friends",false),title:"Чернетка"};},
+    async load(){return {...ARTICLE_MODEL.fromPost("Текст","friends",false),title:"Чернетка"};},
     async saveDraft(value){if(failSave)throw Error("Save failed");workspaceWrites.push(value);},
     async publish(){return id;},dispose(){}
    };}
   };
-  window.workspace=VATRA_ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
+  window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
  },id);
  await page.locator(".vatra-article-draft-item").click();
  assert.equal(await page.locator(".vatra-article-editor-title").inputValue(),"Чернетка");
@@ -110,7 +110,7 @@ try{
  await page.locator(".vatra-article-workspace-back").click();
  await page.locator(".vatra-article-draft-item").waitFor();
  assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).title),"Оновлено");
- await page.evaluate(()=>{workspace.dispose();workspace=VATRA_ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42",initial:VATRA_ARTICLE_MODEL.fromPost("Перенесений допис","friends",false)});});
+ await page.evaluate(()=>{workspace.dispose();workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42",initial:ARTICLE_MODEL.fromPost("Перенесений допис","friends",false)});});
  await page.waitForFunction(()=>workspaceWrites.at(-1)?.blocks[0]?.text==="Перенесений допис");
  assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).visibility),"friends","Converted post is saved immediately with original audience");
  assert.equal(await page.locator(".vatra-article-block-text").inputValue(),"Перенесений допис");
@@ -121,8 +121,8 @@ try{
  await page.evaluate(()=>workspace.dispose());
  await page.evaluate(id=>{
   window.deleteRows=[{id,title:"Delete me",revision:3}];window.deleteCalls=[];window.deleteFail=false;
-  window.VATRA_ARTICLE_PERSISTENCE={list:async()=>deleteRows,async removeDraft(client,userId,draftId,revision){deleteCalls.push({userId,draftId,revision});if(deleteFail)throw Error("Conflict");deleteRows=[];}};
-  window.workspace=VATRA_ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
+  window.ARTICLE_PERSISTENCE={list:async()=>deleteRows,async removeDraft(client,userId,draftId,revision){deleteCalls.push({userId,draftId,revision});if(deleteFail)throw Error("Conflict");deleteRows=[];}};
+  window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
  },id);
  await page.locator(".vatra-article-draft-delete").click();
  assert.equal(await page.locator(".vatra-article-draft-confirm").isVisible(),true);
@@ -142,8 +142,8 @@ try{
  assert.equal(await page.locator(".vatra-article-workspace").count(),0);
  await page.evaluate(id=>{
   window.readerRequests=0;window.readerSignal=null;window.readerResolve=null;
-  window.VATRA_ARTICLE_PERSISTENCE={loadPublished(client,postId,{signal}){readerRequests++;readerSignal=signal;if(readerRequests===1)return Promise.reject(Error("Offline"));return new Promise(resolve=>{readerResolve=resolve;});}};
-  window.closeReader=VATRA_ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});
+  window.ARTICLE_PERSISTENCE={loadPublished(client,postId,{signal}){readerRequests++;readerSignal=signal;if(readerRequests===1)return Promise.reject(Error("Offline"));return new Promise(resolve=>{readerResolve=resolve;});}};
+  window.closeReader=ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});
  },id);
  await page.locator(".vatra-article-draft-retry").waitFor({state:"visible"});
  await page.locator(".vatra-article-draft-retry").click();
@@ -153,7 +153,7 @@ try{
  assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"Published article");
  assert.equal(await page.locator(".vatra-article-reader-paragraph").textContent(),"Full article body");
  assert.equal(await page.locator(".vatra-article-comments-toggle").count(),0);
- await page.evaluate(id=>{closeReader();closeReader=VATRA_ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});},id);
+ await page.evaluate(id=>{closeReader();closeReader=ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});},id);
  await page.waitForFunction(()=>readerRequests===3);
  await page.evaluate(()=>{closeReader();readerResolve(null);});
  assert.equal(await page.evaluate(()=>readerSignal.aborted),true);
@@ -161,10 +161,10 @@ try{
  await page.evaluate(id=>{
   const root="https://example.com/VATRA/",app=document.querySelector("#app"),options={client:{},root};
   for(const url of ["https://evil.example/VATRA/article","feed","article?id=invalid","article?id="+id+"&id="+id,"article?draft=invalid","article?id="+id+"&draft="+id]){
-   let rejected=false;try{VATRA_ARTICLE_UI.mountRoute(app,{...options,url});}catch(_){rejected=true;}
+   let rejected=false;try{ARTICLE_UI.mountRoute(app,{...options,url});}catch(_){rejected=true;}
    if(!rejected)throw Error("Invalid route accepted");
   }
-  window.routeDispose=VATRA_ARTICLE_UI.mountRoute(app,{...options,url:"article?id="+id});
+  window.routeDispose=ARTICLE_UI.mountRoute(app,{...options,url:"article?id="+id});
  },id);
  await page.waitForFunction(()=>readerRequests===4);
  await page.evaluate(id=>readerResolve({postId:id,owner:"42",article:{title:"Route article",blocks:[{type:"paragraph",text:"Route content"}],cover:null,visibility:"public",comments_enabled:false}}),id);

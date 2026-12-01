@@ -14,29 +14,30 @@ const words=()=>labels[String(window.VATRA_LANGUAGE?.locale||document.documentEl
 const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id))&&(typeof id!=="number"||Number.isSafeInteger(id));
 const live=story=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(story?.id))&&Date.parse(story.expires_at)>Date.now();
 const eligible=(story,viewer)=>live(story)&&validId(viewer)&&validId(story.author_vatra_id)&&String(viewer)!==String(story.author_vatra_id);
-const filter=(query,story,viewer)=>query.eq("story_id",story.id).eq("reactor_vatra_id",String(viewer));
+const filter=(query,story,viewer,fields)=>query.eq("story_id",story.id).eq(fields.column("reactor_vatra_id"),String(viewer));
 async function read(client,story,viewer){
  if(!eligible(story,viewer))return {ok:false};
- try{const {data,error}=await filter(client.from("story_reactions").select("reaction"),story,viewer).maybeSingle();
+ try{const {data,error}=await window.COLUMN_CONTRACT.run(client,"story_reactions",fields=>filter(client.from("story_reactions").select("reaction"),story,viewer,fields).maybeSingle());
  return error||data&&!types.includes(data.reaction)?{ok:false}:{ok:true,value:data?.reaction??null};}catch(_){return {ok:false};}
 }
 async function write(client,story,viewer,current,next){
  if(!eligible(story,viewer)||!(current===null||types.includes(current))||!(next===null||types.includes(next))||current===next)return {ok:false};
  try{
+ const {data,error}=await window.COLUMN_CONTRACT.run(client,"story_reactions",fields=>{
  const table=client.from("story_reactions");
- const query=next===null?filter(table.delete(),story,viewer):current===null?table.insert({story_id:story.id,reactor_vatra_id:String(viewer),reaction:next}):filter(table.update({reaction:next}),story,viewer);
- const {data,error}=await query.select("reaction").maybeSingle();
+ const query=next===null?filter(table.delete(),story,viewer,fields):current===null?table.insert(fields.payload({story_id:story.id,reactor_vatra_id:String(viewer),reaction:next})):filter(table.update({reaction:next}),story,viewer,fields);
+ return query.select("reaction").maybeSingle();});
  if(error||data?.reaction!==(next===null?current:next))return {ok:false};
  return {ok:true,value:next};
  }catch(_){return {ok:false};}
 }
 async function page(client,story,viewer,offset){
  if(!live(story)||!validId(viewer)||String(story.author_vatra_id)!==String(viewer)||!Number.isSafeInteger(offset)||offset<0)return null;
- try{const {data,error}=await client.from("story_reactions").select("reactor_vatra_id,reaction").eq("story_id",story.id).order("created_at",{ascending:false}).order("reactor_vatra_id",{ascending:true}).range(offset,offset+pageSize-1);
+ try{const {data,error}=await window.COLUMN_CONTRACT.run(client,"story_reactions",fields=>client.from("story_reactions").select(fields.select("reactor_vatra_id,reaction")).eq("story_id",story.id).order("created_at",{ascending:false}).order(fields.column("reactor_vatra_id"),{ascending:true}).range(offset,offset+pageSize-1));
  if(error||!Array.isArray(data))return null;
  const rows=data.filter(x=>validId(x.reactor_vatra_id)&&types.includes(x.reaction)),ids=[...new Set(rows.map(x=>String(x.reactor_vatra_id)))];let names=new Map();
  const avatars=window.VATRA_STORY_VIEWS?.portraits?.(client,ids)||Promise.resolve(new Map());
- if(ids.length)try{const result=await (window.VATRA_PUBLIC_NAMES?.get(client,ids)||client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",ids));if(!result.error)names=new Map((result.data||[]).filter(x=>validId(x.vatra_id)).map(x=>[String(x.vatra_id),String(x.display_name||"").trim()]));}catch(_){}
+ if(ids.length)try{const result=await (window.VATRA_PUBLIC_NAMES?.get(client,ids)||window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids)));if(!result.error)names=new Map((result.data||[]).filter(x=>validId(x.vatra_id)).map(x=>[String(x.vatra_id),String(x.display_name||"").trim()]));}catch(_){}
  const faces=await avatars;
  return {rows:rows.map(x=>({id:String(x.reactor_vatra_id),reaction:x.reaction,name:names.get(String(x.reactor_vatra_id))||"",avatar:faces.get(String(x.reactor_vatra_id))||null})),next:offset+data.length,more:data.length===pageSize};
  }catch(_){return null;}

@@ -5,7 +5,7 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const fields="id,user_id,title,blocks,visibility,comments_enabled,revision,updated_at";
 const summaryFields="id,title,visibility,comments_enabled,revision,updated_at";
 function create(client,{userId,owner,draftId=null}){
- const m=window.VATRA_ARTICLE_MODEL;
+ const m=window.ARTICLE_MODEL;
  if(!m||!client||!uuid.test(userId)||!/^[1-9][0-9]{0,18}$/.test(String(owner))||(draftId!==null&&!uuid.test(draftId)))throw Error("article-session");
  let id=draftId,revision=null,closed=false,consumed=false,tail=Promise.resolve();
  const active=()=>{if(closed||consumed)throw Error("article-session-closed");};
@@ -73,7 +73,7 @@ async function removeDraft(client,userId,draftId,revision){
  return true;
 }
 async function loadPublished(client,postId,{signal}={}){
- const m=window.VATRA_ARTICLE_MODEL;
+ const m=window.ARTICLE_MODEL;
  if(!m||!client||typeof postId!=="string"||!uuid.test(postId))throw Error("article-id");
  const id=postId.toLowerCase();
  let query=client.from("articles").select("post_id,title,blocks,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)").eq("post_id",id);
@@ -88,8 +88,8 @@ async function loadPublished(client,postId,{signal}={}){
 }
 async function convertPost(client,{userId,owner,body,visibility,comments_enabled=true}){
  const session=create(client,{userId,owner});
- try{return await session.saveDraft(window.VATRA_ARTICLE_MODEL.fromPost(body,visibility,comments_enabled));}
+ try{return await session.saveDraft(window.ARTICLE_MODEL.fromPost(body,visibility,comments_enabled));}
  finally{session.dispose();}
 }
-window.VATRA_ARTICLE_PERSISTENCE=Object.freeze({create,list,removeDraft,loadPublished,convertPost});
+window.ARTICLE_PERSISTENCE=Object.freeze({create,list,removeDraft,loadPublished,convertPost});
 })();

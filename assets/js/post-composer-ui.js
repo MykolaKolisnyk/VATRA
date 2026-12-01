@@ -348,10 +348,10 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
   scheduleList.replaceChildren(make("p","vatra-post-composer-queue-status-001",t("Завантаження…","Loading…")));
   if(!client)return;
   try{
-   const {data,error}=await client.from("scheduled_feed_posts")
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"scheduled_feed-posts",fields=>client.from("scheduled_feed-posts")
     .select("id,body,poll,publish_at,status")
-    .eq("author_vatra_id",ownerId).in("status",["queued","failed"])
-    .order("publish_at",{ascending:true}).limit(30);
+    .eq(fields.column("author_vatra_id"),ownerId).in("status",["queued","failed"])
+    .order("publish_at",{ascending:true}).limit(30));
    if(error)throw error;
    scheduleList.replaceChildren();
    for(const item of data||[]){
@@ -392,7 +392,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
       }
       saveTime.disabled=true;
       try{
-       const result=await client.from("scheduled_feed_posts")
+       const result=await client.from("scheduled_feed-posts")
         .update({publish_at:selected.toISOString()}).eq("id",item.id).eq("status","queued")
         .select("id").maybeSingle();
        if(result.error||!result.data)throw result.error||Error("Schedule already published");
@@ -410,7 +410,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
      cancelQueue.addEventListener("click",async()=>{
       cancelQueue.disabled=true;
       try{
-       const result=await client.from("scheduled_feed_posts")
+       const result=await client.from("scheduled_feed-posts")
         .update({status:"cancelled"}).eq("id",item.id).eq("status","queued")
         .select("id,media_items").maybeSingle();
        if(result.error||!result.data)throw result.error||Error("Schedule already published");
@@ -539,7 +539,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
   converting=true;form.inert=true;convert.disabled=true;showNotice("");
   try{
    await window.VATRA_FEATURES.load("article-persistence");
-   const id=await window.VATRA_ARTICLE_PERSISTENCE.convertPost(client,{userId,owner:ownerId,body:textarea.value,visibility:select?.value||"public"});
+   const id=await window.ARTICLE_PERSISTENCE.convertPost(client,{userId,owner:ownerId,body:textarea.value,visibility:select?.value||"public"});
    const target=new URL("article",location.href);target.searchParams.set("draft",id);location.assign(target.href);
   }catch(_){showNotice(articleText[1]);}
   finally{converting=false;form.inert=false;sync();}
@@ -585,7 +585,8 @@ async function publishNewPost(client,{userId,owner,body,visibility,files=[],poll
    visibility:["public","friends","only_me"].includes(visibility)?visibility:"public",
    media_items:uploaded||[],poll};
   if(publishAt)payload.publish_at=publishAt;
-  const {error:insertError}=await client.from(publishAt?"scheduled_feed_posts":"feed_posts").insert(payload);
+  const table=publishAt?"scheduled_feed-posts":"feed_posts";
+  const {error:insertError}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table).insert(fields.payload(payload)));
   if(insertError)throw insertError;
  }catch(error){
   if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}

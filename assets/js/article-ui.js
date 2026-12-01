@@ -15,7 +15,7 @@ const labels=()=>words[window.VATRA_LANGUAGE?.locale||document.documentElement.l
 const make=(tag,cls,content)=>{const el=document.createElement(tag);el.className=cls;if(content!==undefined)el.textContent=content;return el;};
 const button=(cls,label)=>{const b=make("button",cls,label);b.type="button";return b;};
 const types=["paragraph","heading","quote","list"];
-const model=()=>{if(!window.VATRA_ARTICLE_MODEL)throw Error("Article model unavailable");return window.VATRA_ARTICLE_MODEL;};
+const model=()=>{if(!window.ARTICLE_MODEL)throw Error("Article model unavailable");return window.ARTICLE_MODEL;};
 function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{}}){
  const m=model(),t=labels();
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
@@ -152,7 +152,7 @@ const workspaceWords={
 };
 const draftDeleteWords={"uk":["Видалити чернетку?","Скасувати","Не вдалося видалити чернетку. Оновіть список і повторіть спробу."],"en":["Delete draft?","Cancel","Could not delete the draft. Refresh the list and try again."],"bg":["Изтриване на черновата?","Отказ","Черновата не можа да бъде изтрита. Обновете списъка и опитайте отново."],"de":["Entwurf löschen?","Abbrechen","Entwurf konnte nicht gelöscht werden. Liste aktualisieren und erneut versuchen."],"fr":["Supprimer le brouillon ?","Annuler","Impossible de supprimer le brouillon. Actualisez la liste et réessayez."],"it":["Eliminare la bozza?","Annulla","Impossibile eliminare la bozza. Aggiorna l’elenco e riprova."],"ka":["წაიშალოს მონახაზი?","გაუქმება","მონახაზი ვერ წაიშალა. განაახლეთ სია და სცადეთ ხელახლა."],"pl":["Usunąć wersję roboczą?","Anuluj","Nie udało się usunąć wersji roboczej. Odśwież listę i spróbuj ponownie."]};
 function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null,onPublished=()=>{}}){
- const m=model(),p=window.VATRA_ARTICLE_PERSISTENCE;
+ const m=model(),p=window.ARTICLE_PERSISTENCE;
  if(!container||!p||!client)throw Error("Article workspace unavailable");
  const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",t=workspaceWords[locale]||workspaceWords.uk;
  const shell=make("section","vatra-article-workspace"),head=make("header","ui-vatra-article-workspace-head");
@@ -234,7 +234,7 @@ const readerUnavailable={
  uk:"Стаття недоступна.",en:"Article unavailable.",pl:"Artykuł niedostępny.",de:"Artikel nicht verfügbar.",fr:"Article indisponible.",it:"Articolo non disponibile.",ka:"სტატია მიუწვდომელია.",bg:"Статията не е достъпна."
 };
 function mountPublished(container,{client,postId,root,mountComments}){
- const p=window.VATRA_ARTICLE_PERSISTENCE;
+ const p=window.ARTICLE_PERSISTENCE;
  if(!container||!p?.loadPublished)throw Error("Article reader unavailable");
  const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",t=workspaceWords[locale]||workspaceWords.uk;
  const shell=make("section","vatra-article-workspace"),status=make("p","vatra-article-workspace-status"),retry=button("vatra-article-draft-retry",t[7]),body=make("div","ui-vatra-article-workspace-editor");
@@ -266,5 +266,5 @@ function mountRoute(container,{client,userId,owner,root,url,initial=null,onPubli
  const workspace=mountWorkspace(container,{client,userId,owner,initial,draftId:drafts[0]?.toLowerCase()||null,onPublished});
  return ()=>workspace.dispose();
 }
-window.VATRA_ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview,mountWorkspace,mountPublished,mountRoute});
+window.ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview,mountWorkspace,mountPublished,mountRoute});
 })();

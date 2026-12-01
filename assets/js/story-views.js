@@ -13,7 +13,7 @@ async function record(client,story,viewer){
  const key=String(viewer)+":"+story.id;
  if(cache.has(key))return cache.get(key);
  const pending=Promise.resolve().then(async()=>{
-  try{const {error}=await client.from("story_views").insert({story_id:story.id,viewer_vatra_id:String(viewer)});
+  try{const {error}=await window.COLUMN_CONTRACT.run(client,"story_views",fields=>client.from("story_views").insert(fields.payload({story_id:story.id,viewer_vatra_id:String(viewer)})));
    return !error||error.code==="23505";
   }catch(_){return false;}
  });
@@ -25,7 +25,7 @@ async function record(client,story,viewer){
 }
 async function count(client,id){
  if(!validStory(id))return null;
- try{const result=await client.from("story_views").select("viewer_vatra_id",{count:"exact",head:true}).eq("story_id",id);
+ try{const result=await window.COLUMN_CONTRACT.run(client,"story_views",fields=>client.from("story_views").select(fields.select("viewer_vatra_id"),{count:"exact",head:true}).eq("story_id",id));
  return !result.error&&Number.isSafeInteger(result.count)&&result.count>=0?result.count:null;
  }catch(_){return null;}
 }
@@ -52,12 +52,12 @@ function portrait(viewer){
 async function page(client,id,offset=0){
  if(!validStory(id)||!Number.isSafeInteger(offset)||offset<0)return null;
  try{
- const result=await client.from("story_views").select("viewer_vatra_id,viewed_at",{count:"exact"}).eq("story_id",id).order("viewed_at",{ascending:false}).order("viewer_vatra_id",{ascending:true}).range(offset,offset+pageSize-1);
+ const result=await window.COLUMN_CONTRACT.run(client,"story_views",fields=>client.from("story_views").select(fields.select("viewer_vatra_id,viewed_at"),{count:"exact"}).eq("story_id",id).order("viewed_at",{ascending:false}).order(fields.column("viewer_vatra_id"),{ascending:true}).range(offset,offset+pageSize-1));
  if(result.error||!Array.isArray(result.data)||!Number.isSafeInteger(result.count)||result.count<0)return null;
  const ids=[...new Set(result.data.map(x=>x.viewer_vatra_id).filter(validId).map(String))];let names=new Map();
  const avatars=portraits(client,ids);
  if(ids.length)try{
- const named=await (window.VATRA_PUBLIC_NAMES?.get(client,ids)||client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",ids));
+ const named=await (window.VATRA_PUBLIC_NAMES?.get(client,ids)||window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids)));
  if(!named.error)names=new Map((named.data||[]).filter(x=>validId(x.vatra_id)).map(x=>[String(x.vatra_id),String(x.display_name||"").trim()]));
  }catch(_){}
  const faces=await avatars;

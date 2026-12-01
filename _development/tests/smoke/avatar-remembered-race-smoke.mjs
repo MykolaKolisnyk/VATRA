@@ -28,6 +28,7 @@ const context={
  URL,Date,JSON,String,Number,Promise,Map,Set,WeakMap,Image:FakeImage,
  getComputedStyle:()=>({getPropertyValue:()=>""})
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),context);
 runInNewContext(code,context);
 const avatar=context.window.VATRA_AVATAR;
 assert.ok(avatar,"The real avatar helper must be loaded");

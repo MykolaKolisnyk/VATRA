@@ -26,7 +26,7 @@ async function marketplace(){
  let mine=false,savedOnly=false,category="all",subFilter="",term="",cityTerm="",low="",high="",sort="newest",rows=[];
  const listingColumns="id,seller_vatra_id,title,description,category,price,currency,city,image_path,image_paths,status,created_at,item_condition,listing_type,subcategory,details,moderation_status,moderation_reason,moderation_flags,rules_accepted_at";
  let suspendedSellers=new Set();
- async function refreshSuspensions(){const result=await client.from("marketplace_suspensions").select("seller_vatra_id,reason");if(result.error)throw result.error;suspendedSellers=new Set((result.data||[]).map(x=>String(x.seller_vatra_id)));return result.data||[];}
+ async function refreshSuspensions(){const result=await window.COLUMN_CONTRACT.run(client,"marketplace_suspensions",fields=>client.from("marketplace_suspensions").select(fields.select("seller_vatra_id,reason")));if(result.error)throw result.error;suspendedSellers=new Set((result.data||[]).map(x=>String(x.seller_vatra_id)));return result.data||[];}
  let ownSuspended=false,moderationUnavailable=false;try{await refreshSuspensions();ownSuspended=suspendedSellers.has(ownId);}catch(_){moderationUnavailable=true;}
  const moderationLabel=row=>row.moderation_status==="approved"?t("Схвалено","Approved"):row.moderation_status==="rejected"?t("Відхилено","Rejected"):t("На перевірці","Pending review");
  const moderationBadge=row=>{const node=make("span","vatra-market-moderation-badge-001",moderationLabel(row));node.dataset.state=row.moderation_status;return node;};
@@ -118,7 +118,7 @@ async function marketplace(){
   for(const row of visible.slice(0,5))grid.append(buildProduct(row));
   for(const [id,uk,en] of categories){const matches=visible.slice(5).filter(row=>row.category===id);if(!matches.length)continue;const group=make("section","ui-vatra-market-group-001"),head=make("div","ui-vatra-market-group-head-001"),products=make("div","ui-vatra-market-group-grid-001");head.append(make("h3","vatra-market-group-title-001",t(uk,en)),btn(t("Переглянути всі","View all"),"vatra-market-group-more-001",()=>selectCategory(id)));for(const row of matches.slice(0,5))products.append(buildProduct(row));group.append(head,products);grid.append(group);}
  };
- const load=async()=>{const ticket=++renderTicket;let query=client.from("marketplace_listings").select(listingColumns);query=mine?query.eq("seller_vatra_id",ownId):query.eq("status","active").eq("moderation_status","approved");if(savedOnly){if(!saved.size){rows=[];message("");render();return;}query=query.in("id",[...saved].slice(0,100));}const {data,error}=await query.order("created_at",{ascending:false}).limit(100);if(ticket!==renderTicket)return;if(error){message(t("Не вдалося завантажити оголошення.","Could not load listings."),true);grid.replaceChildren();return;}rows=(data||[]).filter(row=>mine||!suspendedSellers.has(String(row.seller_vatra_id)));message("");render();};
+ const load=async()=>{const ticket=++renderTicket;if(savedOnly&&!saved.size){rows=[];message("");render();return;}const {data,error}=await window.COLUMN_CONTRACT.run(client,"marketplace_listings",fields=>{let query=client.from("marketplace_listings").select(fields.select(listingColumns));query=mine?query.eq(fields.column("seller_vatra_id"),ownId):query.eq("status","active").eq("moderation_status","approved");if(savedOnly)query=query.in("id",[...saved].slice(0,100));return query.order("created_at",{ascending:false}).limit(100);});if(ticket!==renderTicket)return;if(error){message(t("Не вдалося завантажити оголошення.","Could not load listings."),true);grid.replaceChildren();return;}rows=(data||[]).filter(row=>mine||!suspendedSellers.has(String(row.seller_vatra_id)));message("");render();};
  let editorDialog=null,editorLoading=false;
  const onPublished=async()=>{const mineTab=mode.querySelector('[data-tab="mine"]');if(mineTab)mineTab.click();else{mine=true;await load();}};
  action.addEventListener("click",async()=>{
@@ -126,14 +126,14 @@ async function marketplace(){
   editorLoading=true;action.setAttribute("aria-busy","true");
   try{
    if(!editorDialog){
-    const module=await import(new URL("assets/js/marketplace-editor.js?rev=d3051c71731322b54f358eb0770576b54585e094",root).href);
+    const module=await import(new URL("assets/js/marketplace-editor.js?rev=16d31d325d5da184a246556c067eb813c6449164",root).href);
     editorDialog=module.createMarketplaceEditor({marketScreen,make,field,t,marketCurrencySelect,marketMoneyField,marketLimit,message,marketFields,marketFieldKeys,marketConditions,marketTypeCategories,marketTypes,priceText,categories,marketAmount,marketDetailsText,marketSubLabel,btn,sectionIcon,submit,ownId,client,nameOf,link,onPublished});
    }
    if(action.isConnected)editorDialog.showModal();
   }catch(_){message(t("Не вдалося відкрити форму оголошення.","Could not open listing editor."),true);}
   finally{editorLoading=false;action.removeAttribute("aria-busy");}
  });syncMoneyFilter();await load();
- const item=new URLSearchParams(location.search).get("item");if(/^[0-9a-f-]{36}$/i.test(item||"")){const existing=rows.find(row=>row.id===item);if(existing)showListing(existing);else{const {data,error}=await client.from("marketplace_listings").select(listingColumns).eq("id",item).maybeSingle();if(data&&!error)showListing(data);else message(t("Оголошення недоступне.","Listing unavailable."),true);}}
+ const item=new URLSearchParams(location.search).get("item");if(/^[0-9a-f-]{36}$/i.test(item||"")){const existing=rows.find(row=>row.id===item);if(existing)showListing(existing);else{const {data,error}=await window.COLUMN_CONTRACT.run(client,"marketplace_listings",fields=>client.from("marketplace_listings").select(fields.select(listingColumns)).eq("id",item).maybeSingle());if(data&&!error)showListing(data);else message(t("Оголошення недоступне.","Listing unavailable."),true);}}
 }
 await marketplace();
 });

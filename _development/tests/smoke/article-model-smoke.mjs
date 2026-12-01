@@ -4,7 +4,7 @@ import {runInNewContext} from "node:vm";
 const source=await readFile("assets/js/article-model.js","utf8");
 const window={};
 runInNewContext(source,{window,URL});
-const m=window.VATRA_ARTICLE_MODEL;
+const m=window.ARTICLE_MODEL;
 const id="abc12345-1234-1234-1234-abcdef123456";
 const image={media_kind:"image",media_path:"42/posts/"+id+".webp"};
 const cover={media_kind:"image",media_path:"42/posts/"+id+".png"};

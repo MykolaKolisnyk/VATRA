@@ -32,7 +32,7 @@ assert.ok(loader.includes('assets/js/profile-avatar-comment-row.js?rev=')&&
  commentRows.includes('window.VATRA_PROFILE_AVATAR_COMMENT_ROW=Object.freeze({create})')&&
  commentRows.includes('client.from("avatar_comments").delete()')&&
  commentRows.includes('.eq("id",item.id).eq("author_id",userId).select("id").maybeSingle()')&&
- commentRows.includes('client.from("avatar_comment_likes").insert('),
+ commentRows.includes('client.from("avatar_comment-likes").insert('),
  "Comment cards must load on demand and retain ownership-filtered deletion and reactions");
 assert.ok(!profileHtml.includes('src="assets/js/profile-cover-viewer.js'),
  "Cover viewer must not load eagerly");
@@ -110,9 +110,9 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
       rejectGallery=false;el.onerror?.();return;
      }
      if(el.src.includes("profile-gallery.js"))window.VATRA_PROFILE_GALLERY={mount(){}};
-     if(el.src.includes("article-model.js"))window.VATRA_ARTICLE_MODEL={normalize(){}};
-     if(el.src.includes("article-persistence.js")){assert.ok(window.VATRA_ARTICLE_MODEL);window.VATRA_ARTICLE_PERSISTENCE={create(){}};}
-     if(el.src.includes("article-ui.js")){assert.ok(window.VATRA_ARTICLE_PERSISTENCE);window.VATRA_ARTICLE_UI={mountRoute(){}};}
+     if(el.src.includes("article-model.js"))window.ARTICLE_MODEL={normalize(){}};
+     if(el.src.includes("article-persistence.js")){assert.ok(window.ARTICLE_MODEL);window.ARTICLE_PERSISTENCE={create(){}};}
+     if(el.src.includes("article-ui.js")){assert.ok(window.ARTICLE_PERSISTENCE);window.ARTICLE_UI={mountRoute(){}};}
      if(el.src.includes("profile-cover-editor.js"))window.VATRA_PROFILE_COVER_EDITOR={mount(){}};
      if(el.src.includes("profile-avatar-editor.js")&&rejectAvatar){
       rejectAvatar=false;el.onerror?.();return;

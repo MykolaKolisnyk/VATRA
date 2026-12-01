@@ -62,5 +62,5 @@ function fromPost(body,visibility="public",comments_enabled=true){
  if(!audiences.has(visibility)||typeof comments_enabled!=="boolean")throw Error("article-settings");
  return {title:"",blocks:[{type:"paragraph",text:text(body,ARTICLE_LIMIT)}],cover:null,visibility,comments_enabled};
 }
-window.VATRA_ARTICLE_MODEL=Object.freeze({POST_LIMIT,ARTICLE_LIMIT,TITLE_LIMIT,BLOCK_LIMIT,PREVIEW_LIMIT,normalize,preview,permalink,fromPost});
+window.ARTICLE_MODEL=Object.freeze({POST_LIMIT,ARTICLE_LIMIT,TITLE_LIMIT,BLOCK_LIMIT,PREVIEW_LIMIT,normalize,preview,permalink,fromPost});
 })();

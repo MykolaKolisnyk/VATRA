@@ -36,12 +36,12 @@ const required={
   "REVOKE ALL ON FUNCTION vatra_scheduler.publish_due_posts() FROM PUBLIC, anon, authenticated",
   "cron.schedule('vatra-publish-scheduled-feed'",
  ],
- composer:["function getPoll()","const getScheduledAt=()=>","const pollQuestion=","const scheduleInput=", 'client.from(publishAt?"scheduled_feed_posts":"feed_posts")',"async function publishNewPost("],
+ composer:["function getPoll()","const getScheduledAt=()=>","const pollQuestion=","const scheduleInput=",'COLUMN_CONTRACT.run(client,"scheduled_feed-posts"','.eq(fields.column("author_vatra_id"),ownerId).in("status",["queued","failed"])','const table=publishAt?"scheduled_feed-posts":"feed_posts";','client.from(table).insert(fields.payload(payload))',"async function publishNewPost("],
  feed:["getPoll?.()","getScheduledAt?.()","VATRA_COMPOSER_UI.publishNewPost(client,"],
  profile:["getPoll?.()","getScheduledAt?.()","VATRA_COMPOSER_UI.publishNewPost(client,",
   "postSaved=true","try{await loadPosts(client,ownId,ownId,user.id);}" ],
- interactions:['client.from("post_poll_votes")','client.from("post_poll_counts")',
-  'client.from("post_poll_voters")','.contains("choices",[index])',
+ interactions:['client.from("post_poll-votes")','client.from("post_poll-counts")',
+  'client.from("post_poll-voters")','.contains("choices",[index])',
   'data.anonymous','vatra-post-poll-voters-panel-001',
   'if(response.error||!response.data)','if(r.error||!r.data)',
   'votersPageSize=20','.range(offset,offset+votersPageSize-1)',
@@ -83,14 +83,15 @@ assert.equal((composer.match(/counter\.textContent=/g)||[]).length,1);
 assert.ok(!feed.includes('counter.textContent=text.value.length+" / "+POST_LIMIT')&&!profile.includes('counter.textContent=length+" / 20000"'));
 const calls=[],media=[{media_path:"42/posts/test.jpg"}];let rejectInsert=false;
 const window={VATRA_POST_MEDIA:{async uploadGallery(client,owner,files){calls.push(["upload",owner,files]);return media;},async removeGallery(client,items){calls.push(["remove",items]);}}};
+runInNewContext(await read("assets/js/column-contract.js"),{window,document:{currentScript:{dataset:{columnSchema:"canonical"}}}});
 runInNewContext(composer,{window});
 const client={from(table){return {async insert(payload){calls.push(["insert",table,payload]);return {error:rejectInsert?Error("insert rejected"):null};}};}};
 const publish=window.VATRA_COMPOSER_UI.publishNewPost,post={userId:"user",owner:"42",body:"Text",visibility:"friends",files:["photo"],poll:null};
 await publish(client,post);
 assert.deepEqual(calls.map(c=>c[0]),["upload","insert"]);
-assert.equal(calls[1][1],"feed_posts");assert.equal(calls[1][2].visibility,"friends");assert.equal(calls[1][2].media_items,media);
+assert.equal(calls[1][1],"feed_posts");assert.equal(calls[1][2].visibility,"friends");assert.equal(calls[1][2]["author_member-id"],"42");assert.equal(calls[1][2].media_items,media);
 calls.length=0;await publish(client,{...post,files:[],publishAt:"2027-01-01T12:00:00Z"});
-assert.equal(calls.length,1);assert.equal(calls[0][1],"scheduled_feed_posts");assert.equal(calls[0][2].publish_at,"2027-01-01T12:00:00Z");
+assert.equal(calls.length,1);assert.equal(calls[0][1],"scheduled_feed-posts");assert.equal(calls[0][2]["author_member-id"],"42");assert.equal(calls[0][2].publish_at,"2027-01-01T12:00:00Z");
 calls.length=0;rejectInsert=true;await assert.rejects(publish(client,post),/insert rejected/);
 assert.deepEqual(calls.map(c=>c[0]),["upload","insert","remove"]);assert.equal(calls[2][1],media);
-console.log("VATRA post planning: shared publishing, upload rollback, secure poll counters, UI and server queue contracts verified.");
+console.log("Post planning: shared publishing, upload rollback, secure poll counters, UI and server queue contracts verified.");

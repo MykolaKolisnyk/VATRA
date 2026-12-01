@@ -4,7 +4,7 @@ import {runInNewContext} from "node:vm";
 import {randomUUID} from "node:crypto";
 const window={};
 for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,crypto:{randomUUID}});
-const {create,list,removeDraft,loadPublished,convertPost}=window.VATRA_ARTICLE_PERSISTENCE;
+const {create,list,removeDraft,loadPublished,convertPost}=window.ARTICLE_PERSISTENCE;
 const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),calls=[];
 let failPublish=false,insertFailure=null;
 const client={
