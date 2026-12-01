@@ -275,7 +275,7 @@ console.log("VATRA optimistic saved posts: immediate state, affected-row checks 
  let total=4,mine={comment_id:uuid},failure=null;
  const calls=[];
  const client={from(table){
-  assert.equal(table,"post_comment_likes");
+  assert.equal(table,"post_comment-likes");
   const q={select(column,options){calls.push([column,options]);return q;},eq(key,value){calls.push([key,value]);return q;},
    maybeSingle:async()=>({data:mine,error:failure}),
    then(resolve,reject){return Promise.resolve({count:total,error:null}).then(resolve,reject);}};
