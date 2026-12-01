@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Inventory captured from production metadata on 2026-12-01.
 // Read-only scanner: does not modify source files, run SQL, or print file contents.
-// Usage: node foreign-key-client-audit.mjs <VATRA> <VATRA-ADMIN> <VATRA-BETA>
+// Usage: node foreign-key-client-audit.mjs <VATRA> <VATRA-ADMIN>
 // Supply clean, current checkouts of the deployed versions, not merely feature branches.
 import {execFileSync} from "node:child_process";
 import {readFileSync,lstatSync,realpathSync} from "node:fs";
@@ -104,9 +104,9 @@ function selfTest(names){
 }
 if(process.argv[2]==="--self-test"){console.log(JSON.stringify({passed:selfTest(names)}));process.exit(0);}
 const roots=process.argv.slice(2);
-if(roots.length!==3||new Set(roots.map(x=>basename(resolve(x)).toLowerCase())).size!==3||
- !["vatra","vatra-admin","vatra-beta"].every(x=>roots.some(r=>basename(resolve(r)).toLowerCase()===x))){
- console.error("Provide all three checkout roots (VATRA, VATRA-ADMIN, VATRA-BETA).");process.exit(2);
+if(roots.length!==2||new Set(roots.map(x=>basename(resolve(x)).toLowerCase())).size!==2||
+ !["vatra","vatra-admin"].every(x=>roots.some(r=>basename(resolve(r)).toLowerCase()===x))){
+ console.error("Provide both supported checkout roots (VATRA, VATRA-ADMIN).");process.exit(2);
 }
 const reports=[];
 for(const root of roots){

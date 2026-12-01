@@ -28,18 +28,12 @@ jobs:
           ref: main
           path: VATRA-ADMIN
           persist-credentials: false
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          repository: MykolaKolisnyk/VATRA-BETA
-          ref: main
-          path: VATRA-BETA
-          persist-credentials: false
       - name: Verify scanner
         run: node audit-source/_development/tests/audit/column-client-audit.mjs --self-test
-      - name: Inventory legacy column references in four snapshots
+      - name: Inventory legacy column references in three supported snapshots
         run: |
-          node audit-source/_development/tests/audit/column-client-audit.mjs audit-source VATRA VATRA-ADMIN VATRA-BETA > column-audit.json
-          node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync("column-audit.json","utf8"));console.log(JSON.stringify({targets:r.targets.length,distinctNames:r.distinctNames,reports:r.reports.map(x=>({repo:x.repo,commit:x.commit,tracked:x.tracked,textFiles:x.textFiles,binaryFiles:x.binaryFiles,skipped:x.skipped.length,totals:x.totals,clientNames:x.clientNames}))},null,2))'
+          node audit-source/_development/tests/audit/column-client-audit.mjs audit-source VATRA VATRA-ADMIN > column-audit.json
+          node --input-type=module -e 'import fs from "node:fs";const r=JSON.parse(fs.readFileSync("column-audit.json","utf8"));console.log(JSON.stringify({targets:r.targets.length,distinctNames:r.distinctNames,reports:r.reports.map(x=>({repo:x.repo,commit:x.commit,tracked:x.tracked,textFiles:x.textFiles,binaryFiles:x.binaryFiles,skipped:x.skipped.length,totals:x.totals,clientNames:x.clientNames,aliasNames:x.aliasNames}))},null,2))'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -28,13 +28,7 @@ jobs:
           ref: main
           path: VATRA-ADMIN
           persist-credentials: false
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          repository: MykolaKolisnyk/VATRA-BETA
-          ref: main
-          path: VATRA-BETA
-          persist-credentials: false
       - name: Verify scanner
         run: node audit-source/_development/tests/audit/foreign-key-client-audit.mjs --self-test
-      - name: Audit the three default branches (read-only)
-        run: node audit-source/_development/tests/audit/foreign-key-client-audit.mjs VATRA VATRA-ADMIN VATRA-BETA
+      - name: Audit the two supported default branches (read-only)
+        run: node audit-source/_development/tests/audit/foreign-key-client-audit.mjs VATRA VATRA-ADMIN
