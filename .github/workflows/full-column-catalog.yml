@@ -4,7 +4,10 @@ on:
     paths:
       - '_development/supabase/column-catalog-ci/**'
       - '_development/supabase/*column-batch-candidate.sql'
-      - '_development/tests/smoke/full-column-catalog-smoke.mjs'
+      - '_development/tests/smoke/full-column-catalog-*.mjs'
+      - '_development/docs/*column-batch-manifest.json'
+      - '_development/docs/bulk-column-source-preflight.json'
+      - 'assets/js/column-contract.js'
       - '.github/workflows/full-column-catalog.yml'
   workflow_dispatch:
 permissions:
@@ -35,7 +38,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --no-save --no-package-lock pg@8.16.3
-      - name: Run all three migrations against one disposable catalog
+      - name: Run all three migrations and real PostgREST checks against one disposable catalog
         env:
           DATABASE_URL: postgresql://postgres:synthetic-catalog-password@localhost:5432/vatra_full_column_ci
         run: node _development/tests/smoke/full-column-catalog-smoke.mjs

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import pg from "pg";
+import {createCatalogRestCheck} from "./full-column-catalog-rest.mjs";
 const url=new URL(process.env.DATABASE_URL||"postgresql://invalid");
 assert.equal(url.hostname,"localhost");
 assert.equal(url.port,"5432");
@@ -18,6 +19,7 @@ const columns=groups.flat();
 const quote=s=>'"'+s.replaceAll('"','""')+'"';
 const rel=c=>quote(c.schema)+"."+quote(c.relation);
 await db.connect();
+let rest;
 try{
  assert.equal((await db.query("select current_database() db,current_user as role")).rows[0].db,"vatra_full_column_ci");
  assert.equal((await db.query("select count(*)::int n from pg_class where relnamespace='public'::regnamespace and relkind in ('r','v')")).rows[0].n,0);
@@ -99,6 +101,8 @@ try{
   console.log("VATRA seeded behavior: "+(canonical?"canonical":"legacy")+" registration, guest identity, comments, like/notification, presence, block and ban passed");
  }
  await behavior(false);
+ rest=await createCatalogRestCheck(db,url,columns,bob,post);
+ await rest.verify(false);
  const start=new Map();
  for(const c of columns){const key=rel(c)+"."+c.from;const old=await checkColumn(c,c.from);assert.ok(old,key+" missing");assert.equal(await checkColumn(c,c.to),null,key+" collision");start.set(key,old);}
  for(let i=0;i<groups.length;i++){
@@ -119,6 +123,7 @@ try{
  for(const [sig,hash] of finalHashes){const r=await db.query("select md5(prosrc) hash from pg_proc where oid=to_regprocedure($1)",[sig]);assert.equal(r.rows[0]?.hash,hash,sig);}
  assert.deepEqual(await snapshotRows(),seeded,"51 renames changed seeded row values");
  await behavior(true);
+ await rest.verify(true);
  console.log("VATRA catalog-backed 51-column sequential migration, final routine hashes and seeded row preservation passed; synthetic managed services.");
 
  // Exercise the exact two applied production session consolidations in the same disposable catalog.
@@ -184,4 +189,4 @@ try{
  await sessionBehavior();
  console.log("VATRA applied session migrations: grouped listing, registration, own/foreign/current/expired protection, revocation, anonymous denial, exact data preservation, rollback and reapply passed.");
 
-}finally{await db.end();}
+}finally{try{await rest?.stop();}finally{await db.end();}}
