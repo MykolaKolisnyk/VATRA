@@ -182,12 +182,12 @@ create policy "friends_accept-recipient" on "public"."friendships" as PERMISSIVE
   WHERE ((a.user_id = ( SELECT auth.uid() AS uid)) AND (a.vatra_id = friendships.recipient_id)))))) with check (((status = 'accepted'::text) AND (EXISTS ( SELECT 1
    FROM accounts a
   WHERE ((a.user_id = ( SELECT auth.uid() AS uid)) AND (a.vatra_id = friendships.recipient_id))))));
-create policy "friends_read-accepted-or-own" on "public"."friendships" as PERMISSIVE for SELECT to "authenticated" using ((EXISTS ( SELECT 1
+create policy "friends_read" on public."friendships" as permissive for select to authenticated using (((EXISTS ( SELECT 1
    FROM accounts a
-  WHERE ((a.user_id = ( SELECT auth.uid() AS uid)) AND (a.vatra_id = ANY (ARRAY[friendships.requester_id, friendships.recipient_id]))))));
-create policy "friends_read-public-accepted" on "public"."friendships" as PERMISSIVE for SELECT to "authenticated" using (((status = 'accepted'::text) AND (NOT (EXISTS ( SELECT 1
+  WHERE ((a.user_id = ( SELECT auth.uid() AS uid)) AND (a.vatra_id = ANY (ARRAY[friendships.requester_id, friendships.recipient_id])))))) OR (((status = 'accepted'::text) AND (NOT (EXISTS ( SELECT 1
    FROM profile_preferences p
-  WHERE ((p.vatra_id = ANY (ARRAY[friendships.requester_id, friendships.recipient_id])) AND (p.profile_visibility <> 'public'::text)))))));
+  WHERE ((p.vatra_id = ANY (ARRAY[friendships.requester_id, friendships.recipient_id])) AND (p.profile_visibility <> 'public'::text))))))));
+
 create policy "friends_remove-own" on "public"."friendships" as PERMISSIVE for DELETE to "authenticated" using ((EXISTS ( SELECT 1
    FROM accounts a
   WHERE ((a.user_id = ( SELECT auth.uid() AS uid)) AND (a.vatra_id = ANY (ARRAY[friendships.requester_id, friendships.recipient_id]))))));
@@ -209,9 +209,9 @@ create policy "market_create" on "public"."marketplace_listings" as PERMISSIVE f
    FROM accounts a
   WHERE ((a.user_id = ( SELECT auth.uid() AS uid)) AND (a.vatra_id = marketplace_listings.seller_vatra_id))))));
 create policy "market_delete" on "public"."marketplace_listings" as PERMISSIVE for DELETE to "authenticated" using ((seller_id = ( SELECT auth.uid() AS uid)));
-create policy "market_moderator-update" on "public"."marketplace_listings" as PERMISSIVE for UPDATE to "authenticated" using (( SELECT market_private.is_moderator() AS is_moderator)) with check (( SELECT market_private.is_moderator() AS is_moderator));
+
 create policy "market_read" on "public"."marketplace_listings" as PERMISSIVE for SELECT to "authenticated" using (((seller_id = ( SELECT auth.uid() AS uid)) OR ( SELECT market_private.is_moderator() AS is_moderator) OR ((status = 'active'::text) AND (moderation_status = 'approved'::text) AND (NOT market_private.is_suspended(seller_vatra_id)) AND (NOT "has_block-between"(seller_vatra_id)))));
-create policy "market_update" on "public"."marketplace_listings" as PERMISSIVE for UPDATE to "authenticated" using ((seller_id = ( SELECT auth.uid() AS uid))) with check ((seller_id = ( SELECT auth.uid() AS uid)));
+create policy "market_update" on public."marketplace_listings" as permissive for update to authenticated using (((seller_id = ( SELECT auth.uid() AS uid))) OR (( SELECT market_private.is_moderator() AS is_moderator))) with check (((seller_id = ( SELECT auth.uid() AS uid))) OR (( SELECT market_private.is_moderator() AS is_moderator)));
 create policy "active_account" on "public"."marketplace_moderation-history" as RESTRICTIVE for ALL to "authenticated" using (( SELECT security_private.allowed() AS allowed)) with check (( SELECT security_private.allowed() AS allowed));
 create policy "market_history-read" on "public"."marketplace_moderation-history" as PERMISSIVE for SELECT to "authenticated" using ((( SELECT market_private.is_moderator() AS is_moderator) OR ((event = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text, 'suspended'::text, 'unsuspended'::text])) AND (EXISTS ( SELECT 1
    FROM accounts a
