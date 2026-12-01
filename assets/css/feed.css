@@ -3609,3 +3609,6 @@ body.feed-page .ui-vatra-account-panel-avatar-001.vatra-avatar-story-ring{outlin
 body.feed-page .vatra-friends-portrait.vatra-avatar-story-ring:not(:focus-visible){outline-width:3px}
 body.feed-page .vatra-comment-avatar.vatra-avatar-story-ring:not(:focus-visible){outline-width:1.5px}
 body.feed-page .profile-friend-portrait.vatra-avatar-story-ring{outline-width:2px}
+
+body.feed-page .feed-post-meta-row{flex-wrap:wrap}
+body.feed-page .feed-post-origin-label{font:500 12px/16px Onest,system-ui,sans-serif;color:var(--muted,#65758b);overflow-wrap:anywhere;min-width:0}

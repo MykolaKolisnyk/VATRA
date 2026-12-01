@@ -284,6 +284,8 @@
   stamp.dateTime=post.created_at;
   const meta=node("div","feed-post-meta-row ui-feed-post-meta-row-001");
   meta.append(stamp);optionalFeedFeature("audience",()=>window.VATRA_POST_INTERACTIONS?.appendAudience(meta,post.visibility,post.kind==="group"));
+  const originLabel=post.post_origin==="profile_photo_female"?t("Поділилася фотографією профілю","Shared a profile photo"):post.post_origin==="profile_photo_male"?t("Поділився фотографією профілю","Shared a profile photo"):post.post_origin==="profile_photo"?t("Фото профілю","Profile photo"):"";
+  if(post.kind==="person"&&originLabel)meta.append(node("span","feed-post-origin-label ui-feed-post-origin-label-001","· "+originLabel));
   identity.append(name,meta);
   if(post.kind==="group"){
    const group=node("a","feed-post-community vatra-feed-post-community-001",
@@ -499,7 +501,7 @@
   person:{kind:"person",offset:0,done:!searchTerm&&feedFilter==="communities",queue:[]},
   group:{kind:"group",offset:0,done:!searchTerm&&feedFilter==="friends",queue:[]}
  });
- const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled";
+ const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled,post_origin";
  const clubFields="id,club_id,author_vatra_id,body,created_at,media_kind,media_path,media_items";
  const comparePosts=(a,b)=>
   Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id).localeCompare(String(a.id));
