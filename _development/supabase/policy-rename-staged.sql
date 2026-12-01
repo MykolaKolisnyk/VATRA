@@ -1,4 +1,4 @@
--- Rename VATRA-owned RLS policies only, including explicitly prefixed custom Storage policies.
+-- Rename VATRA-owned RLS policies on application tables only; Storage requires its table owner.
 -- Keep all roles, USING/WITH CHECK expressions, RLS flags and policy OIDs unchanged.
 set local lock_timeout='3s';
 set local statement_timeout='45s';
@@ -8,8 +8,7 @@ begin
  for r in
   select p.oid,p.polname,p.polrelid,n.nspname,c.relname,c.relrowsecurity,c.relforcerowsecurity,to_jsonb(p)-'polname' metadata
   from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace n on n.oid=c.relnamespace
-  where (n.nspname in ('public','private','admin_private') or n.nspname like 'vatra\_%' escape '\'
-  or (n.nspname='storage' and p.polname like 'vatra\_%' escape '\'))
+  where (n.nspname in ('public','private','admin_private') or n.nspname like 'vatra\_%' escape '\')
   and (strpos(p.polname,'vatra_')>0 or length(p.polname)-length(replace(p.polname,'_',''))>1)
   order by n.nspname,c.relname,p.polname
  loop
@@ -28,6 +27,6 @@ begin
   renamed:=renamed+1;
   if r.nspname='storage' then storage_count:=storage_count+1; end if;
  end loop;
- if renamed<>184 or storage_count<>14 then raise exception 'Unexpected policy inventory: %, storage %',renamed,storage_count; end if;
+ if renamed<>170 or storage_count<>0 then raise exception 'Unexpected policy inventory: %, storage %',renamed,storage_count; end if;
 end
 $migration$;
