@@ -23,7 +23,7 @@ const identities=async(names)=>rows("select x.ord,to_regprocedure('session_api.'
 try{
  await q("begin");
  await q(await readFile("_development/supabase/session-function-rename-ci-fixture.sql","utf8"));
- for(const [id,user] of [[current,alice],[sameBrowser,alice],[other,alice],[otherSibling,alice],[foreign,bob],[expired,alice]])await q("insert into auth.sessions(id,user_id,user_agent,not_after) values($1,$2,'Synthetic browser',case when $1=$3 then now()-interval '1 hour' else null end)",[id,user,expired]);
+ for(const [id,user] of [[current,alice],[sameBrowser,alice],[other,alice],[otherSibling,alice],[foreign,bob],[expired,alice]])await q("insert into auth.sessions(id,user_id,user_agent,not_after) values($1::uuid,$2::uuid,'Synthetic browser',case when $1::uuid=$3::uuid then now()-interval '1 hour' else null end)",[id,user,expired]);
  await q("insert into session_api.browser_sessions values($1,$2),($3,$4),($5,$4),($6,$4)",[sameBrowser,key,other,otherKey,otherSibling,foreign]);
  await as(alice,current);
  const before=await rows('select * from public."my_sessions-v2"() order by session_id');
