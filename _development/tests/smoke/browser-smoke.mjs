@@ -177,6 +177,7 @@ try{
     submit:(form,label,fn)=>{const b=btn(label,"vatra-section-submit-001",()=>void fn());form.append(b);}})};
   });
   await accountDesign.addScriptTag({url:base+"assets/js/form-select.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/column-contract.js"});
   await accountDesign.addScriptTag({url:base+"assets/js/settings.js"});
   await accountDesign.addScriptTag({url:base+"assets/js/toast.js"});
   await accountDesign.evaluate(()=>{window.__copiedId=null;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async value=>{window.__copiedId=value;}}});});
