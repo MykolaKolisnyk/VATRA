@@ -239,7 +239,7 @@
    for(let i=0;i<requested.length;i+=24){
     if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
     const batch=requested.slice(i,i+24),allowed=new Set(batch.map(post=>post.kind+":"+post.id));
-    const {data,error}=await client.rpc("post_engagement_page",{p_posts:batch});
+    const {data,error}=await client.rpc("post_engagement-page",{p_posts:batch});
     if(error)throw error;
     if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
     if(!Array.isArray(data))throw Error("Invalid engagement response");
@@ -1521,7 +1521,7 @@ function appendAudience(container,level,isGroup=false){
 
     const [people,replyResult,likes]=await Promise.all([
      authorMap(client,rows),
-     ids.length?client.rpc("comment_reply_counts",{
+     ids.length?client.rpc("comment_reply-counts",{
       p_kind:kind,p_post_id:post.id,p_parents:ids
      }):Promise.resolve({data:[],error:null}),
      ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
