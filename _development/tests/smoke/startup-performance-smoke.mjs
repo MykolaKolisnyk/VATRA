@@ -42,7 +42,9 @@ for(const [file,accountAnchor,binding] of [
 
 {
  const source=await readFile("assets/js/friends.js","utf8");
- const start=source.indexOf("async function restrictedNames(client,ids){"),end=source.indexOf("function online(id)",start);
+ const helperStart=source.indexOf("async function restrictedNames(client,ids){"),helperEnd=source.indexOf("function stateFor(",helperStart);
+ const start=source.indexOf("async function data(){"),end=source.indexOf("function online(id)",start);
+ assert.ok(helperStart>=0&&helperEnd>helperStart);
  assert.ok(start>=0&&end>start);
  const calls=[],pending=[];
  const client={from(table){
@@ -56,7 +58,7 @@ for(const [file,accountAnchor,binding] of [
  const counterpart=item=>String(item.recipient_id);
  const validId=id=>/^\\d+$/.test(id);
  const stateFor=item=>item.status;
- `+source.slice(start,end)+`
+ `+source.slice(helperStart,helperEnd)+source.slice(start,end)+`
  return {data,refreshPresence,setRows(value){rows=value;},getPresence(){return presence;},getRelations(){return ownRelations;}};
  `);
  const api=factory(client,{});
