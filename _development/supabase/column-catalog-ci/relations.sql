@@ -272,7 +272,6 @@ CREATE INDEX "album_photos-archive-owner-idx" ON public.album_photos USING btree
 CREATE INDEX "album_photos-owner-member-id-idx" ON public.album_photos USING btree (owner_vatra_id);
 CREATE INDEX "avatar_comments-auth-author-idx" ON public.avatar_comments USING btree (author_id);
 CREATE INDEX "avatar_comments-author-idx" ON public.avatar_comments USING btree (author_vatra_id);
-CREATE INDEX "avatar_comments-owner-newest-idx" ON public.avatar_comments USING btree (owner_vatra_id, avatar_path, created_at DESC, id DESC);
 CREATE INDEX "avatar_comments-photo-idx" ON public.avatar_comments USING btree (owner_vatra_id, avatar_path, created_at, id);
 CREATE INDEX "avatar_likes-auth-liker-idx" ON public.avatar_likes USING btree (liker_id);
 CREATE INDEX "avatar_likes-photo-idx" ON public.avatar_likes USING btree (owner_vatra_id, avatar_path);

@@ -10,7 +10,9 @@ const fixture={
 };
 const run=async (failure=false)=>{
  const client={from:table=>({select:()=>({in:async()=>({data:fixture[table],error:failure?Error("Unavailable"):null})})})};
- const lookup=new Function("client","validId",source.slice(start,end)+"\nreturn recentPeople;")(client,id=>/^[1-9][0-9]*$/.test(id));
+ const window={};
+ new Function("window",readFileSync("assets/js/column-contract.js","utf8"))(window);
+ const lookup=new Function("client","validId","window",source.slice(start,end)+"\nreturn recentPeople;")(client,id=>/^[1-9][0-9]*$/.test(id),window);
  return lookup(["1","2","3","4"]);
 };
 const rows=await run();
