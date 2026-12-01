@@ -306,6 +306,12 @@ jobs:
             }
           } finally { await db.end(); }
           NODE
+      - name: Verify comment like renames and notification delivery on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module -e 'import pg from "pg"; const db=new pg.Client({connectionString:process.env.DATABASE_URL}); await db.connect(); try { await db.query("CREATE DATABASE comment_likes_rename_ci"); } finally { await db.end(); }'
+          DATABASE_URL=postgresql://vatra_test:test_password@localhost:5432/comment_likes_rename_ci node _development/tests/smoke/comment-likes-rename-rls-smoke.mjs
       - name: Verify poll RLS and scheduled publishing on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/vatra_test
