@@ -169,7 +169,7 @@ const panelClient={from(table){
  }};
 }};
 const panelContext={
- Promise,Array,Date,Map,Set,
+ Promise,Array,Date,Map,Set,AbortController,window:{},
  make(_tag,_cls){return {append(){},setAttribute(){},classList:{remove(){}}};},
  createRow(record){return {id:record.id,classList:{remove(){}}};},
  fetchRows:async opts=>{
@@ -181,8 +181,9 @@ const panelContext={
  pick:()=>status,
  unreadCount:async()=>{},
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),panelContext);
 runInNewContext(`
-let notificationRun={id:"13",client:globalThis.mockClient};
+let notificationRun={id:"13",client:globalThis.mockClient,controller:new AbortController()};
 let panel={hidden:false},open=true,panelItems=globalThis.mockList;
 let panelLoadPending=null,panelLoadQueued=false;
 const make=globalThis.make,createRow=globalThis.createRow,fetchRows=globalThis.fetchRows;
@@ -290,7 +291,7 @@ console.log("VATRA notifications: in-flight coalescing, session teardown, no sta
  assert.equal(play("like"),false);assert.equal(play("newFollower"),true);
  now+=400;env.document.hidden=true;assert.equal(play("notification"),false);
  assert.equal(played.length,3);
- assert.ok(code.includes('!hiddenNotificationKinds(run.id).includes(String(payload?.new?.kind||""))'));
+ assert.ok(code.includes('!hiddenNotificationKinds(run.id).includes(String(row?.kind||""))'));
  const settings=await readFile("assets/js/settings.js","utf8");
  assert.ok(settings.includes('key="vatra:sound:"+ownId+":"+kind')&&settings.includes('localStorage.setItem(key,control.checked?"on":"off")'));
  console.log("VATRA sound preferences: actual playback gating, independent categories, account isolation and hidden realtime notifications passed.");

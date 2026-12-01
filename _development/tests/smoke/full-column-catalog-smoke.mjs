@@ -120,4 +120,68 @@ try{
  assert.deepEqual(await snapshotRows(),seeded,"51 renames changed seeded row values");
  await behavior(true);
  console.log("VATRA catalog-backed 51-column sequential migration, final routine hashes and seeded row preservation passed; synthetic managed services.");
+
+ // Exercise the exact two applied production session consolidations in the same disposable catalog.
+ // Only the synthetic fixture grants were ordered differently than the live ACL arrays.
+ for(const sig of ['my_sessions()','"my_sessions-v2"()','"my_sessions-v3"()','"register_browser-session"(uuid,uuid)','"revoke_browser-sessions"(uuid)','revoke_session(uuid)']){
+  await db.query("revoke execute on function public."+sig+" from authenticated,service_role");
+  await db.query("grant execute on function public."+sig+" to service_role");
+  await db.query("grant execute on function public."+sig+" to authenticated");
+ }
+ await db.query("create schema cron; create table cron.job(command text)");
+ const sessionIds=Array.from({length:6},(_,i)=>"20000000-0000-4000-8000-00000000000"+(i+1));
+ const [current,same,other,sibling,foreign,expired]=sessionIds;
+ const key="40000000-0000-4000-8000-000000000001",otherKey="40000000-0000-4000-8000-000000000002";
+ for(const id of sessionIds)await db.query("insert into auth.sessions(id,user_id,created_at,user_agent,not_after) values($1::uuid,$2::uuid,now(),'Synthetic browser',case when $1::uuid=$3::uuid then now()-interval '1 hour' else null end)",[id,id===foreign?bob:alice,expired]);
+ await db.query("insert into session_api.browser_sessions(session_id,browser_key) values($1,$2),($3,$4),($5,$4),($6,$4)",[same,key,other,otherKey,sibling,foreign]);
+ const sessionRows=async()=> (await db.query("select id::text,user_id::text from auth.sessions order by id")).rows;
+ const sessionsBefore=await sessionRows();
+ const allBefore=await snapshotRows();
+ const migrations=["session-list-consolidation","session-management-consolidation"];
+ for(const name of migrations)await db.query(await read("supabase/"+name+".sql"));
+ assert.deepEqual(await sessionRows(),sessionsBefore,"Migration must not revoke any session");
+ assert.deepEqual(await snapshotRows(),allBefore,"Migration must not change application rows");
+ for(const sig of ['public."my_sessions-v2"()','public.vatra_my_sessions()','public.vatra_my_sessions_v2()','session_api.my_sessions_v2()','session_api.my_sessions_v3()','public.revoke_session(uuid)','session_api.revoke_session(uuid)','public.vatra_revoke_session(uuid)']){
+  assert.equal((await db.query("select to_regprocedure($1)::text sig",[sig])).rows[0].sig,null,sig);
+ }
+ async function sessionBehavior(){
+  await db.query("begin");
+  const scalar=async(sql,params=[])=>Object.values((await db.query(sql,params)).rows[0])[0];
+  const claims=async(user,id)=>db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({role:"authenticated",sub:user,session_id:id})]);
+  try{
+   await claims(alice,current);await db.query("set local role authenticated");
+   assert.equal(await scalar('select public."register_browser-session"($1,$2)',[current,key]),true);
+   assert.equal(await scalar('select public."register_browser-session"($1,$2)',[foreign,key]),false);
+   const grouped=(await db.query("select * from public.my_sessions()")).rows;
+   assert.equal(grouped.length,2);assert.ok(grouped.some(x=>x.session_id===current&&x.current_session&&x.session_count===2));
+   assert.deepEqual((await db.query('select * from public."my_sessions-v3"()')).rows,grouped);
+   assert.deepEqual((await db.query("select * from public.vatra_my_sessions_v3()")).rows,grouped);
+   for(const id of [current,same,foreign,expired])assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[id]),false);
+   assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[other]),true);
+   assert.equal(await scalar('select public."revoke_browser-sessions"($1)',[other]),false);
+   await claims(alice,expired);assert.equal(await scalar("select count(*)::int from public.my_sessions()"),0);
+   await claims(bob,foreign);assert.equal(await scalar("select count(*)::int from public.my_sessions()"),1);
+   await db.query("reset role");assert.deepEqual((await sessionRows()).map(x=>x.id),[current,same,foreign,expired].sort());
+   await db.query("set local role anon");await db.query("savepoint deny_anon");
+   await assert.rejects(db.query("select * from public.my_sessions()"),e=>e.code==="42501");
+   await db.query("rollback to savepoint deny_anon");
+  }finally{await db.query("rollback");}
+  assert.deepEqual(await sessionRows(),sessionsBefore,"Synthetic revocation scenario must roll back");
+  assert.deepEqual(await snapshotRows(),allBefore);
+ }
+ await sessionBehavior();
+ for(const name of [...migrations].reverse())await db.query(await read("supabase/"+name+"-rollback.sql"));
+ assert.deepEqual(await sessionRows(),sessionsBefore);
+ assert.deepEqual(await snapshotRows(),allBefore);
+ assert.equal((await db.query("select count(*)::int n from pg_proc where oid in (to_regprocedure('session_api.my_sessions_v2()'),to_regprocedure('session_api.my_sessions_v3()'),to_regprocedure('session_api.revoke_session(uuid)'))")).rows[0].n,3);
+ // The rollback grants reproduce the same privileges; reorder the canonical arrays for the guarded reapply.
+ for(const sig of ['my_sessions()','"my_sessions-v2"()','"my_sessions-v3"()','revoke_session(uuid)']){
+  await db.query("revoke execute on function public."+sig+" from authenticated,service_role");
+  await db.query("grant execute on function public."+sig+" to service_role");
+  await db.query("grant execute on function public."+sig+" to authenticated");
+ }
+ for(const name of migrations)await db.query(await read("supabase/"+name+".sql"));
+ await sessionBehavior();
+ console.log("VATRA applied session migrations: grouped listing, registration, own/foreign/current/expired protection, revocation, anonymous denial, exact data preservation, rollback and reapply passed.");
+
 }finally{await db.end();}
