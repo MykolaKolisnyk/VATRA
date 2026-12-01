@@ -15,6 +15,7 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
  const {run}=scope.window.VATRA_COLUMN_CONTRACT;
  const secret=randomBytes(48).toString("hex"),password=randomBytes(24).toString("hex");
  const container="vatra-full-column-rest-"+randomUUID(),api="http://127.0.0.1:37658";
+ const health="http://127.0.0.1:37659/ready";
  const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
  const input=encode({alg:"HS256",typ:"JWT"})+"."+encode({role:"authenticated",sub:viewer,exp:Math.floor(Date.now()/1000)+900});
  const jwt=input+"."+createHmac("sha256",secret).update(input).digest("base64url");
@@ -35,9 +36,11 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
  await db.query("create role full_column_rest_authenticator login noinherit password '"+password+"'; grant anon,authenticated to full_column_rest_authenticator");
  let started=false;
  async function request(table,query,authenticated=true){
-  const response=await fetch(api+"/"+table+"?"+new URLSearchParams(query),{headers:authenticated?{Authorization:"Bearer "+jwt}:{},signal:AbortSignal.timeout(10000)});
-  const data=await response.json();
-  return {status:response.status,data:response.ok?data:null,error:response.ok?null:data};
+  try{
+   const response=await fetch(api+"/"+table+"?"+new URLSearchParams(query),{headers:{Connection:"close",...(authenticated?{Authorization:"Bearer "+jwt}:{})},signal:AbortSignal.timeout(20000)});
+   const data=await response.json();
+   return {status:response.status,data:response.ok?data:null,error:response.ok?null:data};
+  }catch(error){throw Error("PostgREST request failed: "+table+" "+JSON.stringify(query)+" ("+error.name+")",{cause:error});}
  }
  async function stop(){
   if(started){
@@ -50,22 +53,33 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
   execFileSync("docker",["run","--rm","-d","--network","host","--name",container,
    "-e","PGRST_DB_URI=postgresql://full_column_rest_authenticator:"+password+"@127.0.0.1:5432/vatra_full_column_ci",
    "-e","PGRST_DB_SCHEMAS=public","-e","PGRST_DB_ANON_ROLE=anon","-e","PGRST_JWT_SECRET="+secret,
-   "-e","PGRST_SERVER_HOST=127.0.0.1","-e","PGRST_SERVER_PORT=37658","postgrest/postgrest:v14.18"],
+   "-e","PGRST_SERVER_HOST=127.0.0.1","-e","PGRST_SERVER_PORT=37658",
+   "-e","PGRST_ADMIN_SERVER_PORT=37659","-e","PGRST_DB_EXTRA_SEARCH_PATH=extensions",
+   "-e","PGRST_DB_POOL=4","-e","PGRST_DB_POOL_ACQUISITION_TIMEOUT=5","postgrest/postgrest:v14.18"],
    {stdio:["ignore","pipe","pipe"],timeout:120000});
   started=true;
-  for(let i=0;i<40;i++){
-   try{if((await request("accounts",{select:canonical?"member_id":"vatra_id",limit:"0"})).status===200)return;}catch{}
+  for(let i=0;i<80;i++){
+   try{
+    const response=await fetch(health,{headers:{Connection:"close"},signal:AbortSignal.timeout(1500)});
+    await response.arrayBuffer();
+    if(response.ok){
+     const probe=await request("accounts",{select:canonical?"member_id":"vatra_id",limit:"0"});
+     if(probe.status!==200)throw Error("Authenticated readiness probe returned "+probe.status+": "+JSON.stringify(probe.error));
+     console.log("VATRA full-catalog PostgREST ready: "+(canonical?"canonical":"legacy"));return;
+    }
+   }catch(error){if(error.message.startsWith("Authenticated readiness")||error.message.startsWith("PostgREST request failed"))throw error;}
    await new Promise(resolve=>setTimeout(resolve,500));
   }
-  throw Error("Full-catalog local PostgREST did not become ready");
+  throw Error("Full-catalog local PostgREST health endpoint did not become ready");
  }
  const checked=(r,context)=>{assert.equal(r.status,200,context+": "+JSON.stringify(r.error));return r.data;};
  let baseline;
  async function verify(canonical){
-  await start(canonical);
   try{
+   await start(canonical);
    let fieldsChecked=0,retries=0;
    for(const [table,items] of grouped){
+    console.log("VATRA HTTP "+(canonical?"canonical":"legacy")+" "+table);
     const projection=items.map(c=>c.from).join(",");
     let attempts=0;
     const result=await run(client,table,f=>{
@@ -96,6 +110,14 @@ export async function createCatalogRestCheck(db,url,columns,viewer,post){
    if(canonical)assert.deepEqual({account,feed,comments},baseline,"HTTP payload values and legacy response keys changed");
    else baseline={account,feed,comments};
    console.log("VATRA full-catalog HTTP "+(canonical?"canonical":"legacy")+": "+grouped.size+" relations, "+fieldsChecked+" readable columns, "+retries+" missing-column retries; authenticated projections/filters, seeded RLS and response keys verified.");
+  }catch(error){
+   if(started){
+    try{
+     const logs=execFileSync("docker",["logs","--tail","80",container],{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:10000});
+     console.error(logs.replaceAll(password,"[redacted]").replaceAll(secret,"[redacted]").replaceAll(jwt,"[redacted]"));
+    }catch(_){console.error("PostgREST diagnostics unavailable");}
+   }
+   throw error;
   }finally{await stop();}
  }
  return {verify,stop};
