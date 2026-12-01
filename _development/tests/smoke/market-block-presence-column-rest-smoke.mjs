@@ -192,7 +192,19 @@ try{
  for(const [table,select] of [["marketplace_listings","seller_member-id"],["profile_presence","last_seen-at"],["member_blocks","blocked_member-id"],["marketplace_cases","seller_member-id"],["marketplace_moderation-history","seller_member-id"],["marketplace_suspensions","seller_member-id"]]){
   checked(await request(null,table,{query:{select}}),401);
  }
- console.log("VATRA market/block/presence REST: legacy-to-canonical transition, actual HTTP missing-column retries, alias projections, filters, upserts, duplicate/ownership denials, moderation and block visibility passed (synthetic auth/moderator helpers).");
+ stop();
+ await q("begin");
+ await q(await readFile("_development/supabase/market-block-presence-column-batch-rollback.sql","utf8"));
+ await q("commit");
+ await start();
+ assertListing(checked(await readListing(seller,second.id,2),200)[0]);
+ assert.deepEqual(checked(await upsertPresence(seller,2),200),[{vatra_id:101}]);
+ assert.equal(checked(await readPresence(seller,101),200)[0].form,"masculine");
+ assert.deepEqual(checked(await readBlocks(buyer,2),200),[]);
+ assert.equal((await q("select count(*)::int n from public.marketplace_listings")).rows[0].n,2);
+ assert.equal((await q("select count(*)::int n from public.profile_presence")).rows[0].n,1);
+ assert.equal((await q("select count(*)::int n from public.marketplace_cases")).rows[0].n,1);
+ console.log("VATRA market/block/presence REST: legacy-to-canonical transition, actual HTTP missing-column retries, alias projections, filters, upserts, duplicate/ownership denials, moderation, block visibility and guarded rollback passed (synthetic auth/moderator helpers).");
 }finally{
  try{stop();}finally{await db.end();}
 }
