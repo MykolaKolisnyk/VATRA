@@ -29,8 +29,6 @@ const maps=Object.freeze({
  "story_views":[{"viewer_vatra_id":"viewer_member-id"}],
  accounts:[identity],account_states:[identity],public_profiles:[identity],profile_media:[identity],profile_preferences:[identity],member_directory:[identity],verified_accounts:[identity],profile_details:[identity],onboarding_done:[identity],"post_poll-voters":[identity]
 });
-// The published entry pages explicitly select the deployed schema; standalone legacy
-// consumers still negotiate from their original contract until they opt in.
 const canonicalFirst=typeof document!=="undefined"&&document.currentScript?.dataset?.columnSchema==="canonical";
 const initialMask=table=>canonicalFirst?(1<<maps[table].length)-1:0;
 const clients=new WeakMap();
