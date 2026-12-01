@@ -325,42 +325,42 @@
       "reviewedLineEdits": 4
     },
     {
-      "signature": "\"album_photo-preserve-source\"()",
+      "signature": "public.\"album_photo-preserve-source\"()",
       "expectedSourceHash": "a669e3c46b9e106bdcfe1f987126cde7",
       "reviewedLineEdits": 4
     },
     {
-      "signature": "\"avatar_comment-page\"(bigint,text,text,integer,integer)",
+      "signature": "public.\"avatar_comment-page\"(bigint,text,text,integer,integer)",
       "expectedSourceHash": "1d24a60d2c74ef239013dcef62b1e3b2",
       "reviewedLineEdits": 4
     },
     {
-      "signature": "\"avatar_description-preserve-source\"()",
+      "signature": "public.\"avatar_description-preserve-source\"()",
       "expectedSourceHash": "0920f3184cce53407d87cbd85a7589c6",
       "reviewedLineEdits": 1
     },
     {
-      "signature": "comment_page(text,uuid,text,integer,integer)",
+      "signature": "public.comment_page(text,uuid,text,integer,integer)",
       "expectedSourceHash": "c9215768265ac76d0b1837aa93aaeab3",
       "reviewedLineEdits": 4
     },
     {
-      "signature": "\"comment_reply-counts\"(text,uuid,uuid[])",
+      "signature": "public.\"comment_reply-counts\"(text,uuid,uuid[])",
       "expectedSourceHash": "5bc22cad7c1d06743403dcfc18816620",
       "reviewedLineEdits": 3
     },
     {
-      "signature": "\"comment_thread-page\"(text,uuid,text,integer,integer,uuid)",
+      "signature": "public.\"comment_thread-page\"(text,uuid,text,integer,integer,uuid)",
       "expectedSourceHash": "c4c21f1c77e8625c3a6dcbaab798269b",
       "reviewedLineEdits": 5
     },
     {
-      "signature": "\"post_engagement-page\"(jsonb)",
+      "signature": "public.\"post_engagement-page\"(jsonb)",
       "expectedSourceHash": "cf3fa2b3b7788fd0333283ae33c0746f",
       "reviewedLineEdits": 4
     },
     {
-      "signature": "\"scheduled_post-guard\"()",
+      "signature": "public.\"scheduled_post-guard\"()",
       "expectedSourceHash": "4e44fb97c074d3c7e3894ca168d6b17b",
       "reviewedLineEdits": 1
     },
