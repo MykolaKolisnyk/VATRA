@@ -36,6 +36,69 @@ try{
   const result=await db.query("select a.attnum,format_type(a.atttypid,a.atttypmod) type,a.attnotnull,a.attacl::text acl from pg_attribute a where a.attrelid=to_regclass($1) and a.attname=$2 and not a.attisdropped",[rel(c),name]);
   return result.rows[0]||null;
  }
+ const alice="10000000-0000-4000-8000-000000000001",bob="10000000-0000-4000-8000-000000000002",post="30000000-0000-4000-8000-000000000001",comment="30000000-0000-4000-8000-000000000002";
+ await db.query("insert into private.id_counter(singleton,last_assigned) values(true,100)");
+ await db.query("insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data) values($1,'alice@example.invalid',now(),'{}',$3::jsonb),($2,'bob@example.invalid',now(),'{}',$4::jsonb)",[alice,bob,JSON.stringify({first_name:"Alice",last_name:"Synthetic",gender:"female"}),JSON.stringify({first_name:"Bob",last_name:"Synthetic",gender:"male"})]);
+ await db.query("insert into public.profile_preferences(vatra_id) values(101),(102)");
+ await db.query("insert into public.feed_posts(id,author_id,author_vatra_id,body) values($1,$2,101,'Synthetic post')",[post,alice]);
+ await db.query("insert into public.post_comments(id,post_kind,post_id,author_id,author_vatra_id,body) values($1,'person',$2,$3,101,'Synthetic comment')",[comment,post,alice]);
+ await db.query("insert into public.photo_albums(owner_vatra_id,title) values(101,'Synthetic album'); insert into public.stories(author_vatra_id,body,visibility) values(101,'Synthetic story','public'); insert into public.profile_presence(vatra_id) values(101),(102)");
+ async function snapshotRows(){
+  const tables=(await db.query("select n.nspname schema,c.relname,array_agg(a.attname::text order by a.attnum) cols from pg_class c join pg_namespace n on n.oid=c.relnamespace join pg_attribute a on a.attrelid=c.oid and a.attnum>0 and not a.attisdropped where n.nspname=any($1) and c.relkind='r' group by 1,2 order by 1,2",[["public","private","admin_private","internal","market_private","scheduler","guest_private","restriction_private","session_api","security_private"]])).rows;
+  const out=[];
+  for(const t of tables){
+   const row="jsonb_build_array("+t.cols.map(quote).join(",")+")";
+   const r=await db.query("select coalesce(jsonb_agg(x order by x::text),'[]'::jsonb) rows from (select "+row+" x from "+quote(t.schema)+"."+quote(t.relname)+") v");
+   out.push([t.schema,t.relname,r.rows[0].rows]);
+  }
+  return out;
+ }
+ const seeded=await snapshotRows();
+ async function behavior(canonical){
+  const field=(table,old)=>quote(canonical?(columns.find(c=>c.schema==="public"&&c.relation===table&&c.from===old)?.to||old):old);
+  const member=field("accounts","vatra_id"),blocker=field("member_blocks","blocker_vatra_id"),blocked=field("member_blocks","blocked_vatra_id");
+  const recipient=field("member_notifications","recipient_vatra_id"),actor=field("member_notifications","actor_vatra_id");
+  const presence=field("profile_presence","vatra_id");
+  const scalar=async(sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0];
+  const claims=async(user)=>db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(user?{sub:user,role:"authenticated"}:{role:"anon"})]);
+  await db.query("begin");
+  try{
+   await claims(null);
+   assert.equal(await scalar("select guest_private.active_member(101)"),true);
+   assert.equal(await scalar("select guest_private.public_name(101)"),true);
+   assert.equal(await scalar("select guest_private.active_member(999)"),false);
+   await claims(bob);
+   await db.query("set local role authenticated");
+   assert.equal(await scalar("select "+member+"::text from public.accounts"),"102");
+   assert.equal(await scalar("select count(*)::int from public.feed_posts where id=$1",[post]),1);
+   assert.equal(await scalar("select author_vatra_id::text from public.comment_page('person',$1)",[post]),"101");
+   assert.equal(await scalar("select author_vatra_id::text from public.\"comment_thread-page\"('person',$1)",[post]),"101");
+   await db.query("insert into public.post_likes(post_kind,post_id,liker_id) values('person',$1,$2)",[post,bob]);
+   assert.equal(await scalar("select like_count::int from public.\"post_engagement-page\"($1::jsonb)",[JSON.stringify([{kind:"person",id:post}])]),1);
+   assert.equal(await scalar("select count(*)::int from public.member_notifications"),0);
+   await db.query("reset role");
+   assert.equal(await scalar("select count(*)::int from public.member_notifications where "+recipient+"=101 and "+actor+"=102 and kind='post_like'"),1);
+   assert.equal(await scalar("select count(*)::int from public.\"post_like-members\" where \"liker_member-id\"=102 and post_id=$1",[post]),1);
+   assert.equal(await scalar("select form from public.profile_presence where "+presence+"=102"),"masculine");
+   await db.query("set local role authenticated");
+   await db.query("insert into public.member_blocks("+blocker+","+blocked+") values(102,101)");
+   assert.equal(await scalar("select public.\"has_block-between\"(101)"),true);
+   assert.equal(await scalar("select count(*)::int from public.feed_posts where id=$1",[post]),0);
+   await db.query("delete from public.member_blocks where "+blocker+"=102 and "+blocked+"=101");
+   assert.equal(await scalar("select public.\"has_block-between\"(101)"),false);
+   await db.query("reset role");
+   await db.query("update auth.users set banned_until=now()+interval '1 day' where id=$1",[bob]);
+   assert.equal(await scalar("select security_private.allowed()"),false);
+   await db.query("set local role authenticated");
+   assert.equal(await scalar("select count(*)::int from public.feed_posts where id=$1",[post]),0);
+   await db.query("reset role");
+   await db.query("update auth.users set banned_until=null where id=$1",[bob]);
+   assert.equal(await scalar("select security_private.allowed()"),true);
+  }finally{await db.query("rollback");}
+  assert.deepEqual(await snapshotRows(),seeded,"Synthetic scenario did not roll back");
+  console.log("VATRA seeded behavior: "+(canonical?"canonical":"legacy")+" registration, guest identity, comments, like/notification, presence, block and ban passed");
+ }
+ await behavior(false);
  const start=new Map();
  for(const c of columns){const key=rel(c)+"."+c.from;const old=await checkColumn(c,c.from);assert.ok(old,key+" missing");assert.equal(await checkColumn(c,c.to),null,key+" collision");start.set(key,old);}
  for(let i=0;i<groups.length;i++){
@@ -54,5 +117,7 @@ try{
  const proof=JSON.parse(await read("docs/bulk-column-source-preflight.json"));
  const finalHashes=new Map(proof.routines.map(r=>[r.sig,r.target_hash]));
  for(const [sig,hash] of finalHashes){const r=await db.query("select md5(prosrc) hash from pg_proc where oid=to_regprocedure($1)",[sig]);assert.equal(r.rows[0]?.hash,hash,sig);}
- console.log("VATRA catalog-backed 51-column sequential migration and final routine hashes passed; synthetic managed services, empty application schema.");
+ assert.deepEqual(await snapshotRows(),seeded,"51 renames changed seeded row values");
+ await behavior(true);
+ console.log("VATRA catalog-backed 51-column sequential migration, final routine hashes and seeded row preservation passed; synthetic managed services.");
 }finally{await db.end();}
