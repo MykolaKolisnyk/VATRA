@@ -61,9 +61,9 @@ async function renderDevices(panel){
   if(refresh.disabled)return;refresh.disabled=true;refresh.setAttribute("aria-busy","true");list.setAttribute("aria-busy","true");
   try{
    await window.VATRA_REGISTER_BROWSER_SESSION?.(client,ownId);
-   let {data,error}=await client.rpc("vatra_my_sessions_v3");
-   if(error?.code==="PGRST202"||error?.code==="42883")({data,error}=await client.rpc("vatra_my_sessions_v2"));
-   if(error?.code==="PGRST202"||error?.code==="42883")({data,error}=await client.rpc("vatra_my_sessions"));
+   let {data,error}=await client.rpc("my_sessions-v3");
+   if(error?.code==="PGRST202"||error?.code==="42883")({data,error}=await client.rpc("my_sessions-v2"));
+   if(error?.code==="PGRST202"||error?.code==="42883")({data,error}=await client.rpc("my_sessions"));
    if(error)throw error;if(!c.isConnected)return;
    list.replaceChildren();
    const date=value=>{const d=new Date(value);return value&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat(locale==="en"?"en-GB":"uk-UA",{dateStyle:"medium",timeStyle:"short"}).format(d):"—";};
@@ -83,7 +83,7 @@ async function renderDevices(panel){
       try{
        if(!await confirmRemove(t("Завершити цей сеанс?","Sign out this session?"),t("На цьому пристрої потрібно буде увійти повторно.","You will need to sign in again on this device."),t("Завершити сеанс","Sign out session")))return;
        if(!c.isConnected)return;
-       const result=Number.isInteger(entry.session_count)?await client.rpc("vatra_revoke_browser_sessions",{target_session:entry.session_id}):await client.rpc("vatra_revoke_session",{target_session:entry.session_id});
+       const result=Number.isInteger(entry.session_count)?await client.rpc("revoke_browser-sessions",{target_session:entry.session_id}):await client.rpc("revoke_session",{target_session:entry.session_id});
        if(result.error||result.data!==true)throw result.error||Error("Session was not revoked");
        if(c.isConnected){await load();message(t("Сеанс завершено. Доступ остаточно припиниться після спливу чинного токена.","Session revoked. Access ends when the existing token expires."));}
       }catch(_){if(c.isConnected)message(t("Не вдалося завершити сеанс.","Could not revoke session."),true);}
