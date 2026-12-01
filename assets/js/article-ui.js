@@ -106,7 +106,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  });
  return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;syncLeaveGuard();clearTimeout(timer);form.remove();}});
 }
-function mountReader(container,{article,owner,postId,root,author="",date="",mountComments}){
+function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:true});m.permalink(postId,root);
  if(data.cover||data.blocks.some(b=>!types.includes(b.type)))throw Error("Article media reader unavailable");
  const shell=make("article","vatra-article-reader"),head=make("header","ui-vatra-article-reader-head");
@@ -125,9 +125,10 @@ function mountReader(container,{article,owner,postId,root,author="",date="",moun
   toggle.addEventListener("click",async()=>{
    const opening=panel.hidden;panel.hidden=!opening;toggle.setAttribute("aria-expanded",String(opening));toggle.textContent=opening?t[21]:t[20];
    if(!opening||loaded||loading)return;loading=true;
-   try{const destroy=await mountComments(panel,postId);if(disposed){if(typeof destroy==="function")destroy();return;}cleanup=typeof destroy==="function"?destroy:null;loaded=true;}
+   try{const destroy=await mountComments(panel,postId,{owner,article:data});if(disposed){if(typeof destroy==="function")destroy();return;}cleanup=typeof destroy==="function"?destroy:null;loaded=true;}
    catch(_){if(!disposed)panel.textContent=t[22];}finally{loading=false;}
   });
+  if(openComments)queueMicrotask(()=>{if(!disposed&&panel.hidden)toggle.click();});
  }
  container.replaceChildren(shell);
  return ()=>{disposed=true;cleanup?.();shell.remove();};
@@ -233,7 +234,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
 const readerUnavailable={
  uk:"Стаття недоступна.",en:"Article unavailable.",pl:"Artykuł niedostępny.",de:"Artikel nicht verfügbar.",fr:"Article indisponible.",it:"Articolo non disponibile.",ka:"სტატია მიუწვდომელია.",bg:"Статията не е достъпна."
 };
-function mountPublished(container,{client,postId,root,mountComments}){
+function mountPublished(container,{client,postId,root,mountComments,openComments=false}){
  const p=window.ARTICLE_PERSISTENCE;
  if(!container||!p?.loadPublished)throw Error("Article reader unavailable");
  const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",t=workspaceWords[locale]||workspaceWords.uk;
@@ -247,7 +248,7 @@ function mountPublished(container,{client,postId,root,mountComments}){
    const result=await p.loadPublished(client,postId,{signal:current.signal});
    if(disposed||current.signal.aborted)return;
    if(!result){status.textContent=readerUnavailable[locale]||readerUnavailable.uk;return;}
-   cleanup=mountReader(body,{...result,root,mountComments});status.textContent="";
+   cleanup=mountReader(body,{...result,root,mountComments,openComments});status.textContent="";
   }catch(_){
    if(!disposed&&!current.signal.aborted){status.textContent=readerUnavailable[locale]||readerUnavailable.uk;retry.hidden=false;}
   }finally{if(controller===current){controller=null;body.removeAttribute("aria-busy");}}
@@ -261,7 +262,9 @@ function mountRoute(container,{client,userId,owner,root,url,initial=null,onPubli
  if(route.origin!==base.origin||![new URL("article",base).pathname,new URL("article.html",base).pathname].includes(route.pathname))throw Error("Article route unavailable");
  const ids=route.searchParams.getAll("id"),drafts=route.searchParams.getAll("draft"),valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
  if(ids.length+drafts.length>1||[...ids,...drafts].some(id=>!valid.test(id)))throw Error("Invalid article ID");
- if(ids.length===1)return mountPublished(container,{client,postId:ids[0],root,mountComments});
+ const comments=route.searchParams.getAll("comment");
+ if(comments.length>1||comments.some(id=>!valid.test(id))||comments.length&&ids.length!==1)throw Error("Invalid article comment");
+ if(ids.length===1)return mountPublished(container,{client,postId:ids[0],root,mountComments,openComments:comments.length===1});
  if(!userId||!owner)throw Error("Article sign-in required");
  const workspace=mountWorkspace(container,{client,userId,owner,initial,draftId:drafts[0]?.toLowerCase()||null,onPublished});
  return ()=>workspace.dispose();

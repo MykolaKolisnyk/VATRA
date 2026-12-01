@@ -865,6 +865,8 @@ function appendAudience(container,level,isGroup=false){
   if(!validUUID(post?.id)||!client||!container)return;
   const ownId=String(settings.ownId||""),userId=settings.userId;
   const articleCard=!!articleTitle(post)&&!settings.inlineComments;
+  const commentsOnly=settings.commentsOnly===true&&settings.inlineComments===true;
+  const commentEvents=commentsOnly?new AbortController():null;
   if(validId(ownId))container.dataset.vatraViewerId=ownId;
   const snapshot=settings.engagement?.post_id===post.id&&settings.engagement?.post_kind===kind?
    settings.engagement:null;
@@ -890,8 +892,8 @@ function appendAudience(container,level,isGroup=false){
   share.setAttribute("aria-expanded","false");
   const saved=action("vatra-post-save-001 vatra-post-owner-action vatra-post-owner-save-001","bookmark",tr("Зберегти","Save"));
   saved.setAttribute("aria-pressed","false");
-  if(articleCard)row.append(like,share);else row.append(like,commentsButton,share);shell.append(row);
-  if(!articleCard&&validId(ownId)){
+  if(articleCard)row.append(like,share);else row.append(like,commentsButton,share);if(!commentsOnly)shell.append(row);
+  if(!articleCard&&!commentsOnly&&validId(ownId)){
    const postHead=container.querySelector(".feed-post-header");
    let optionsMenu=postHead?.querySelector("details[data-vatra-post-owner-menu]");
    if(!optionsMenu)optionsMenu=addOwnerMenu(postHead,{client,post,ownId});
@@ -980,8 +982,10 @@ function appendAudience(container,level,isGroup=false){
     .finally(()=>{likePending=null;});
    return likePending;
   };
-  if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);
-  else if(!snapshot){void hydrateLike();}
+  if(!commentsOnly){
+   if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);
+   else if(!snapshot){void hydrateLike();}
+  }
   like.addEventListener("click",async()=>{
    if(like.disabled)return;
    like.disabled=true;feedback("");
@@ -1192,7 +1196,7 @@ function appendAudience(container,level,isGroup=false){
   if(!articleCard)document.addEventListener("pointerdown",event=>{
    if(!form.isConnected)return;
    if(!attach.contains(event.target)&&!emoji.contains(event.target)&&!popovers.contains(event.target))hideMenus();
-  });
+  },commentEvents?{signal:commentEvents.signal}:undefined);
   form.addEventListener("keydown",event=>{
    if(event.key==="Escape"){hideMenus();if(replyTarget)stopReply();}
    if(event.key==="Enter"&&!event.shiftKey&&event.target===input&&!event.isComposing){
@@ -1582,7 +1586,7 @@ function appendAudience(container,level,isGroup=false){
     }
     const deepComment=new URLSearchParams(location.search).get("comment");
     if(reset&&validUUID(deepComment)&&
-      new URLSearchParams(location.search).get("post")===post.id){
+      new URLSearchParams(location.search).get(commentsOnly?"id":"post")?.toLowerCase()===post.id.toLowerCase()){
      let target=document.getElementById("vatra-comment-"+deepComment);
      if(!target)try{
       const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments")
@@ -1676,7 +1680,7 @@ function appendAudience(container,level,isGroup=false){
    showComments();
   };
   commentsButton.addEventListener("click",openComments);
-  if(!articleCard&&new URLSearchParams(location.search).get("comment")&&
+  if(!articleCard&&!commentsOnly&&new URLSearchParams(location.search).get("comment")&&
    new URLSearchParams(location.search).get("post")===post.id)
    queueMicrotask(openComments);
   more.addEventListener("click",()=>void loadComments(false));
@@ -1732,6 +1736,7 @@ function appendAudience(container,level,isGroup=false){
 
   let socialTicket=0;
   async function refreshSocial(){
+   if(commentsOnly)return;
    const ticket=++socialTicket;
    try{
 
@@ -1743,6 +1748,10 @@ function appendAudience(container,level,isGroup=false){
    commentsCount.textContent=String(Math.max(0,Number(current.comment_count)||0));
    sharesCount.textContent=String(Math.max(0,Number(current.share_count)||0));
    }catch(_){ }
+  }
+  if(commentsOnly){
+   container.append(shell);openComments();
+   return ()=>{ticket++;pickerVersion++;cropVersion++;pendingReset=false;pendingKeep=false;pager.stop();hideMenus();commentEvents.abort();shell.remove();};
   }
   if(snapshot){
    commentsCount.textContent=String(Math.max(0,Number(snapshot.comment_count)||0));

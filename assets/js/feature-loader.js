@@ -5,7 +5,13 @@ const root=new URL("../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
  "article-model":{js:"assets/js/article-model.js?rev=fcdbbf9a66bae08b9c9f87c7753d4ead6bd76bf2",key:"ARTICLE_MODEL"},
  "article-persistence":{js:"assets/js/article-persistence.js?rev=209791f7cfc781183407327258ae8690682d7dbe",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
- article:{css:"assets/css/article.css?rev=19f64d50778a86cf775f39325a8dc96c02c905e2",js:"assets/js/article-ui.js?rev=80fc4a2f9ecbe143a202c131bb1bded817000d23",key:"ARTICLE_UI",requires:["article-persistence"]},
+ article:{css:"assets/css/article.css?rev=19f64d50778a86cf775f39325a8dc96c02c905e2",js:"assets/js/article-ui.js?rev=0b84973aee74f18194f4b877e62c9745fb6d619d",key:"ARTICLE_UI",requires:["article-persistence"]},
+ "column-contract":{js:"assets/js/column-contract.js?rev=83afd6a5d42f6dfead1ff52fed20adf34bac29c3",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
+ "comment-avatars":{js:"assets/js/avatar.js?rev=422e9e36a95aac1b1939ba3454837fb477adf5c7",key:"VATRA_AVATAR",requires:["column-contract"]},
+ "comment-names":{js:"assets/js/public-name-cache.js?rev=4fe29730bced51e7fc1756dacb85a4eec14278d7",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},
+ "comment-media":{js:"assets/js/post-media.js?rev=86945eee48118b61b158c07d42a647431154d84d",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
+ "comment-badges":{js:"assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec",key:"VATRA_VERIFIED",requires:["column-contract"]},
+ "article-comments":{css:"assets/css/feed.css?rev=45ce902253d4d933467cb7314e982ac5e1e0dd0a",js:"assets/js/post-interactions.js?rev=7a80fb9b3992d4245017808eb5fbd81613169796",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=8e30c13c9839646c169b73413fcca1c6aac63d76",key:"VATRA_REPORT"},
  "form-select":{css:"assets/css/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
  albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=2fecf25d59d73ce57be79bfbdab6218790d1ed36",key:"VATRA_ALBUMS"},
@@ -59,11 +65,12 @@ function stylesheet(source){
  styleRequests.set(href,shared);
  return shared;
 }
-function script({js:source,key}){
+function script({js:source,key,columnSchema}){
  return new Promise((resolve,reject)=>{
   const element=document.createElement("script");
   element.src=new URL(source,root).href;
   element.async=true;element.dataset.vatraLazyScript=source;
+  if(columnSchema)element.dataset.columnSchema=columnSchema;
   let settled=false,timer=null;
   function settle(error){
    if(settled)return;

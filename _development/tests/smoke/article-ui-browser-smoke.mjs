@@ -70,8 +70,8 @@ try{
  await page.evaluate(()=>editor.dispose());
 
  await page.evaluate(id=>{
-  editor.dispose();window.mounted=0;
-  window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async panel=>{mounted++;panel.textContent="Comment";}});
+  editor.dispose();window.mounted=0;window.commentDisposals=0;window.commentContext=null;
+  window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async (panel,postId,context)=>{mounted++;commentContext={postId,owner:context.owner,enabled:context.article.comments_enabled};panel.textContent="Comment";return ()=>{commentDisposals++;};}});
  },id);
  assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"<img src=x onerror=alert(1)>");
  assert.equal(await page.locator("#app img,#app script").count(),0);
@@ -79,11 +79,13 @@ try{
  assert.equal(await page.evaluate(()=>mounted),0);
  await page.locator(".vatra-article-comments-toggle").click();
  await page.waitForFunction(()=>mounted===1);
+ assert.deepEqual(await page.evaluate(()=>commentContext),{postId:id,owner:"42",enabled:true});
  await page.locator(".vatra-article-comments-toggle").click();
  await page.locator(".vatra-article-comments-toggle").click();
  assert.equal(await page.evaluate(()=>mounted),1);
  await page.evaluate(id=>{destroy();ARTICLE_UI.mountPreview(document.querySelector("#app"),{id,root:"https://example.com/VATRA/",title:"Title",excerpt:"Excerpt"});},id);
  assert.equal(await page.locator(".vatra-article-preview").getAttribute("href"),"https://example.com/VATRA/article?id="+id);
+ assert.equal(await page.evaluate(()=>commentDisposals),1);
  assert.equal(await page.locator("#app button").count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.evaluate(id=>{
@@ -179,17 +181,44 @@ try{
   await routePage.evaluate(()=>{
    window.VATRA_HOST_ALLOWED=true;window.routeMounts=[];window.blocked=false;window.accountCalls=[];
    window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:"abc12345-1234-1234-1234-abcdef123456",email_confirmed_at:"2026-11-01"}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},from(table){accountCalls.push(table);return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:table==="accounts"?{member_id:42}:{state:blocked?"blocked":"active"}};}};}})};
-   window.VATRA_FEATURES={load:async name=>({mountRoute(app,options){routeMounts.push({name,owner:options.owner,url:options.url});app.textContent="Ready";return ()=>app.replaceChildren();}})};
+   window.featureLoads=[];window.commentMounts=[];
+   window.VATRA_FEATURES={load:async name=>{
+    featureLoads.push(name);
+    if(name==="article-comments")return {mount(client,post,panel,settings){commentMounts.push({post,settings});panel.textContent="Comments ready";return ()=>panel.replaceChildren();}};
+    return {mountRoute(app,options){routeMounts.push({name,owner:options.owner,url:options.url});window.routeComments=options.mountComments;app.textContent="Ready";return ()=>app.replaceChildren();}};
+   }};
   });
   await routePage.addScriptTag({path:"assets/js/article-route.js"});
   await routePage.waitForFunction(()=>document.querySelector("#vatra-article-status").hidden);
   assert.equal(await routePage.locator("#vatra-article-app").textContent(),"Ready");
   assert.deepEqual(await routePage.evaluate(()=>accountCalls),["accounts","account_states"]);
   assert.deepEqual(await routePage.evaluate(()=>routeMounts),[{name:"article",owner:"42",url:"https://example.com/VATRA/article?id="+id}]);
+  assert.deepEqual(await routePage.evaluate(()=>featureLoads),["article"],"Comments must remain lazy");
+  await routePage.evaluate(async id=>{const panel=document.createElement("section");document.body.append(panel);const cleanup=await routeComments(panel,id,{owner:"77",article:{title:"Title",comments_enabled:true}});cleanup();panel.remove();},id);
+  assert.deepEqual(await routePage.evaluate(()=>featureLoads),["article","article-comments"]);
+  assert.deepEqual(await routePage.evaluate(()=>commentMounts),[{post:{id,kind:"person",author_vatra_id:"77",article:{title:"Title"},comments_enabled:true},settings:{ownId:"42",userId:id,inlineComments:true,commentsOnly:true}}]);
   await routePage.evaluate(()=>{blocked=true;document.querySelector("#vatra-article-status").hidden=false;document.querySelector("#vatra-article-app").replaceChildren();});
   await routePage.addScriptTag({path:"assets/js/article-route.js"});
   await routePage.waitForFunction(()=>document.querySelector("#vatra-article-status").textContent.includes("недоступні"));
   assert.equal(await routePage.evaluate(()=>routeMounts.length),1,"Blocked accounts must never mount articles");
  }finally{await routePage.close();}
- console.log("VATRA article UI: workspace, save-before-leave, failed save retention, conversion and disposal passed.");
+ const commentsPage=await browser.newPage();
+ try{
+  await commentsPage.route("https://example.com/VATRA/article**",route=>route.fulfill({contentType:"text/html",body:'<html lang="uk"><body><main id="app"></main></body></html>'}));
+  await commentsPage.goto("https://example.com/VATRA/article?id="+id);
+  await commentsPage.addScriptTag({path:"assets/js/post-interactions.js"});
+  await commentsPage.evaluate(id=>{
+   window.commentCalls=[];
+   const client={rpc:async(name,params)=>{commentCalls.push({name,params});return {data:[],error:null};}};
+   window.closeComments=VATRA_POST_INTERACTIONS.mount(client,{id,kind:"person",author_vatra_id:"77",comments_enabled:true,article:{title:"Title"}},document.querySelector("#app"),{ownId:"42",userId:id,inlineComments:true,commentsOnly:true});
+  },id);
+  await commentsPage.locator(".vatra-post-comments-empty-001").waitFor();
+  assert.equal(await commentsPage.locator("#app .vatra-post-action-row").count(),0);
+  assert.equal(await commentsPage.locator(".vatra-post-share-dialog").count(),0);
+  assert.deepEqual(await commentsPage.evaluate(()=>commentCalls.map(c=>c.name)),["comment_thread-page"]);
+  assert.equal(await commentsPage.evaluate(()=>commentCalls[0].params.p_post_id),id);
+  await commentsPage.evaluate(()=>closeComments());
+  assert.equal(await commentsPage.locator("#app > *").count(),0);
+ }finally{await commentsPage.close();}
+ console.log("Article UI: workspace, drafts, reader comments, lazy loading, conversion and disposal passed.");
 }finally{await browser.close();}

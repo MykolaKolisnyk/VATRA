@@ -29,7 +29,15 @@ async function init(){
   if(closed)return;
   if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||Date.parse(state.data.blocked_until)>Date.now()))throw Error("Article account restricted");
   const module=await deadline(window.VATRA_FEATURES.load("article"),45000);if(closed)return;
-  dispose=module.mountRoute(app,{client,userId,owner,root:root.href,url:location.href,onPublished:id=>location.assign(window.ARTICLE_MODEL.permalink(id,root.href))});
+  const mountComments=async(panel,postId,{owner:author,article})=>{
+   const interactions=await deadline(window.VATRA_FEATURES.load("article-comments"),45000);
+   if(closed||!panel.isConnected)return ()=>{};
+   if(article.comments_enabled!==true)throw Error("Article comments disabled");
+   const destroy=interactions.mount(client,{id:postId,kind:"person",author_vatra_id:author,article:{title:article.title},comments_enabled:true},panel,{ownId:owner,userId,inlineComments:true,commentsOnly:true});
+   if(typeof destroy!=="function")throw Error("Article comments unavailable");
+   return destroy;
+  };
+  dispose=module.mountRoute(app,{client,userId,owner,root:root.href,url:location.href,mountComments,onPublished:id=>location.assign(window.ARTICLE_MODEL.permalink(id,root.href))});
   status.hidden=true;
  }catch(_){if(!closed){app.replaceChildren();status.textContent=t[2];status.hidden=false;}}
 }
