@@ -209,8 +209,8 @@
    connectionsAvailable=true;
   }catch(_){ }
   try{
-   const query=client.from("community_follows").select("club_id");
-   followedQuery=query.eq("member_vatra_id",viewerId).limit(500);
+   followedQuery=window.VATRA_COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id")
+    .eq(fields.column("member_vatra_id"),viewerId).limit(500));
    followsAvailable=true;
   }catch(_){ }
   const [connections,subscriptions]=await Promise.allSettled([feedQueryDeadline(connectionQuery,7000),feedQueryDeadline(followedQuery,7000)]);
@@ -299,9 +299,9 @@
      deleteDialog?.showModal();q("#feed-delete-cancel")?.focus();
     },
     onArchive:post.kind==="person"?async()=>{
-     const {data,error}=await client.from("feed_posts")
+     const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts")
       .update({archived_at:new Date().toISOString(),pinned_at:null}).eq("id",post.id)
-      .eq("author_vatra_id",vatraId).select("id").maybeSingle();
+      .eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle());
      if(error||!data){message(t("Не вдалося архівувати публікацію.","Could not archive post."));return;}
      invalidateFeedPages(client);void loadPosts(true);
     }:null
@@ -529,20 +529,20 @@
    const clubIds=isPerson?[]:[...followedClubs.keys()];
    const sourceKey=JSON.stringify([source.kind,feedFilter,searchTerm,source.offset,
     [...personIds].sort(),[...clubIds].sort()]);
-   const {data,error}=await readFeedPage(client,sourceKey,()=>{
-    let query=client.from(isPerson?"feed_posts":"community_posts")
-     .select(isPerson?personFields:clubFields);
+   const table=isPerson?"feed_posts":"community_posts";
+   const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline(window.VATRA_COLUMN_CONTRACT.run(client,table,fields=>{
+    let query=client.from(table).select(fields.select(isPerson?personFields:clubFields));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
-     query=query.in("author_vatra_id",personIds);
+     query=query.in(fields.column("author_vatra_id"),personIds);
     }
     if(isPerson){query=query.eq("is_clip",false);if(typeof query.is==="function")query=query.is("archived_at",null);}
     if(!isPerson&&!searchTerm&&typeof query.in==="function")
      query=query.in("club_id",clubIds);
     if(searchTerm&&typeof query.ilike==="function")
      query=query.ilike("body","%"+searchTerm.replace(/[\%_]/g,"\\$&")+"%");
-    return feedQueryDeadline(query.order("created_at",{ascending:false})
-     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1));
-   });
+    return query.order("created_at",{ascending:false})
+     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1);
+   })));
    if(error){if(isPerson)throw error;source.done=true;return;}
    const raw=data||[];
    source.offset+=raw.length;
@@ -618,8 +618,8 @@
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     client.from("feed_posts").select(personFields).eq("id",requested).maybeSingle(),
-     client.from("community_posts").select(clubFields).eq("id",requested).maybeSingle()
+     window.VATRA_COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select(personFields)).eq("id",requested).maybeSingle()),
+     window.VATRA_COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(clubFields)).eq("id",requested).maybeSingle())
     ]);
     if(version!==feedRequestVersion)return;
     const person=found[0].status==="fulfilled"&&!found[0].value.error?found[0].value.data:null;
@@ -971,8 +971,9 @@
      media_items:uploaded||[],poll
     };
     if(publishAt)payload.publish_at=publishAt;
-    const {error:insertError}=await client.from(publishAt?"scheduled_feed-posts":"feed_posts")
-     .insert(payload);
+    const table=publishAt?"scheduled_feed-posts":"feed_posts";
+    const {error:insertError}=await window.VATRA_COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
+     .insert(fields.payload(payload)));
     if(insertError)throw insertError;
    }catch(ex){
     if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
@@ -1050,8 +1051,8 @@
   const toDelete=pendingDelete;deleteConfirm.disabled=true;
   const commit=async()=>{
    const table=toDelete.kind==="group"?"community_posts":"feed_posts";
-   const {data,error}=await client.from(table).delete().eq("id",toDelete.id)
-    .eq("author_vatra_id",vatraId).select("id").maybeSingle();
+   const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,table,fields=>client.from(table).delete().eq("id",toDelete.id)
+    .eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle());
    if(error||String(data?.id)!==String(toDelete.id))throw error||Error("Post not deleted");
    if(toDelete.media_path)void window.VATRA_POST_MEDIA?.remove(client,toDelete).catch(()=>{});
    if(toDelete.media_items?.length)void window.VATRA_POST_MEDIA?.removeGallery(client,toDelete.media_items);
