@@ -33,8 +33,8 @@ assert.ok(html.includes('data-profile-archive="archive-photos"')&&html.includes(
  "Photo archive must be a separate owner-only profile archive section with existing bulk actions");
 for(const marker of [
  'photo_albums").insert','photo_albums").update','photo_albums").delete',
- 'album_photos").insert','album_photos").delete','photo_album_comments").insert',
- 'photo_album_comments").delete','show_in_photos','visibility','comments_mode',
+ 'album_photos").insert','album_photos").delete','photo_album-comments").insert',
+ 'photo_album-comments").delete','show_in_photos','visibility','comments_mode',
  'createSignedUrl(path,120)','upload(path,file,','remove([row.media_path])',
  'window.VATRA_OPEN_PROFILE_AVATAR',
  'const requested=photoParams.get("album")'
@@ -126,7 +126,7 @@ assert.ok(
  script.includes("ranks[album.visibility]<=ranks[a.visibility]")&&
  script.includes('caption:row.caption||""')&&
  script.includes('photo_id:photo?.id||null')&&
- script.includes('client.from("album_photo_likes")')&&
+ script.includes('client.from("album_photo-likes")')&&
  script.includes('commentsList.prepend(pending)')&&
  script.includes('commentsList.prepend(commentRow')===false&&
  script.includes('const PAGE_SIZE=18,FEATURED_LIMIT=12')&&
@@ -165,7 +165,7 @@ assert.ok(
  script.includes('photoActionButtons(photo,album)')&&
  script.includes('client.storage.from(BUCKET).download(row.media_path)')&&
  script.includes('state.pendingPhotoId')&&
- script.includes('photo_album_comments")')&&
+ script.includes('photo_album-comments")')&&
  css.includes('.ui-vatra-album-photo-side-001')&&
  css.includes('.ui-vatra-album-tile-menu-items-001'),
  "Standalone photos must use consistent photo viewer layout with VK-style photo actions on tiles and in full screen"
