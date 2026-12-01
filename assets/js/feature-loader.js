@@ -4,7 +4,7 @@ if(window.VATRA_HOST_ALLOWED===false)return;
 const root=new URL("../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
  "article-model":{js:"assets/js/article-model.js?rev=c3e87c4b6ad60478b8c221f06115a553e8e04eed",key:"VATRA_ARTICLE_MODEL"},
- "article-persistence":{js:"assets/js/article-persistence.js?rev=3f8e6c0f5474a649deb4ca624535f3ac67adbe55",key:"VATRA_ARTICLE_PERSISTENCE",requires:["article-model"]},
+ "article-persistence":{js:"assets/js/article-persistence.js?rev=05456e7747d5343c6d2e7d9cd2ea382db9804d98",key:"VATRA_ARTICLE_PERSISTENCE",requires:["article-model"]},
  article:{css:"assets/css/article.css?rev=19f64d50778a86cf775f39325a8dc96c02c905e2",js:"assets/js/article-ui.js?rev=2b9acd4e54bab3a8267929a49d0083654c5e9e7e",key:"VATRA_ARTICLE_UI",requires:["article-persistence"]},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=1f7ba8ea15a7dc7dca810f13f934e8f47807ec6b",key:"VATRA_REPORT"},
  "form-select":{css:"assets/css/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
