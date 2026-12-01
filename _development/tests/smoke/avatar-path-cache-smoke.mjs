@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/shared/avatar.js","utf8");
+const source=await readFile("assets/js/avatar.js","utf8");
 const start=source.indexOf("const PATH_TTL_MS=15_000,PATH_MISSING_TTL_MS=5_000,PATH_CACHE_MAX=256;");
 const end=source.indexOf("function safeUrl(input){",start);
 assert.ok(start>=0&&end>start,"Find the real avatar path cache");
 let now=Date.parse("2026-11-14T10:00:00Z");
 class FakeDate extends Date{static now(){return now;}}
 const env={Map,Set,WeakMap,Promise,String,Date:FakeDate};
+env.window={};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
 runInNewContext(source.slice(start,end)+
  "\nglobalThis.pathTest={paths,invalidatePath};",env);
 const {paths,invalidatePath}=env.pathTest;

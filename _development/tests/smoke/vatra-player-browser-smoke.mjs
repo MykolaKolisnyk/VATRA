@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {chromium,firefox,webkit} from "playwright";
 
-const script=await readFile("assets/js/media/vatra-player.js","utf8"),css=await readFile("assets/css/media/vatra-player.css","utf8");
+const script=await readFile("assets/js/vatra-player.js","utf8"),css=await readFile("assets/css/vatra-player.css","utf8");
 for(const [name,engine] of Object.entries({chromium,firefox,webkit})){
  const browser=await engine.launch({headless:true});
  try{

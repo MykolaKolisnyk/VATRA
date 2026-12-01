@@ -3,9 +3,9 @@ import {readFile} from "node:fs/promises";
 const read=path=>readFile(path,"utf8");
 const [sql,composer,feed,profile,interactions,style,feedStyle]=await Promise.all([
  read("_development/supabase/migrations/20261123161115_feed_polls_and_scheduled_posts.sql"),
- read("assets/js/posts/post-composer-ui.js"),read("assets/js/feed/feed.js"),
- read("assets/js/profile/profile.js"),read("assets/js/posts/post-interactions.js"),
- read("assets/css/posts/post-composer.css"),read("assets/css/feed/feed.css")
+ read("assets/js/post-composer-ui.js"),read("assets/js/feed.js"),
+ read("assets/js/profile.js"),read("assets/js/post-interactions.js"),
+ read("assets/css/post-composer.css"),read("assets/css/feed.css")
 ]);
 const required={
  sql:[
@@ -35,12 +35,12 @@ const required={
   "REVOKE ALL ON FUNCTION vatra_scheduler.publish_due_posts() FROM PUBLIC, anon, authenticated",
   "cron.schedule('vatra-publish-scheduled-feed'",
  ],
- composer:["function getPoll()","const getScheduledAt=()=>","const pollQuestion=","const scheduleInput="],
- feed:["getPoll?.()","getScheduledAt?.()",'client.from(publishAt?"scheduled_feed_posts":"feed_posts")'],
- profile:["getPoll?.()","getScheduledAt?.()",'client.from(publishAt?"scheduled_feed_posts":"feed_posts")',
+ composer:["function getPoll()","const getScheduledAt=()=>","const pollQuestion=","const scheduleInput=",'COLUMN_CONTRACT.run(client,"scheduled_feed-posts"','.eq(fields.column("author_vatra_id"),ownerId).in("status",["queued","failed"])'],
+ feed:["getPoll?.()","getScheduledAt?.()",'const table=publishAt?"scheduled_feed-posts":"feed_posts";','.insert(fields.payload(payload))'],
+ profile:["getPoll?.()","getScheduledAt?.()",'const table=publishAt?"scheduled_feed-posts":"feed_posts";','client.from(table).insert(fields.payload(payload))',
   "postSaved=true","if(uploaded&&!postSaved)","try{await loadPosts(client,ownId,ownId,user.id);}" ],
- interactions:['client.from("post_poll_votes")','client.from("post_poll_counts")',
-  'client.from("post_poll_voters")','.contains("choices",[index])',
+ interactions:['client.from("post_poll-votes")','client.from("post_poll-counts")',
+  'client.from("post_poll-voters")','.contains("choices",[index])',
   'data.anonymous','vatra-post-poll-voters-panel-001',
   'if(response.error||!response.data)','if(r.error||!r.data)',
   'votersPageSize=20','.range(offset,offset+votersPageSize-1)',

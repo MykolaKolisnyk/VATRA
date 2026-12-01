@@ -1,0 +1,28 @@
+name: Verify applied migration archive
+on:
+  pull_request:
+    paths:
+      - '_development/supabase/migrations/**'
+      - '_development/docs/applied-migration-history-20261201.json'
+      - '_development/tests/audit/applied-migration-history.mjs'
+      - '.github/workflows/applied-migration-history.yml'
+  push:
+    branches: [main]
+    paths:
+      - '_development/supabase/migrations/**'
+      - '_development/docs/applied-migration-history-20261201.json'
+      - '_development/tests/audit/applied-migration-history.mjs'
+      - '.github/workflows/applied-migration-history.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify recorded migration bytes offline
+        run: node _development/tests/audit/applied-migration-history.mjs

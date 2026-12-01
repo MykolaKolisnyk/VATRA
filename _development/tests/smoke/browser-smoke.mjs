@@ -49,7 +49,7 @@ try{
     body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXNcAAAAASUVORK5CYII=","base64")});
   return route.abort("blockedbyclient");
  });
- await context.route("**/assets/js/shared/host.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
+ await context.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
  // Do not contact Supabase during purely visual tests or create real accounts.
  await context.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:null},error:null})}})};"}));
  const waitReady=page=>page.waitForFunction(()=>document.body?.dataset.authReady==="true",null,{timeout:12000});
@@ -58,7 +58,7 @@ try{
  const photoMenuProbe=await context.newPage();
  try{
   await photoMenuProbe.setContent('<body class="feed-page profile-page"><div class="ui-vatra-post-media-footer-001"><details open class="vatra-post-owner-menu"><summary>More</summary><div id="post-photo-menu" class="vatra-post-owner-panel"><button class="vatra-post-owner-action">Photo editor</button><button class="vatra-post-owner-action">Open original</button></div></details></div><div class="ui-profile-photo-footer-actions-001"><div id="profile-photo-menu" class="ui-profile-photo-footer-menu-001 is-open"><button>Photo editor</button></div></div><details open class="ui-vatra-album-photo-menu-001"><summary class="vatra-album-photo-menu-trigger-001">More</summary><div id="album-photo-menu" class="ui-vatra-album-photo-menu-items-001"><button class="vatra-album-photo-menu-item-001">Photo editor</button><button class="vatra-album-photo-menu-item-001">Open original</button></div></details><details open class="vatra-post-owner-menu"><summary>More</summary><div id="normal-post-menu" class="vatra-post-owner-panel"><button class="vatra-post-owner-action">Edit post</button></div></details></body>');
-  for(const path of ["assets/css/shared/base.css","assets/css/feed/feed.css","assets/css/profile/profile.css","assets/css/albums/photo-albums.css"])await photoMenuProbe.addStyleTag({path});
+  for(const path of ["assets/css/base.css","assets/css/feed.css","assets/css/profile.css","assets/css/photo-albums.css"])await photoMenuProbe.addStyleTag({path});
   const palette=await photoMenuProbe.evaluate(()=>{
    const colors=id=>{const el=document.getElementById(id),style=getComputedStyle(el);return {background:style.backgroundColor,border:style.borderTopColor,color:getComputedStyle(el.querySelector("button")).color};};
    return {post:colors("post-photo-menu"),profile:colors("profile-photo-menu"),album:colors("album-photo-menu"),ordinary:colors("normal-post-menu")};
@@ -109,7 +109,7 @@ try{
   await weakMediaPage.setContent('<!doctype html><html lang="uk"><body style="margin:0">'+
    '<main style="padding-top:2200px"><article id="weak-first" style="height:250px"></article>'+
    '<div style="height:2400px"></div><article id="weak-second" style="height:250px"></article></main></body></html>');
-  await weakMediaPage.addScriptTag({url:base+"assets/js/posts/post-media.js"});
+  await weakMediaPage.addScriptTag({url:base+"assets/js/post-media.js"});
   const cdp=await context.newCDPSession(weakMediaPage);
   await cdp.send("Network.enable");
   await cdp.send("Network.emulateNetworkConditions",{offline:false,latency:400,downloadThroughput:50000,uploadThroughput:25000,connectionType:"cellular3g"});
@@ -145,7 +145,7 @@ try{
   await accountDesign.setViewportSize({width:1440,height:900});
   await accountDesign.route("**/VATRA/design-probe",route=>route.fulfill({contentType:"text/html",body:
    '<!doctype html><html lang="uk"><head>'+
-   ["shared/base","feed/feed","shared/core","shared/form-select","settings/settings"].map(name=>'<link rel="stylesheet" href="'+base+'assets/css/'+name+'.css">').join("")+
+   ["base","feed","core","form-select","settings"].map(name=>'<link rel="stylesheet" href="'+base+'assets/css/'+name+'.css">').join("")+
    '</head><body class="vatra-section-page" data-page="vatra-id"><main class="ui-vatra-section-main-001"><h1 id="design-title"></h1><p id="design-subtitle"></p><div id="design-content"></div></main></body></html>'}));
   await accountDesign.goto(base+"design-probe#personal");
   await accountDesign.evaluate(()=>{
@@ -176,9 +176,10 @@ try{
     message:value=>{window.__designMessage=value;},tabs:(items,go)=>{const bar=make("div","ui-vatra-section-tabs-001");for(const [id,label] of items){const b=btn(label,"vatra-section-tab-"+id,()=>go(id));b.dataset.tab=id;bar.append(b);}return bar;},
     submit:(form,label,fn)=>{const b=btn(label,"vatra-section-submit-001",()=>void fn());form.append(b);}})};
   });
-  await accountDesign.addScriptTag({url:base+"assets/js/shared/form-select.js"});
-  await accountDesign.addScriptTag({url:base+"assets/js/settings/settings.js"});
-  await accountDesign.addScriptTag({url:base+"assets/js/shared/toast.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/form-select.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/column-contract.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/settings.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/toast.js"});
   await accountDesign.evaluate(()=>{window.__copiedId=null;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async value=>{window.__copiedId=value;}}});});
   await accountDesign.locator(".vatra-id-copy-001").click();
   await accountDesign.locator(".vatra-toast-item--success").filter({hasText:"ID скопійовано."}).waitFor({state:"visible"});
@@ -208,7 +209,7 @@ try{
   await accountDesign.setViewportSize({width:390,height:844});
   assert.ok(await accountDesign.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"Birthday controls must fit a narrow phone");
   await accountDesign.evaluate(()=>{history.replaceState(null,"",location.pathname+"?view=settings#general");document.querySelector("#design-content").replaceChildren();document.body.dataset.page="settings";});
-  await accountDesign.addScriptTag({url:base+"assets/js/settings/settings.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/settings.js"});
   await accountDesign.locator(".ui-vatra-preferences-nav-001").waitFor({state:"visible"});
   assert.equal(await accountDesign.locator(".ui-vatra-preferences-nav-001 .ui-vatra-section-tabs-001 button svg").count(),4);
   assert.deepEqual(await accountDesign.locator(".ui-vatra-preferences-nav-001 .ui-vatra-section-tabs-001 button svg").evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).width)),["20px","20px","20px","20px"]);
@@ -238,12 +239,12 @@ try{
  const bodyTextProbe=await context.newPage();
  try{
   await bodyTextProbe.setContent('<!doctype html><html lang="uk"><head>'+
-   '<link rel="stylesheet" href="'+base+'assets/css/feed/feed.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/profile/profile.css"></head>'+
+   '<link rel="stylesheet" href="'+base+'assets/css/feed.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/profile.css"></head>'+
    '<body class="feed-page"><section class="profile-posts-section">'+
    '<article class="feed-post-card"><p id="body-text-probe" class="feed-post-body"></p>'+
    '</article></section></body></html>',{waitUntil:"load"});
-  await bodyTextProbe.addScriptTag({url:base+"assets/js/posts/post-media.js"});
+  await bodyTextProbe.addScriptTag({url:base+"assets/js/post-media.js"});
   const result=await bodyTextProbe.evaluate(()=>{
    const paragraph=document.querySelector("#body-text-probe");
    const original="Синя галочка у VATRA — більше, ніж просто значок.\n\n"+
@@ -328,9 +329,9 @@ try{
    '<span class="'+v.composerAvatar+'"></span><textarea class="'+v.input+'" rows="1"></textarea>'+
    '<button type="button">☺</button><button class="'+v.send+'" disabled>➜</button></div></form></aside>').join("");
   await viewerGeometryPage.setContent('<!doctype html><html lang="uk"><head>'+
-   '<link rel="stylesheet" href="'+base+'assets/css/feed/feed.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/profile/profile.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/albums/photo-albums.css"></head>'+
+   '<link rel="stylesheet" href="'+base+'assets/css/feed.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/profile.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/photo-albums.css"></head>'+
    '<body class="feed-page profile-page"><main style="display:flex;gap:18px">'+panels+
    '</main></body></html>',{waitUntil:"load"});
   const geometry=await viewerGeometryPage.evaluate(()=>{
@@ -367,9 +368,9 @@ try{
    '<button class="'+left+'" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor"/></svg></button>'+
    '<button class="'+right+'" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor"/></svg></button></section>').join("");
   await viewerGeometryPage.setContent('<!doctype html><html><head>'+
-   '<link rel="stylesheet" href="'+base+'assets/css/feed/feed.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/profile/profile.css">'+
-   '<link rel="stylesheet" href="'+base+'assets/css/albums/photo-albums.css"></head>'+
+   '<link rel="stylesheet" href="'+base+'assets/css/feed.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/profile.css">'+
+   '<link rel="stylesheet" href="'+base+'assets/css/photo-albums.css"></head>'+
    '<body class="feed-page profile-page"><main style="display:flex;gap:18px;padding:24px">'+navFixtures+
    '</main></body></html>',{waitUntil:"load"});
   for(const id of ["post","avatar","album"]){
@@ -426,7 +427,7 @@ try{
     });
    }
   });
-  const paths=["assets/css/shared/base.css","assets/css/profile/profile.css","assets/js/shared/avatar.js"];
+  const paths=["assets/css/base.css","assets/css/profile.css","assets/js/avatar.js"];
   const fresh=await swProbe.evaluate(async ({paths,currentCache})=>{
    const cache=await caches.open(currentCache);
    for(const path of paths)await cache.put(new URL(path,location.origin+"/VATRA/"),
@@ -445,7 +446,7 @@ try{
    "Live CSS/JS must supersede stale Cache Storage assets");
   await swContext.setOffline(true);
   const offlineStyle=await swProbe.evaluate(async()=>
-   (await fetch("/VATRA/assets/css/shared/base.css")).text());
+   (await fetch("/VATRA/assets/css/base.css")).text());
   assert.ok(offlineStyle.includes("--vatra-default-avatar"),
    "After revalidation, CSS must remain available while offline");
   const cachedMascot=await swProbe.evaluate(async()=>{const response=await fetch("/VATRA/assets/vatryk/vatryk_offline.webp");return {ok:response.ok,bytes:(await response.arrayBuffer()).byteLength};});
@@ -461,7 +462,7 @@ try{
  // the nearly-white page background, not simply rely on a distinct SVG filename.
  const coverContrastPage=await context.newPage();
  await coverContrastPage.goto(base+"terms",{waitUntil:"domcontentloaded"});
- await coverContrastPage.addStyleTag({url:base+"assets/css/profile/profile.css"});
+ await coverContrastPage.addStyleTag({url:base+"assets/css/profile.css"});
  const coverContrast=await coverContrastPage.evaluate(async()=>{
   const css=getComputedStyle(document.documentElement).getPropertyValue("--vatra-default-cover");
   const match=css.match(/data:image\/svg\+xml,[^"'()]+/);
@@ -494,8 +495,8 @@ try{
  // Verify the rendered spacing, not only a CSS string: empty list wrappers
  // previously doubled the gap while a populated list used only one gap.
  const spacingProbe=await context.newPage();
- const sharedStyles='<link rel="stylesheet" href="'+base+'assets/css/feed/feed.css">'+
-  '<link rel="stylesheet" href="'+base+'assets/css/profile/profile.css">';
+ const sharedStyles='<link rel="stylesheet" href="'+base+'assets/css/feed.css">'+
+  '<link rel="stylesheet" href="'+base+'assets/css/profile.css">';
  const nearly=(a,b)=>Math.abs(a-b)<=1;
  // Missing/deleted/blocked profiles must reuse the *rendered* size, cover
  // overlap, name baseline and left inset of a normal member's header.
@@ -583,7 +584,7 @@ try{
  for(const width of [1366,420]){
   await spacingProbe.setViewportSize({width,height:900});
   const expected=width>770?16:12;
-  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/shared/base.css">'+sharedStyles+'</head>'+
+  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/base.css">'+sharedStyles+'</head>'+
    '<body class="profile-page feed-page">'+
    '<main class="profile-posts-section">'+
    '<div class="profile-left-stack"><aside id="profile-friends-preview" class="profile-mini-card">'+
@@ -629,7 +630,7 @@ try{
   assert.ok(profileLoaded.display!=="none"&&nearly(profileLoaded.gap,expected),
    "Populated profile posts must use the same spacing as empty posts at "+width+"px: "+
     JSON.stringify(profileLoaded));
-  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/shared/base.css">'+sharedStyles+'</head>'+
+  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/base.css">'+sharedStyles+'</head>'+
    '<body class="feed-page"><section class="feed-posts-section">'+
    '<div id="feed-posts" class="feed-posts"> \n </div>'+
    '<div id="feed-empty" class="feed-empty">Поки немає публікацій</div>'+
@@ -656,7 +657,7 @@ try{
   assert.ok(feedLoaded.listDisplay!=="none"&&nearly(feedLoaded.top,0),
    "Populated Feed posts cannot jump relative to the empty state: "+
     JSON.stringify({width,...feedLoaded}));
-  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/shared/base.css">'+sharedStyles+'</head>'+
+  await spacingProbe.setContent('<!doctype html><html><head><link rel="stylesheet" href="'+base+'assets/css/base.css">'+sharedStyles+'</head>'+
    '<body class="feed-page community-page"><section class="club-posts-section">'+
    '<h2 class="vatra-club-posts-title-001">Публікації</h2>'+
    '<div id="club-posts" class="club-posts"> \n </div>'+
@@ -676,7 +677,7 @@ try{
  }
  for(const width of [1440,1024,768,390]){
   await spacingProbe.setViewportSize({width,height:900});
-  await spacingProbe.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="'+base+'assets/css/shared/base.css">'+sharedStyles+'</head><body class="feed-page"><div class="feed-app"><header class="feed-header"><div class="feed-header-inner"></div></header><main class="vatra-discovery-workspace"><aside class="vatra-discovery-sidebar"><h1 class="vatra-discovery-title">VATRA</h1><input class="vatra-discovery-search"><nav class="vatra-discovery-tabs"><button class="is-active">Огляд</button><button>Мої</button></nav><div style="height:1200px"></div></aside><section class="vatra-discovery-content"><div style="height:1500px"></div></section></main></div></body></html>',{waitUntil:"load"});
+  await spacingProbe.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="'+base+'assets/css/base.css">'+sharedStyles+'</head><body class="feed-page"><div class="feed-app"><header class="feed-header"><div class="feed-header-inner"></div></header><main class="vatra-discovery-workspace"><aside class="vatra-discovery-sidebar"><h1 class="vatra-discovery-title">VATRA</h1><input class="vatra-discovery-search"><nav class="vatra-discovery-tabs"><button class="is-active">Огляд</button><button>Мої</button></nav><div style="height:1200px"></div></aside><section class="vatra-discovery-content"><div style="height:1500px"></div></section></main></div></body></html>',{waitUntil:"load"});
   const measure=()=>spacingProbe.evaluate(()=>{
    const sidebar=document.querySelector(".vatra-discovery-sidebar"),content=document.querySelector(".vatra-discovery-content");
    const s=sidebar.getBoundingClientRect(),c=content.getBoundingClientRect(),header=document.querySelector(".feed-header").getBoundingClientRect();
@@ -699,7 +700,7 @@ try{
 
  // The shared loader reflects real work, with 160ms grace but no forced hold.
  const bootContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await bootContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await bootContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await bootContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -733,7 +734,7 @@ try{
  await bootContext.close();
 
  const quickContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await quickContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await quickContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await quickContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -757,7 +758,7 @@ try{
  // A static legal page has no auth work; it may display the same loader only
  // if a real English translation request is still pending after the grace period.
  const localeBootContext=await browser.newContext({locale:"en-US",serviceWorkers:"block"});
- await localeBootContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await localeBootContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await localeBootContext.route("**/assets/i18n/en.json",async route=>{
@@ -802,7 +803,7 @@ try{
   for(const language of ["uk","en"]){
    const audit=await engineBrowser.newContext({locale:language==="en"?"en-US":"uk-UA",
     reducedMotion:"no-preference",serviceWorkers:"block"});
-   await audit.route("**/assets/js/shared/host.js",route=>route.fulfill({
+   await audit.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
     status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
    }));
    await audit.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -1740,7 +1741,7 @@ try{
  // The 404 title must be consistent in the HTML fallback and both languages,
  // including an unknown URL served as the root 404 document.
  const titleContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await titleContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await titleContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  for(const [language,expected] of [["uk","VATRA"],
@@ -1881,9 +1882,9 @@ try{
    "Login hero stays visible; signup artwork is intentionally hidden on narrow screens at "+width);
   console.log("VATRA matching typography & separate login hero "+width+"x"+height+": OK");
  }
- // Standalone legal readers use one return link, and the hub contains four banners.
+ // Standalone legal readers use one return link, and the hub contains six banners.
  for(const [width,height] of [[360,780],[390,844],[768,1024],[1024,768],[1440,900],[1920,1080]]){
-  for(const route of ["documents.html","terms.html","privacy.html","cookies.html","commerce.html"]){
+  for(const route of ["documents.html","terms.html","privacy.html","cookies.html","commerce.html","rules.html","verification.html"]){
    const docs=await context.newPage();
    await docs.setViewportSize({width,height});
    await docs.goto(base+route,{waitUntil:"load"});
@@ -1920,7 +1921,7 @@ try{
     "Document back link or hero outside viewport "+width+" "+route+": "+JSON.stringify(sizes));
    if(sizes.hub){
     assert.equal(sizes.backHref,"/VATRA/","Documents hub must return to VATRA");
-    assert.deepEqual(sizes.documentLinks,["/VATRA/terms","/VATRA/privacy","/VATRA/cookies","/VATRA/commerce"],"Documents hub needs exactly four banners");
+    assert.deepEqual(sizes.documentLinks,["/VATRA/terms","/VATRA/privacy","/VATRA/cookies","/VATRA/commerce","/VATRA/rules","/VATRA/verification"],"Documents hub needs exactly six banners");
    }else{
     assert.equal(sizes.backHref,"/VATRA/documents","Document back link must target documents hub");
     assert.ok(Math.abs(sizes.mainLeft-sizes.topLeft)<=2&&Math.abs(sizes.mainRight-sizes.topRight)<=2,
@@ -2371,7 +2372,7 @@ try{
  // Critical regression: confirming recovery and abandoning the password form
  // must never sign in on the same device or leave a persistent access token.
  const abandonContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await abandonContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await abandonContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await abandonContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -2758,7 +2759,7 @@ try{
  });
  // If CAPTCHA could not initialize, sign-in must never call Supabase Auth.
  const noCaptcha=await context.newPage();
- await noCaptcha.route("**/assets/js/shared/captcha.js",route=>route.fulfill({
+ await noCaptcha.route("**/assets/js/captcha.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:""
  }));
  await noCaptcha.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -2807,10 +2808,10 @@ try{
  // Saved-account state is an optional display-only local choice. It must
  // never keep the password or bypass a fresh Supabase password + CAPTCHA check.
  const savedContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await savedContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await savedContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
- await savedContext.route("**/assets/js/shared/captcha.js",route=>route.fulfill({
+ await savedContext.route("**/assets/js/captcha.js",route=>route.fulfill({
   status:200,contentType:"text/javascript",
   body:'window.VATRA_CAPTCHA={enabled:true,token:async()=>"fake-captcha",reset:async()=>{}};'
  }));
@@ -3045,7 +3046,7 @@ try{
  // First Feed release: protected route, text composer, safe rendering, deletion,
  // responsive layout and language switch. All data remains in a browser mock.
  const feedContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await feedContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await feedContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  const onePixelPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=","base64");
@@ -3070,6 +3071,10 @@ try{
  await feedContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:`
   window.__feedTestPosts=[];window.__feedTestCounter=0;
+  const columnAliases={"author_member-id":"author_vatra_id","shared_post-kind":"shared_post_kind","shared_post-id":"shared_post_id","member_id":"vatra_id","parent_comment-id":"parent_comment_id"};
+  const fixtureColumn=key=>columnAliases[key]||key;
+  const fixtureRow=row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[fixtureColumn(key),value]));
+  window.__feedLastInsertKeys=[];
    window.__feedMockDenyDelete=false;window.__feedMockMediaRemovals=0;
    window.__vatraAvatarRemovedPaths=[];window.__vatraAvatarRestoredPaths=[];
    window.__vatraAvatarDownloadedPaths=[];
@@ -3161,7 +3166,7 @@ try{
     }})}:
     table==="verified_accounts"?
     {select:()=>({in:async(_key,ids)=>({data:ids.filter(id=>String(id)==="654321").map(vatra_id=>({vatra_id})),error:null})})}:
-    table==="photo_album_summaries"?
+    table==="photo_album-summaries"?
     {select:()=>({eq(_field,id){this.owner=String(id);return this;},order(){return this;},async limit(){return {data:[{id:"11111111-1111-4111-8111-111111111111",title:"Album fixture",description:"",visibility:"public",comments_mode:"all",show_in_photos:false,created_at:"2026-11-20T00:00:00Z",photo_count:2,cover_path:this.owner+"/albums/11111111-1111-4111-8111-111111111111/latest.jpg",is_personal:false}],error:null};}})}:
     table==="profile_media"?
     {select:()=>({
@@ -3210,7 +3215,7 @@ try{
       if(batch.attempts===2)return {error:{message:"Mock story insert failure"}};
       batch.saved.push(item.media_path);
      }
-     window.__feedMockStory={...item,id:"00000000-0000-4000-8000-000000000002",
+     window.__feedMockStory={...fixtureRow(item),id:"00000000-0000-4000-8000-000000000002",
       expires_at:"2099-12-31T23:59:59Z"};
      return {error:null};
     }}:
@@ -3245,7 +3250,8 @@ try{
         (!this.before||new Date(p.created_at)<new Date(this.before))
        ).slice(a,b+1),error:null};
       }}),
-     insert:async(data)=>{window.__feedTestPosts.unshift({...data,
+     insert:async(data)=>{if(table==="feed_posts")window.__feedLastInsertKeys=Object.keys(data);
+      window.__feedTestPosts.unshift({...fixtureRow(data),
       id:"feed-mock-"+(++window.__feedTestCounter),created_at:new Date().toISOString()});return {error:null};},
      update:changes=>({
       filters:[],
@@ -3254,9 +3260,9 @@ try{
       select(){return this;},
       async maybeSingle(){
        const post=table==="feed_posts"&&window.__feedTestPosts.find(row=>this.filters.every(([column,value])=>{
-        const actual=row[column];return value===null?actual===null:typeof actual==="object"?JSON.stringify(actual)===value:String(actual)===String(value);
+        const actual=row[fixtureColumn(column)];return value===null?actual===null:typeof actual==="object"?JSON.stringify(actual)===value:String(actual)===String(value);
        }));
-       if(post)Object.assign(post,changes);
+       if(post)Object.assign(post,fixtureRow(changes));
        return {data:post?{id:post.id}:null,error:null};
       }
      }),
@@ -3267,7 +3273,7 @@ try{
        async maybeSingle(){
         if(window.__feedMockDenyDelete)return {data:null,error:null};
         const deleted=window.__feedTestPosts.find(post=>
-         this.filters.every(([column,value])=>String(post[column])===value));
+         this.filters.every(([column,value])=>String(post[fixtureColumn(column)])===value));
         if(deleted)window.__feedTestPosts=window.__feedTestPosts.filter(p=>p!==deleted);
         return {data:deleted?{id:deleted.id}:null,error:null};
        },
@@ -4139,6 +4145,8 @@ try{
   assert.equal((await feedProbe.locator(".feed-post-body").textContent()).trim(),
    "VATRA Feed publishing smoke test",
    "Feed composer must save to the real feed_posts repository");
+  assert.equal(await feedProbe.evaluate(()=>window.__feedLastInsertKeys.includes("author_member-id")&&!window.__feedLastInsertKeys.includes("author_vatra_id")),true,
+   "Published Feed must write the canonical author column without falling back");
   // The feed storage mock uses non-UUID IDs for deletion tests, so mount a
   // realistic UUID post separately to cover inline comments and icon actions.
   await feedProbe.evaluate(()=>{
@@ -4149,7 +4157,7 @@ try{
     get(_target,key){
      if(key==="then")return resolve=>Promise.resolve({data:[],error:null,count:0}).then(resolve);
      return (...args)=>{
-      if(key==="eq"&&args[0]==="parent_comment_id")window.__vatraSmokeParentCountQueries++;
+      if(key==="eq"&&["parent_comment_id","parent_comment-id"].includes(args[0]))window.__vatraSmokeParentCountQueries++;
       if(key==="insert"&&args[0]?.media_path?.includes("/comments/sticker-"))window.__vatraSmokeStickerInsert=args[0];
       return query;
      };
@@ -4166,11 +4174,11 @@ try{
     from:()=>query,
     storage:{from:bucket=>({upload:async(path,file)=>{window.__vatraSmokeStickerUpload={bucket,path,type:file.type,size:file.size};return {error:null};},remove:async()=>({error:null})})},
     rpc:async(name,args)=>{
-     if(name==="post_engagement_page")return {data:args.p_posts.map(item=>({
+     if(name==="post_engagement-page")return {data:args.p_posts.map(item=>({
       post_kind:item.kind,post_id:item.id,like_count:0,comment_count:0,
       share_count:0,viewer_liked:false,viewer_saved:false
      })),error:null};
-     if(name==="comment_reply_counts"){
+     if(name==="comment_reply-counts"){
       window.__vatraSmokeReplyBatches.push(args.p_parents);
       return {data:[{parent_id:rootA,reply_count:2},{parent_id:rootB,reply_count:1}],error:null};
      }
@@ -4314,7 +4322,7 @@ try{
    el.remove();return result;
   });
   assert.deepEqual(batchedPostStats,{
-   rpcCalls:1,rpcName:"post_engagement_page",postCount:2,records:2,rowQueries:0,
+   rpcCalls:1,rpcName:"post_engagement-page",postCount:2,records:2,rowQueries:0,
    likes:"9",comments:"3",shares:"2",liked:"true",saved:"true"
   },"Two posts must hydrate from one RPC without per-post network queries");
   // Reaction integrity: an RLS no-op must not toggle local like/bookmark
@@ -4337,34 +4345,34 @@ try{
       async maybeSingle(){
        if(operation==="select"){
         state.reads.push(table);
-        return {data:table==="post_saves"&&state.saved?{post_id:postId}:table==="post_comment_likes"&&state.commentLiked?{comment_id:commentId}:null,error:null};
+        return {data:table==="post_saves"&&state.saved?{post_id:postId}:table==="post_comment-likes"&&state.commentLiked?{comment_id:commentId}:null,error:null};
        }
        state.deleted.push(table);
        if(!state.allow)return {data:null,error:null};
        if(table==="post_likes")state.liked=false;
        if(table==="post_saves")state.saved=false;
-       if(table==="post_comment_likes")state.commentLiked=false;
+       if(table==="post_comment-likes")state.commentLiked=false;
        return {data:table==="post_likes"?{liker_id:userId}:
         table==="post_saves"?{post_id:postId}:
-        table==="post_comment_likes"?{comment_id:commentId}:null,error:null};
+        table==="post_comment-likes"?{comment_id:commentId}:null,error:null};
       },
       then(resolve,reject){
-       if(countOnly&&table==="post_comment_likes"){
+       if(countOnly&&table==="post_comment-likes"){
         state.reads.push("comment_like_count");
         return Promise.resolve({data:null,error:null,count:state.commentLiked?1:0}).then(resolve,reject);
        }
-       return Promise.resolve({data:table==="post_comment_likes"&&operation==="select"&&state.commentLiked?
+       return Promise.resolve({data:table==="post_comment-likes"&&operation==="select"&&state.commentLiked?
         [{comment_id:commentId}]:[],error:null,count:0}).then(resolve,reject);
       }
      };
     },
     async rpc(name){
-     if(name==="post_engagement_page"){
+     if(name==="post_engagement-page"){
       state.reads.push(name);
       return {data:[{post_id:postId,post_kind:"person",like_count:state.liked?1:0,comment_count:1,share_count:0,viewer_liked:state.liked,viewer_saved:state.saved}],error:null};
      }
-     if(name==="comment_reply_counts")return {data:[],error:null};
-     if(name==="vatra_comment_thread_page")return {data:[{
+     if(name==="comment_reply-counts")return {data:[],error:null};
+     if(name==="comment_thread-page")return {data:[{
       id:commentId,author_vatra_id:"654321",body:"Reaction RLS smoke",
       created_at:"2026-11-14T12:00:00Z",moderation_status:"visible",
       likes:1,parent_comment_id:null
@@ -4408,7 +4416,7 @@ try{
   await commentHeart.waitFor({state:"visible"});
   assert.equal(await commentHeart.getAttribute("aria-pressed"),"true");
   await commentHeart.click();
-  await feedProbe.waitForFunction(()=>window.__vatraReactionTest.deleted.includes("post_comment_likes")&&
+  await feedProbe.waitForFunction(()=>window.__vatraReactionTest.deleted.includes("post_comment-likes")&&
    !document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001").disabled);
   assert.equal(await commentHeart.getAttribute("aria-pressed"),"true",
    "Silent zero-row comment unlike must preserve the heart");
@@ -4420,7 +4428,7 @@ try{
    const button=document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001");
    return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
   });
-  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_comment_likes")&&window.__vatraReactionTest.reads.includes("comment_like_count")),"Failed comment unlike must reconcile viewer state and count before retry");
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_comment-likes")&&window.__vatraReactionTest.reads.includes("comment_like_count")),"Failed comment unlike must reconcile viewer state and count before retry");
   await feedProbe.locator(".vatra-post-comment-dialog .vatra-post-comment-dialog-close-001").click();
   await reactLike.click();
   await feedProbe.waitForFunction(()=>{
@@ -4432,11 +4440,11 @@ try{
    const button=document.querySelector("#vatra-reaction-integrity-test .vatra-post-save-001");
    return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
   });
-  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement_page")),"Retry after ambiguous like failure must read authoritative engagement");
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement-page")),"Retry after ambiguous like failure must read authoritative engagement");
   assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_saves")),"Retry after ambiguous save failure must read authoritative bookmark");
   assert.deepEqual(await feedProbe.evaluate(()=>window.__vatraReactionTest.deleted),[
-   "post_likes","post_saves","post_comment_likes",
-   "post_comment_likes","post_likes","post_saves"
+   "post_likes","post_saves","post_comment-likes",
+   "post_comment-likes","post_likes","post_saves"
   ],"All three reaction DELETE operations must confirm their affected rows");
   await feedProbe.locator(reactHost).evaluate(el=>el.remove());
   console.log("VATRA reactions: RLS no-op and confirmed unlike/unsave preserved across Feed");
@@ -6382,7 +6390,7 @@ try{
   const rawProfile=await profilePage.request.get(base+"id789012");
   assert.equal(rawProfile.status(),404,"GitHub Pages cannot serve dynamic member URLs with HTTP 200");
   const routerHTML=await rawProfile.text();
-  assert.ok(/src="\/VATRA\/assets\/js\/errors\/not-found\.js(?:\?rev=[a-f0-9]{40})?"/.test(routerHTML),
+  assert.ok(/src="\/VATRA\/assets\/js\/not-found\.js(?:\?rev=[a-f0-9]{40})?"/.test(routerHTML),
    "Deep member URLs must use the custom 404 router");
   const templateResponse=await profilePage.request.get(base+"profile.html");
   assert.equal(templateResponse.status(),200,"Internal profile template must remain fetchable");
@@ -6523,6 +6531,24 @@ try{
   assert.ok((await profilePage.locator(".ui-profile-report-photo-preview-001").getAttribute("src")).includes(reportTarget));
   await profilePage.locator("#profile-report-close").click();
   assert.equal(await profilePage.locator("#profile-report-dialog").evaluate(el=>el.open),false);
+  await profilePage.waitForFunction(()=>!document.querySelector("#profile-report-content").childElementCount);
+  await profilePage.evaluate(()=>{
+   window.__reportProbeTarget={type:"post",owner:"789012",viewer:"123456",postId:"10000000-0000-4000-8000-000000000001",path:"789012/posts/00000000-0000-4000-8000-000000000001.jpg"};
+   window.__reportProbePayloads=[];window.__reportProbeResolve=null;
+   window.__reportProbeClient={from(){return {insert(data){window.__reportProbePayloads.push(data);return new Promise(resolve=>{window.__reportProbeResolve=resolve;});}};}};
+   if(!VATRA_REPORT.open(window.__reportProbeClient,window.__reportProbeTarget))throw Error("Cannot open report probe");
+   window.__reportProbeTarget.postId="10000000-0000-4000-8000-000000000002";
+  });
+  await profilePage.locator(".ui-profile-report-option-001").first().click();
+  await profilePage.locator("#profile-report-submit").click();
+  await profilePage.waitForFunction(()=>typeof window.__reportProbeResolve==="function");
+  assert.equal(await profilePage.evaluate(()=>window.__reportProbePayloads[0].post_id),"10000000-0000-4000-8000-000000000001","Submission must retain the reviewed target");
+  await profilePage.evaluate(()=>document.querySelector("#profile-report-dialog").close());
+  await profilePage.waitForFunction(()=>!document.querySelector("#profile-report-content").childElementCount);
+  await profilePage.evaluate(()=>{if(!VATRA_REPORT.open(window.__reportProbeClient,window.__reportProbeTarget))throw Error("Cannot reopen report");window.__reportProbeResolve({error:null});});
+  await profilePage.waitForFunction(()=>document.querySelectorAll(".ui-profile-report-option-001").length===7);
+  assert.equal(await profilePage.locator(".vatra-profile-report-done-001").count(),0,"Old response must not replace the new report");
+  await profilePage.locator("#profile-report-close").click();
 
   await profilePage.locator("#profile-more-trigger").click();
   assert.equal(await profilePage.locator("#profile-block-toggle").isVisible(),true,
@@ -6688,8 +6714,8 @@ try{
   assert.equal(await profilePage.locator("#feed-header-avatar").evaluate(el=>el.classList.contains("has-photo")),true,
    "Own header photo must persist on a missing VATRA ID");
   for(const [state,title] of [
-   ["deleted",language==="en"?"Account deleted":"Акаунт видалено"],
-   ["blocked",language==="en"?"Account blocked":"Акаунт заблоковано"]
+   ["deleted",language==="en"?"User deleted":"Користувача видалено"],
+   ["blocked",language==="en"?"User blocked":"Користувача заблоковано"]
   ]){
    await profilePage.goto(base+"id999999?state-test="+state,{waitUntil:"domcontentloaded"});
    await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
@@ -6797,7 +6823,7 @@ try{
  // Communities use a separate immutable sequence and canonical /clubN URLs.
  // Mock Supabase only: never create real communities during CI.
  const clubContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await clubContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await clubContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await clubContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -7172,7 +7198,7 @@ try{
  // browser where registration started. It also must not leak the token in URL.
  const phoneContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block",
   viewport:{width:390,height:844},isMobile:true,hasTouch:true});
- await phoneContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+ await phoneContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await phoneContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -7230,7 +7256,7 @@ try{
     locale:"uk-UA",serviceWorkers:"block",deviceScaleFactor:2,
     reducedMotion:"reduce"
    });
-   await auditContext.route("**/assets/js/shared/host.js",route=>route.fulfill({
+   await auditContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
     status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
    }));
    await auditContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -7328,7 +7354,7 @@ try{
     await auditContext.addCookies([{name:"vatra-language",value:language,url:base}]);
     for(const viewport of [{width:320,height:700},{width:390,height:844},
      {width:844,height:390},{width:768,height:1024},{width:1440,height:900}]){
-     for(const route of ["404.html","documents.html","terms.html","privacy.html","cookies.html","commerce.html"]){
+     for(const route of ["404.html","documents.html","terms.html","privacy.html","cookies.html","commerce.html","rules.html","verification.html"]){
       const legal=await auditContext.newPage();
       try{
        const errors=[];

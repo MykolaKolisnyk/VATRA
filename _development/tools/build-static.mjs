@@ -38,7 +38,7 @@ for(const path of fontReferences){
  fontRefCount++;
 }
 assert.ok(fontRefCount>=3,"Onest references must include HTML, CSS and service worker");
-assert.ok((await readFile(join(output,"assets/css/shared/base.css"),"utf8")).includes('format("woff2")'));
+assert.ok((await readFile(join(output,"assets/css/base.css"),"utf8")).includes('format("woff2")'));
 assert.ok((await readFile(join(output,"sw.js"),"utf8")).includes('-woff2"'));
 assert.ok((await readFile(join(output,"index.html"),"utf8")).includes('type="font/woff2"'));
 assert.equal(await readFile(join(fontDir,"OFL.txt"),"utf8"),await readFile(join(root,"assets/fonts/OFL.txt"),"utf8"),"Onest license must ship unchanged");
