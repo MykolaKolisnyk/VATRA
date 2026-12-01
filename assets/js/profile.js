@@ -2670,7 +2670,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   pendingAvatarUndo=null;
   if(backup.previewUrl)URL.revokeObjectURL(backup.previewUrl);
 
-  void client.from("avatar_photo_tags").delete().eq("owner_vatra_id",ownId)
+  void client.from("avatar_photo-tags").delete().eq("owner_vatra_id",ownId)
    .eq("avatar_path",backup.path).then(()=>{}).catch(()=>{});
  };
  const hideAvatarUndo=()=>{
@@ -2846,7 +2846,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   const selected=photoPath(),ticket=++tagEpoch;
   tagMarkers.replaceChildren();
   if(!selected)return;
-  const {data,error}=await client.from("avatar_photo_tags")
+  const {data,error}=await client.from("avatar_photo-tags")
    .select("id,tagged_vatra_id,x_pct,y_pct").eq("owner_vatra_id",targetId)
    .eq("avatar_path",selected).order("created_at",{ascending:true});
   if(ticket!==tagEpoch||selected!==photoPath())return;
@@ -2871,7 +2871,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
     remove.setAttribute("aria-label",t("Прибрати позначку: ","Remove tag: ")+label);
     remove.addEventListener("click",async()=>{
      remove.disabled=true;
-     const {error:deleteError}=await client.from("avatar_photo_tags").delete().eq("id",tag.id);
+     const {error:deleteError}=await client.from("avatar_photo-tags").delete().eq("id",tag.id);
      if(deleteError){remove.disabled=false;tagFailure(deleteError,t("Не вдалося прибрати позначку.","Could not remove tag."),loadTags);}
      else void loadTags();
     });
@@ -2905,7 +2905,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
     const selected=photoPath(),point=tagPosition;
     if(!selected||!point||!canEdit)return;
     button.disabled=true;
-    const {error:insertError}=await client.from("avatar_photo_tags").insert({
+    const {error:insertError}=await client.from("avatar_photo-tags").insert({
      owner_vatra_id:Number(targetId),avatar_path:selected,tagged_vatra_id:Number(member.vatra_id),
      x_pct:point.x,y_pct:point.y,created_by:userId
     });
@@ -3617,7 +3617,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
    if(selected.includes(previous)){await updateCurrentAvatar(available.find(path=>!selected.includes(path))||null);changed=true;}
    const files=selected.flatMap(path=>[path,path.replace(/\.(jpe?g|png|webp)$/i,"-original.$1")]);
    const {error}=await client.storage.from("avatars").remove(files);if(error)throw error;
-   const metadata=await Promise.all([client.from("avatar_photo_tags").delete().eq("owner_vatra_id",ownId).in("avatar_path",selected),client.from("avatar_photo_descriptions").delete().eq("owner_vatra_id",ownId).in("avatar_path",selected)]);
+   const metadata=await Promise.all([client.from("avatar_photo-tags").delete().eq("owner_vatra_id",ownId).in("avatar_path",selected),client.from("avatar_photo-descriptions").delete().eq("owner_vatra_id",ownId).in("avatar_path",selected)]);
    window.VATRA_AVATAR?.invalidatePath?.(client,ownId);if(changed)await display(saved);return metadata.every(result=>!result.error);
   }catch(_){
    if(changed)try{const available=await listAvatarGallery(true);if(available.includes(previous)){await updateCurrentAvatar(previous);window.VATRA_AVATAR?.invalidatePath?.(client,ownId);}await display(saved);}catch(_){}
