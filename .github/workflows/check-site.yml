@@ -372,6 +372,12 @@ jobs:
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/market_block_presence_ci
         run: node _development/tests/smoke/market-block-presence-column-rest-smoke.mjs
+      - name: Verify consolidated column candidate structure and fail-closed prerequisites
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module -e 'import pg from "pg"; const db=new pg.Client({connectionString:process.env.DATABASE_URL}); await db.connect(); try { await db.query("CREATE DATABASE bulk_column_candidate_ci"); } finally { await db.end(); }'
+          DATABASE_URL=postgresql://vatra_test:test_password@localhost:5432/bulk_column_candidate_ci node _development/tests/smoke/bulk-column-candidate-smoke.mjs
 
   minified-assets:
     needs: development

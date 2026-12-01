@@ -41,34 +41,34 @@ begin
   changed:=changed+1;
  end loop;
  for r in select * from (values
- ('admin_private.mutate(text,text,text,text)','0f9d1cd59572203a4933aba30c61607f',13,'plain'),
- ('admin_private.my_restriction()','890474e48c415222068a4dcb55f3a707',2,'plain'),
- ('admin_private.read_data(text,text,text,integer)','cb38395ef5fad30f9f7dc2e16ad94f9c',36,'plain'),
- ('admin_private.verification_state()','73c789ace62451093f35e74803ba4534',12,'plain'),
- ('admin_private.verification_submit(text)','5aaa8693f8b27aee6a74365693ae526d',3,'plain'),
- ('guest_private.active_member(bigint)','8273c7c81f923dc459f54db74f1f5827',2,'guest-active'),
- ('guest_private.public_name(bigint)','6378a9aa4595fe21dc3f0dcd56571c1d',1,'guest-name'),
- ('internal."award_beta-member-gift"()','7966189786c2d64720b942bc38ebba15',1,'plain'),
- ('internal."award_welcome-gift"()','254e123ae7a312a22fc9bbc2552a0158',1,'plain'),
- ('private."assign_member-id"()','9014c6a85d34bcf1dfc7ef0fee1341ed',2,'plain'),
- ('private."emit_member-notification"()','317346b2a53cd4f65437d7725fbba48b',4,'plain'),
- ('private."notify_friend-declined"()','642edfcb7f76ef2f4da461243c5e4a1b',1,'plain'),
- ('private."publish_registered-vatra-name"()','ed86f2e56da02765ea62f14c3e504e19',5,'plain'),
- ('private."record_deleted-account"()','d1a029116342f2eabb7973fffea26a6b',3,'plain'),
- ('private."stamp_profile-presence"()','88b3c7ecec73d3ceb404682bf1bdaf1e',2,'plain'),
- ('private."sync_account-state"()','c8e6f6bbd995ae8f5f914571be93d2e7',6,'plain'),
- ('private."sync_public-post-liker"()','bd13a1b5f6bfd69774bfc3a59fe2006f',2,'plain'),
- ('public."avatar_comment-page"(bigint,text,text,integer,integer)','404d8f77e7368e81de21bd6bfa3b022a',2,'plain'),
- ('public.comment_page(text,uuid,text,integer,integer)','98a6fa4317d74ff550a60380cf032acb',2,'plain'),
- ('public."comment_thread-page"(text,uuid,text,integer,integer,uuid)','0c4f576cb3d0cd9126ad9ef4ff4defd0',3,'plain'),
- ('public."has_block-between"(bigint)','dab1c9369cacfbea2c0d587661a01250',2,'plain'),
- ('public."post_engagement-page"(jsonb)','f97ae7d76a454c9752e137ca1ce92463',1,'plain'),
- ('public.search_site(text,integer)','cec861b5d186b965b050ebcb2b5c8975',8,'search'),
- ('public.validate_vote()','1ba67fbec233e4d3d4357d16a3ba815d',1,'plain'),
- ('restriction_private.read_notice(text,text)','ecd4eaa63fdca4a61c45121d0cab23d7',11,'plain'),
- ('scheduler."publish_due-posts"()','e9383f79a3370ab265d249c756faf02e',2,'plain'),
- ('security_private.allowed()','d6fe9a935ab148e0d85043e54fa7996c',2,'plain')
- ) m(signature,source_hash,refs,mode)
+ ('admin_private.mutate(text,text,text,text)','0f9d1cd59572203a4933aba30c61607f','07bb50c8409add432bf5a0999f4652f8',13,'plain'),
+ ('admin_private.my_restriction()','890474e48c415222068a4dcb55f3a707','d0ef2b1fab0f71d6027de9fee178fa54',2,'plain'),
+ ('admin_private.read_data(text,text,text,integer)','cb38395ef5fad30f9f7dc2e16ad94f9c','8d23a3d509b9cb695588a84fe6f2aabe',36,'plain'),
+ ('admin_private.verification_state()','73c789ace62451093f35e74803ba4534','2ed7a74f355ba489a19a6ad42ff8228b',12,'plain'),
+ ('admin_private.verification_submit(text)','5aaa8693f8b27aee6a74365693ae526d','45124434884f0d593ae9c37d39e9917d',3,'plain'),
+ ('guest_private.active_member(bigint)','8273c7c81f923dc459f54db74f1f5827','0adbbada531261406560f0bd51a1df49',2,'guest-active'),
+ ('guest_private.public_name(bigint)','6378a9aa4595fe21dc3f0dcd56571c1d','ecef5a666e57a5d612e31d823746fa92',1,'guest-name'),
+ ('internal."award_beta-member-gift"()','7966189786c2d64720b942bc38ebba15','d539acf8867489687c97fa55bb35aee0',1,'plain'),
+ ('internal."award_welcome-gift"()','254e123ae7a312a22fc9bbc2552a0158','6ab2eb60c27a22804c1bc35e446df427',1,'plain'),
+ ('private."assign_member-id"()','9014c6a85d34bcf1dfc7ef0fee1341ed','a1e5c2f6379bb7d878345fb0646c3644',2,'plain'),
+ ('private."emit_member-notification"()','317346b2a53cd4f65437d7725fbba48b','f300475c22ee5e8f8fb6c8382ba95df4',4,'plain'),
+ ('private."notify_friend-declined"()','642edfcb7f76ef2f4da461243c5e4a1b','9b8fbad24c593acea799fbac77ed10f0',1,'plain'),
+ ('private."publish_registered-vatra-name"()','ed86f2e56da02765ea62f14c3e504e19','6289928711c3468877c687b2d83de05b',5,'plain'),
+ ('private."record_deleted-account"()','d1a029116342f2eabb7973fffea26a6b','589d93c773fad5250a332425b513713a',3,'plain'),
+ ('private."stamp_profile-presence"()','88b3c7ecec73d3ceb404682bf1bdaf1e','bb13d74d0db68f7d2753dd25a6669f61',2,'plain'),
+ ('private."sync_account-state"()','c8e6f6bbd995ae8f5f914571be93d2e7','9407b5407ce770ba52813ff2beb80729',6,'plain'),
+ ('private."sync_public-post-liker"()','bd13a1b5f6bfd69774bfc3a59fe2006f','0e02b863adaa045c53cc0e99cf57c98d',2,'plain'),
+ ('public."avatar_comment-page"(bigint,text,text,integer,integer)','404d8f77e7368e81de21bd6bfa3b022a','7ab48308f0676b46755cb9a60b1bd52b',2,'plain'),
+ ('public.comment_page(text,uuid,text,integer,integer)','98a6fa4317d74ff550a60380cf032acb','83cad6b077667fdec481560657808502',2,'plain'),
+ ('public."comment_thread-page"(text,uuid,text,integer,integer,uuid)','0c4f576cb3d0cd9126ad9ef4ff4defd0','92e504b730d6aaed919059301957e1b5',3,'plain'),
+ ('public."has_block-between"(bigint)','dab1c9369cacfbea2c0d587661a01250','23b6201a1cfec123106157a83d90de18',2,'plain'),
+ ('public."post_engagement-page"(jsonb)','f97ae7d76a454c9752e137ca1ce92463','1bba3c2eddb2ad41ad152d1ab1f889bb',1,'plain'),
+ ('public.search_site(text,integer)','cec861b5d186b965b050ebcb2b5c8975','02c1b14dd1453cd8b504617871aa50ce',8,'search'),
+ ('public.validate_vote()','1ba67fbec233e4d3d4357d16a3ba815d','187172078210b0751200740141a456f1',1,'plain'),
+ ('restriction_private.read_notice(text,text)','ecd4eaa63fdca4a61c45121d0cab23d7','1d37d127d19710aed1df218a599a4b90',11,'plain'),
+ ('scheduler."publish_due-posts"()','e9383f79a3370ab265d249c756faf02e','824d54d699635f5fe44ef99642202e75',2,'plain'),
+ ('security_private.allowed()','d6fe9a935ab148e0d85043e54fa7996c','f0cdee401a0ac00c3cc434dc8beb810d',2,'plain')
+ ) m(signature,source_hash,target_hash,refs,mode)
  loop
   f:=to_regprocedure(r.signature);
   select to_jsonb(p)-'prosrc',p.prosrc into strict before_meta,src from pg_proc p where oid=f and proowner=current_user::regrole and md5(prosrc)=r.source_hash;
@@ -81,9 +81,9 @@ begin
   elsif r.mode='search' then
    target:=replace(target,'p.member_id::text as member_id','p.member_id::text as vatra_id');
   end if;
-  if regexp_count(target,'\mvatra_id\M')<>case when r.mode='search' then 1 else 0 end then raise exception 'Unexpected legacy reference: %',r.signature; end if;
+  if regexp_count(target,'\mvatra_id\M')<>(case when r.mode='search' then 1 else 0 end) then raise exception 'Unexpected legacy reference: %',r.signature; end if;
   def:=pg_get_functiondef(f);
-  if (length(def)-length(replace(def,src,'')))/length(src)<>1 then raise exception 'Unexpected definition: %',r.signature; end if;
+  if md5(target)<>r.target_hash or (length(def)-length(replace(def,src,'')))/length(src)<>1 then raise exception 'Unexpected definition: %',r.signature; end if;
   execute replace(def,src,target);
   select to_jsonb(p)-'prosrc',p.prosrc into strict after_meta,src from pg_proc p where oid=f;
   if before_meta is distinct from after_meta or target is distinct from src then raise exception 'Unexpected routine change: %',r.signature; end if;
