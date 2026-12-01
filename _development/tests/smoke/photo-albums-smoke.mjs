@@ -268,7 +268,9 @@ assert.ok(script.includes("if(!await window.VATRA_POST_MEDIA.removeGallery(")&&s
  const post={id:"p",author_vatra_id:2,media_kind:"image",media_path:"2/posts/photo.jpg"};
  const client={from(){requests++;const chain={};for(const k of ["select","eq","or","is","order"])chain[k]=()=>chain;
   chain.range=async()=>({data:[post],error:null});return chain}};
- runInNewContext(gallery,{window:mockWindow,MutationObserver:Observer,CustomEvent:class{constructor(type){this.type=type}}});
+ const galleryEnv={window:mockWindow,MutationObserver:Observer,CustomEvent:class{constructor(type){this.type=type}}};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),galleryEnv);
+ runInNewContext(gallery,galleryEnv);
  mockWindow.VATRA_PROFILE_GALLERY.mount({client,targetId:2,ownId:1,userId:"u",q:id=>elements[id],node:el,t:(uk,en)=>en,home:"https://example.test/"});
  const settle=()=>new Promise(resolve=>setImmediate(resolve));
  await settle();
