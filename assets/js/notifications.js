@@ -161,6 +161,7 @@ const messageFor=(kind,name,form)=>{
 async function authorNames(rows){
  const ids=[...new Set(rows.map(x=>String(x.actor_vatra_id)).filter(validId))];
  const names=new Map(),avatars=new Map(),states=new Map(),forms=new Map();
+ const viewer=client;
  if(ids.length)try{
   const results=await Promise.allSettled([
    (window.VATRA_PUBLIC_NAMES?.get(client,ids)||
@@ -188,7 +189,9 @@ async function authorNames(rows){
    }catch(_){}
   }
  }catch(_){}
- return {names,avatars,states,forms};
+ const blockedNames=await restrictedNames(viewer,ids.filter(id=>states.get(id)==="blocked"));
+ if(client!==viewer)blockedNames.clear();
+ return {names,avatars,states,forms,blockedNames};
 }
 function hiddenNotificationKinds(id){
  try{const value=JSON.parse(localStorage.getItem("vatra:notification-display:"+id)||"[]");return Array.isArray(value)?value.filter(x=>typeof x==="string"&&Object.hasOwn(notificationTemplates,x)):[];}catch(_){return [];}
@@ -482,12 +485,14 @@ async function friendActions(record,actions,onChange){
   reject.addEventListener("click",()=>void decide(false));
  }catch(_){}
 }
-function createRow(record,name,index,onChange,photoUrl,accountState=null,form=null){
+function createRow(record,name,index,onChange,photoUrl,accountState=null,form=null,restrictedName=""){
  const article=make("article","vatra-notification-row ui-vatra-notification-row-"+index);
  if(accountState==="blocked"){
   const avatar=make("span","vatra-notification-avatar ui-vatra-notification-avatar-"+index);
   avatar.setAttribute("role","img");avatar.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));
-  window.VATRA_AVATAR?.fallback(avatar,"blocked");article.append(avatar);return article;
+  window.VATRA_AVATAR?.fallback(avatar,"blocked");article.append(avatar);
+  if(restrictedName){avatar.setAttribute("aria-hidden","true");const body=make("div","vatra-notification-content ui-vatra-notification-content-"+index),link=make("a","vatra-notification-link vatra-notification-link-"+index,restrictedName);link.href=new URL("id"+record.actor_vatra_id,root).href;body.append(link);article.append(body);}
+  return article;
  }
  if(!record.read_at)article.classList.add("is-unread");
  const mark=make("span","vatra-notification-unread ui-vatra-notification-unread-"+index);
@@ -579,7 +584,7 @@ async function renderRows(list,status,opts,onChange,prev,next,pageLabel){
   const run=notificationRun;
   const {rows,hasNext}=await fetchRows(opts);
   if(run!==notificationRun)return [];
-  const {names,avatars,states,forms}=await authorNames(rows);
+  const {names,avatars,states,forms,blockedNames}=await authorNames(rows);
   if(run!==notificationRun)return [];
   const nodes=rows.map((record,i)=>{
    const id=String(record.actor_vatra_id),state=states.get(id);
@@ -587,7 +592,7 @@ async function renderRows(list,status,opts,onChange,prev,next,pageLabel){
     state==="blocked"?t("Акаунт заблоковано","Account blocked"):
     names.get(id)||format("Користувач VATRA ID {id}","VATRA user ID {id}",{id});
    return createRow(record,name,String(opts.page*opts.size+i+1),
-    onChange,avatars.get(id),state,forms.get(id));
+    onChange,avatars.get(id),state,forms.get(id),blockedNames.get(id));
   });
   list.replaceChildren(...nodes);
   if(!rows.length){
@@ -808,6 +813,20 @@ async function findSite(term,signal){
  }
  return consumeSiteSearch(entry,signal,state,key);
 }
+async function restrictedNames(viewer,ids){
+ const requested=[...new Set(ids.map(String).filter(validId))],names=new Map();
+ for(let i=0;i<requested.length;i+=100){
+  const batch=requested.slice(i,i+100),allowed=new Set(batch);
+  try{
+   const {data,error}=await viewer.rpc("restricted_member_names",{member_ids:batch});
+   if(!error&&Array.isArray(data))for(const row of data){
+    const id=String(row.member_id),name=String(row.display_name||"").trim();
+    if(allowed.has(id)&&name)names.set(id,name.slice(0,100));
+   }
+  }catch(_){}
+ }
+ return names;
+}
 async function recentPeople(ids){
  const viewer=client;
  const requested=[...new Set((ids||[]).map(String).filter(validId))].slice(0,20);
@@ -821,7 +840,9 @@ async function recentPeople(ids){
  const restricted=new Map((states.data||[]).filter(r=>r.state==="deleted"||(r.state==="blocked"&&(!r.blocked_until||Date.parse(r.blocked_until)>Date.now()))).map(r=>[String(r.vatra_id),r.state]));
  const names=new Map((profiles.data||[]).map(r=>[String(r.vatra_id),r.display_name]));
  const paths=new Map((media.data||[]).map(r=>[String(r.vatra_id),r.avatar_path]));
- return requested.flatMap(id=>restricted.has(id)?[{vatra_id:id,state:restricted.get(id)}]:names.has(id)?[{vatra_id:id,display_name:names.get(id),avatar_path:paths.get(id)||null}]:[]);
+ const blockedNames=await restrictedNames(viewer,requested.filter(id=>restricted.get(id)==="blocked"));
+ if(client!==viewer)throw Error("Recent profiles unavailable");
+ return requested.flatMap(id=>restricted.has(id)?[{vatra_id:id,state:restricted.get(id),...(blockedNames.has(id)?{display_name:blockedNames.get(id)}:{})}]:names.has(id)?[{vatra_id:id,display_name:names.get(id),avatar_path:paths.get(id)||null}]:[]);
 }
 window.VATRA_SITE_SEARCH={search:findSite,recentPeople,avatarUrl:(id,path)=>{if(!client||!path||typeof path!=="string"||!path.startsWith(String(id)+"/avatar/"))return null;return client.storage.from("avatars").getPublicUrl(path).data?.publicUrl||null;},attachVerified:(target,id)=>{if(client)void window.VATRA_VERIFIED?.attach(client,target,id);}};
 
@@ -945,7 +966,7 @@ async function pageLoad(append=false){
    const name=state==="deleted"?t("Акаунт видалено","Account deleted"):
     state==="blocked"?t("Акаунт заблоковано","Account blocked"):
     authors.names.get(id)||format("Користувач VATRA ID {id}","VATRA user ID {id}",{id});
-   list.append(createRow(row,name,String(index),()=>pageLoad(false),authors.avatars.get(id),state,authors.forms.get(id)));
+   list.append(createRow(row,name,String(index),()=>pageLoad(false),authors.avatars.get(id),state,authors.forms.get(id),authors.blockedNames.get(id)));
   }
   sectionPage=page;sectionScope=scope;
   more.hidden=!result.hasNext;

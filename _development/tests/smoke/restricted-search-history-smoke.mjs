@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const source=readFileSync("assets/js/notifications.js","utf8");
-const start=source.indexOf("async function recentPeople(ids){"),end=source.indexOf("window.VATRA_SITE_SEARCH=",start);
+const start=source.indexOf("async function restrictedNames(viewer,ids){"),end=source.indexOf("window.VATRA_SITE_SEARCH=",start);
 assert.ok(start>=0&&end>start);
 const fixture={
  account_states:[{vatra_id:1,state:"blocked",blocked_until:null},{vatra_id:2,state:"deleted"},{vatra_id:3,state:"blocked",blocked_until:"2000-01-01T00:00:00Z"}],
@@ -9,12 +9,12 @@ const fixture={
  profile_media:[{vatra_id:1,avatar_path:"PRIVATE"},{vatra_id:3,avatar_path:"3/avatar/photo.webp"}]
 };
 const run=async (failure=false)=>{
- const client={from:table=>({select:()=>({in:async()=>({data:fixture[table],error:failure?Error("Unavailable"):null})})})};
+ const client={rpc:async(name,args)=>{assert.equal(name,"restricted_member_names");assert.deepEqual(args.member_ids,["1"]);return {data:[{member_id:1,display_name:"Мар’яна Тестова"},{member_id:2,display_name:"FORBIDDEN"}],error:null};},from:table=>({select:()=>({in:async()=>({data:fixture[table],error:failure?Error("Unavailable"):null})})})};
  const lookup=new Function("client","validId",source.slice(start,end)+"\nreturn recentPeople;")(client,id=>/^[1-9][0-9]*$/.test(id));
  return lookup(["1","2","3","4"]);
 };
 const rows=await run();
-assert.deepEqual(rows,[{vatra_id:"1",state:"blocked"},{vatra_id:"2",state:"deleted"},{vatra_id:"3",display_name:"Active",avatar_path:"3/avatar/photo.webp"}]);
+assert.deepEqual(rows,[{vatra_id:"1",state:"blocked",display_name:"Мар’яна Тестова"},{vatra_id:"2",state:"deleted"},{vatra_id:"3",display_name:"Active",avatar_path:"3/avatar/photo.webp"}]);
 await assert.rejects(()=>run(true));
 const shell=readFileSync("assets/js/social-shell.js","utf8");
 const a=shell.indexOf("const privateRecent="),b=shell.indexOf("const readViews=",a);

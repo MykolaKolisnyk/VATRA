@@ -585,7 +585,8 @@
      const avatar=make("span","vatra-search-live-icon ui-vatra-search-recent-restricted-avatar-001");
      avatar.setAttribute("role","img");avatar.setAttribute("aria-label",current.state==="blocked"?tr("Акаунт заблоковано","Account blocked"):tr("Акаунт видалено","Account deleted"));
      window.VATRA_AVATAR?.fallback(avatar,current.state);
-     row.append(avatar);fragment.append(row);return;
+     if(current.state==="blocked"&&current.display_name){const link=make("a","vatra-search-history-term ui-vatra-search-recent-link-001");link.href=new URL("id"+view.vatra_id,base()).href;avatar.setAttribute("aria-hidden","true");link.append(avatar,make("span","vatra-search-history-text-"+suffix,current.display_name));row.append(link);}else row.append(avatar);
+     fragment.append(row);return;
     }
     const title=current?current.display_name:view.title;
     const item={...view,kind:view.post_kind,display_name:title,name:title,title,avatar_path:current?current.avatar_path:view.avatar_path};const href=resultHref(view.kind,item);if(!href)return;
