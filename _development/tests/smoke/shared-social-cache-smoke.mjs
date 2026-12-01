@@ -91,6 +91,7 @@ const notifyContext={
  client,window:cached,URL,Promise,Map,Set,String,
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id))
 };
+runInNewContext(columnContract,notifyContext);
 runInNewContext(notification.slice(actorStart,actorEnd)+
  "\nglobalThis.loadAuthors=authorNames;",notifyContext);
 const result=await notifyContext.loadAuthors([
@@ -161,6 +162,6 @@ console.log("VATRA shared social cache: 205 friends, RLS fallbacks, notification
   assert.ok(!/await (?:cache\.(?:mGet|get|set)|writes\.exec)\(/.test(edge));
  }
  const names=await readFile("_development/supabase/functions/public-profile-names/index.ts","utf8");
- assert.ok(names.includes("await Promise.all([")&&names.includes("if (error || badgeError)"));
+ assert.ok(names.includes("const names = (canonical: boolean) => Promise.all([")&&names.includes("if (error || badgeError)")&&names.includes("results = await names(true)"));
 }
 console.log("VATRA Redis: bounded connection/read/write operations, stalled socket retirement and parallel profile reads verified.");

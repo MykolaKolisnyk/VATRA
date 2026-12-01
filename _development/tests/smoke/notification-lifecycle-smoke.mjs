@@ -31,11 +31,11 @@ function clientFor(label){
   label,state,
   from(table){
    assert.equal(table,"member_notifications");
-   return {select(){return {eq(_key,id){return {is(){return new Promise(resolve=>
-    countCalls.push({label,id,resolve}));}};}};}};
+   return {select(){return {eq(key,id){return {is(){return new Promise(resolve=>
+    countCalls.push({label,id,key,resolve}));}};}};}};
   },
   channel(name){
-   const channel={name,on(_event,_config,handler){this.handler=handler;return this;},
+   const channel={name,on(_event,config,handler){this.config=config;this.handler=handler;return this;},
     subscribe(callback){callback("SUBSCRIBED");return this;}};
    state.channel=channel;return channel;
   },
@@ -57,6 +57,7 @@ const context={
  t:(uk)=>uk,
  format
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),context);
 runInNewContext(`
 let client=null,ownId=null,bell=globalThis.testBell,badge=globalThis.testBadge;
 let panel=globalThis.testPanel,panelItems=null;
@@ -123,6 +124,19 @@ assert.equal(context.window.VATRA_ACCOUNT_CONTEXT,undefined);
 assert.deepEqual(guardEnds,[["A","12"],["B","13"]]);
 assert.equal(notices.run(),null,"Sign-out must discard the viewer");
 assert.equal(badge.hidden,true);
+const third=clientFor("C"),priorRemoved=removedChannels.length;
+notices.start(third,"14");
+assert.equal(third.state.channel.config.filter,"recipient_vatra_id=eq.14");
+const oldChannel=third.state.channel;
+countCalls.at(-1).resolve({error:{code:"42703",message:"column recipient_vatra_id does not exist"}});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(countCalls.at(-1).key,"recipient_member-id");
+countCalls.at(-1).resolve({count:1,error:null});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(third.state.channel.config.filter,"recipient_member-id=eq.14");
+assert.equal(removedChannels.length,priorRemoved+1);
+assert.equal(removedChannels.at(-1).channel,oldChannel);
+notices.stop();
 assert.equal(removedChannels.length,2);
 assert.equal(cleared.length,4);
 assert.equal(timers.size,0);
