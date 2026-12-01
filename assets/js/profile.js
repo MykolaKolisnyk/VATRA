@@ -1915,7 +1915,7 @@ function bindPostComposer(client,user,ownId){
     media_items:uploaded||[],poll
    };
    if(publishAt)payload.publish_at=publishAt;
-   const {error}=await client.from(publishAt?"scheduled_feed_posts":"feed_posts").insert(payload);
+   const {error}=await client.from(publishAt?"scheduled_feed-posts":"feed_posts").insert(payload);
    if(error)throw error;
    postSaved=true;
    input.value="";picker?.reset();composerUI?.reset();
