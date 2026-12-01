@@ -91,7 +91,7 @@ console.log("VATRA notification previews: single-flight, reuse and stale viewer 
  assert.equal(route.href({kind:"comment_like",target_kind:"post_comment",target_id:id}),null);
  const albums=await readFile("assets/js/photo-albums.js","utf8");
  assert.ok(albums.includes('.eq("photo_id",photo.id).eq("id",linked).maybeSingle()'));
- assert.ok(profile.includes('if(exact)query=query.eq("id",requestedStory)'));
+ assert.ok(profile.includes('profileStories.find(item=>String(item.id)===requestedStory)')&&profile.includes('.eq(fields.column("author_vatra_id"),targetId).eq("id",requestedStory).gt("expires_at",new Date().toISOString()).limit(1)')&&profile.includes('result.data?.find(item=>String(item.id)===requestedStory&&storyLive(item))'),"Story notification opens only the exact authorized, unexpired story");
 }
 console.log("VATRA content preferences: lazy read, independent toggles, session isolation, feed exclusion and exact notification routes passed.");
 
