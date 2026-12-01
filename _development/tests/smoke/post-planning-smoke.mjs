@@ -39,7 +39,7 @@ const required={
  feed:["getPoll?.()","getScheduledAt?.()",'client.from(publishAt?"scheduled_feed_posts":"feed_posts")'],
  profile:["getPoll?.()","getScheduledAt?.()",'client.from(publishAt?"scheduled_feed_posts":"feed_posts")',
   "postSaved=true","if(uploaded&&!postSaved)","try{await loadPosts(client,ownId,ownId,user.id);}" ],
- interactions:['client.from("post_poll_votes")','client.from("post_poll_counts")',
+ interactions:['client.from("post_poll_votes")','client.from("post_poll-counts")',
   'client.from("post_poll-voters")','.contains("choices",[index])',
   'data.anonymous','vatra-post-poll-voters-panel-001',
   'if(response.error||!response.data)','if(r.error||!r.data)',
