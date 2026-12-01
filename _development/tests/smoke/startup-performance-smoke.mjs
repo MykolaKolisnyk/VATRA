@@ -59,7 +59,11 @@ for(const [file,accountAnchor,binding] of [
  `+source.slice(start,end)+`
  return {data,refreshPresence,setRows(value){rows=value;},getPresence(){return presence;},getRelations(){return ownRelations;}};
  `);
- const api=factory(client,{});
+ const testWindow={};
+ const contract=await readFile("assets/js/column-contract.js","utf8");
+ new Function("window",contract)(testWindow);
+ assert.equal(typeof testWindow.VATRA_COLUMN_CONTRACT?.run,"function");
+ const api=factory(client,testWindow);
  const work=api.data();
  await Promise.resolve();
  assert.deepEqual(calls,["friendships","friendships"],"Independent friend relationship queries must start together");
