@@ -1,0 +1,40 @@
+name: Audit foreign-key client dependencies
+on:
+  pull_request:
+    paths:
+      - '_development/tests/audit/foreign-key-client-audit.mjs'
+      - '_development/supabase/foreign-key-rename-preflight.sql'
+      - '.github/workflows/foreign-key-client-audit.yml'
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: audit-source
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: MykolaKolisnyk/VATRA
+          ref: main
+          path: VATRA
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: MykolaKolisnyk/VATRA-ADMIN
+          ref: main
+          path: VATRA-ADMIN
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: MykolaKolisnyk/VATRA-BETA
+          ref: main
+          path: VATRA-BETA
+          persist-credentials: false
+      - name: Verify scanner
+        run: node audit-source/_development/tests/audit/foreign-key-client-audit.mjs --self-test
+      - name: Audit the three default branches (read-only)
+        run: node audit-source/_development/tests/audit/foreign-key-client-audit.mjs VATRA VATRA-ADMIN VATRA-BETA
