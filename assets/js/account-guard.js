@@ -24,7 +24,7 @@ async function registerBrowser(client,id){
   if(browserRegistrations.has(marker))return await browserRegistrations.get(marker);
   const pending=(async()=>{
    try{
-    const result=await client.rpc("vatra_register_browser_session",{expected_session:sessionId,browser_key:browser});
+    const result=await client.rpc("register_browser-session",{expected_session:sessionId,browser_key:browser});
     if(result.error||result.data!==true)return false;
     try{window.sessionStorage.setItem(marker,"1");}catch(_){}
     return true;
@@ -74,7 +74,7 @@ function restrictionDate(value){
 }
 async function appendRestrictionDetails(client,state,dialog){
  if(state.state!=="blocked")return;
- let details=null;try{const {data,error}=await client.rpc("vatra_my_restriction");if(!error&&data&&typeof data==="object")details=data;}catch(_){}
+ let details=null;try{const {data,error}=await client.rpc("my_restriction");if(!error&&data&&typeof data==="object")details=data;}catch(_){}
  if(blockedDialog!==dialog||!dialog.isConnected)return;
  const list=node("div","ui-vatra-account-restriction-details-001");list.style.cssText="display:grid;gap:9px;width:min(100%,420px);text-align:left;margin-top:14px";
  const field=(label,value)=>{const row=node("p","vatra-service-notice-copy-001"),name=node("strong","vatra-account-restriction-label-001",label+": ");name.style.color="var(--ink,#293951)";row.append(name,document.createTextNode(String(value)));list.append(row);};

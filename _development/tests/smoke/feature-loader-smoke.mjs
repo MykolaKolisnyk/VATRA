@@ -32,7 +32,7 @@ assert.ok(loader.includes('assets/js/profile-avatar-comment-row.js?rev=')&&
  commentRows.includes('window.VATRA_PROFILE_AVATAR_COMMENT_ROW=Object.freeze({create})')&&
  commentRows.includes('client.from("avatar_comments").delete()')&&
  commentRows.includes('.eq("id",item.id).eq("author_id",userId).select("id").maybeSingle()')&&
- commentRows.includes('client.from("avatar_comment_likes").insert('),
+ commentRows.includes('client.from("avatar_comment-likes").insert('),
  "Comment cards must load on demand and retain ownership-filtered deletion and reactions");
 assert.ok(!profileHtml.includes('src="assets/js/profile-cover-viewer.js'),
  "Cover viewer must not load eagerly");

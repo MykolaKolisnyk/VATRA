@@ -351,7 +351,7 @@ async function enrichInteraction(record,body,link){
     if(name&&run===notificationRun)link.textContent+=t(" користувача "," of ")+name;
    }
   }else if(["album_comment","album_photo_like"].includes(kind)){
-   if(kind==="album_comment")content=await read("photo_album_comments","id,body,album_id,photo_id",record.target_id);
+   if(kind==="album_comment")content=await read("photo_album-comments","id,body,album_id,photo_id",record.target_id);
    const photo=await read("album_photos","id,album_id,owner_vatra_id,media_path,caption,archived_at",content?.photo_id||record.target_id);
    if(photo.archived_at||!validId(photo.owner_vatra_id)||!exactNoticeUUID(photo.album_id))return;
    if(content&&content.album_id!==photo.album_id)return;

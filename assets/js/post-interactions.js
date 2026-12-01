@@ -158,7 +158,7 @@
    state.entries.delete(key);
   }
   const pending={invalidated:false,promise:(async()=>{
-   const {data,error}=await client.rpc("vatra_comment_thread_page",params);
+   const {data,error}=await client.rpc("comment_thread-page",params);
    if(error)throw error;
    if(state.generation!==generation)throw Error("Viewer changed");
    if(!Array.isArray(data))throw Error("Invalid comment page response");
@@ -239,7 +239,7 @@
    for(let i=0;i<requested.length;i+=24){
     if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
     const batch=requested.slice(i,i+24),allowed=new Set(batch.map(post=>post.kind+":"+post.id));
-    const {data,error}=await client.rpc("post_engagement_page",{p_posts:batch});
+    const {data,error}=await client.rpc("post_engagement-page",{p_posts:batch});
     if(error)throw error;
     if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
     if(!Array.isArray(data))throw Error("Invalid engagement response");
@@ -479,7 +479,7 @@ function appendAudience(container,level,isGroup=false){
   };
   if(client&&post&&validUUID(post.id)&&post.kind!=="group"&&String(post.author_vatra_id)===String(ownId)&&typeof onDelete==="function"){
    const update=async changes=>{const {data,error}=await client.from("feed_posts").update(changes).eq("id",post.id).eq("author_vatra_id",ownId).select("id").maybeSingle();if(error||!data)throw Error("Not saved");onChange?.();};
-   option("pin",post.pinned_at?tr("Відкріпити","Unpin"):tr("Закріпити","Pin"),async()=>{const {data,error}=await client.rpc("vatra_set_post_pin",{p_post_id:post.id,p_pin:!post.pinned_at});if(error||data!==true)throw Error("Not pinned");onChange?.();});
+   option("pin",post.pinned_at?tr("Відкріпити","Unpin"):tr("Закріпити","Pin"),async()=>{const {data,error}=await client.rpc("set_post-pin",{p_post_id:post.id,p_pin:!post.pinned_at});if(error||data!==true)throw Error("Not pinned");onChange?.();});
    option("edit",tr("Редагувати","Edit"),()=>openPostEditor(client,post,ownId,onChange));
    option("copy",tr("Скопіювати посилання","Copy link"),async()=>{await navigator.clipboard.writeText(permalink(post));});
    option("comments",post.comments_enabled===false?tr("Увімкнути коментарі","Enable comments"):tr("Вимкнути коментарі","Disable comments"),()=>update({comments_enabled:post.comments_enabled===false}));
@@ -586,7 +586,7 @@ function appendAudience(container,level,isGroup=false){
    if(!promise){
     const offset=previous.length;
     promise=(async()=>{
-     const {data:rows,error}=await client.from("post_poll_voters")
+     const {data:rows,error}=await client.from("post_poll-voters")
       .select("vatra_id,display_name").eq("post_id",post.id)
       .contains("choices",[index]).order("vatra_id",{ascending:true})
       .range(offset,offset+votersPageSize-1);
@@ -677,8 +677,8 @@ function appendAudience(container,level,isGroup=false){
   const hydrate=async()=>{
    if(!userId)return;
    const [totalResponse,voteResponse]=await Promise.all([
-    client.from("post_poll_counts").select("counts,total_voters").eq("post_id",post.id).maybeSingle(),
-    client.from("post_poll_votes").select("choices").eq("post_id",post.id)
+    client.from("post_poll-counts").select("counts,total_voters").eq("post_id",post.id).maybeSingle(),
+    client.from("post_poll-votes").select("choices").eq("post_id",post.id)
      .eq("voter_id",userId).maybeSingle()
    ]);
    if(totalResponse.error||voteResponse.error)throw totalResponse.error||voteResponse.error;
@@ -693,9 +693,9 @@ function appendAudience(container,level,isGroup=false){
    busy=true;refresh();message("");
    try{
     const operation=hasVote()?
-     client.from("post_poll_votes").update({choices:selected})
+     client.from("post_poll-votes").update({choices:selected})
       .eq("post_id",post.id).eq("voter_id",userId):
-     client.from("post_poll_votes").insert({post_id:post.id,voter_id:userId,choices:selected});
+     client.from("post_poll-votes").insert({post_id:post.id,voter_id:userId,choices:selected});
     const response=await operation.select("post_id").maybeSingle();
     if(response.error||!response.data)throw response.error||Error("Vote unavailable");
     showResults=true;votersCache.clear();
@@ -710,7 +710,7 @@ function appendAudience(container,level,isGroup=false){
    if(busy||!hasVote()||!data.allow_revote||closed())return;
    busy=true;refresh();message("");
    try{
-    const r=await client.from("post_poll_votes").delete()
+    const r=await client.from("post_poll-votes").delete()
      .eq("post_id",post.id).eq("voter_id",userId).select("post_id").maybeSingle();
     if(r.error||!r.data)throw r.error||Error("Vote unavailable");
     ownVote=null;selected=[];showResults=false;votersCache.clear();await hydrate();
@@ -836,8 +836,8 @@ function appendAudience(container,level,isGroup=false){
  }
  async function readCommentLikeState(client,commentId,userId){
   const [mine,total]=await Promise.all([
-   client.from("post_comment_likes").select("comment_id").eq("comment_id",commentId).eq("liker_id",userId).maybeSingle(),
-   client.from("post_comment_likes").select("comment_id",{count:"exact",head:true}).eq("comment_id",commentId)
+   client.from("post_comment-likes").select("comment_id").eq("comment_id",commentId).eq("liker_id",userId).maybeSingle(),
+   client.from("post_comment-likes").select("comment_id",{count:"exact",head:true}).eq("comment_id",commentId)
   ]);
   if(mine.error||total.error)throw mine.error||total.error;
   if((mine.data&&String(mine.data.comment_id)!==String(commentId))||!Number.isSafeInteger(total.count)||total.count<0)
@@ -1401,10 +1401,10 @@ function appendAudience(container,level,isGroup=false){
      }
      try{
       await toggleCommentLike({ownLiked,count:likeCount,commentId:item.id,paint,
-       persist:wasLiked=>wasLiked?client.from("post_comment_likes").delete()
+       persist:wasLiked=>wasLiked?client.from("post_comment-likes").delete()
         .eq("comment_id",item.id).eq("liker_id",userId)
         .select("comment_id").maybeSingle():
-        client.from("post_comment_likes").insert({comment_id:item.id,liker_id:userId})
+        client.from("post_comment-likes").insert({comment_id:item.id,liker_id:userId})
       });
      }catch(error){likeNeedsRefresh=true;throw error;}
      finally{invalidateComments(client,kind,post.id);}
@@ -1444,7 +1444,7 @@ function appendAudience(container,level,isGroup=false){
       const rows=(data||[]).slice(0,replySize),ids=rows.map(x=>x.id);
       const [people,likes]=await Promise.all([
        authorMap(client,rows),
-       ids.length?client.from("post_comment_likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+       ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
       ]);
       const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
       if(!viewerCurrent()||replyReload)return;
@@ -1521,10 +1521,10 @@ function appendAudience(container,level,isGroup=false){
 
     const [people,replyResult,likes]=await Promise.all([
      authorMap(client,rows),
-     ids.length?client.rpc("comment_reply_counts",{
+     ids.length?client.rpc("comment_reply-counts",{
       p_kind:kind,p_post_id:post.id,p_parents:ids
      }):Promise.resolve({data:[],error:null}),
-     ids.length?client.from("post_comment_likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+     ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
     ]);
     const replyCounts=new Map(
      (replyResult?.error?[]:replyResult?.data||[])
@@ -1575,7 +1575,7 @@ function appendAudience(container,level,isGroup=false){
       if(!result.error&&found&&token===ticket&&viewerCurrent()&&panel.isConnected){
        const people=await authorMap(client,[found]);
        if(token===ticket&&viewerCurrent()){
-        const ownLike=await client.from("post_comment_likes")
+        const ownLike=await client.from("post_comment-likes")
          .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle();
         if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),

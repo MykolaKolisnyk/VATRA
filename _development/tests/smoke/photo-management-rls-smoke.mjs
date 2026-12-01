@@ -71,4 +71,58 @@ try{
  assert.equal((await rows("select id from public.album_photos where id=$1",[photo])).length,1);
  await root();await db.query("set role anon");await assert.rejects(db.query("select * from public.avatar_photo_descriptions"),e=>e.code==="42501");
  console.log("VATRA PostgreSQL photo management: caption ownership, archive privacy, immutable storage, comment/like preservation and safe moves passed.");
+
+ // Exercise the naming candidate only on this disposable database.
+ // Roll back the candidate and every additional test row when done.
+ await root();
+ await db.query("begin");
+ try {
+  const transitionPhoto=randomUUID();
+  const transitionPath=alice.vatra_id+"/albums/"+open+"/"+randomUUID()+".webp";
+  await db.query("insert into storage.objects(bucket_id,name) values('album-photos',$1)",[transitionPath]);
+  await db.query("insert into public.album_photos(id,album_id,owner_vatra_id,media_path) values($1,$2,$3,$4)",[transitionPhoto,open,alice.vatra_id,transitionPath]);
+  const identities=await rows("select 'public.album_photo_likes'::regclass::oid as likes,'public.photo_album_comments'::regclass::oid as comments");
+  await db.query(await readFile("_development/supabase/photo-write-rename-candidate.sql","utf8"));
+  assert.deepEqual(await rows('select \'public."album_photo-likes"\'::regclass::oid as likes,\'public."photo_album-comments"\'::regclass::oid as comments'),identities);
+  const reject=async(sql,params,code)=>{
+   await db.query("savepoint denied_operation");
+   try{await assert.rejects(db.query(sql,params),e=>e.code===code);}
+   finally{await db.query("rollback to savepoint denied_operation");await db.query("release savepoint denied_operation");}
+  };
+  await as(bob);
+  assert.equal((await rows("select id from public.album_photos where id=$1",[transitionPhoto])).length,1);
+  const oldLike=(await rows("insert into public.album_photo_likes(photo_id,liker_id) values($1,$2) returning created_at",[transitionPhoto,bob.user_id]))[0];
+  assert.ok(oldLike.created_at);
+  assert.equal((await rows('select count(*)::int n from public."album_photo-likes" where photo_id=$1',[transitionPhoto]))[0].n,1);
+  await reject('insert into public."album_photo-likes"(photo_id,liker_id) values($1,$2)',[transitionPhoto,bob.user_id],"23505");
+  await reject("insert into public.album_photo_likes(photo_id,liker_id) values($1,$2)",[transitionPhoto,alice.user_id],"42501");
+  const oldComment=(await rows("insert into public.photo_album_comments(album_id,photo_id,author_id,author_vatra_id,body) values($1,$2,$3,$4,'Legacy comment') returning id,created_at",[open,transitionPhoto,bob.user_id,bob.vatra_id]))[0];
+  assert.ok(oldComment.id&&oldComment.created_at);
+  assert.equal((await rows('select body from public."photo_album-comments" where id=$1',[oldComment.id]))[0].body,"Legacy comment");
+  await reject('insert into public."photo_album-comments"(album_id,photo_id,author_id,author_vatra_id,body) values($1,$2,$3,$4,\'Forged\')',[open,transitionPhoto,alice.user_id,alice.vatra_id],"42501");
+  // A private photograph and its existing reactions must remain invisible.
+  for(const rel of ['public.album_photo_likes','public."album_photo-likes"','public.photo_album_comments','public."photo_album-comments"']){
+   assert.equal((await rows("select count(*)::int n from "+rel+" where photo_id=$1",[photo]))[0].n,0);
+  }
+  await as(alice);
+  assert.equal((await db.query("delete from public.album_photo_likes where photo_id=$1 and liker_id=$2",[transitionPhoto,bob.user_id])).rowCount,0);
+  const newComment=(await rows('insert into public."photo_album-comments"(album_id,photo_id,author_id,author_vatra_id,body) values($1,$2,$3,$4,\'Canonical comment\') returning id,created_at',[open,transitionPhoto,alice.user_id,alice.vatra_id]))[0];
+  assert.ok(newComment.id&&newComment.created_at);
+  await as(bob);
+  assert.equal((await db.query("delete from public.photo_album_comments where id=$1",[newComment.id])).rowCount,0);
+  assert.equal((await db.query('delete from public."photo_album-comments" where id=$1 returning id',[oldComment.id])).rowCount,1);
+  assert.equal((await db.query('delete from public."album_photo-likes" where photo_id=$1 and liker_id=$2 returning photo_id',[transitionPhoto,bob.user_id])).rowCount,1);
+  assert.equal((await rows('insert into public."album_photo-likes"(photo_id,liker_id) values($1,$2) returning photo_id',[transitionPhoto,bob.user_id])).length,1);
+  assert.equal((await db.query("delete from public.album_photo_likes where photo_id=$1 and liker_id=$2 returning photo_id",[transitionPhoto,bob.user_id])).rowCount,1);
+  await as(alice);
+  assert.equal((await db.query("delete from public.photo_album_comments where id=$1 returning id",[newComment.id])).rowCount,1);
+  await root();await db.query("set role anon");
+  for(const rel of ['public.album_photo_likes','public."album_photo-likes"','public.photo_album_comments','public."photo_album-comments"']){
+   await reject("select * from "+rel,[],"42501");
+  }
+  await root();
+  console.log("VATRA writable rename candidate: original OIDs, defaults, cross-name insert/delete/RETURNING, duplicate keys, private-photo visibility and RLS denials passed.");
+ }finally{await db.query("rollback");await root();}
+ assert.deepEqual((await rows(`select to_regclass('public.album_photo_likes') is not null as old_table,to_regclass('public."album_photo-likes"') is null as candidate_absent`))[0],{old_table:true,candidate_absent:true});
+
 }finally{try{await root();}finally{await db.end();}}

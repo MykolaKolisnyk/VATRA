@@ -79,7 +79,7 @@ async function refreshPresence(){
   const ids=[...new Set(rows.filter(item=>stateFor(item)==="accepted").map(counterpart).filter(validId))];
   const next=new Map(),requests=[];
   for(let i=0;i<ids.length;i+=100)
-   requests.push(client.from("profile_presence").select("vatra_id,last_seen_at,form,device_type").in("vatra_id",ids.slice(i,i+100)));
+   requests.push(window.VATRA_COLUMN_CONTRACT.run(client,"profile_presence",fields=>client.from("profile_presence").select(fields.select("vatra_id,last_seen_at,form,device_type")).in("vatra_id",ids.slice(i,i+100))));
   const results=await Promise.all(requests);
   for(const {data,error} of results){
    if(error){presence=new Map();presenceAvailable=false;return;}
@@ -276,7 +276,7 @@ async function boot(){
   };
   q("#friends-find")?.addEventListener("click",findPeople);
   if(!me){
-   const [pref,blocked]=await Promise.all([client.from("profile_preferences").select("profile_visibility").eq("vatra_id",targetId).maybeSingle(),client.from("member_blocks").select("blocker_vatra_id,blocked_vatra_id").or("and(blocker_vatra_id.eq."+ownId+",blocked_vatra_id.eq."+targetId+"),and(blocker_vatra_id.eq."+targetId+",blocked_vatra_id.eq."+ownId+")").limit(2)]);
+   const [pref,blocked]=await Promise.all([client.from("profile_preferences").select("profile_visibility").eq("vatra_id",targetId).maybeSingle(),window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>{const blocker=fields.column("blocker_vatra_id"),blocked=fields.column("blocked_vatra_id");return client.from("member_blocks").select(fields.select("blocker_vatra_id,blocked_vatra_id")).or("and("+blocker+".eq."+ownId+","+blocked+".eq."+targetId+"),and("+blocker+".eq."+targetId+","+blocked+".eq."+ownId+")").limit(2);})]);
    if(pref.error||blocked.error||(blocked.data||[]).length>0||pref.data?.profile_visibility==="friends"){
     listRestricted=true;
     for(const tab of document.querySelectorAll("[data-friends-tab]"))tab.disabled=true;

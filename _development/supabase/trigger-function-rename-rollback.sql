@@ -1,0 +1,22 @@
+-- Emergency rollback: names only; review dependencies before executing.
+begin;
+set local lock_timeout='3s';
+set local statement_timeout='45s';
+alter function "vatra_scheduler"."sync_visible-poll-choices"() rename to "sync_visible_poll_choices";
+alter function "vatra_scheduler"."refresh_vote-counts"() rename to "refresh_vote_counts";
+alter function "vatra_market_private"."verify_listing-images"() rename to "verify_listing_images";
+alter function "vatra_market_private"."set_case-seller"() rename to "set_case_seller";
+alter function "vatra_market_private"."log_case-resolution"() rename to "log_case_resolution";
+alter function "vatra_internal"."award_welcome-gift"() rename to "award_welcome_gift";
+alter function "vatra_internal"."award_beta-member-gift"() rename to "award_beta_member_gift";
+alter function "private"."validate_comment-reply"() rename to "vatra_validate_comment_reply";
+alter function "private"."record_deleted-account"() rename to "vatra_record_deleted_account";
+alter function "private"."on_post-comment-delete"() rename to "vatra_on_post_comment_delete";
+alter function "private"."on_person-post-delete"() rename to "vatra_on_person_post_delete";
+alter function "private"."sync_public-post-liker"() rename to "sync_public_post_liker";
+alter function "private"."publish_registered-vatra-name"() rename to "publish_registered_vatra_name";
+alter function "private"."notify_friend-declined"() rename to "notify_friend_declined";
+alter function "private"."emit_member-notification"() rename to "emit_member_notification";
+alter function "private"."assign_member-id"() rename to "assign_vatra_id";
+notify pgrst,'reload schema';
+commit;
