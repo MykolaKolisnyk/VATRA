@@ -1695,7 +1695,7 @@ assert.ok(/body\.feed-page > \.vatra-auth-loading\[hidden\],\s*body\.feed-page \
 assert.ok(
  profileScript.includes("async function resolveFriendships(friendships)")&&
  profileScript.includes(".order(\"created_at\",{ascending:false}).limit(4)")&&
- profileScript.includes(".eq(\"recipient_vatra_id\",targetId).order(\"created_at\",{ascending:false}).limit(3)")&&
+ profileScript.includes(".eq(fields.column(\"recipient_vatra_id\"),targetId).order(\"created_at\",{ascending:false}).limit(3)")&&
  profileScript.includes("allFriendsPending=(async()=>{")&&
  profileScript.includes("allGiftsPending=(async()=>{")&&
  profileScript.includes("window.VATRA_PROFILE_SHOW_FRIENDS=showFriends")&&
@@ -2379,7 +2379,7 @@ assert.ok(!memberProfileMarkup.includes('id="profile-avatar-upload-button"')&&
  profileScript.includes('bindMenu(avatarPreview,avatarButton,"avatar")')&&
  profileScript.includes('bindMenu(coverButton,coverButton,"cover")')&&
  profileScript.includes('storage.download(coverOriginal(path))')&&
- profileScript.includes('.eq("cover_path",path).select("vatra_id,cover_path")')&&
+ profileScript.includes('.eq("cover_path",path).select(fields.select("vatra_id,cover_path"))')&&
  profileScript.includes('remove([path,coverOriginal(path)])')&&
  !profileScript.includes('vatra-profile-editor-media-button-001')&&
  !profileScript.includes('vatra-profile-details-edit-001')&&
@@ -2409,7 +2409,7 @@ assert.ok(memberProfileMarkup.includes('id="profile-avatar-story-delete"')&&
  profileScript.includes('deleteStoryButton.hidden=true;')&&
  profileScript.includes('storyMenu.hidden=storyViewerDelete.hidden=!canEdit||!activeStory.id;')&&
  profileScript.includes('if(!canEdit||!activeStory?.id||deleteStoryButton.disabled)return;')&&
- profileScript.includes('.eq("id",removingId).eq("author_vatra_id",ownId).select("id")')&&
+ profileScript.includes('.eq("id",removingId).eq(fields.column("author_vatra_id"),ownId).select("id")')&&
  !profileScript.includes('remove([previous])')&&
  !sharedCss.includes('border-radius:0 14px 14px 14px'),
  "Only the owner deletes a story; previous profile photos are preserved");
