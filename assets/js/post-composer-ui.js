@@ -348,7 +348,7 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
   scheduleList.replaceChildren(make("p","vatra-post-composer-queue-status-001",t("Завантаження…","Loading…")));
   if(!client)return;
   try{
-   const {data,error}=await client.from("scheduled_feed_posts")
+   const {data,error}=await client.from("scheduled_feed-posts")
     .select("id,body,poll,publish_at,status")
     .eq("author_vatra_id",ownerId).in("status",["queued","failed"])
     .order("publish_at",{ascending:true}).limit(30);
@@ -392,7 +392,7 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
       }
       saveTime.disabled=true;
       try{
-       const result=await client.from("scheduled_feed_posts")
+       const result=await client.from("scheduled_feed-posts")
         .update({publish_at:selected.toISOString()}).eq("id",item.id).eq("status","queued")
         .select("id").maybeSingle();
        if(result.error||!result.data)throw result.error||Error("Schedule already published");
@@ -410,7 +410,7 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
      cancelQueue.addEventListener("click",async()=>{
       cancelQueue.disabled=true;
       try{
-       const result=await client.from("scheduled_feed_posts")
+       const result=await client.from("scheduled_feed-posts")
         .update({status:"cancelled"}).eq("id",item.id).eq("status","queued")
         .select("id,media_items").maybeSingle();
        if(result.error||!result.data)throw result.error||Error("Schedule already published");
