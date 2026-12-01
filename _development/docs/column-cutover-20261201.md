@@ -11,3 +11,7 @@ Production migration `20261201153429_consolidate_remaining_51_member_and_content
 - VATRA-BETA unchanged.
 
 Rollback requires the tested consolidated rollback SQL, subject to exact source/catalog guards and coordination with the client. Do not roll back live user rows. No live data is included in this history archive.
+
+## Remaining identity sequence names
+
+Production migration `20261201155655_normalize_remaining_identity_sequence_names` applied. Two sequences renamed: `admin_private.admin_audit-id-seq` and `public.communities_club-id-seq`. Both original names absent; identity dependencies, sequence properties, ACLs and values unchanged (44 and 6 respectively). First attempt failed before rename and rolled back; corrected scalar sequence-state read succeeded. No account or content changes. Archive now contains 40 applied migrations.

@@ -1,6 +1,6 @@
 {
   "source": "Supabase migration history",
-  "through": "20261201153429",
+  "through": "20261201155655",
   "status": "applied",
   "migrations": [
     {
@@ -275,6 +275,13 @@
       "md5": "227343c068c7e0e823ff57a0a3231176",
       "bytes": 50389,
       "path": "_development/supabase/migrations/20261201153429_consolidate_remaining_51_member_and_content_columns.sql"
+    },
+    {
+      "version": "20261201155655",
+      "name": "normalize_remaining_identity_sequence_names",
+      "md5": "b5cc8c602c73b901d115ec8ba2ec7e9e",
+      "bytes": 3806,
+      "path": "_development/supabase/migrations/20261201155655_normalize_remaining_identity_sequence_names.sql"
     }
   ]
 }
