@@ -61,6 +61,7 @@ try{
  }
  const seeded=await snapshotRows();
  async function behavior(canonical){
+  const beforeScenario=await snapshotRows();
   const field=(table,old)=>quote(canonical?(columns.find(c=>c.schema==="public"&&c.relation===table&&c.from===old)?.to||old):old);
   const member=field("accounts","vatra_id"),blocker=field("member_blocks","blocker_vatra_id"),blocked=field("member_blocks","blocked_vatra_id");
   const recipient=field("member_notifications","recipient_vatra_id"),actor=field("member_notifications","actor_vatra_id");
@@ -101,7 +102,7 @@ try{
    await db.query("update auth.users set banned_until=null where id=$1",[bob]);
    assert.equal(await scalar("select security_private.allowed()"),true);
   }finally{await db.query("rollback");}
-  assert.deepEqual(await snapshotRows(),seeded,"Synthetic scenario did not roll back");
+  assert.deepEqual(await snapshotRows(),beforeScenario,"Synthetic scenario did not roll back");
   console.log("VATRA seeded behavior: "+(canonical?"canonical":"legacy")+" registration, guest identity, comments, like/notification, presence, block and ban passed");
  }
  await behavior(false);
