@@ -18,7 +18,6 @@ function missingField(error,table,canonical){
  const message=String(error.message||"");if(!/does not exist|could not find/i.test(message))return false;
  return Object.keys(maps[table]).map(name=>fields(table,canonical).column(name)).some(name=>new RegExp("(^|[^a-zA-Z0-9_-])"+name+"([^a-zA-Z0-9_-]|$)").test(message));
 }
-// Retry only explicit missing-column errors; never retry an ambiguous transport error.
 async function run(client,table,operation,{signal}={}){
  if(!maps[table])throw Error("Unsupported column contract table");
  let state=clients.get(client);if(!state){state=new Map();clients.set(client,state);}
