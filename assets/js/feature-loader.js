@@ -5,11 +5,11 @@ const root=new URL("../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=1f7ba8ea15a7dc7dca810f13f934e8f47807ec6b",key:"VATRA_REPORT"},
  "form-select":{css:"assets/css/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
- albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=802bc77850b5a156e67dbeac7c02ecc3754eb2c8",key:"VATRA_ALBUMS"},
+ albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=65ecd64c42da19b6ce41bd87a7bd6bed1c94a13e",key:"VATRA_ALBUMS"},
  story:{css:"assets/css/story-editor.css?rev=b3cd576ea811fb94757639ae8d7b1d25a3a9cea2",js:"assets/js/story-editor.js?rev=b30dcce12627b60404c2544449792a325fdda8fa",key:"VATRA_STORY_EDITOR"},
  composer:{css:"assets/css/post-composer.css?rev=a1036096ca552c5ac0c7f51c0f58522441bdba94",js:"assets/js/post-composer-ui.js?rev=a13384a786e2c8152a9fa44e5952f51c5fbefb2e",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
- "profile-gallery":{js:"assets/js/profile-gallery.js?rev=e0f3f2f0baee070c6e95b78daecfc39a5b4d57a2",key:"VATRA_PROFILE_GALLERY"},
+ "profile-gallery":{js:"assets/js/profile-gallery.js?rev=711f1a9c909906f667f5e8ae5ae75a9701b97651",key:"VATRA_PROFILE_GALLERY"},
  "cover-editor":{js:"assets/js/profile-cover-editor.js?rev=2e235c801a28160a7cd594ef8a201fe1c26eebdf",key:"VATRA_PROFILE_COVER_EDITOR"},
  "avatar-editor":{js:"assets/js/profile-avatar-editor.js?rev=8902cd675d0320fc19a7d706f941c84abfe45d72",key:"VATRA_PROFILE_AVATAR_EDITOR"},
  "photo-editor":{css:"assets/css/photo-editor.css?rev=73080d627798ab91f57bc37d7c561c9e3521c2d0",js:"assets/js/photo-editor.js?rev=6c4d77c695aa352d19e34ec1aa473d3659762c4c",key:"VATRA_PHOTO_EDITOR"},
