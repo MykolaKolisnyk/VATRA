@@ -16,7 +16,7 @@ const features=Object.freeze({
  "cover-viewer":{js:"assets/js/profile-cover-viewer.js?rev=76c58fa2ec10543ad3e015b57a4b53b4037b78ca",key:"VATRA_PROFILE_COVER_VIEWER"},
  "story-views":{js:"assets/js/story-views.js?rev=1c37d8156a46293e43164806f2777362e3322ed3",key:"VATRA_STORY_VIEWS"},
  "story-progress":{js:"assets/js/story-view-progress.js?rev=4eecaf29fe36b12c09594a23c07a5b724b05ee02",key:"VATRA_STORY_PROGRESS"},
- "story-reactions":{js:"assets/js/story-reactions.js?rev=d3c4f73eccdc8625d61c833239f691ee42375330",key:"VATRA_STORY_REACTIONS"},
+ "story-reactions":{js:"assets/js/story-reactions.js?rev=5c590b025d23feb76bd218d765f61d1f11e9ff22",key:"VATRA_STORY_REACTIONS"},
  "avatar-comment-row":{js:"assets/js/profile-avatar-comment-row.js?rev=5e7b5962058285d03968b91547c9aed818463c68",key:"VATRA_PROFILE_AVATAR_COMMENT_ROW"}
 });
 const pending=new Map();

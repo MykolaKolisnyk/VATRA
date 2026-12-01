@@ -193,7 +193,7 @@ async function account(){
   info.append(display,number);identity.append(avatar,info);
   if(home){const edit=btn("","vatra-id-identity-open-001",()=>go("personal"));edit.append(idIcon("next"));edit.setAttribute("aria-label",t("Мої дані","My data"));identity.append(edit);}
   c.append(identity);
- void window.VATRA_COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select("avatar_path").eq(fields.column("vatra_id"),ownId).maybeSingle()).then(({data,error})=>{if(!error&&data?.avatar_path&&data.avatar_path.startsWith(ownId+"/avatar/")&&avatar.isConnected){const url=client.storage.from("avatars").getPublicUrl(data.avatar_path).data?.publicUrl;if(url){avatar.style.backgroundImage="url("+JSON.stringify(url)+")";avatar.classList.add("has-photo");}}}).catch(()=>{});
+ void window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select("avatar_path").eq(fields.column("vatra_id"),ownId).maybeSingle()).then(({data,error})=>{if(!error&&data?.avatar_path&&data.avatar_path.startsWith(ownId+"/avatar/")&&avatar.isConnected){const url=client.storage.from("avatars").getPublicUrl(data.avatar_path).data?.publicUrl;if(url){avatar.style.backgroundImage="url("+JSON.stringify(url)+")";avatar.classList.add("has-photo");}}}).catch(()=>{});
 
   return {c,display};
  };
@@ -291,7 +291,7 @@ async function account(){
    const a=first.value.trim(),b=last.value.trim(),name=a+" "+b;
    if(!a||!b||name.length>80||!/^\d{4}-\d{2}-\d{2}$/.test(birth.value)||birth.value<birth.min||birth.value>birth.max){message(t("Перевірте ім’я, прізвище та дату народження. VATRA доступна від 13 років.","Check your name and date of birth. VATRA is available from age 13."),true);return;}
    const value=new Date(birth.value+"T00:00:00Z");if(!Number.isFinite(value.getTime())||value.toISOString().slice(0,10)!==birth.value){message(t("Вкажіть правильну дату народження.","Enter a valid date of birth."),true);return;}
-   const {data,error}=await window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").update({display_name:name}).eq(fields.column("vatra_id"),ownId).select("display_name").maybeSingle());if(error||data?.display_name!==name)throw error||Error("name not saved");display.textContent=name;
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").update({display_name:name}).eq(fields.column("vatra_id"),ownId).select("display_name").maybeSingle());if(error||data?.display_name!==name)throw error||Error("name not saved");display.textContent=name;
    const auth=await client.auth.updateUser({data:{first_name:a,last_name:b,full_name:name,gender:gender.value||null,birthdate:birth.value}});if(auth.error){message(t("Ім’я у профілі змінено, але не вдалося синхронізувати акаунт. Повторіть збереження.","Profile name changed, but account sync failed. Save again."),true);return;}
    user=auth.data.user||user;window.VATRA_AVATAR?.setHeader({client,email:user.email,name:a.slice(0,28),fullName:name,initials:(a[0]+b[0]).toLocaleUpperCase(),id:ownId});message(t("Зміни збережено.","Changes saved."));
   });
@@ -362,12 +362,12 @@ async function preferences(){
    row(profile,t("Тип профілю","Profile visibility"),t("Кому доступна інформація вашої сторінки.","Who can access information on your profile."),visibility,"visibility");
    row(activity,t("Хто бачить, що я онлайн","Who can see when I am online"),t("Видимість статусу онлайн та останньої активності. Налаштування закритого профілю також діють.","Visibility of online status and last activity. Closed-profile restrictions also apply."),presence,"presence");
    panel.append(profile,activity);
-   const result=await window.VATRA_COLUMN_CONTRACT.run(client,"profile_preferences",fields=>client.from("profile_preferences").select("profile_visibility,presence_visibility").eq(fields.column("vatra_id"),ownId).maybeSingle());if(ticket!==renderTicket)return;
+   const result=await window.COLUMN_CONTRACT.run(client,"profile_preferences",fields=>client.from("profile_preferences").select("profile_visibility,presence_visibility").eq(fields.column("vatra_id"),ownId).maybeSingle());if(ticket!==renderTicket)return;
    if(result.error){message(t("Не вдалося завантажити приватність.","Could not load privacy settings."),true);return;}
    const saved={profile_visibility:result.data?.profile_visibility||"public",presence_visibility:result.data?.presence_visibility||"public"};
    visibility.value=saved.profile_visibility;presence.value=saved.presence_visibility;visibility.disabled=presence.disabled=false;
    for(const [key,control] of [["profile_visibility",visibility],["presence_visibility",presence]])control.addEventListener("change",async()=>{const desired=control.value;visibility.disabled=presence.disabled=true;message("");
-    try{const result=await window.VATRA_COLUMN_CONTRACT.run(client,"profile_preferences",fields=>client.from("profile_preferences").upsert(fields.payload({vatra_id:ownId,[key]:desired,updated_at:new Date().toISOString()}),{onConflict:fields.column("vatra_id")}).select(key).maybeSingle());if(result.error||result.data?.[key]!==desired)throw Error("Preference not saved");saved[key]=desired;if(ticket===renderTicket)message(t("Зміни збережено.","Changes saved."));}
+    try{const result=await window.COLUMN_CONTRACT.run(client,"profile_preferences",fields=>client.from("profile_preferences").upsert(fields.payload({vatra_id:ownId,[key]:desired,updated_at:new Date().toISOString()}),{onConflict:fields.column("vatra_id")}).select(key).maybeSingle());if(result.error||result.data?.[key]!==desired)throw Error("Preference not saved");saved[key]=desired;if(ticket===renderTicket)message(t("Зміни збережено.","Changes saved."));}
     catch(_){control.value=saved[key];if(ticket===renderTicket)message(t("Не вдалося зберегти зміни.","Could not save changes."),true);}finally{visibility.disabled=presence.disabled=false;}
    });return;
   }
@@ -423,12 +423,12 @@ async function preferences(){
    async function showProfiles(ids,n){
     if(!active(n))return;
     const clean=[...new Set(ids.map(String))].filter(id=>valid(id)&&id!==String(ownId));
-    const blocked=await window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").select(fields.select("blocked_vatra_id")).eq(fields.column("blocker_vatra_id"),ownId));
+    const blocked=await window.COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").select(fields.select("blocked_vatra_id")).eq(fields.column("blocker_vatra_id"),ownId));
     if(blocked.error)throw blocked.error;
     const excluded=new Set((blocked.data||[]).map(x=>String(x.blocked_vatra_id)));
     const targets=clean.filter(id=>!excluded.has(id));
     const batches=[];for(let i=0;i<targets.length;i+=100)batches.push(targets.slice(i,i+100));
-    const pages=await Promise.all(batches.map(batch=>window.VATRA_COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),batch))));
+    const pages=await Promise.all(batches.map(batch=>window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),batch))));
     if(pages.some(page=>page.error))throw Error("Profile lookup failed");
     if(!active(n))return;
     const profiles=new Map(pages.flatMap(page=>page.data||[]).map(row=>[String(row.vatra_id),row]));
@@ -453,7 +453,7 @@ async function preferences(){
       try{
        if(!await confirmRemove(t("Заблокувати користувача?","Block member?"),name,t("Заблокувати","Block")))return;
        if(!active(n))return;
-       const r=await window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").insert(fields.payload({blocker_vatra_id:ownId,blocked_vatra_id:id})));
+       const r=await window.COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").insert(fields.payload({blocker_vatra_id:ownId,blocked_vatra_id:id})));
        if(r.error)throw r.error;
        d.close();if(ticket===renderTicket)await readList();
       }catch(_){message(t("Не вдалося зберегти. Спробуйте ще раз.","Could not save. Please retry."),true);}
@@ -485,11 +485,11 @@ async function preferences(){
    d.showModal();query.focus();void showFriends();
   }
   let generation=0;
-  async function readList(){const n=++generation;list.replaceChildren(empty(t("Завантаження…","Loading…")));const result=await window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").select(fields.select("blocked_vatra_id,created_at")).eq(fields.column("blocker_vatra_id"),ownId).order("created_at",{ascending:false}).limit(500));if(ticket!==renderTicket||n!==generation)return;
+  async function readList(){const n=++generation;list.replaceChildren(empty(t("Завантаження…","Loading…")));const result=await window.COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").select(fields.select("blocked_vatra_id,created_at")).eq(fields.column("blocker_vatra_id"),ownId).order("created_at",{ascending:false}).limit(500));if(ticket!==renderTicket||n!==generation)return;
    if(result.error){list.replaceChildren(empty(t("Не вдалося завантажити чорний список.","Could not load blocked members.")));return;}
    const items=result.data||[];list.replaceChildren();if(!items.length){const state=make("div","ui-vatra-preferences-block-empty-001"),symbol=sectionIcon("person");symbol.setAttribute("aria-hidden","true");state.append(symbol,make("p","vatra-preferences-block-empty-label-001",t("Ваш чорний список порожній","Your blocked list is empty")));list.append(state);return;}
    const names=await Promise.all(items.map(x=>nameOf(String(x.blocked_vatra_id)).catch(()=>t("Користувач VATRA","VATRA user"))));if(ticket!==renderTicket||n!==generation)return;
-   for(const [i,item] of items.entries()){const id=String(item.blocked_vatra_id),line=make("div","ui-vatra-preferences-block-row-001"),info=make("div","ui-vatra-preferences-block-copy-001");info.append(link(names[i],"id"+id,"vatra-preferences-block-name-001"),make("span","vatra-preferences-description-001","VATRA ID "+id));const remove=btn(t("Розблокувати","Unblock"),"vatra-preferences-action-001",async()=>{if(remove.disabled||ticket!==renderTicket)return;remove.disabled=true;try{const r=await window.VATRA_COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").delete().eq(fields.column("blocker_vatra_id"),ownId).eq(fields.column("blocked_vatra_id"),id).select(fields.select("blocked_vatra_id")).maybeSingle());if(r.error||!r.data)throw Error("Not removed");if(ticket===renderTicket)await readList();}catch(_){if(ticket===renderTicket)message(t("Не вдалося розблокувати користувача.","Could not unblock member."),true);}finally{remove.disabled=false;}});line.append(info,remove);list.append(line);}
+   for(const [i,item] of items.entries()){const id=String(item.blocked_vatra_id),line=make("div","ui-vatra-preferences-block-row-001"),info=make("div","ui-vatra-preferences-block-copy-001");info.append(link(names[i],"id"+id,"vatra-preferences-block-name-001"),make("span","vatra-preferences-description-001","VATRA ID "+id));const remove=btn(t("Розблокувати","Unblock"),"vatra-preferences-action-001",async()=>{if(remove.disabled||ticket!==renderTicket)return;remove.disabled=true;try{const r=await window.COLUMN_CONTRACT.run(client,"member_blocks",fields=>client.from("member_blocks").delete().eq(fields.column("blocker_vatra_id"),ownId).eq(fields.column("blocked_vatra_id"),id).select(fields.select("blocked_vatra_id")).maybeSingle());if(r.error||!r.data)throw Error("Not removed");if(ticket===renderTicket)await readList();}catch(_){if(ticket===renderTicket)message(t("Не вдалося розблокувати користувача.","Could not unblock member."),true);}finally{remove.disabled=false;}});line.append(info,remove);list.append(line);}
   }
   await readList();
  }
