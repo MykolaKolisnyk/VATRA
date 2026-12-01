@@ -764,6 +764,16 @@ async function querySite(viewer,phrase,signal){
  if(!data||typeof data!=="object")throw Error("Invalid search response");
  const result=emptySiteSearch();
  for(const key of Object.keys(result))result[key]=Array.isArray(data[key])?data[key].slice(0,20):[];
+ try{
+  const query=viewer.rpc("search_restricted_members",{search_term:phrase,result_limit:20});
+  const restricted=await (typeof query.abortSignal==="function"?query.abortSignal(signal):query);
+  if(signal.aborted)return {result:emptySiteSearch(),cacheable:false};
+  if(!restricted.error&&Array.isArray(restricted.data)){
+   const safe=restricted.data.filter(r=>validId(String(r.member_id))&&typeof r.display_name==="string"&&r.display_name.trim()).map(r=>({vatra_id:String(r.member_id),display_name:r.display_name.slice(0,100),state:"blocked"}));
+   const hidden=new Set(safe.map(r=>r.vatra_id));
+   result.people=[...safe,...result.people.filter(r=>!hidden.has(String(r.vatra_id)))].slice(0,20);
+  }
+ }catch(_){}
  return {result,cacheable:true};
 }
 async function findSite(term,signal){

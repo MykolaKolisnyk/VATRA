@@ -4,12 +4,13 @@ import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
 const friends=await readFile("assets/js/friends.js","utf8");
-const friendStart=friends.indexOf("async function data(){");
+const friendStart=friends.indexOf("async function restrictedNames(client,ids){");
 const friendEnd=friends.indexOf("function actionButton(",friendStart);
 assert.ok(friendStart>=0&&friendEnd>friendStart,"Find real friends data loader");
 const notification=await readFile("assets/js/notifications.js","utf8");
 const actorStart=notification.indexOf("async function authorNames(rows){");
 const actorEnd=notification.indexOf("async function unreadCount(){",actorStart);
+const restrictedStart=notification.indexOf("async function restrictedNames(viewer,ids){"),restrictedEnd=notification.indexOf("async function recentPeople(ids){",restrictedStart);
 assert.ok(actorStart>=0&&actorEnd>actorStart,"Find real notification author loader");
 
 const avatarUrl=path=>"https://cxrcycxrlkufozomsxcs.supabase.co/storage/v1/object/public/avatars/"+path;
@@ -90,7 +91,7 @@ const notifyContext={
  client,window:cached,URL,Promise,Map,Set,String,
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id))
 };
-runInNewContext(notification.slice(actorStart,actorEnd)+
+runInNewContext(notification.slice(restrictedStart,restrictedEnd)+notification.slice(actorStart,actorEnd)+
  "\nglobalThis.loadAuthors=authorNames;",notifyContext);
 const result=await notifyContext.loadAuthors([
  {actor_vatra_id:"1201"},{actor_vatra_id:"1405"}
