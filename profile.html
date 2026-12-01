@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="assets/css/feed.css?rev=094d9c221af9c897b403c6c597642c68918e9c6c">
     <link rel="stylesheet" href="assets/css/story-viewer.css?rev=89b9392a1a698ec1544563cd95c014e128578d7a">
     <link rel="stylesheet" href="assets/css/vatra-player.css?rev=6d2ceb40c665f32c1d852ebf73cb7ffafdc6e434">
-    <link rel="stylesheet" href="assets/css/profile.css?rev=fab9d64c6ffbd40f5266180337475767a32982ca">
+    <link rel="stylesheet" href="assets/css/profile.css?rev=30006405aebe77adeb8fca78ddc14ba0b6c0fb06">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
     <script defer src="assets/js/avatar.js?rev=c8c09ab37b5d1722dcfc87e831065bf03eff534d"></script>
@@ -33,7 +33,7 @@
     <script defer src="assets/js/notifications.js?rev=acbbd199eb4baf8b80545db929fb40a37a43297b"></script>
     <script defer src="assets/js/gift-catalog.js?rev=3a4f84bd30f882272cdaa8436e9b4258137d81ee"></script>
     <script defer src="assets/js/guest-view.js?rev=b60284bde18bf3fc0ecff2849633046e7f47ded0"></script>
-    <script defer src="assets/js/feature-loader.js?rev=ac9c52db7b72dec885c78645e39646850af3424a"></script>
+    <script defer src="assets/js/feature-loader.js?rev=0ef1df3c6fc84e457fdb2609fd36681fa7695f37"></script>
     <script defer src="assets/js/profile.js?rev=4f0d69354d1ace5bfb78efbf01fa54d97492703a"></script>
     <script defer src="assets/js/network.js?rev=c6b83c02d2eae06216298018ae0d513bd8b5ae10"></script>
     <script defer src="assets/js/social-shell.js?rev=fe7ea8de206040f2eccccf02a6aff276e9ff20e3"></script>
@@ -509,7 +509,8 @@
   <h2 id="profile-avatar-finish-title" class="vatra-profile-avatar-finish-title-001" data-social-uk="Завершити" data-social-en="Finish">Завершити</h2>
   <img id="profile-avatar-finish-preview" class="ui-profile-avatar-finish-preview-001" alt="">
   <p class="vatra-profile-avatar-finish-copy-001" data-social-uk="Опублікуйте нове фото у дописі й історії — зберете більше вподобань і переглядів." data-social-en="Publish your new photo in a post and story to get more likes and views.">Опублікуйте нове фото у дописі й історії — зберете більше вподобань і переглядів.</p>
-  <label class="ui-profile-avatar-publish-post-label-001"><input id="profile-avatar-publish-post" class="ui-profile-avatar-publish-post-001" type="checkbox"><span class="vatra-profile-avatar-publish-post-copy-001" data-social-uk="Опублікувати у дописі (для друзів)" data-social-en="Publish in a post (friends)">Опублікувати у дописі (для друзів)</span></label>
+  <label class="ui-profile-avatar-publish-post-label-001"><input id="profile-avatar-publish-post" class="ui-profile-avatar-publish-post-001" type="checkbox"><span class="vatra-profile-avatar-publish-post-copy-001" data-social-uk="Опублікувати у дописі" data-social-en="Publish in a post">Опублікувати у дописі</span></label>
+  <label id="profile-avatar-post-audience-row" class="ui-profile-avatar-post-audience-row-001" hidden><span class="ui-profile-avatar-audience-label-001" data-social-uk="Хто може бачити" data-social-en="Who can see this">Хто може бачити</span><select id="profile-avatar-post-audience" class="ui-profile-avatar-post-audience-001" disabled><option class="ui-profile-avatar-audience-option-public-001" value="public" data-social-uk="Публічно" data-social-en="Public">Публічно</option><option class="ui-profile-avatar-audience-option-friends-001" value="friends" data-social-uk="Друзі" data-social-en="Friends" selected>Друзі</option><option class="ui-profile-avatar-audience-option-only-me-001" value="only_me" data-social-uk="Лише я" data-social-en="Only me">Лише я</option></select></label>
   <label class="ui-profile-avatar-publish-story-label-001"><input id="profile-avatar-publish-story" class="ui-profile-avatar-publish-story-001" type="checkbox"><span class="vatra-profile-avatar-publish-story-copy-001" data-social-uk="Опублікувати в історії" data-social-en="Publish in a story">Опублікувати в історії</span></label>
   <div class="ui-profile-avatar-finish-actions-001"><button id="profile-avatar-finish-back" class="vatra-profile-avatar-finish-back-001" type="button" data-social-uk="Назад" data-social-en="Back">Назад</button><button id="profile-avatar-finish-save" class="vatra-profile-avatar-finish-save-001" type="button" data-social-uk="Зберегти" data-social-en="Save">Зберегти</button></div>
 </dialog>
