@@ -51,7 +51,7 @@ assert.ok(loader.includes('assets/js/profile-avatar-editor.js?rev=')&&
  profile.includes('startAvatarEditor(fileAvatar.files[0])')&&
  avatarEditor.includes('window.VATRA_PROFILE_AVATAR_EDITOR=Object.freeze({mount})')&&
  avatarEditor.includes('uploadImage(photo,"avatar",sourceFile)')&&
- avatarEditor.includes('visibility:"friends",media_items:uploaded')&&
+ avatarEditor.includes('audience.value="friends"')&&avatarEditor.includes('body:"",visibility,media_items:uploaded')&&
  avatarEditor.includes('cropLoading=true;release()')&&
  avatarEditor.includes('!finishing&&!cropLoading')&&
  avatarEditor.includes('window.dispatchEvent(new Event("vatra:profile-media-changed"))'),
