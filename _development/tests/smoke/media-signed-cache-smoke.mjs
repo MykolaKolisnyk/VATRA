@@ -780,7 +780,7 @@ console.log("VATRA media: dynamic network policy, stale callback guard and liste
  assert.equal(video.plays,0,"Do not resume outside the viewer");
  lifecycle.hide(false);assert.equal(disposed,1);assert.equal(lifecycle.canPlay(),false);
  lifecycle.show();lifecycle.hide(false);assert.equal(disposed,1,"Terminal disposal is idempotent");
- assert.ok(runtime.includes('window.addEventListener("pageshow",()=>playback.show())'));
+ assert.ok(runtime.includes('window.addEventListener("pageshow",()=>{playback.show();previewPool?.resume();})'));
  assert.ok(runtime.includes("renderTicket++;revision++;watching=false;clearTimeout(searchTimer);stop();clearPreviews();"));
 }
 console.log("VATRA clips: BFCache restoration, user pause, replacement, and terminal cleanup passed.");
@@ -861,3 +861,31 @@ console.log("VATRA album thumbnails: shared observer, four/two concurrency, deta
  await Promise.resolve();assert.equal(batches,2);finish();assert.ok(await next);
 }
 console.log("VATRA album signing: queued old-session requests are rejected before network dispatch.");
+
+{
+ const code=await readFile("assets/js/clips.js","utf8");
+ const begin=code.indexOf("function createClipPreviewPool("),end=code.indexOf("async function clips()",begin);
+ assert.ok(begin>=0&&end>begin);
+ let io,connected=true;
+ const listeners=new Set(),document={hidden:false},connection={saveData:false,effectiveType:"4g",addEventListener(k,fn){listeners.add(fn);},removeEventListener(k,fn){listeners.delete(fn);}};
+ class IO{constructor(cb,options){this.cb=cb;this.options=options;io=this;}observe(){}unobserve(){}disconnect(){this.closed=true;}}
+ const create=new Function("IntersectionObserver","document","navigator",code.slice(begin,end)+"return createClipPreviewPool;")(IO,document,{connection});
+ const calls=[],mounted=new Set(),removed=[];
+ const pool=create({current:()=>connected,sign:post=>new Promise(resolve=>calls.push({post,resolve})),mount(tile,url){assert.ok(url);mounted.add(tile);return ()=>{mounted.delete(tile);removed.push(tile);};}});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve)),tiles=Array.from({length:5},(_,id)=>({id,isConnected:true}));
+ tiles.forEach(tile=>pool.watch(tile,tile.id));assert.equal(io.options.rootMargin,"0px");await tick();assert.equal(calls.length,0);
+ io.cb(tiles.map(target=>({target,isIntersecting:true})));await tick();assert.deepEqual(calls.map(x=>x.post),[0,1]);
+ calls[0].resolve("first");calls[1].resolve("second");await tick();assert.equal(mounted.size,2);
+ io.cb([{target:tiles[0],isIntersecting:false}]);await tick();assert.equal(mounted.has(tiles[0]),false);assert.equal(calls[2].post,2);
+ connection.saveData=true;for(const fn of listeners)fn();calls[2].resolve("stale");await tick();assert.equal(mounted.size,0);assert.equal(calls.length,3);
+ connection.saveData=false;for(const fn of listeners)fn();await tick();assert.equal(calls.length,5);
+ calls[3].resolve("second");calls[4].resolve("third");await tick();assert.equal(mounted.size,2);
+ document.hidden=true;pool.refresh();assert.equal(mounted.size,0);
+ document.hidden=false;pool.refresh();await tick();assert.equal(calls.length,7);
+ pool.suspend();calls[5].resolve("late");calls[6].resolve("late");await tick();assert.equal(mounted.size,0);
+ pool.resume();await tick();assert.equal(calls.length,9);
+ connected=false;pool.dispose();calls[7].resolve("disposed");calls[8].resolve("disposed");await tick();
+ assert.equal(mounted.size,0);assert.equal(listeners.size,0);assert.ok(io.closed);
+ assert.ok(code.includes('signed(client,"video",item.media_path,900,true)'));
+}
+console.log("VATRA clips: two visible metadata previews, offscreen release, low-data policy, hidden tab and stale-result suppression passed.");
