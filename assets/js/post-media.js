@@ -1335,6 +1335,8 @@ let photoActionGeneration=0;
    observer?.disconnect();observer=null;mountObserver?.disconnect();mountObserver=null;
    if(bound){
     doc.removeEventListener("visibilitychange",visibility);
+    doc.removeEventListener("fullscreenchange",fullscreenChanged);
+    doc.removeEventListener("webkitfullscreenchange",fullscreenChanged);
     win.removeEventListener("pagehide",hide);
     bound=false;
    }
@@ -1345,20 +1347,36 @@ let photoActionGeneration=0;
    unwatch(video);
    if(release){try{video.removeAttribute("src");video.load();}catch(_){}}
   }
+  const hidden=()=>doc.hidden||doc.visibilityState==="hidden";
   function visibility(){
-   if(doc.hidden)for(const video of [...active])pause(video);
+   if(hidden())for(const video of [...active])pause(video);
   }
+  function presentationChanged(video){
+   if(!active.has(video))return;
+   if(!video.isConnected){pause(video,{force:true,release:true});return;}
+   if(presentation(video))return;
+   if(hidden()){pause(video);return;}
+   // Fullscreen/PiP geometry may be stale. Ask for a fresh intersection.
+   if(observer){observer.unobserve(video);observer.observe(video);}
+   else if(typeof video.getBoundingClientRect==="function"){
+    const rect=video.getBoundingClientRect(),width=win.innerWidth,height=win.innerHeight;
+    if(Number.isFinite(width)&&Number.isFinite(height)&&(rect.bottom<=0||rect.right<=0||rect.top>=height||rect.left>=width))pause(video);
+   }
+  }
+  function fullscreenChanged(){for(const video of [...active])presentationChanged(video);}
   function hide(event){
    for(const video of [...active])pause(video,{force:true,release:!event.persisted});
   }
   function watch(video){
    if(video.paused||video.ended)return;
    if(!video.isConnected){pause(video,{force:true,release:true});return;}
-   if(doc.hidden&&!presentation(video)){pause(video);return;}
+   if(hidden()&&!presentation(video)){pause(video);return;}
    if(active.has(video))return;
    active.add(video);
    if(!bound){
     doc.addEventListener("visibilitychange",visibility);
+    doc.addEventListener("fullscreenchange",fullscreenChanged);
+    doc.addEventListener("webkitfullscreenchange",fullscreenChanged);
     win.addEventListener("pagehide",hide);
     bound=true;
    }
@@ -1380,6 +1398,7 @@ let photoActionGeneration=0;
   function bind(video){
    video.addEventListener("play",()=>watch(video));
    for(const name of ["pause","ended","error"])video.addEventListener(name,()=>unwatch(video));
+   for(const name of ["leavepictureinpicture","webkitendfullscreen"])video.addEventListener(name,()=>presentationChanged(video));
   }
   return Object.freeze({bind});
  }

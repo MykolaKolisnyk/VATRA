@@ -996,3 +996,27 @@ console.log("VATRA media: queue pressure, priority order, hidden-tab suspension 
 }
 
 console.log("VATRA inline media: playback visibility, PiP/fullscreen, detachment and BFCache cleanup passed.");
+
+{
+ const start=source.indexOf(" function createInlinePlaybackLifecycle("),end=source.indexOf(" let inlinePlayback=null;",start);
+ const create=new Function(source.slice(start,end)+"return createInlinePlaybackLifecycle;")();
+ const events=()=>({listeners:new Map(),addEventListener(n,f){if(!this.listeners.has(n))this.listeners.set(n,new Set());this.listeners.get(n).add(f);},removeEventListener(n,f){this.listeners.get(n)?.delete(f);},emit(n){for(const fn of [...(this.listeners.get(n)||[])])fn({});}});
+ const doc=Object.assign(events(),{hidden:false,documentElement:{},pictureInPictureElement:null,fullscreenElement:null});
+ const win=Object.assign(events(),{innerWidth:800,innerHeight:600}),observers=[];
+ class IO{constructor(cb){this.cb=cb;this.observations=0;observers.push(this);}observe(){this.observations++;}unobserve(){}disconnect(){}}
+ const make=()=>Object.assign(events(),{paused:true,ended:false,isConnected:true,webkitDisplayingFullscreen:false,play(){this.paused=false;this.emit("play");},pause(){this.paused=true;this.emit("pause");},getBoundingClientRect(){return {top:800,bottom:900,left:0,right:300};}});
+ const lifecycle=create(doc,win,{Intersection:IO}),a=make();lifecycle.bind(a);
+ a.play();doc.pictureInPictureElement=a;doc.hidden=true;doc.emit("visibilitychange");assert.equal(a.paused,false);
+ doc.pictureInPictureElement=null;a.emit("leavepictureinpicture");assert.equal(a.paused,true);
+ assert.equal(doc.listeners.get("fullscreenchange").size,0);assert.equal(doc.listeners.get("webkitfullscreenchange").size,0);
+ doc.hidden=false;a.play();doc.fullscreenElement=a;doc.emit("fullscreenchange");
+ const current=observers.at(-1);current.cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,false);
+ doc.fullscreenElement=null;const count=current.observations;doc.emit("fullscreenchange");assert.equal(current.observations,count+1);
+ current.cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,true);
+ a.webkitDisplayingFullscreen=true;a.play();doc.hidden=true;doc.emit("visibilitychange");assert.equal(a.paused,false);
+ a.webkitDisplayingFullscreen=false;a.emit("webkitendfullscreen");assert.equal(a.paused,true);
+ doc.hidden=false;const fallback=create(doc,win,{Intersection:null}),b=make();fallback.bind(b);b.play();
+ doc.pictureInPictureElement=b;doc.pictureInPictureElement=null;b.emit("leavepictureinpicture");assert.equal(b.paused,true);
+}
+
+console.log("VATRA inline media: presentation exit rechecks hidden state and viewport, including WebKit and observer fallback.");
