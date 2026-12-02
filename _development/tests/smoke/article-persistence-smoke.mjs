@@ -138,7 +138,37 @@ for(const failure of ["before","after"]){
  await competing.load();await competing.saveDraft(value("Other tab update"));
  await assert.rejects(recovery.saveDraft(value("Stale retry")),/conflict/);
  assert.equal(rows.get(stableId).title,"Other tab update");
+ const reloaded=await recovery.load();assert.equal(reloaded.title,"Other tab update");
+ const latest=rows.get(stableId).revision;
+ assert.equal(await recovery.saveDraft(value("After explicit reload")),stableId);
+ assert.equal(rows.get(stableId).title,"After explicit reload");
+ assert.equal(rows.get(stableId).revision,latest+1);
  recovery.dispose();competing.dispose();
+}
+{
+ const recovery=create(client,{userId:uid,owner:"42"});
+ insertFailure="after";await assert.rejects(recovery.saveDraft(value("Original insert")),/Response lost/);
+ const stableId=recovery.getId();
+ rows.set(stableId,{...rows.get(stableId),title:"Unexpected row"});
+ await assert.rejects(recovery.saveDraft(value("Do not overwrite")),/conflict/);
+ assert.equal(rows.get(stableId).title,"Unexpected row");
+ assert.equal((await recovery.load()).title,"Unexpected row");
+ await recovery.saveDraft(value("Explicitly recovered"));
+ assert.equal(rows.get(stableId).title,"Explicitly recovered");
+ recovery.dispose();
+}
+{
+ const recovery=create(client,{userId:uid,owner:"42"});
+ const stableId=await recovery.saveDraft(value("Original"));
+ const originalRow=rows.get(stableId);
+ rows.set(stableId,{...originalRow,revision:1,blocks:null});
+ await assert.rejects(recovery.load(),/article-block-count/);
+ rows.set(stableId,{...originalRow,revision:1});
+ await assert.rejects(recovery.saveDraft(value("Stale after malformed load")),/conflict/);
+ assert.equal(rows.get(stableId).title,"Original");
+ await recovery.load();await recovery.saveDraft(value("Validated reload"));
+ assert.equal(rows.get(stableId).revision,2);
+ recovery.dispose();
 }
 const controller=new AbortController();
 let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
