@@ -28,3 +28,23 @@ test("pin the validated IP, reject mixed DNS, suppress stale results",async()=>{
  const pending=resolveMetadata(url,{lookup:()=>new Promise(r=>release=r),transport,signal:c.signal});
  c.abort();assert.equal(await pending,null);release(["8.8.8.8"]);await new Promise(r=>setImmediate(r));assert.equal(calls,1);
 });
+
+test("slow optional images cannot erase usable page metadata; caller abort remains final",async()=>{
+ const lookup=async()=>["8.8.8.8"],transport=async()=>html;
+ let imageSignal;
+ const slow=({signal})=>new Promise(resolve=>{
+  imageSignal=signal;
+  const hold=setTimeout(()=>resolve(null),500);
+  signal.addEventListener("abort",()=>{clearTimeout(hold);resolve(null);},{once:true});
+ });
+ // AbortSignal.timeout uses an unreferenced timer; the mock transport holds
+ // a real timer until cancellation, as a network request would.
+ const result=await resolveMetadata(url,{lookup,transport,timeoutMs:70,resolveImage:slow});
+ assert.deepEqual(result,{requestUrl:url,title:"A & B",description:"Actual description"});
+ assert.equal(imageSignal.aborted,true);
+ const c=new AbortController();
+ const cancelled=await resolveMetadata(url,{lookup,transport,signal:c.signal,resolveImage:async()=>{c.abort();return {thumbnail:"ignored"};}});
+ assert.equal(cancelled,null);
+ const failed=await resolveMetadata(url,{lookup,transport,resolveImage:async()=>{throw Error("Image failed");}});
+ assert.equal(failed.title,"A & B");
+});

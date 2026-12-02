@@ -26,3 +26,13 @@ test("durable budget precedes cache and resolver; cache and lock avoid duplicate
  assert.equal(fetches,1);assert.equal(held,false);
  assert.equal((await createHandler({enabled:true,allowedHosts:new Set(["example.com"]),authorize:async()=>"user",store:async()=>null})(req())).status,503);
 });
+
+test("image-enabled text fallback is cached briefly without discarding the title",async()=>{
+ const writes=[],entries=new Map();
+ const store={reserve:async()=>true,read:async key=>entries.get(key)??null,lock:async()=>true,write:async(key,value,ttl)=>{writes.push(ttl);entries.set(key,value);},unlock:async()=>{}};
+ const handle=createHandler({enabled:true,images:true,allowedHosts:new Set(["example.com"]),authorize:async()=>"synthetic",store:async()=>store,resolve:async requestUrl=>({requestUrl,title:"Actual",description:"Description"})});
+ assert.deepEqual(await (await handle(req())).json(),{preview:{requestUrl:url,title:"Actual",description:"Description"}});
+ assert.deepEqual(writes,[60]);
+ assert.equal((await (await handle(req())).json()).preview.title,"Actual");
+ assert.deepEqual(writes,[60]);
+});

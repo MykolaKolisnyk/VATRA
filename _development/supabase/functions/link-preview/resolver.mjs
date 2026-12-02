@@ -97,7 +97,7 @@ export async function resolveMetadata(raw,{lookup=resolve4,transport=fetchPinned
  const url=validateRequest(raw);if(!url)return null;
  const timer=AbortSignal.timeout(Math.max(50,Math.min(8000,timeoutMs)));
  const signal=externalSignal?AbortSignal.any([timer,externalSignal]):timer;
- let onAbort;
+ let onAbort,textOnly=null;
  const abort=new Promise((_,reject)=>{onAbort=()=>reject(Error("Preview cancelled"));signal.addEventListener("abort",onAbort,{once:true});if(signal.aborted)onAbort();});
  try{
   const result=await Promise.race([abort,(async()=>{
@@ -108,10 +108,11 @@ export async function resolveMetadata(raw,{lookup=resolve4,transport=fetchPinned
    if(signal.aborted)return null;
    const data=extractMetadata(html);
    if(!data)return null;
+   textOnly={requestUrl:raw,...data};
    let image=null;if(typeof resolveImage==="function"&&!signal.aborted){try{image=await resolveImage({html,pageUrl:url.href,signal});}catch{}}
-   return signal.aborted?null:{requestUrl:raw,...data,...(image||{})};
+   return externalSignal?.aborted?null:signal.aborted?textOnly:{...textOnly,...(image||{})};
   })()]);
   return result;
- }catch{return null;}
+ }catch{return externalSignal?.aborted?null:textOnly;}
  finally{signal.removeEventListener("abort",onAbort);}
 }
