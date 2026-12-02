@@ -383,13 +383,15 @@
    client.from("communities").select("club_id,name,description").ilike("name","%"+escaped+"%").limit(8),
    client.from("communities").select("club_id,name,description").ilike("description","%"+escaped+"%").limit(8)
   ];
-  const [membersByName,membersByStatus,clubsByName,clubsByDescription]=await Promise.allSettled(
+  if(typeof client.rpc==="function")queries.push(client.rpc("search_restricted-members",{search_term:phrase,result_limit:8}));
+  const [membersByName,membersByStatus,clubsByName,clubsByDescription,restrictedMembers]=await Promise.allSettled(
    queries.map(query=>typeof query.abortSignal==="function"?
     query.abortSignal(controller.signal):query));
   if(controller.signal.aborted||ticket!==globalSearchTicket||!globalResults.isConnected)return;
   const successful=r=>r.status==="fulfilled"&&!r.value.error?r.value.data||[]:[];
-  const people=[...new Map([...successful(membersByName),...successful(membersByStatus)]
-   .map(p=>[String(p.vatra_id),p])).values()].slice(0,8);
+  const restricted=restrictedMembers?successful(restrictedMembers).filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p.member_id))&&typeof p.display_name==="string"&&p.display_name.trim()).map(p=>({vatra_id:String(p.member_id),display_name:p.display_name.slice(0,100),state:"blocked"})):[];
+  const people=[...new Map([...successful(membersByName),...successful(membersByStatus),...restricted]
+   .map(p=>[String(p.vatra_id),p])).values()].sort((a,b)=>Number(b.state==="blocked")-Number(a.state==="blocked")).slice(0,8);
   const clubs=[...new Map([...successful(clubsByName),...successful(clubsByDescription)]
    .map(p=>[String(p.club_id),p])).values()].slice(0,8);
   await loadAvatars(people.map(p=>p.vatra_id));
@@ -400,6 +402,7 @@
    const id=String(person.vatra_id);link.href=new URL("id"+id,home).href;
    const avatar=node("span","vatra-global-search-avatar ui-vatra-global-search-avatar-001");
    applyAvatar(avatar,id);
+   if(person.state==="blocked"){window.VATRA_AVATAR?.fallback(avatar,"blocked");const info=node("span","vatra-global-search-info ui-vatra-global-search-info-001");info.append(node("strong","vatra-global-search-name-001",person.display_name));link.append(avatar,info);return link;}
    if(avatarStates.get(id)==="blocked"){const tile=node("div","vatra-global-search-card ui-vatra-global-search-person-001");avatar.setAttribute("role","img");avatar.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));tile.append(avatar);return tile;}
    const info=node("span","vatra-global-search-info ui-vatra-global-search-info-001");
    const resultName=node("strong","vatra-global-search-name-001",avatarStates.get(id)?memberName(id):person.display_name||t("Користувач VATRA","VATRA user"));
