@@ -321,3 +321,24 @@ console.log("VATRA post read caches: timeout, capacity, targeted cancellation an
 }
 
 console.log("VATRA comment metadata: optional deadline, partial author data, response scope and cleanup passed.");
+
+{
+ const a=full.indexOf("    let replyOffset=0,"),b=full.indexOf("    expand.hidden=replyCount===0;label();",a);
+ const make=()=>({hidden:true,disabled:false,rows:[],handlers:{},addEventListener(n,fn){this.handlers[n]=fn;},replaceChildren(){this.rows=[];},append(row){this.rows.push(row);}});
+ const expand=make(),repliesList=make(),moreReplies=make(),rootReplies=new Map(),requests=[];
+ const scope={commentsOnly:false,commentPageState:()=>({generation:0}),tr:a=>a,expand,repliesList,moreReplies,commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),optionalPostRead:operation=>operation(),postReadSignal:q=>q,userId:"viewer",renderComment:row=>row.id,feedback(){},rootReplies,initialReplyCount:null};
+ const api=new Function(...Object.keys(scope),full.slice(a,b)+"expand.hidden=replyCount===0;label();return {setOpen,loadReplies};")(...Object.values(scope));
+ assert.equal(expand.hidden,false,"Unknown count must allow opening replies");
+ assert.equal(expand.textContent,"Показати ще відповіді");
+ const failed=api.setOpen(true);requests.shift()({data:null,error:Error("offline")});await failed;
+ assert.equal(moreReplies.hidden,false);assert.equal(moreReplies.textContent,"Повторити");
+ const retry=api.loadReplies(true);requests.shift()({data:[{id:"r"}],error:null});await retry;
+ assert.deepEqual(repliesList.rows,["r"]);assert.equal(moreReplies.hidden,true);
+ await api.setOpen(false);assert.equal(expand.textContent,"1 відповідь");
+ await api.setOpen(true);assert.equal(requests.length,0,"Known completed page must not be re-read");
+ rootReplies.get("parent").setCount(3);await api.setOpen(false);assert.equal(expand.textContent,"3 відповідей");
+}
+assert.ok(full.includes("panel.append(entries,sentinel,more,form)"));
+assert.ok(full.includes("canLoadMore&&!busy&&!retryComments"));
+
+console.log("VATRA comment retry: unknown counts, partial recovery and manual pagination controls passed.");

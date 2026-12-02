@@ -1295,12 +1295,12 @@ function appendAudience(container,level,isGroup=false){
   composer.append(replying,composerInput,popovers,fileInput,attachmentPreview);
   form.append(ownPortrait,composer);
 
-  panel.append(entries,sentinel,form);shell.insertBefore(panel,status);
+  panel.append(entries,sentinel,more,form);shell.insertBefore(panel,status);
   const commentsLocked=kind==="person"&&post.comments_enabled===false;
   if(commentsLocked){form.hidden=true;panel.append(make("p","vatra-post-comments-locked-001",tr("Коментування цієї публікації вимкнено.","Comments on this post are disabled.")));}
   const pageSize=window.matchMedia?.("(max-width: 640px)")?.matches?4:6;
   const replySize=3;
-  let canLoadMore=false;
+  let canLoadMore=false,retryComments=false,retryReset=false;
   let commentOffset=0,busy=false,ticket=0,pendingReset=false,pendingKeep=false,replyTarget=null,chosenFile=null,pickerVersion=0,cropVersion=0,cropping=false,submitting=false;
   const rootReplies=new Map();
   const stopReply=()=>{
@@ -1650,16 +1650,17 @@ function appendAudience(container,level,isGroup=false){
      tr("Показати ще відповіді","Show more replies"));
     moreReplies.type="button";moreReplies.hidden=true;
     replyArea.append(expand,repliesList,moreReplies);content.append(replyArea);
-    let replyOffset=0,replyCount=Math.max(0,Number(initialReplyCount)||0),open=false,working=false,replyReload=false,replyHasMore=false;
+    let replyOffset=0,replyCount=initialReplyCount===null?null:Math.max(0,Number(initialReplyCount)||0),open=false,working=false,replyReload=false,replyHasMore=false,replyLoaded=false,replyFailed=false;
     const label=()=>expand.textContent=open?tr("Згорнути відповіді","Hide replies"):
-     (replyCount===1?tr("1 відповідь","1 reply"):
+     (replyCount===null?tr("Показати ще відповіді","Show more replies"):replyCount===1?tr("1 відповідь","1 reply"):
       String(replyCount)+" "+tr("відповідей","replies"));
     const loadReplies=async(reset=false)=>{
      if(working){if(reset)replyReload=true;return;}
      working=true;moreReplies.disabled=true;
      const viewer=commentPageState(client),generation=viewer.generation;
      const viewerCurrent=()=>viewer.generation===generation&&(!commentsOnly||!commentEvents.signal.aborted);
-     if(reset){replyOffset=0;replyHasMore=false;moreReplies.hidden=true;repliesList.replaceChildren();}
+     if(reset){replyOffset=0;replyHasMore=false;replyLoaded=false;moreReplies.hidden=true;repliesList.replaceChildren();}
+     replyFailed=false;moreReplies.textContent=tr("Показати ще відповіді","Show more replies");
      try{
       const {data,error}=await commentThreadPage(client,{
        p_kind:kind,p_post_id:post.id,p_sort:commentSort,
@@ -1676,23 +1677,29 @@ function appendAudience(container,level,isGroup=false){
       const mine=new Set((!likes?.error&&Array.isArray(likes?.data)?likes.data:[]).map(x=>x?.comment_id).filter(id=>ids.includes(id)));
       if(!viewerCurrent()||replyReload)return;
       for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true,0,!likes?.error&&Array.isArray(likes?.data)));
-      replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;
+      replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;replyLoaded=true;
+      if(!replyHasMore){replyCount=replyOffset;}
+      else if(replyCount!==null)replyCount=Math.max(replyCount,replyOffset+1);
+      label();expand.hidden=replyCount===0&&!open;
       repliesList.hidden=!open;moreReplies.hidden=!open||!replyHasMore;
-     }catch(_){if(viewerCurrent())feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);}
+     }catch(_){if(viewerCurrent()){
+      replyFailed=true;moreReplies.textContent=tr("Повторити","Retry");moreReplies.hidden=!open;
+      feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);
+     }}
      finally{
       working=false;moreReplies.disabled=false;
-      if(replyReload){replyReload=false;if(open&&viewerCurrent())void loadReplies(true);else{replyOffset=0;replyHasMore=false;}}
+      if(replyReload){replyReload=false;if(open&&viewerCurrent())void loadReplies(true);else{replyOffset=0;replyHasMore=false;replyLoaded=false;}}
      }
     };
     const setOpen=async(value,reload=false)=>{
-     open=value;label();repliesList.hidden=!open;
-     if(open&&(reload||(!working&&replyOffset===0)))await loadReplies(true);
-     else moreReplies.hidden=!open||!replyHasMore;
+     open=value;label();repliesList.hidden=!open;expand.hidden=replyCount===0&&!open;
+     if(open&&(reload||(!working&&!replyLoaded)))await loadReplies(true);
+     else moreReplies.hidden=!open||(!replyHasMore&&!replyFailed);
     };
     expand.addEventListener("click",()=>void setOpen(!open));
-    moreReplies.addEventListener("click",()=>void loadReplies());
-    rootReplies.set(item.id,{expand:async reload=>{
-     replyCount=Math.max(replyCount+1,1);expand.hidden=false;await setOpen(true,reload);
+    moreReplies.addEventListener("click",()=>void loadReplies(!replyLoaded));
+    rootReplies.set(item.id,{setCount(count){if(count!==null){replyCount=count;label();expand.hidden=replyCount===0&&!open;}},expand:async reload=>{
+     if(replyCount!==null)replyCount=Math.max(replyCount+1,1);expand.hidden=false;await setOpen(true,reload);
     }});
 
     expand.hidden=replyCount===0;label();
@@ -1727,6 +1734,7 @@ function appendAudience(container,level,isGroup=false){
    busy=true;more.disabled=true;entries.setAttribute("aria-busy","true");
    const token=++ticket,viewer=commentPageState(client),generation=viewer.generation;
    const viewerCurrent=()=>viewer.generation===generation&&panel.isConnected&&!panel.hidden&&(!commentsOnly||!commentEvents.signal.aborted);
+   retryComments=false;more.textContent=tr("Завантажити ще коментарі","Load more comments");
    if(reset){canLoadMore=false;sentinel.hidden=true;}
    const previousRows=reset&&keepVisible?
     new Map([...entries.children].filter(el=>el.dataset?.commentId)
@@ -1753,9 +1761,11 @@ function appendAudience(container,level,isGroup=false){
      }),signal)):Promise.resolve({data:[],error:null}),
      ids.length?optionalPostRead(signal=>postReadSignal(client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId),signal)):Promise.resolve({data:[],error:null})
     ]);
+    const countsKnown=!replyResult?.error&&Array.isArray(replyResult?.data);
     const replyCounts=new Map(
-     (!replyResult?.error&&Array.isArray(replyResult?.data)?replyResult.data:[])
-      .filter(item=>ids.includes(item?.parent_id)).map(item=>[item.parent_id,Math.max(0,Number(item.reply_count)||0)])
+     (countsKnown?replyResult.data:[])
+      .filter(item=>ids.includes(item?.parent_id)&&Number.isSafeInteger(Number(item.reply_count))&&Number(item.reply_count)>=0)
+      .map(item=>[item.parent_id,Number(item.reply_count)])
     );
     const mine=new Set((!likes?.error&&Array.isArray(likes?.data)?likes.data:[]).map(x=>x?.comment_id).filter(id=>ids.includes(id)));
     if(token!==ticket||!viewerCurrent())return;
@@ -1763,8 +1773,10 @@ function appendAudience(container,level,isGroup=false){
     const seen=new Set();
     for(const item of rows){
      const key=String(item.id);seen.add(key);
-     fresh.push(previousRows.get(key)||
-      renderComment(item,people,mine,item.id,false,replyCounts.get(item.id)||0,!likes?.error&&Array.isArray(likes?.data)));
+     const replyCount=countsKnown?(replyCounts.get(item.id)??0):null;
+     const existing=previousRows.get(key);
+     if(existing)rootReplies.get(item.id)?.setCount(replyCount);
+     fresh.push(existing||renderComment(item,people,mine,item.id,false,replyCount,!likes?.error&&Array.isArray(likes?.data)));
     }
     if(reset&&keepVisible){
 
@@ -1784,12 +1796,13 @@ function appendAudience(container,level,isGroup=false){
     }
     commentOffset+=rows.length;
     canLoadMore=(data||[]).length>pageSize;
-    sentinel.hidden=!canLoadMore;more.hidden=true;
+    sentinel.hidden=!canLoadMore;more.hidden=!canLoadMore;
     const visibleComments=new Set();
     for(const node of entries.querySelectorAll("[data-comment-id]")){
      if(visibleComments.has(node.dataset.commentId))node.remove();
      else visibleComments.add(node.dataset.commentId);
     }
+    for(const id of rootReplies.keys())if(!visibleComments.has(String(id)))rootReplies.delete(id);
     const deepComment=new URLSearchParams(location.search).get("comment");
     if(reset&&validUUID(deepComment)&&
       new URLSearchParams(location.search).get(commentsOnly?"id":"post")?.toLowerCase()===post.id.toLowerCase()){
@@ -1806,7 +1819,7 @@ function appendAudience(container,level,isGroup=false){
          .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle(),signal));
         if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),
-          found.parent_comment_id||found.id,!!found.parent_comment_id,0,false);
+          found.parent_comment_id||found.id,!!found.parent_comment_id,null,false);
          target.classList.add("is-linked-comment");entries.prepend(target);
         }
        }
@@ -1819,7 +1832,10 @@ function appendAudience(container,level,isGroup=false){
     }
     if(token===ticket&&viewerCurrent())feedback("");
    }catch(_){
-    if(token===ticket&&viewerCurrent())feedback(tr("Не вдалося завантажити коментарі.","Could not load comments."),true);
+    if(token===ticket&&viewerCurrent()){
+     retryComments=true;retryReset=reset;sentinel.hidden=true;more.hidden=false;more.textContent=tr("Повторити","Retry");
+     feedback(tr("Не вдалося завантажити коментарі.","Could not load comments."),true);
+    }
    }finally{
     busy=false;more.disabled=false;entries.setAttribute("aria-busy","false");
     if(pendingReset){
@@ -1831,7 +1847,7 @@ function appendAudience(container,level,isGroup=false){
   }
 
 
-  const pager=createCommentPager(panel,sentinel,()=>canLoadMore&&!busy,()=>void loadComments(false));
+  const pager=createCommentPager(panel,sentinel,()=>canLoadMore&&!busy&&!retryComments,()=>void loadComments(false));
   const showComments=()=>{void loadComments(true,entries.children.length>0);pager.start();};
   let commentDialog=null;
   const openComments=()=>{
@@ -1874,7 +1890,7 @@ function appendAudience(container,level,isGroup=false){
    showComments();
   };
 
-  more.addEventListener("click",()=>void loadComments(false));
+  more.addEventListener("click",()=>void loadComments(retryComments&&retryReset,entries.children.length>0));
   async function publishComment(){
    hideMenus();
    const body=input.value.trim(),file=chosenFile;
