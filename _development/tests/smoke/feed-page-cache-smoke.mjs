@@ -254,7 +254,7 @@ console.log("VATRA feed: bounded metadata mirrors and avatar deadlines passed.")
  const rows=Array.from({length:pageSize},()=>({id:"same",author_vatra_id:"9",created_at:"2026-12-01",body:""}));
  const client={from(){const q={select:()=>q,in:()=>q,eq:()=>q,is:()=>q,ilike(k,v){pattern=v;return q;},order:()=>q,range(){reads++;return Promise.resolve({data:rows,error:null});}};return q;}};
  const window={COLUMN_CONTRACT:{run:(c,t,fn)=>fn({select:x=>x,column:x=>x})}};
- const read=async(c,k,fn)=>fn();
+ const read=async(c,k,fn,options={})=>fn(options.signal);
  const api=new Function("client","window","readFeedPage","feedQueryDeadline","PAGE_SIZE","friends","vatraId","hiddenPostAuthors","followedClubs","personFields","clubFields","previewProjection","locale","comparePosts",code+
  "return {reset(term,filter){searchTerm=term;feedFilter=filter;sourceState={person:{kind:'person',offset:0,done:false,queue:[]},group:{kind:'group',offset:0,done:true,queue:[]}};renderedIds=new Set();},takePage,getState:()=>sourceState};var searchTerm,feedFilter,sourceState,renderedIds;")
  (client,window,read,x=>x,pageSize,new Set(["9"]),"9",new Set(),new Map(),"id","id",x=>x,"uk-UA",()=>0);
@@ -291,3 +291,26 @@ console.log("VATRA feed: duplicate and sparse source budgets, cursor continuity 
 }
 
 console.log("VATRA feed: read cancellation propagates to transport, deadline and listener/timer cleanup passed.");
+
+{
+ const start=feed.indexOf(" const FEED_PAGE_TTL_MS=12_000,FEED_PAGE_MAX=16;"),end=feed.indexOf(" const makeSourceState=()=>",start);
+ const api=new Function("AbortController",feed.slice(start,end)+"return {readFeedPage,invalidateFeedPages};")(AbortController);
+ const {readFeedPage:read,invalidateFeedPages:invalidate}=api;
+ const client={};let signal,reads=0,finish;
+ const old=read(client,"same",s=>{reads++;signal=s;return new Promise(resolve=>{finish=resolve;});});
+ const joined=read(client,"same",()=>{reads++;return {data:[],error:null};});
+ assert.equal(reads,1);invalidate(client);
+ assert.equal(signal.aborted,true);assert.equal((await old).error.code,"VATRA_FEED_CANCELLED");assert.equal((await joined).error.code,"VATRA_FEED_CANCELLED");
+ const fresh=await read(client,"same",()=>{reads++;return {data:[{id:"new"}],error:null};});
+ finish({data:[{id:"obsolete"}],error:null});await Promise.resolve();
+ assert.equal(fresh.data[0].id,"new");assert.equal((await read(client,"same",()=>{reads++;return {data:[],error:null};})).data[0].id,"new");assert.equal(reads,2);
+ const parent=new AbortController();
+ const aborted=read(client,"filter",s=>{signal=s;return new Promise(()=>{});},{signal:parent.signal});
+ parent.abort();assert.equal(signal.aborted,true);assert.equal((await aborted).error.code,"VATRA_FEED_CANCELLED");
+ const retry=await read(client,"filter",()=>({data:[{id:"retry"}],error:null}));
+ assert.equal(retry.data[0].id,"retry");
+ const already=await read(client,"filter",()=>{throw Error("Must not start");},{signal:parent.signal});
+ assert.equal(already.error.code,"VATRA_FEED_CANCELLED");
+}
+
+console.log("VATRA feed: cursor invalidation aborts pending reads and stale results cannot overwrite a new cursor.");

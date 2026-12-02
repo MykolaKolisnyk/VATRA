@@ -467,6 +467,12 @@
  let sourceState=null,renderedIds=new Set(),lastFeedScope=null;
  const FEED_PAGE_TTL_MS=12_000,FEED_PAGE_MAX=16;
  const feedPageCaches=new WeakMap();
+ function clearFeedPageState(state){
+  state.generation++;state.entries.clear();
+  const pending=[...state.pending.values()];
+  state.pending.clear();
+  for(const request of pending)request.cancel?.();
+ }
  function feedPageState(client){
   let state=feedPageCaches.get(client);
   if(state)return state;
@@ -479,21 +485,25 @@
     const same=state.seen&&next&&token&&next===state.viewer&&token===state.token;
     state.seen=true;state.viewer=next;state.token=token;
     if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
-    state.generation++;state.entries.clear();state.pending.clear();
+    clearFeedPageState(state);
    });
   }
   return state;
  }
  function invalidateFeedPages(client){
   const state=client&&feedPageCaches.get(client);
-  if(state){state.generation++;state.entries.clear();state.pending.clear();}
+  if(state)clearFeedPageState(state);
  }
- async function readFeedPage(client,key,queryPage){
+ async function readFeedPage(client,key,queryPage,{signal}={}){
+  const cancelled=()=>Object.assign(Error("Feed read cancelled"),{code:"VATRA_FEED_CANCELLED"});
+  if(signal?.aborted)return {data:null,error:cancelled()};
   const state=feedPageState(client),generation=state.generation;
-  const shared=state.pending.get(key);
+  let shared=state.pending.get(key);
+  if(shared?.cancelled){state.pending.delete(key);shared=null;}
   if(shared){
     try{
-     const rows=await shared;
+     const rows=await shared.promise;
+     if(signal?.aborted||shared.cancelled)throw cancelled();
      if(state.generation!==generation)throw Error("Viewer changed");
      return {data:rows.map(row=>({...row})),error:null};
     }catch(error){return {data:null,error};}
@@ -506,18 +516,32 @@
    }
    state.entries.delete(key);
   }
-  const pending=(async()=>{
-   const result=await queryPage(),{data,error}=result;
+  const controller=typeof AbortController==="function"?new AbortController():null;
+  let rejectCancellation;
+  const request={promise:null,cancelled:false,cancel(){
+   if(request.cancelled)return;
+   request.cancelled=true;rejectCancellation(cancelled());controller?.abort();
+  }};
+  const cancellation=new Promise((_,reject)=>{rejectCancellation=reject;});
+  const onAbort=()=>request.cancel();
+  signal?.addEventListener("abort",onAbort,{once:true});
+  if(signal?.aborted)request.cancel();
+  const operation=(async()=>{
+   if(request.cancelled)throw cancelled();
+   const result=await queryPage(controller?.signal||signal),{data,error}=result;
    if(error)throw result.status?Object.assign(new Error(error.message),error,{status:result.status}):error;
+   if(request.cancelled)throw cancelled();
    if(state.generation!==generation)throw Error("Viewer changed");
    if(!Array.isArray(data))throw Error("Invalid feed cursor response");
    return data;
   })();
-  state.pending.set(key,pending);
+  request.promise=Promise.race([operation,cancellation]);
+  state.pending.set(key,request);
   try{
-   const rows=await pending;
+   const rows=await request.promise;
+   if(request.cancelled||signal?.aborted)throw cancelled();
    if(state.generation!==generation)throw Error("Viewer changed");
-   if(state.pending.get(key)===pending){
+   if(state.pending.get(key)===request){
     state.entries.delete(key);
     state.entries.set(key,{rows:rows.map(row=>({...row})),expires:Date.now()+FEED_PAGE_TTL_MS});
     while(state.entries.size>FEED_PAGE_MAX)state.entries.delete(state.entries.keys().next().value);
@@ -526,7 +550,8 @@
   }catch(error){
    return {data:null,error};
   }finally{
-   if(state.pending.get(key)===pending)state.pending.delete(key);
+   signal?.removeEventListener("abort",onAbort);
+   if(state.pending.get(key)===request)state.pending.delete(key);
   }
  }
  const makeSourceState=()=>({
@@ -538,8 +563,8 @@
  const previewProjection=fields=>window.VATRA_FEATURES?.previewFields?.(fields)||fields;
  const comparePosts=(a,b)=>
   Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id).localeCompare(String(a.id));
- const displayEmpty=()=>{
-  q("#feed-empty").hidden=visibleFeed.length>0;
+ const displayEmpty=(outstanding=false)=>{
+  q("#feed-empty").hidden=visibleFeed.length>0||outstanding;
   const title=q(".feed-empty-title"),detail=q(".feed-empty-subtitle");
   if(title)title.textContent=searchTerm?t("Нічого не знайдено","No matches"):
    feedFilter==="friends"?t("Друзі поки не публікували дописів","No posts from friends yet"):
@@ -584,7 +609,7 @@
     [...personIds].sort(),[...clubIds].sort()]);
    const table=isPerson?"feed_posts":"community_posts";
    budget.reads--;
-   const {data,error}=await readFeedPage(client,sourceKey,()=>boundedFeedRead(readSignal=>(window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,table,(fields,includeArticle=true)=>{
+   const {data,error}=await readFeedPage(client,sourceKey,cacheSignal=>boundedFeedRead(readSignal=>(window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,table,(fields,includeArticle=true)=>{
     if(readSignal?.aborted)throw Error("Feed read cancelled");
     let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))):fields.select(previewProjection(clubFields)));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
@@ -597,7 +622,7 @@
      query=query.ilike("body","%"+searchTerm.replace(/[\\%_]/g,"\\$&")+"%");
     return withFeedReadSignal(query.order("created_at",{ascending:false})
      .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1),readSignal);
-   }),{signal}));
+   }),{signal:cacheSignal}),{signal});
    if(!isCurrent())return;
    if(error)throw error;
    const raw=data||[];
@@ -756,7 +781,7 @@
    more.hidden=!outstanding;
    // A sparse/duplicate-only page must not create an automatic request loop.
    if(outstanding&&(!page.length||budgetExhausted))feedPager?.fail();else feedPager?.resume();
-   displayEmpty();
+   displayEmpty(outstanding);
    if(requested){
     const target=[...posts.querySelectorAll("[data-post-id]")].find(el=>el.dataset.postId===requested);
     if(target){target.classList.add("is-linked-post");target.scrollIntoView({block:"center",behavior:"auto"});}
