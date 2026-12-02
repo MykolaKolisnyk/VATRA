@@ -159,7 +159,7 @@ console.log("VATRA comments: targeted mutation invalidation, pending reader isol
  const a=full.indexOf("    let replyOffset=0,"),b=full.indexOf("    expand.hidden=replyCount===0;label();",a);
  assert.ok(a>=0&&b>a);
  const make=()=>({hidden:true,disabled:false,rows:[],addEventListener(){},replaceChildren(){this.rows=[];},append(row){this.rows.push(row);}});
- const viewer={generation:0},requests=[],scope={commentPageState:()=>viewer,tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
+ const viewer={generation:0},requests=[],scope={commentsOnly:true,commentEvents:{signal:{aborted:false}},commentPageState:()=>viewer,tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
  runInNewContext(full.slice(a,b)+"\nglobalThis.api={setOpen,loadReplies};",scope);
  const first=scope.api.setOpen(true);
  await scope.api.setOpen(false);
@@ -189,6 +189,15 @@ console.log("VATRA comments: targeted mutation invalidation, pending reader isol
  finishAuthor({});finishLikes({data:[],error:null});
  await stale;
  assert.equal(scope.repliesList.rows.length,0,"Old-session rows cannot render after metadata requests");
+ let authorReads=0;
+ scope.authorMap=async()=>{authorReads++;return {};};
+ const closing=scope.api.loadReplies(true);
+ scope.commentEvents.signal.aborted=true;
+ requests.shift()({data:[{id:"closed-reader"}],error:null});
+ await closing;
+ assert.equal(authorReads,0,"Disposed article must not start metadata requests");
+ assert.equal(likeReads,1,"Disposed article must not start likes requests");
+ assert.equal(scope.repliesList.rows.length,0,"Disposed article cannot render late replies");
 }
 console.log("VATRA replies: collapse during read and queued refresh passed.");
 
