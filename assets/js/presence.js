@@ -49,7 +49,8 @@ function start(client,ownId,gender){
   if(shared)try{localStorage.removeItem(touchKey);}catch(_){}
  };
  state.lastSuccessAt=readTouch();
- const available=()=>document.visibilityState!=="hidden"&&window.navigator?.onLine!==false;
+ let suspended=false,authViewer=null;
+ const available=()=>!suspended&&document.visibilityState!=="hidden"&&window.navigator?.onLine!==false;
  const update=async()=>{
   if(active!==state||state.updating||!available())return false;
   state.updating=true;state.lastAttemptAt=Date.now();
@@ -98,8 +99,11 @@ function start(client,ownId,gender){
   void update();
  };
  try{
-  state.authSubscription=client.auth?.onAuthStateChange?.(event=>{
-   if(event==="SIGNED_OUT"&&active===state){clearTouch();stop();}
+  state.authSubscription=client.auth?.onAuthStateChange?.((event,session)=>{
+   if(active!==state)return;
+   const next=session?.user?.id||null;
+   if(event==="SIGNED_OUT"||(next&&authViewer&&next!==authViewer)){clearTouch();stop();return;}
+   if(next)authViewer=next;
   })?.data?.subscription||null;
  }catch(_){}
  const pause=()=>{
@@ -112,9 +116,9 @@ function start(client,ownId,gender){
  };
  window.addEventListener("pagehide",event=>{
   if(active!==state)return;
-  if(event?.persisted)pause();else stop();
+  if(event?.persisted){suspended=true;pause();}else stop();
  },{signal:state.controller.signal});
- window.addEventListener("pageshow",resume,{signal:state.controller.signal});
+ window.addEventListener("pageshow",()=>{suspended=false;resume();},{signal:state.controller.signal});
  window.addEventListener("focus",resume,{signal:state.controller.signal});
  window.addEventListener("offline",pause,{signal:state.controller.signal});
  window.addEventListener("online",resume,{signal:state.controller.signal});

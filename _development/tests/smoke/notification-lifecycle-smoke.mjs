@@ -136,8 +136,12 @@ assert.equal(timers.size,0,"Hidden tabs must suspend notification polling");
 context.document.hidden=false;fire("visibilitychange");
 assert.equal(timers.size,1,"Foreground restores one poll timer");
 fire("pagehide",{persisted:true});assert.equal(timers.size,0);
+fire("focus");fire("visibilitychange");assert.equal(timers.size,0,"BFCache must not restart polling before pageshow");
 fire("pageshow",{persisted:true});assert.equal(timers.size,1);
-second.state.authHandler("SIGNED_OUT");
+second.state.authHandler("INITIAL_SESSION",{user:{id:"auth-b"}});
+second.state.authHandler("SIGNED_IN",{user:{id:"auth-b"}});
+assert.equal(notices.run()?.id,"13");
+second.state.authHandler("TOKEN_REFRESHED",{user:{id:"auth-other"}});
 assert.equal(context.window.VATRA_ACCOUNT_CONTEXT,undefined);
 assert.deepEqual(guardEnds,[["A","12"],["B","13"]]);
 assert.equal(notices.run(),null,"Sign-out must discard the viewer");
@@ -160,6 +164,24 @@ notices.stop();
 assert.equal(removedChannels.length,priorRemoved+2);
 assert.equal(cleared.length,priorCleared+1);
 assert.equal(timers.size,0);
+
+const offline=clientFor("offline");
+context.window.navigator={onLine:false};
+const beforeOffline=countCalls.length;
+notices.start(offline,"15");
+assert.equal(countCalls.length,beforeOffline,"Offline startup does not issue unread-count query");
+assert.equal(timers.size,0);
+context.window.navigator.onLine=true;fire("online");
+assert.equal(countCalls.length,beforeOffline+1);assert.equal(timers.size,1);
+countCalls.at(-1).resolve({count:1,error:null});await new Promise(resolve=>setImmediate(resolve));
+context.window.navigator.onLine=false;fire("offline");fire("focus");
+assert.equal(timers.size,0);
+await notices.unreadCount();assert.equal(countCalls.length,beforeOffline+1);
+context.window.navigator.onLine=true;fire("online");fire("focus");
+assert.equal(countCalls.length,beforeOffline+2,"Reconnect catches up once");
+countCalls.at(-1).resolve({count:2,error:null});await new Promise(resolve=>setImmediate(resolve));
+notices.stop();assert.equal(timers.size,0);
+delete context.window.navigator;
 
 const shown=Array.from({length:7},(_,i)=>({
  id:"notice-"+i,actor_vatra_id:"14",created_at:"2026-11-14T00:00:00Z",read_at:null

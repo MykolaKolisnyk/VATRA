@@ -337,7 +337,7 @@ function applyDisplayFilter(query,id){
 }
 async function unreadCount(){
  const run=notificationRun;
- if(!run||!badge||!bell)return;
+ if(!run||!badge||!bell||run.canRead?.()===false)return;
 
 
  if(refreshBusy){refreshQueued=true;return;}
@@ -360,7 +360,7 @@ async function unreadCount(){
  finally{
   if(run===notificationRun){
    refreshBusy=false;
-   if(refreshQueued){refreshQueued=false;void unreadCount();}
+   if(refreshQueued){refreshQueued=false;if(run.canRead?.()!==false)void unreadCount();}
   }
  }
 }
@@ -1071,15 +1071,21 @@ function start(c,id){
  if(!bell)return;
  const run={client:c,id:ownId,controller:new AbortController(),timer:null,authSubscription:null};
  notificationRun=run;
- void unreadCount();
+ let suspended=false,needsCatchup=false,authViewer=null;
+ const available=()=>!suspended&&window.navigator?.onLine!==false;
+ run.canRead=()=>notificationRun===run&&available();
+ if(available())void unreadCount();else needsCatchup=true;
 
  let subscribed=false,lastRefresh=Date.now(),lastPoll=Date.now();
  const refresh=(force=false)=>{
-  if(notificationRun!==run||document.hidden||(!force&&Date.now()-lastRefresh<15000))return;
+  if(notificationRun!==run)return;
+  if(!available()||document.hidden){needsCatchup=true;return;}
+  if(!force&&!needsCatchup&&Date.now()-lastRefresh<15000)return;
+  needsCatchup=false;
   lastRefresh=Date.now();void unreadCount();if(open)void panelLoad();
  };
  const poll=()=>{
-  if(document.hidden)return;
+  if(document.hidden||!available())return;
   const now=Date.now(),period=subscribed?300000:120000;
   if(now-lastPoll<period)return;
   lastPoll=now;refresh();
@@ -1088,17 +1094,19 @@ function start(c,id){
   if(run.timer!==null){clearInterval(run.timer);run.timer=null;}
  };
  const resume=()=>{
-  if(notificationRun!==run||document.hidden)return;
+  if(notificationRun!==run||document.hidden||!available())return;
   if(run.timer===null)run.timer=setInterval(poll,60000);
   refresh();
  };
  window.addEventListener("focus",resume,{passive:true,signal:run.controller.signal});
- window.addEventListener("pageshow",resume,{signal:run.controller.signal});
+ window.addEventListener("pageshow",()=>{suspended=false;resume();},{signal:run.controller.signal});
+ window.addEventListener("offline",()=>{needsCatchup=true;pause();},{signal:run.controller.signal});
+ window.addEventListener("online",resume,{signal:run.controller.signal});
  document.addEventListener("visibilitychange",()=>{
   if(document.hidden)pause();else resume();
  },{passive:true,signal:run.controller.signal});
- window.addEventListener("pagehide",event=>{if(event.persisted)pause();else stop();},{signal:run.controller.signal});
- if(!document.hidden)run.timer=setInterval(poll,60000);
+ window.addEventListener("pagehide",event=>{if(event.persisted){suspended=true;needsCatchup=true;pause();}else stop();},{signal:run.controller.signal});
+ if(!document.hidden&&available())run.timer=setInterval(poll,60000);
  let liveColumn=null,subscriptionVersion=0;
  run.subscribe=column=>{
   if(notificationRun!==run||!["recipient_vatra_id","recipient_member-id"].includes(column)||typeof c.channel!=="function"||(liveChannel&&liveColumn===column))return;
@@ -1113,7 +1121,7 @@ function start(c,id){
        const row=payload?.new;
        if(String(row?.[column])!==run.id)return;
        refresh(true);
-       if(!document.hidden&&!hiddenNotificationKinds(run.id).includes(String(row?.kind||""))){
+       if(available()&&!document.hidden&&!hiddenNotificationKinds(run.id).includes(String(row?.kind||""))){
         window.VATRA_SOUNDS?.play?.(["friend_request","friend_accepted","friend_declined"].includes(row?.kind)?"newFollower":"notification");
         incomingToast({...row,actor_vatra_id:row.actor_vatra_id??row["actor_member-id"]});
        }
@@ -1124,8 +1132,11 @@ function start(c,id){
  run.subscribe(window.COLUMN_CONTRACT?.preferredColumn?.("member_notifications","recipient_vatra_id")||"recipient_vatra_id");
 
  try{
-  run.authSubscription=c.auth?.onAuthStateChange?.(event=>{
-   if(event==="SIGNED_OUT"&&notificationRun===run)stop();
+  run.authSubscription=c.auth?.onAuthStateChange?.((event,session)=>{
+   if(notificationRun!==run)return;
+   const next=session?.user?.id||null;
+   if(event==="SIGNED_OUT"||(next&&authViewer&&next!==authViewer)){stop();return;}
+   if(next)authViewer=next;
   })?.data?.subscription||null;
  }catch(_){}
 }
