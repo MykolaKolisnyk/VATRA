@@ -194,7 +194,7 @@ const panelContext={
   queries.push(opts);
   return {rows:shown.slice(0,opts.size).map(row=>({...row})),hasNext:shown.length>opts.size};
  },
- authorNames:async()=>({names:new Map([["14","Member"]]),avatars:new Map(),states:new Map(),forms:new Map()}),
+ authorNames:async()=>({names:new Map([["14","Member"]]),avatars:new Map(),states:new Map(),forms:new Map(),blockedNames:new Map()}),
  t:(uk)=>uk,format,
  pick:()=>status,
  unreadCount:async()=>{},

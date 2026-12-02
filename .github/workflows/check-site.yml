@@ -322,6 +322,25 @@ jobs:
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/comment_likes_rename_ci
         run: node _development/tests/smoke/comment-likes-rename-rest-smoke.mjs
+      - name: Verify restricted member name access on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          import {readFile} from "node:fs/promises";
+          const admin=new pg.Client({connectionString:process.env.DATABASE_URL});
+          await admin.connect();
+          try { await admin.query("CREATE DATABASE restricted_names_ci"); } finally { await admin.end(); }
+          const db=new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/restricted_names_ci"});
+          await db.connect();
+          try {
+            for(const name of ["restricted-member-names-ci-fixture","restricted-member-names-staged","restricted-member-names-isolated-test"]){
+              await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
+              console.log(name+" passed");
+            }
+          } finally { await db.end(); }
+          NODE
       - name: Verify poll RLS and scheduled publishing on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/vatra_test
