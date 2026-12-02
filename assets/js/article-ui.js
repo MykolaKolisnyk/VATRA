@@ -185,7 +185,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();uncommittedMedia.clear();form.remove();}});
 }
 const mediaWords={uk:["Медіа недоступне.","Повторити"],en:["Media unavailable.","Retry"],pl:["Multimedia niedostępne.","Ponów"],de:["Medium nicht verfügbar.","Erneut versuchen"],fr:["Média indisponible.","Réessayer"],it:["Contenuto multimediale non disponibile.","Riprova"],ka:["მედია მიუწვდომელია.","ხელახლა ცდა"],bg:["Медията е недостъпна.","Опитай отново"]};
-function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false,resolveMedia}){
+function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false,resolveMedia,forgetMedia}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:true});m.permalink(postId,root);
  const mt=mediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||mediaWords.uk;
  let disposed=false;const mediaNodes=[],loaders=new Map();
@@ -197,8 +197,8 @@ function mountReader(container,{article,owner,postId,root,author="",date="",moun
   const slot=make("div","ui-vatra-article-media-slot"),status=make("p","vatra-article-media-status");
   status.setAttribute("role","status");slot.append(status);fig.append(slot);
   if(caption)fig.append(make("figcaption","vatra-article-media-caption",caption));
-  let busy=false,media=null;
-  const clear=()=>{if(media){if(media.tagName==="VIDEO"){media.pause();media.removeAttribute("src");media.load();}else media.removeAttribute("src");media.remove();media=null;}};
+  let busy=false,media=null,failedURL=null,unbind=null;
+  const clear=()=>{unbind?.();unbind=null;if(media){const previous=media;media=null;if(previous.tagName==="VIDEO"){previous.pause();previous.removeAttribute("src");previous.load();}else previous.removeAttribute("src");previous.remove();}};
   mediaNodes.push(clear);
   function failed(){
    if(disposed)return;clear();slot.replaceChildren(status);status.textContent=mt[0];
@@ -208,12 +208,18 @@ function mountReader(container,{article,owner,postId,root,author="",date="",moun
    if(disposed||busy)return;busy=true;slot.replaceChildren(status);status.textContent="";
    try{
     if(typeof resolveMedia!=="function")throw Error("Media unavailable");
+    if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL);
+    if(disposed)return;
+    failedURL=null;
     const url=new URL(await resolveMedia(item));if(url.protocol!=="https:")throw Error("Invalid media URL");
     if(disposed)return;
     media=make(item.media_kind==="image"?"img":"video","vatra-article-reader-media");
     if(item.media_kind==="image"){media.loading="lazy";media.decoding="async";media.alt=cover?data.title:"";}
     else{media.controls=true;media.playsInline=true;media.preload="none";}
-    media.addEventListener("error",failed,{once:true});slot.replaceChildren(media);media.src=url.href;
+    const element=media;
+    const onError=()=>{if(disposed||media!==element)return;failedURL=url.href;failed();};
+    element.addEventListener("error",onError,{once:true});unbind=()=>element.removeEventListener("error",onError);
+    slot.replaceChildren(element);element.src=url.href;
    }catch(_){failed();}finally{busy=false;}
   }
   loaders.set(fig,load);return fig;
@@ -381,6 +387,10 @@ function mountPublished(container,{client,postId,root,mountComments,openComments
     const media=await window.VATRA_FEATURES.load("comment-media");
     if(disposed||current.signal.aborted)throw Error("Article closed");
     return media.signed(client,item.media_kind,item.media_path,900);
+   },forgetMedia:async (item,url)=>{
+    const media=await window.VATRA_FEATURES.load("comment-media");
+    if(disposed||current.signal.aborted)return;
+    await media.forgetFailedSignedURL(client,item.media_kind,item.media_path,url,900);
    }});status.textContent="";
   }catch(_){
    if(!disposed&&!current.signal.aborted){status.textContent=readerUnavailable[locale]||readerUnavailable.uk;retry.hidden=false;}
