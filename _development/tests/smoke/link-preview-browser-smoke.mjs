@@ -107,6 +107,12 @@ for(const engine of [chromium,firefox,webkit]){
     });
     result.push({type,supported:true,thumbnail:!!normalized.thumbnail,source:!!normalized.sourceImage,src:img?.getAttribute("src")?.startsWith("data:image/png;base64,"),size:normalized.thumbnail?.length,width:img?.naturalWidth,height:img?.naturalHeight});
    }
+   const uri=canvas.toDataURL("image/jpeg"),original=window.createImageBitmap;
+   try{
+    window.createImageBitmap=async()=>{throw Error("Synthetic native bitmap failure");};
+    const fallback=await VATRA_LINK_PREVIEW.normalizeImage({title:"Fallback",description:"",sourceImage:{type:"image/jpeg",bytes:uri.split(",")[1],width:48,height:32}},new AbortController().signal);
+    if(!fallback.thumbnail||fallback.sourceImage)throw Error("HTML image decoder fallback failed");
+   }finally{window.createImageBitmap=original;}
    return result;
   });
   assert.ok(images.find(x=>x.type==="image/jpeg").supported);

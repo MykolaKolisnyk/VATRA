@@ -52,32 +52,82 @@ function thumbnail(value){
  }catch(_){}
  return null;
 }
+async function decodeThumbnailSource(blob,signal){
+ if(signal?.aborted)return null;
+ if(typeof createImageBitmap==="function"){
+  try{const bitmap=await createImageBitmap(blob);if(signal?.aborted){bitmap.close();return null;}return {source:bitmap,width:bitmap.width,height:bitmap.height,release:()=>bitmap.close()};}catch(_){}
+ }
+ if(signal?.aborted)return null;
+ const url=URL.createObjectURL(blob),img=document.createElement("img");
+ const release=()=>{img.removeAttribute("src");URL.revokeObjectURL(url);};
+ try{
+  const loaded=await new Promise(resolve=>{
+   let done=false,timer;
+   const finish=ok=>{if(done)return;done=true;clearTimeout(timer);img.onload=img.onerror=null;signal?.removeEventListener("abort",cancel);resolve(ok);};
+   const cancel=()=>finish(false);
+   img.onload=()=>finish(true);img.onerror=cancel;
+   timer=setTimeout(cancel,3000);signal?.addEventListener("abort",cancel,{once:true});
+   if(signal?.aborted)cancel();else img.src=url;
+  });
+  if(loaded&&!signal?.aborted)return {source:img,width:img.naturalWidth,height:img.naturalHeight,release};
+ }catch(_){}
+ release();return null;
+}
+async function encodeThumbnail(canvas,ctx,signal){
+ if(typeof CompressionStream==="function"&&typeof Response==="function"){
+  try{
+   const w=canvas.width,h=canvas.height,rgba=ctx.getImageData(0,0,w,h).data;
+   const raw=new Uint8Array((w*3+1)*h);
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4,j=y*(w*3+1)+1+x*3;
+    raw[j]=rgba[i];raw[j+1]=rgba[i+1];raw[j+2]=rgba[i+2];
+   }
+   const stream=new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"));
+   const packed=new Uint8Array(await new Response(stream).arrayBuffer());
+   if(signal?.aborted||packed.length+57>8192)return null;
+   const header=new Uint8Array(13),view=new DataView(header.buffer);view.setUint32(0,w);view.setUint32(4,h);header[8]=8;header[9]=2;
+   function chunk(type,data){
+    const b=new Uint8Array(data.length+12),v=new DataView(b.buffer);v.setUint32(0,data.length);
+    for(let i=0;i<4;i++)b[4+i]=type.charCodeAt(i);b.set(data,8);
+    let crc=0xffffffff;
+    for(let i=4;i<b.length-4;i++){crc^=b[i];for(let j=0;j<8;j++)crc=(crc&1)?0xedb88320^(crc>>>1):crc>>>1;}
+    v.setUint32(b.length-4,(crc^0xffffffff)>>>0);return b;
+   }
+   const chunks=[new Uint8Array([137,80,78,71,13,10,26,10]),chunk("IHDR",header),chunk("IDAT",packed),chunk("IEND",new Uint8Array())];
+   return thumbnail(btoa(chunks.map(b=>String.fromCharCode(...b)).join("")));
+  }catch(_){}
+ }
+ if(signal?.aborted)return null;
+ const url=canvas.toDataURL("image/png");
+ return url.startsWith("data:image/png;base64,")?thumbnail(url.slice(22)):null;
+}
 async function normalizeImage(result,signal){
  if(!result||signal?.aborted)return result;
  const existing=thumbnail(result.thumbnail);
  if(existing)return {...result,thumbnail:existing,sourceImage:undefined};
  const src=result.sourceImage;
  const clean={...result,thumbnail:undefined,sourceImage:undefined};
- if(!src||!["image/jpeg","image/webp"].includes(src.type)||typeof src.bytes!=="string"||src.bytes.length>174764||src.bytes.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(src.bytes)||!Number.isInteger(src.width)||!Number.isInteger(src.height)||src.width<1||src.height<1||src.width>2048||src.height>2048||src.width*src.height>2000000||typeof createImageBitmap!=="function")return clean;
+ if(!src||!["image/jpeg","image/webp"].includes(src.type)||typeof src.bytes!=="string"||src.bytes.length>174764||src.bytes.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(src.bytes)||!Number.isInteger(src.width)||!Number.isInteger(src.height)||src.width<1||src.height<1||src.width>2048||src.height>2048||src.width*src.height>2000000)return clean;
  let bitmap;
  try{
   const raw=atob(src.bytes);if(raw.length>131072)return clean;
   const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
   if(src.type==="image/jpeg"&&!(bytes[0]===255&&bytes[1]===216&&bytes.at(-2)===255&&bytes.at(-1)===217))return clean;
   if(src.type==="image/webp"&&(raw.slice(0,4)!=="RIFF"||raw.slice(8,12)!=="WEBP"))return clean;
-  bitmap=await createImageBitmap(new Blob([bytes],{type:src.type}));
+  bitmap=await decodeThumbnailSource(new Blob([bytes],{type:src.type}),signal);
+  if(!bitmap)return clean;
   if(signal?.aborted||!bitmap.width||!bitmap.height||bitmap.width>2048||bitmap.height>2048||bitmap.width*bitmap.height>2000000||!(bitmap.width===src.width&&bitmap.height===src.height||bitmap.width===src.height&&bitmap.height===src.width))return clean;
   const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false});
   if(!ctx)return clean;
   for(const max of [192,144,112,80,56]){
    const scale=Math.min(1,max/bitmap.width,108/bitmap.height);
    canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-   ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-   const url=canvas.toDataURL("image/png");
-   const value=url.startsWith("data:image/png;base64,")?thumbnail(url.slice(22)):null;
+   ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap.source,0,0,canvas.width,canvas.height);
+   const value=await encodeThumbnail(canvas,ctx,signal);
+   if(signal?.aborted)return clean;
    if(value)return {...clean,thumbnail:value};
   }
- }catch(_){}finally{bitmap?.close();}
+ }catch(_){}finally{bitmap?.release();}
  return clean;
 }
 function setThumbnail(img,value){
