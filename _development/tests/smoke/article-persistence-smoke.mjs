@@ -6,7 +6,7 @@ const window={};
 for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,crypto:{randomUUID}});
 const {create,list,removeDraft,loadPublished,convertPost}=window.ARTICLE_PERSISTENCE;
 const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),calls=[];
-let failPublish=false,insertFailure=null;
+let failPublish=false,insertFailure=null,updateFailure=null;
 const client={
  from(table){
   assert.equal(table,"article_drafts");
@@ -27,7 +27,12 @@ const client={
     const row=[...rows.values()].find(r=>filters.every(([k,v])=>r[k]===v));
     if(!row)return {data:null};
     if(op==="delete"){rows.delete(row.id);return {data:{id:row.id}};}
-    if(op==="update"){const next={...row,...payload,revision:row.revision+1};rows.set(next.id,next);return {data:next};}
+    if(op==="update"){
+     if(updateFailure==="before"){updateFailure=null;throw Error("Network interrupted before update");}
+     const next={...row,...payload,revision:row.revision+1};rows.set(next.id,next);
+     if(updateFailure==="after"){updateFailure=null;return {error:Error("Response lost after update")};}
+     return {data:next};
+    }
     return {data:row};
    },
    then(resolve,reject){calls.push({op,filters,fields,orders,range});return Promise.resolve({data:[...rows.values()].filter(r=>filters.every(([k,v])=>r[k]===v)).map(({blocks,cover,user_id,...r})=>r)}).then(resolve,reject);}
@@ -91,6 +96,28 @@ await otherTab.load();await otherTab.saveDraft(value("Other tab"));
 await assert.rejects(uncertain.saveDraft(value("Stale retry")),/conflict/);
 assert.equal(rows.get(uncertainId).title,"Other tab");
 uncertain.dispose();otherTab.dispose();
+for(const failure of ["before","after"]){
+ const recovery=create(client,{userId:uid,owner:"42"});
+ const stableId=await recovery.saveDraft(value("Original"));
+ updateFailure=failure;
+ await assert.rejects(recovery.saveDraft(value("Attempted update")),/Network interrupted|Response lost/);
+ assert.equal(rows.get(stableId).revision,failure==="after"?1:0);
+ assert.equal(await recovery.saveDraft(value("Recovered update")),stableId);
+ assert.equal(rows.get(stableId).title,"Recovered update");
+ assert.equal(rows.get(stableId).revision,failure==="after"?2:1);
+ recovery.dispose();
+}
+for(const failure of ["before","after"]){
+ const recovery=create(client,{userId:uid,owner:"42"});
+ const stableId=await recovery.saveDraft(value("Original"));
+ updateFailure=failure;
+ await assert.rejects(recovery.saveDraft(value("Attempted update")),/Network interrupted|Response lost/);
+ const competing=create(client,{userId:uid,owner:"42",draftId:stableId});
+ await competing.load();await competing.saveDraft(value("Other tab update"));
+ await assert.rejects(recovery.saveDraft(value("Stale retry")),/conflict/);
+ assert.equal(rows.get(stableId).title,"Other tab update");
+ recovery.dispose();competing.dispose();
+}
 const controller=new AbortController();
 let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){
