@@ -21,3 +21,7 @@ Engine JS and WASM now load concurrently, still independently hash-verified befo
 ## Output memory guard
 
 The worker now checks the final virtual file size before calling FS.readFile, rejecting empty, invalid or oversized files without allocating a JavaScript copy. It also checks the returned length against the reported size. This does not bound FFmpeg's internal encoding memory or make mobile memory limits disappear. The isolated regression checks that invalid sizes never call readFile; the real browser conversions remain required.
+
+## Engine download guard
+
+The pinned engine fetch denies redirects and enforces separate 2 MiB JavaScript and 40 MiB WASM response limits, checking both the advertised size and the actual streamed bytes before hashing or execution. The smoke test checks that the published npm package fits the same limits, rejects misleading lengths and oversized streams, and verifies integrity. This bounds downloaded bytes, not total WASM memory; chunk assembly still needs a contiguous copy. Mobile profiling and licensing remain release gates.

@@ -1,8 +1,27 @@
 const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/",limit=52428800;
-async function verified(name,hash,type){
- const response=await fetch(base+name,{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache"});
+async function engineBytes(response,maxBytes){
+ const length=response.headers.get("content-length");
+ if(length!==null&&(!/^\d+$/.test(length)||Number(length)>maxBytes)){await response.body?.cancel().catch(()=>{});throw Error("engine size");}
+ if(!response.body)throw Error("engine unavailable");
+ const reader=response.body.getReader(),chunks=[];
+ let size=0;
+ try{
+  while(true){
+   const {done,value}=await reader.read();if(done)break;
+   size+=value.byteLength;if(size>maxBytes)throw Error("engine size");
+   chunks.push(value);
+  }
+  if(!size)throw Error("engine size");
+  const bytes=new Uint8Array(size);let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  return bytes;
+ }catch(error){await reader.cancel().catch(()=>{});throw error;}
+ finally{reader.releaseLock();}
+}
+async function verified(name,hash,type,maxBytes){
+ const response=await fetch(base+name,{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache",redirect:"error"});
  if(!response.ok)throw Error("engine unavailable");
- const bytes=await response.arrayBuffer();
+ const bytes=await engineBytes(response,maxBytes);
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
  if(digest!==hash)throw Error("engine integrity");
  return URL.createObjectURL(new Blob([bytes],{type}));
@@ -39,8 +58,8 @@ self.onmessage=async({data:file})=>{
  try{
   if(!(file instanceof Blob)||!file.size||file.size>limit)throw Error("input limit");
   const engine=await Promise.allSettled([
-   verified("ffmpeg-core.js","67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3","text/javascript"),
-   verified("ffmpeg-core.wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7","application/wasm")
+   verified("ffmpeg-core.js","67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3","text/javascript",2097152),
+   verified("ffmpeg-core.wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7","application/wasm",41943040)
   ]);
   js=engine[0].status==="fulfilled"?engine[0].value:null;
   wasm=engine[1].status==="fulfilled"?engine[1].value:null;

@@ -3,7 +3,7 @@ import {readFile,writeFile,mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createServer} from "node:http";
-import {createHash} from "node:crypto";
+import {createHash,webcrypto} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {chromium} from "playwright";
 import {runInNewContext} from "node:vm";
@@ -24,9 +24,32 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  console.log("VATRA video: output size verified before reading the WASM file.");
 }
 
+{
+ const start=source.indexOf("async function engineBytes("),end=source.indexOf("function compatibleStreams(",start);
+ assert.ok(start>=0&&end>start);
+ let response,fetchOptions;
+ const context={base:"https://engine.invalid/",crypto:webcrypto,Uint8Array,Blob,URL,fetch:async(url,opts)=>{fetchOptions=opts;return response;}};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.engineBytes=engineBytes;globalThis.verified=verified;",context);
+ const bytes=new Uint8Array([1,2,3]),hash=createHash("sha256").update(bytes).digest("hex");
+ response=new Response(bytes);
+ const url=await context.verified("core.js",hash,"text/javascript",3);
+ assert.equal(fetchOptions.redirect,"error");assert.equal(fetchOptions.credentials,"omit");
+ assert.deepEqual(new Uint8Array(await (await fetch(url)).arrayBuffer()),bytes);URL.revokeObjectURL(url);
+ response=new Response(bytes);await assert.rejects(context.verified("core.js","0".repeat(64),"text/javascript",3),/engine integrity/);
+ for(const headers of [{"content-length":"999"},{"content-length":"invalid"}])await assert.rejects(context.engineBytes(new Response(bytes,{headers}),3),/engine size/);
+ let cancelled=false;
+ const stream=new ReadableStream({start(c){c.enqueue(new Uint8Array([1,2]));c.enqueue(new Uint8Array([3,4]));},cancel(){cancelled=true;}});
+ await assert.rejects(context.engineBytes(new Response(stream,{headers:{"content-length":"2"}}),3),/engine size/);
+ assert.equal(cancelled,true,"Actual bytes must be bounded even with a misleading length");
+ await assert.rejects(context.engineBytes(new Response(new Uint8Array(0)),3),/engine size/);
+ await assert.rejects(context.engineBytes(new Response(null),3),/engine unavailable/);
+ console.log("VATRA video: bounded engine download, integrity and redirect denial passed.");
+}
+
 const files=new Map();
 for(const [name,type] of [["ffmpeg-core.js","text/javascript"],["ffmpeg-core.wasm","application/wasm"]]){
  const bytes=await readFile("node_modules/@ffmpeg/core/dist/esm/"+name);
+ assert.ok(bytes.length<=(name.endsWith(".wasm")?41943040:2097152),"Pinned engine exceeds download budget: "+name);
  const hash=createHash("sha256").update(bytes).digest("hex");
  assert.ok(source.includes(hash),"Pinned engine digest differs from installed npm package: "+name+" "+hash);
  files.set("/engine/"+name,{bytes,type});
