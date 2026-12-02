@@ -139,6 +139,10 @@ jobs:
         run: node _development/tests/smoke/article-persistence-smoke.mjs
       - name: Verify staged article editor and reader in Chromium
         run: node _development/tests/smoke/article-ui-browser-smoke.mjs
+      - name: Check staged external link preview lifecycle
+        run: node _development/tests/smoke/link-preview-smoke.mjs
+      - name: Check staged external link preview UI in Chromium Firefox WebKit
+        run: node _development/tests/smoke/link-preview-browser-smoke.mjs
       - name: Check external link dialog in Chromium Firefox WebKit
         run: node _development/tests/smoke/external-links-browser-smoke.mjs
       - name: Check VATRA Player controls in Chromium Firefox WebKit

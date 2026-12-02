@@ -3,6 +3,7 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 const root=new URL("../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
+ "link-preview":{css:"assets/css/link-preview.css?rev=4f7fa08bd9fc6d5fef493dec85457c62b4f84d6e",js:"assets/js/link-preview.js?rev=60361c56f1812190917c32a18e42cf175e766660",key:"VATRA_LINK_PREVIEW"},
  "article-model":{js:"assets/js/article-model.js?rev=6647d28c0e3c8ca78991f61634adffbd96cb222f",key:"ARTICLE_MODEL"},
  "article-persistence":{js:"assets/js/article-persistence.js?rev=efeca5a2cbac741442c355dcdeed75c05473398e",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
  article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=6fca60a0487ba2067430b41297557a9ce70ca5cd",key:"ARTICLE_UI",requires:["article-persistence"]},
