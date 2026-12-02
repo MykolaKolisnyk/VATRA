@@ -5,8 +5,8 @@ import {randomUUID} from "node:crypto";
 const window={};
 for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,crypto:{randomUUID}});
 const {create,list,removeDraft,loadPublished,convertPost}=window.ARTICLE_PERSISTENCE;
-const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),calls=[];
-let failPublish=false,insertFailure=null,updateFailure=null;
+const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),receipts=new Map(),calls=[];
+let failPublish=false,losePublishResponse=false,insertFailure=null,updateFailure=null;
 const client={
  from(table){
   assert.equal(table,"article_drafts");
@@ -38,7 +38,19 @@ const client={
    then(resolve,reject){calls.push({op,filters,fields,orders,range});return Promise.resolve({data:[...rows.values()].filter(r=>filters.every(([k,v])=>r[k]===v)).map(({blocks,cover,user_id,...r})=>r)}).then(resolve,reject);}
   };return q;
  },
- async rpc(name,args){assert.equal(name,"publish_article-draft");const row=rows.get(args.p_id);assert.equal(row.revision,args.p_revision);if(failPublish)return {error:new Error("publish failed")};rows.delete(args.p_id);return {data:post};}
+ async rpc(name,args){
+  assert.equal(name,"publish_article-draft");
+  const row=rows.get(args.p_id);
+  if(!row){
+   if(receipts.get(args.p_id)!==args.p_revision)return {error:Error("Draft unavailable")};
+   return {data:args.p_id};
+  }
+  if(row.revision!==args.p_revision)return {error:Error("Draft changed")};
+  if(failPublish)return {error:Error("publish failed")};
+  rows.delete(args.p_id);receipts.set(args.p_id,args.p_revision);
+  if(losePublishResponse){losePublishResponse=false;return {error:Error("Response lost after publish")};}
+  return {data:args.p_id};
+ }
 };
 const value=(title,text="Body")=>({title,blocks:[{type:"paragraph",text}],cover:null,visibility:"friends",comments_enabled:false});
 const a=create(client,{userId:uid,owner:"42"});
@@ -52,9 +64,19 @@ await assert.rejects(b.saveDraft(value("Stale")),/conflict/);assert.equal(rows.g
 await assert.rejects(create(client,{userId:other,owner:"99",draftId:id}).load(),/unavailable/);
 const summaries=await list(client,uid);assert.equal(summaries.length,1);assert.equal(calls.at(-1).fields.includes("blocks"),false);assert.deepEqual(calls.at(-1).range,[0,29]);
 failPublish=true;await assert.rejects(a.publish(value("Final")),/publish failed/);assert.equal(rows.get(id).title,"Final");
-failPublish=false;assert.equal(await a.publish(value("Final")),post);assert.equal(rows.size,0);
+failPublish=false;assert.equal(await a.publish(value("Final")),id);assert.equal(rows.size,0);
 await assert.rejects(a.saveDraft(value("After publication")),/closed/);
 b.dispose();await assert.rejects(b.load(),/closed/);
+const publishRetry=create(client,{userId:uid,owner:"42"});
+losePublishResponse=true;
+await assert.rejects(publishRetry.publish(value("Published once")),/Response lost/);
+const retryId=publishRetry.getId(),receiptCount=receipts.size;
+assert.equal(rows.has(retryId),false);
+await assert.rejects(publishRetry.publish(value("Changed after publication")),/conflict/);
+assert.equal(await publishRetry.publish(value("Published once")),retryId);
+assert.equal(receipts.size,receiptCount);
+await assert.rejects(publishRetry.publish(value("Published once")),/closed/);
+publishRetry.dispose();
 const original="  "+"т".repeat(19996)+"\n ";
 const convertedId=await convertPost(client,{userId:uid,owner:"42",body:original,visibility:"friends",comments_enabled:false});
 assert.equal(rows.get(convertedId).blocks[0].text,original);
@@ -179,7 +201,7 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const session=create(client,{userId:uid,owner:"42"});const draft=await session.saveDraft(rich);
  const restored=await create(client,{userId:uid,owner:"42",draftId:draft}).load();
  assert.equal(restored.cover.preview_path,item.preview_path);assert.equal(restored.blocks[0].media.media_path,item.media_path);
- assert.equal(await session.publish(rich),post);
+ assert.equal(await session.publish(rich),draft);
  readError=null;publishedRow={post_id:post,title:"Media",blocks:rich.blocks,cover:item,parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}};
  const media=await loadPublished(readerClient,post);
  assert.equal(media.article.cover.media_path,item.media_path);assert.equal(media.article.blocks[0].caption,"Photo");
