@@ -7,7 +7,7 @@ const summaryFields="id,title,visibility,comments_enabled,revision,updated_at";
 function create(client,{userId,owner,draftId=null}){
  const m=window.ARTICLE_MODEL;
  if(!m||!client||!uuid.test(userId)||!/^[1-9][0-9]{0,18}$/.test(String(owner))||(draftId!==null&&!uuid.test(draftId)))throw Error("article-session");
- let id=draftId,revision=null,closed=false,consumed=false,tail=Promise.resolve();
+ let id=draftId,revision=null,closed=false,consumed=false,tail=Promise.resolve(),pendingWrite=null;
  const active=()=>{if(closed||consumed)throw Error("article-session-closed");};
  const checked=result=>{if(result.error)throw result.error;return result.data;};
  const selectDraft=()=>client.from("article_drafts").select(fields).eq("id",id).eq("user_id",userId).maybeSingle();
@@ -26,6 +26,16 @@ function create(client,{userId,owner,draftId=null}){
  async function write(payload){
   active();
   let row;
+  if(pendingWrite){
+   const existing=checked(await selectDraft());active();
+   if(!existing||existing.id!==id||existing.user_id!==userId)throw Error("article-draft-conflict");
+   if(existing.revision===pendingWrite.revision){
+    // The previous write did not commit; keep the original optimistic lock.
+   }else if(existing.revision===pendingWrite.revision+1&&JSON.stringify(normalize(existing))===JSON.stringify(pendingWrite.payload)){
+    accept(existing);
+   }else throw Error("article-draft-conflict");
+   pendingWrite=null;
+  }
   if(id!==null&&revision===null){
    if(draftId!==null)throw Error("article-draft-load-required");
    const existing=checked(await selectDraft());active();
@@ -38,10 +48,11 @@ function create(client,{userId,owner,draftId=null}){
    if(id===null)id=crypto.randomUUID();
    row=checked(await client.from("article_drafts").insert({id,user_id:userId,...payload}).select(fields).single());
   }else{
+   pendingWrite={revision,payload};
    row=checked(await client.from("article_drafts").update(payload).eq("id",id).eq("user_id",userId).eq("revision",revision).select(fields).maybeSingle());
-   if(!row)throw Error("article-draft-conflict");
+   if(!row){pendingWrite=null;throw Error("article-draft-conflict");}
   }
-  accept(row);return id;
+  accept(row);pendingWrite=null;return id;
  }
  return Object.freeze({
   load:()=>serialize(load),
