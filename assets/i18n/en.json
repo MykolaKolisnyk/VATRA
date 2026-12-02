@@ -4703,5 +4703,8 @@
   "Оскарження відхилено": "Appeal declined",
   "Відповідь адміністрації": "Administration response",
   "Оновити статус": "Refresh status",
-  "Ваше звернення": "Your appeal"
+  "Ваше звернення": "Your appeal",
+  "VATRA верифікувала Ваш профіль": "VATRA has verified your profile",
+  "Вітаємо! Ваш профіль отримав позначку верифікації.": "Congratulations! Your profile has received a verification badge.",
+  "Позначити як прочитане": "Mark as read"
 }
