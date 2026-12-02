@@ -17,11 +17,11 @@ do $$ begin
  if exists(select 1 from public."restricted_member-names"(array[2,4,6]::bigint[])) then raise exception 'Blocked viewer gained access';end if;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000099',false);
-do $ begin
+do $$ begin
  if exists(select 1 from public."search_restricted-members"('Allowed',20)) or exists(select 1 from public."restricted_member-names"(array[2]::bigint[])) then raise exception 'Unknown account gained access';end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','',false);
-do $ begin
+do $$ begin
  if exists(select 1 from public."search_restricted-members"('Allowed',20)) or exists(select 1 from public."restricted_member-names"(array[2]::bigint[])) then raise exception 'Missing identity gained access';end if;
-end $;
+end $$;
 reset role;
