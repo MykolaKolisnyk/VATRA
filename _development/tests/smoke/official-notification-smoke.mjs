@@ -45,14 +45,20 @@ let failure={code:"42703",message:"column member_notifications.official_title do
 const fallbackRun={id:"42",client:{from(table){
  assert.equal(table,"member_notifications");
  let fields;
- return {select(value){fields=value;selections.push(value);return this},eq(key,id){assert.equal(key,"recipient_vatra_id");assert.equal(id,"42");return this},is(){return this},not(){return this},order(){return this},range(){return Promise.resolve(fields.includes("official_title")&&failure?{error:failure}:{data:[{id:"legacy",kind:"post_like"}],error:null})}};
+ return {select(value){fields=value;selections.push(value);return this},eq(key,id){assert.equal(key,"recipient_member-id");assert.equal(id,"42");return this},is(){return this},not(){return this},order(){return this},range(){return Promise.resolve(fields.includes("official_title")&&failure?{error:failure}:{data:[{id:"legacy",kind:"post_like"}],error:null})}};
 }}};
-const fetchContext={notificationRun:fallbackRun,applyDisplayFilter:q=>q};
+fallbackRun.controller=new AbortController();
+const fetchContext={notificationRun:fallbackRun,applyDisplayFilter:q=>q,window:{COLUMN_CONTRACT:{run:async(client,table,operation,opts)=>{
+ assert.equal(table,"member_notifications");assert.equal(opts.signal,fallbackRun.controller.signal);
+ return operation({select:value=>value.replaceAll("actor_vatra_id","actor_vatra_id:actor_member-id"),column:value=>value==="recipient_vatra_id"?"recipient_member-id":value});
+}}}};
+
 runInNewContext(section("async function fetchRows(","async function markRead(")+"globalThis.fetchPage=fetchRows;",fetchContext);
 const legacy=await fetchContext.fetchPage({page:0,size:10});
 assert.equal(legacy.rows[0].id,"legacy");
 assert.equal(selections.length,2);
 assert.ok(!selections[1].includes("official_title"));
+assert.ok(selections.every(value=>value.includes("actor_vatra_id:actor_member-id")));
 failure={code:"42501",message:"permission denied"};
 await assert.rejects(fetchContext.fetchPage({page:0,size:10}),err=>err.code==="42501");
 assert.equal(selections.length,3);

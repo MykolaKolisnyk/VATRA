@@ -61,6 +61,7 @@ const context={
  clearInterval(id){intervals.delete(id);},
  window,document
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),context);
 runInNewContext(`
 const validId=x=>/^[1-9][0-9]{0,18}$/.test(String(x??""));
 const grammar=gender=>gender==="male"?"masculine":gender==="female"?"feminine":"neutral";

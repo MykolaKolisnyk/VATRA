@@ -42,7 +42,9 @@ for(const [file,accountAnchor,binding] of [
 
 {
  const source=await readFile("assets/js/friends.js","utf8");
+ const helperStart=source.indexOf("async function restrictedNames(client,ids){"),helperEnd=source.indexOf("function stateFor(",helperStart);
  const start=source.indexOf("async function data(){"),end=source.indexOf("function online(id)",start);
+ assert.ok(helperStart>=0&&helperEnd>helperStart);
  assert.ok(start>=0&&end>start);
  const calls=[],pending=[];
  const client={from(table){
@@ -52,14 +54,18 @@ for(const [file,accountAnchor,binding] of [
   return chain;
  }};
  const factory=new Function("client","window",`
- let me=false,ownId="1",targetId="2",rows=[],ownRelations,names,photos,accountStates,presence,presenceBusy=false,presenceAvailable=false;
+ let me=false,ownId="1",targetId="2",rows=[],ownRelations,names,photos,accountStates,blockedNames=new Map(),presence,presenceBusy=false,presenceAvailable=false;
  const counterpart=item=>String(item.recipient_id);
  const validId=id=>/^\\d+$/.test(id);
  const stateFor=item=>item.status;
- `+source.slice(start,end)+`
+ `+source.slice(helperStart,helperEnd)+source.slice(start,end)+`
  return {data,refreshPresence,setRows(value){rows=value;},getPresence(){return presence;},getRelations(){return ownRelations;}};
  `);
- const api=factory(client,{});
+ const testWindow={};
+ const contract=await readFile("assets/js/column-contract.js","utf8");
+ new Function("window",contract)(testWindow);
+ assert.equal(typeof testWindow.COLUMN_CONTRACT?.run,"function");
+ const api=factory(client,testWindow);
  const work=api.data();
  await Promise.resolve();
  assert.deepEqual(calls,["friendships","friendships"],"Independent friend relationship queries must start together");
@@ -86,7 +92,9 @@ for(const [file,accountAnchor,binding] of [
  const storage={get length(){return keys.size;},key:i=>[...keys.keys()][i],removeItem:k=>keys.delete(k)};
  const pending=[],removed=[];let active=0,max=0,calls=0;
  const client={from(table){assert.equal(table,"feed_posts");let id,owner;const chain={delete(){return chain;},eq(key,value){if(key==="id")id=value;else {assert.equal(key,"author_vatra_id");owner=value;}return chain;},select(){return chain;},maybeSingle(){assert.equal(owner,"7");calls++;active++;max=Math.max(max,active);return new Promise(resolve=>pending.push(()=>{active--;if(id===ids[1])resolve({error:new Error("temporary")});else resolve({data:{id,media_items:[{media_kind:"image",media_path:"7/posts/"+id+".webp"},{media_kind:"image",media_path:"8/posts/"+id+".webp"}]},error:null});}));}};return chain;}};
- const flush=new Function("localStorage","window","validId","validUUID","tr",source.slice(start,end)+"return flushPendingPostDeletes;")(storage,{VATRA_POST_MEDIA:{async removeGallery(c,items){removed.push(...items);}}},x=>/^\d+$/.test(x),x=>/^[0-9a-f-]{36}$/.test(x),(uk,en)=>en);
+ const deleteWindow={VATRA_POST_MEDIA:{async removeGallery(c,items){removed.push(...items);}}};
+ new Function("window",await readFile("assets/js/column-contract.js","utf8"))(deleteWindow);
+ const flush=new Function("localStorage","window","validId","validUUID","tr",source.slice(start,end)+"return flushPendingPostDeletes;")(storage,deleteWindow,x=>/^\d+$/.test(x),x=>/^[0-9a-f-]{36}$/.test(x),(uk,en)=>en);
  const a=flush(client,"7"),b=flush(client,7);assert.equal(a,b,"Concurrent startup consumers share one deletion flush");
  await Promise.resolve();assert.equal(calls,3,"Only three initial deletions may start");
  while(pending.length){pending.splice(0).forEach(f=>f());await new Promise(resolve=>setImmediate(resolve));}

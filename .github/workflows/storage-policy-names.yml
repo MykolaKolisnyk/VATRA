@@ -1,0 +1,41 @@
+name: Verify Storage policy naming batch
+on:
+  pull_request:
+    paths:
+      - '_development/supabase/storage-policy-name-batch-*.sql'
+      - '_development/supabase/column-catalog-ci/**'
+      - '_development/tests/smoke/storage-policy-name-batch-smoke.mjs'
+      - '.github/workflows/storage-policy-names.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-storage-ci-password
+          POSTGRES_DB: vatra_storage_policy_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d vatra_storage_policy_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save --no-package-lock pg@8.16.3
+      - name: Test policy batch using full synthetic catalog
+        env:
+          DATABASE_URL: postgresql://postgres:synthetic-storage-ci-password@localhost:5432/vatra_storage_policy_ci
+        run: node _development/tests/smoke/storage-policy-name-batch-smoke.mjs

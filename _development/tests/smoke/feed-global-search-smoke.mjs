@@ -47,6 +47,7 @@ const client={from(table){
 }};
 const scope={
  AbortController,Promise,Map,String,Date,Array,Error,
+ window:{},
  client,globalResults,searchHeading,searchGroups,
  node:make,t:uk=>uk,
  loadAvatars:async()=>{groups.push("avatar-lookup");},
@@ -54,6 +55,7 @@ const scope={
  home:"https://example.invalid/VATRA/",URL,
  document:{createElementNS:()=>make("svg")}
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
 runInNewContext(`
 let searchTerm="";
 ${code.slice(first,last)}

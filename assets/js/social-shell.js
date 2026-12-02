@@ -427,7 +427,7 @@
   const vectors={people:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 21v-2a7.5 7.5 0 0 1 15 0v2",communities:"M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20v-1a6 6 0 0 1 12 0v1M17 6a3 3 0 0 1 0 5M18 14a5 5 0 0 1 3 5v1",products:"M4 7h16l1 14H3L4 7Zm4 0V5a4 4 0 0 1 8 0v2",posts:"M5 3.5h14v17H5zM8 9h8M8 13h8M8 17h5",photos:"M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1",videos:"M3 5h13v14H3zM16 10l5-3v10l-5-3",clips:"M3 4h18v16H3zM9 9l6 3-6 3z"};
   const resultIcon=(kind,item,suffix)=>{
    const icon=make("span","vatra-search-live-icon ui-vatra-search-live-icon-"+kind+"-"+suffix);
-   icon.setAttribute("aria-hidden","true");icon.dataset.kind=kind;if(kind==="people"){icon.dataset.vatraAvatarState="default";}else icon.append(iconVector(kind+"-"+suffix,vectors[kind]||vectors.posts));
+   icon.setAttribute("aria-hidden","true");icon.dataset.kind=kind;if(kind==="people"){if(item.state==="blocked"){window.VATRA_AVATAR?.fallback(icon,"blocked");return icon;}icon.dataset.vatraAvatarState="default";}else icon.append(iconVector(kind+"-"+suffix,vectors[kind]||vectors.posts));
    if(kind==="people"){const url=window.VATRA_SITE_SEARCH?.avatarUrl?.(item.vatra_id,item.avatar_path);if(url){const image=make("img","ui-vatra-search-result-avatar-001");image.alt="";image.loading="lazy";image.decoding="async";image.addEventListener("load",()=>{icon.classList.add("has-photo");},{once:true});image.addEventListener("error",()=>{icon.classList.remove("has-photo");image.remove();},{once:true});icon.append(image);image.src=url;}}
    return icon;
   };
@@ -585,7 +585,8 @@
      const avatar=make("span","vatra-search-live-icon ui-vatra-search-recent-restricted-avatar-001");
      avatar.setAttribute("role","img");avatar.setAttribute("aria-label",current.state==="blocked"?tr("Акаунт заблоковано","Account blocked"):tr("Акаунт видалено","Account deleted"));
      window.VATRA_AVATAR?.fallback(avatar,current.state);
-     row.append(avatar);fragment.append(row);return;
+     if(current.state==="blocked"&&current.display_name){const link=make("a","vatra-search-history-term ui-vatra-search-recent-link-001");link.href=new URL("id"+view.vatra_id,base()).href;avatar.setAttribute("aria-hidden","true");link.append(avatar,make("span","vatra-search-history-text-"+suffix,current.display_name));row.append(link);}else row.append(avatar);
+     fragment.append(row);return;
     }
     const title=current?current.display_name:view.title;
     const item={...view,kind:view.post_kind,display_name:title,name:title,title,avatar_path:current?current.avatar_path:view.avatar_path};const href=resultHref(view.kind,item);if(!href)return;
@@ -834,7 +835,7 @@
  }
  const shellScript=document.currentScript?.src;
  const boot=()=>{
-  if(shellScript&&document.querySelector(".feed-account-menu")&&!document.querySelector("script[data-vatra-account-guard]")){const s=document.createElement("script");s.className="ui-vatra-account-guard-script-001";s.src=new URL("account-guard.js?rev=d825c81ea066f8d4d0f2e23e5c78f284c3c836e5",shellScript).href;s.dataset.vatraAccountGuard="true";document.head.append(s);}
+  if(shellScript&&document.querySelector(".feed-account-menu")&&!document.querySelector("script[data-vatra-account-guard]")){const s=document.createElement("script");s.className="ui-vatra-account-guard-script-001";s.src=new URL("account-guard.js?rev=0e87688241455802892a7a1c65af94559e38ce09",shellScript).href;s.dataset.vatraAccountGuard="true";document.head.append(s);}
   showPendingShell();
   setUpAccountPanel();
   setupRouteMotion();

@@ -49,7 +49,7 @@ assert.ok(
 assert.ok(
  profile.includes('async function focusLinkedAvatarComment(path,ticket)')&&
  profile.includes('if(!append)await focusLinkedAvatarComment(path,ticket)')&&
- profile.includes('.eq("id",id).eq("owner_vatra_id",targetId).eq("avatar_path",path)')&&
+ profile.includes('.eq("id",id).eq(fields.column("owner_vatra_id"),targetId).eq("avatar_path",path)')&&
  notifications.includes('url.searchParams.set("image",photoPath.split("/").pop())')&&
  profileCss.includes('.profile-photo-comment.is-linked-comment'),
  "Photo-comment notifications must target the correct historical photo and highlighted comment"
@@ -265,7 +265,7 @@ console.log("VATRA media viewer layout checks passed.");
 }
 console.log("VATRA photos: fullscreen for every image ratio, dark matte and directional transitions verified.");
 
-assert.ok(postMedia.includes('authorName.split(/\\s+/)[0]')&&postMedia.includes('function preparePhotoControls(')&&postCss.includes('transition:scale .24s')&&postCss.includes('.vatra-photo-viewer-brand-001'),"Photo viewer controls must be shared and personal captions use first names");
+assert.ok(postMedia.includes('personPhrase?.(kind==="video"?"postVideo":"postPhoto",authorName)')&&postMedia.includes('function preparePhotoControls(')&&postCss.includes('transition:scale .24s')&&postCss.includes('.vatra-photo-viewer-brand-001'),"Photo viewer controls must be shared and personal captions use first names");
 {
  const source=postMedia.match(/function photoZoomLevel\(value,step\)\{[^\n]+\}/)?.[0];assert.ok(source);const context={};runInNewContext(source+";globalThis.zoom=photoZoomLevel;",context);
  let value=1;for(let i=0;i<20;i++)value=context.zoom(value,1);assert.equal(value,3);for(let i=0;i<20;i++)value=context.zoom(value,-1);assert.equal(value,1);assert.equal(context.zoom(1,1),1.25);
@@ -293,5 +293,30 @@ assert.ok(postMedia.includes("function configurePhotoFooter(")&&postMedia.includ
  assert.equal(payload({...albumTarget,path:"101/albums/"+uuid+"/nested/"+file},"Spam"),null);
  assert.equal(payload({...albumTarget,path:"101/albums/"+uuid+"/"+"-".repeat(36)+".jpg"},"Spam"),null);
  assert.equal(payload({type:"album",owner:"101",viewer:"102",albumId:uuid},"Spam").category,"specific_album");
- assert.ok(report.includes('client.from("profile_reports").insert(data)')&&postMedia.includes('vatra-post-media-report-001')&&albums.includes('vatra-album-viewer-report-001')&&albums.includes('vatra-album-report-001')&&albums.includes('type:"album-photo"'),"Every visitor photo viewer and album must use the real shared report form");
+ assert.ok(report.includes('client.from("profile_reports").insert(fields.payload(data))')&&postMedia.includes('vatra-post-media-report-001')&&albums.includes('vatra-album-viewer-report-001')&&albums.includes('vatra-album-report-001')&&albums.includes('type:"album-photo"'),"Every visitor photo viewer and album must use the real shared report form");
 }
+
+{
+ const context={window:{}};
+ runInNewContext(await read("assets/js/column-contract.js"),context);
+ runInNewContext(await read("assets/js/report.js"),context);
+ const api=context.window.COLUMN_CONTRACT;
+ const payload=context.window.VATRA_REPORT.photoReportPayload({type:"album-photo",owner:"101",viewer:"102",albumId:"10000000-0000-0000-0000-000000000001",photoId:"20000000-0000-0000-0000-000000000001",path:"101/albums/10000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000001.jpg"},"Spam");
+ assert.ok(payload);
+ const client={},calls=[];
+ const operation=fields=>{
+  const data=fields.payload(payload);calls.push(data);
+  return "target_vatra_id" in data?{error:{code:"PGRST204",message:"Could not find the 'target_vatra_id' column of 'profile_reports' in the schema cache"}}:{data:null,error:null};
+ };
+ assert.equal((await api.run(client,"profile_reports",operation)).error,null);
+ assert.equal(calls.length,2);
+ assert.equal(calls[1]["target_member-id"],payload.target_vatra_id);
+ assert.equal(calls[1]["album_photo-id"],payload.album_photo_id);
+ assert.equal(calls[1].reason,payload.reason);
+ assert.equal("target_vatra_id" in calls[1],false);
+ await api.run(client,"profile_reports",operation);assert.equal(calls.length,3);
+ let failures=0;
+ const denied=await api.run(client,"profile_reports",()=>{failures++;return {error:{code:"42501",message:"Permission denied"}};});
+ assert.equal(denied.error.code,"42501");assert.equal(failures,1);
+}
+console.log("VATRA reports: canonical payload, explicit schema fallback and no permission-error retry verified.");

@@ -363,11 +363,11 @@ async function checkTasks(force=false){
   if(epoch!==session)return;
   try{
    const lookups=[
-    ()=>client.from("profile_media").select("avatar_path,cover_path").eq("vatra_id",id).maybeSingle(),
-    ()=>client.from("feed_posts").select("id").eq("author_vatra_id",id).limit(1),
+    ()=>window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select("avatar_path,cover_path").eq(fields.column("vatra_id"),id).maybeSingle()),
+    ()=>window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select("id").eq(fields.column("author_vatra_id"),id).limit(1)),
     ()=>client.from("friendships").select("id").or("requester_id.eq."+id+",recipient_id.eq."+id)
      .eq("status","accepted").limit(1),
-    ()=>client.from("community_follows").select("club_id").eq("member_vatra_id",id).limit(1)
+    ()=>window.COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id").eq(fields.column("member_vatra_id"),id).limit(1))
    ];
    const response=await Promise.allSettled(lookups.map(query=>Promise.resolve().then(query)));
    if(epoch!==session)return;
@@ -384,7 +384,7 @@ async function checkTasks(force=false){
  }).finally(()=>{if(epoch===session){checking=null;renderTasks();}});
  renderTasks();return checking;
 }
-async function syncCompleted(current){const key=KEY+current.id+".synced";try{if(localStorage.getItem(key)==="1")return;}catch(_){}try{const {error}=await current.client.from("onboarding_done").insert({vatra_id:current.id});if(!error||error.code==="23505")try{localStorage.setItem(key,"1");}catch(_){}}catch(_){}}
+async function syncCompleted(current){const key=KEY+current.id+".synced";try{if(localStorage.getItem(key)==="1")return;}catch(_){}try{const {error}=await window.COLUMN_CONTRACT.run(current.client,"onboarding_done",fields=>current.client.from("onboarding_done").insert(fields.payload({vatra_id:current.id})));if(!error||error.code==="23505")try{localStorage.setItem(key,"1");}catch(_){}}catch(_){}}
 function rememberCompletedTasks(current){try{localStorage.setItem(KEY+current.id+".tasksDone","1");}catch(_){}}
 function completedTasks(current){try{return localStorage.getItem(KEY+current.id+".tasksDone")==="1";}catch(_){return false;}}
 function start(options={}){
@@ -416,7 +416,7 @@ function start(options={}){
   authSubscription=data?.subscription||null;
  }
  const current=session;
- if(saved?.status==="done"){document.querySelector("#vatra-onboarding-replay")?.remove();void syncCompleted(current);}else void (async()=>{let done=false;try{const {data,error}=await current.client.from("onboarding_done").select("vatra_id").eq("vatra_id",id).maybeSingle();done=!error&&!!data;}catch(_){}if(session!==current)return;if(done){try{localStorage.setItem(KEY+id+".synced","1");}catch(_){}saveState(localStorage,id,"done",steps.length-1);document.querySelector("#vatra-onboarding-replay")?.remove();hide();return;}const replayButton=document.querySelector("#vatra-onboarding-replay");if(replayButton)replayButton.hidden=false;if((eligible&&!saved)||saved?.status==="paused"){index=saved?.step||0;mode=saved?.status==="paused"?"tour":"welcome";show();}})();
+ if(saved?.status==="done"){document.querySelector("#vatra-onboarding-replay")?.remove();void syncCompleted(current);}else void (async()=>{let done=false;try{const {data,error}=await window.COLUMN_CONTRACT.run(current.client,"onboarding_done",fields=>current.client.from("onboarding_done").select(fields.select("vatra_id")).eq(fields.column("vatra_id"),id).maybeSingle());done=!error&&!!data;}catch(_){}if(session!==current)return;if(done){try{localStorage.setItem(KEY+id+".synced","1");}catch(_){}saveState(localStorage,id,"done",steps.length-1);document.querySelector("#vatra-onboarding-replay")?.remove();hide();return;}const replayButton=document.querySelector("#vatra-onboarding-replay");if(replayButton)replayButton.hidden=false;if((eligible&&!saved)||saved?.status==="paused"){index=saved?.step||0;mode=saved?.status==="paused"?"tour":"welcome";show();}})();
  return true;
 }
 function replay(){

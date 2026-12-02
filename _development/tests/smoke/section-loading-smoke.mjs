@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const guard=await readFile("assets/js/account-guard.js","utf8");
+const guard=(await readFile("assets/js/column-contract.js","utf8"))+"\n"+(await readFile("assets/js/account-guard.js","utf8"));
 function harness(allowed,blocked=false){
  const menu=[],styles=[],imports=[],calls=[],open=[],events=[],placements=[];
  function element(tag){return {tag,children:[],dataset:{},disabled:false,open:false,
@@ -130,7 +130,7 @@ console.log("VATRA startup: authentication and localization overlap across signe
  new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"},documentElement:{lang:"uk"}},URL);
  await Promise.all([w.VATRA_REGISTER_BROWSER_SESSION(c,"1"),w.VATRA_REGISTER_BROWSER_SESSION(c,"1")]);
  assert.equal(calls.length,1);
- assert.deepEqual(calls[0],["vatra_register_browser_session",{expected_session:first,browser_key:browser}]);
+ assert.deepEqual(calls[0],["register_browser-session",{expected_session:first,browser_key:browser}]);
  await w.VATRA_REGISTER_BROWSER_SESSION(c,"1");assert.equal(calls.length,1);
  sessionId=second;await w.VATRA_REGISTER_BROWSER_SESSION(c,"1");
  assert.deepEqual(calls[1][1],{expected_session:second,browser_key:browser});

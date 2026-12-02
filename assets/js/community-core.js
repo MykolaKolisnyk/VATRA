@@ -47,8 +47,8 @@ const gateError=message=>{
 async function loadHeaderPhoto(client,id,email){
  if(!idPattern.test(String(id||"")))return;
  try{
-  const {data,error}=await client.from("profile_media")
-   .select("avatar_path").eq("vatra_id",id).maybeSingle();
+  const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media")
+   .select("avatar_path").eq(fields.column("vatra_id"),id).maybeSingle());
   if(error)return;
   window.VATRA_AVATAR?.fromPath(client,email,id,data?.avatar_path||null);
   if(typeof data?.avatar_path!=="string"||!data.avatar_path.startsWith(id+"/avatar/"))return;
@@ -137,7 +137,7 @@ async function start(init){
   const avatar=(first+last).toLocaleUpperCase(locale);
   window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,fullName:cleanName,initials:avatar});
   window.VATRA_AVATAR?.applyRemembered($("#feed-header-avatar"),user.email);
-  const {data:account}=await client.from("accounts").select("vatra_id").eq("user_id",user.id).maybeSingle();
+  const {data:account}=await window.COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle());
   const ownId=account?.vatra_id==null?null:String(account.vatra_id);
   if(ownId){
    window.VATRA_PUBLIC_NAMES?.bindViewer?.(client,user.id);

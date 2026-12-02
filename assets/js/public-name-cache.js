@@ -40,8 +40,12 @@
   state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,active:0,generation:0,retryRemoteAt:edgeRetryAt(),viewer:null,revision:0,persistedRevision:0};
   caches.set(client,state);
   if(typeof client.auth?.onAuthStateChange==="function"){
-   client.auth.onAuthStateChange(event=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+   client.auth.onAuthStateChange((event,session)=>{
+    const viewer=session?.user?.id||null;
+    if(event==="INITIAL_SESSION"&&state.authViewer===undefined){state.authViewer=viewer;return;}
+    if(event==="TOKEN_REFRESHED"&&!session)return;
+    if(viewer&&viewer===state.authViewer&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event))return;
+    state.authViewer=viewer;
     clearTab(state.viewer);state.viewer=null;
     reset(state);
     state.retryRemoteAt=edgeRetryAt();
@@ -55,7 +59,7 @@
   const state=stateFor(client);
   if(state.viewer===viewer)return true;
   reset(state);
-  state.viewer=viewer;
+  state.viewer=viewer;state.authViewer=viewer;
   const stored=readTab(),now=Date.now();
   if(stored?.viewer!==viewer){
    try{sessionStorage.removeItem(TAB_KEY);}catch(_){}
@@ -115,8 +119,7 @@
    }
   }
   if(state.generation!==generation)throw Error("Session changed while loading public names");
-  const {data,error}=await client.from("public_profiles")
-   .select("vatra_id,display_name").in("vatra_id",ids);
+  const {data,error}=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids));
   if(error)throw error;
   const allowed=new Set(ids);
   return (data||[]).filter(validName).filter(row=>allowed.has(validId(row.vatra_id)));

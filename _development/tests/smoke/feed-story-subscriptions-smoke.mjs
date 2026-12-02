@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
+const columnContractSource=await readFile("assets/js/column-contract.js","utf8");
 const feed=await readFile("assets/js/feed.js","utf8");
 const subscriptionsStart=feed.indexOf(" async function loadSubscriptions(){");
 const subscriptionsEnd=feed.indexOf(" function card(",subscriptionsStart);
@@ -109,6 +110,7 @@ function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetada
   memberName:id=>(metadataReady?"Name ":"VATRA ID ")+id,initials:()=> "N",applyAvatar(){},
   node,t:(uk)=>uk
  };
+ runInNewContext(columnContractSource,context);
  runInNewContext(source+"\nglobalThis.feedTest={loadStories,ensureSubscriptions,openStoryAt,get index(){return viewIndex;}};",context);
  return {context,holder,style,observers,viewerNodes,get lastRendered(){return lastRendered;},
   get friendCalls(){return friendCalls;},
@@ -334,6 +336,7 @@ console.log("VATRA story clock: media readiness, pause, hidden tab, modal blocki
 {
  const runtime=await readFile("assets/js/story-views.js","utf8");
  const window={},document={documentElement:{lang:"uk"}},location={href:"https://example.test/VATRA/feed"};
+ runInNewContext(columnContractSource,{window});
  runInNewContext(runtime,{window,document,location,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
  const api=window.VATRA_STORY_VIEWS,id="10000000-0000-0000-0000-000000000001",story={id,author_vatra_id:"101",expires_at:new Date(now+60000).toISOString()};
  assert.equal(api.profileHref("102"),"https://example.test/VATRA/id102");
@@ -368,6 +371,7 @@ console.log("VATRA story views: live-only insert, self exclusion, duplicate/netw
  VATRA_AVATAR:{paths:async(_client,ids)=>{avatarBatches++;return {data:ids.map(vatra_id=>({vatra_id,avatar_path:vatra_id==="103"?"103/avatar/test.webp":vatra_id==="104"?"104/avatar/test.webp":"999/avatar/other.webp"})),error:null};},
  states:async()=>new Map([["104","blocked"]])}},
  document={documentElement:{lang:"uk"},createElement:element},location={href:"https://example.test/VATRA/feed"};
+ runInNewContext(columnContractSource,{window});
  runInNewContext(runtime,{window,document,location,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
  const api=window.VATRA_STORY_VIEWS,id="10000000-0000-0000-0000-000000000001",story={id,author_vatra_id:"101",expires_at:new Date(now+60000).toISOString()};
  const pending=[];let countReads=0;
@@ -398,6 +402,7 @@ console.log("VATRA story views: list refresh, pagination deduplication, stale re
 {
  const runtime=await readFile("assets/js/story-reactions.js","utf8");
  const window={},document={documentElement:{lang:"uk"}};
+ runInNewContext(columnContractSource,{window});
  runInNewContext(runtime,{window,document,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
  const api=window.VATRA_STORY_REACTIONS,id="10000000-0000-0000-0000-000000000001",story={id,author_vatra_id:"101",expires_at:new Date(now+60000).toISOString()};
  let rows=null,calls=0,fail=false;
@@ -421,6 +426,7 @@ console.log("VATRA story reactions: self exclusion, type allowlist, server-confi
  const window={VATRA_PUBLIC_NAMES:{get:async(_client,ids)=>({data:ids.map(vatra_id=>({vatra_id,display_name:"Name "+vatra_id}))})}},document={documentElement:{lang:"uk"}};
  let batches=0;
  window.VATRA_AVATAR={paths:async(_client,ids)=>{batches++;return {data:ids.map(vatra_id=>({vatra_id,avatar_path:(vatra_id==="105"?"999":vatra_id)+"/avatar/test.webp"})),error:null};},states:async()=>new Map([["104","blocked"]])};
+ runInNewContext(columnContractSource,{window});
  for(const path of ["assets/js/story-views.js","assets/js/story-reactions.js"])runInNewContext(await readFile(path,"utf8"),{window,document,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
  const api=window.VATRA_STORY_REACTIONS,story={id:"10000000-0000-0000-0000-000000000001",author_vatra_id:"101",expires_at:new Date(now+60000).toISOString()};
  const client={storage:{from(bucket){assert.equal(bucket,"avatars");return {getPublicUrl(path){return {data:{publicUrl:"https://cxrcycxrlkufozomsxcs.supabase.co/storage/v1/object/public/avatars/"+path}};}};}},from(table){assert.equal(table,"story_reactions");const q={select(){return q;},eq(){return q;},order(){return q;},async range(){return {data:[{reactor_vatra_id:"103",reaction:"heart"},{reactor_vatra_id:"104",reaction:"like"},{reactor_vatra_id:"105",reaction:"fire"}],error:null};}};return q;}};

@@ -10,7 +10,8 @@ const end=source.indexOf("function format(record,",start);
 assert.ok(start>0&&end>start,"Find real presence read-cache implementation");
 let now=Date.parse("2026-11-14T12:00:00Z");
 class MockDate extends Date{static now(){return now;}}
-const scope={Date:MockDate,Map,WeakMap,Promise,AbortController,String,Error};
+const scope={Date:MockDate,Map,WeakMap,Promise,AbortController,String,Error,window:{}};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
 runInNewContext(`
 const validId=x=>/^[1-9][0-9]{0,18}$/.test(String(x??""));
 ${source.slice(start,end)}

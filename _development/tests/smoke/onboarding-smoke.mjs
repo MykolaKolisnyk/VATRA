@@ -142,7 +142,8 @@ const mock={
  }
 };
 const tabBacking=new Map(),sessionStorage={getItem:key=>tabBacking.get(key)||null,setItem:(key,value)=>tabBacking.set(key,value),removeItem:key=>tabBacking.delete(key)};
-const taskContext={mock,milestoneSnapshot,Date,Promise,sessionStorage};
+const taskContext={mock,milestoneSnapshot,Date,Promise,sessionStorage,window:{}};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),taskContext);
 runInNewContext(`
 let session={client:mock,id:"17",authUserId:"viewer-a"},stepsCard={},checking=null,results=null,checkedAt=0;
 const tasks=Array(5).fill(null);

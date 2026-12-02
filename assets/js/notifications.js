@@ -44,6 +44,13 @@ let notificationRun=null,panelLoadPending=null,panelLoadQueued=false;
 let sectionPage=0,sectionFilter="all",sectionSort="new",sectionLoading=false,sectionQueued=false,sectionScope=null;
 const pageURL=()=>new URL("notifications",root).href;
 const plural=(n,a,b,c)=>{const x=n%100,d=n%10;return n+" "+(d===1&&x!==11?a:d>=2&&d<=4&&(x<12||x>14)?b:c)};
+const unreadForms={"uk":{"one":"непрочитане сповіщення","few":"непрочитані сповіщення","many":"непрочитаних сповіщень","other":"непрочитаних сповіщень"},"en":{"one":"unread notification","other":"unread notifications"},"pl":{"one":"nieprzeczytane powiadomienie","few":"nieprzeczytane powiadomienia","many":"nieprzeczytanych powiadomień","other":"nieprzeczytanych powiadomień"},"de":{"one":"ungelesene Benachrichtigung","other":"ungelesene Benachrichtigungen"},"fr":{"one":"notification non lue","other":"notifications non lues"},"it":{"one":"notifica non letta","other":"notifiche non lette"},"ka":{"other":"წაუკითხავი შეტყობინება"},"bg":{"one":"непрочетено известие","other":"непрочетени известия"}};
+const countFormatters=new Map();
+const unreadLabel=(n,locale=language())=>{
+ const code=Object.hasOwn(unreadForms,locale)?locale:"uk",forms=unreadForms[code];
+ let rules=countFormatters.get(code);if(!rules){rules=new Intl.PluralRules(code);countFormatters.set(code,rules);}
+ return n+" "+(forms[rules.select(n)]||forms.other);
+};
 const relativeFormatters=new Map();
 const timeValue=date=>{
  const d=new Date(date),ms=Math.max(0,Date.now()-d.getTime());if(!Number.isFinite(d.getTime()))return "";
@@ -58,9 +65,9 @@ const timeValue=date=>{
  }
  if(ms<3600000)return language()==="en"?n+" minute"+(n===1?"":"s")+" ago":plural(n,"хвилину","хвилини","хвилин")+" тому";
  if(ms<86400000)return language()==="en"?h+" hour"+(h===1?"":"s")+" ago":plural(h,"годину","години","годин")+" тому";
- if(days<30)return language()==="en"?days+" days ago":plural(days,"день","дні","днів")+" тому";
- const m=Math.floor(days/30);if(days<365)return language()==="en"?m+" months ago":plural(m,"місяць","місяці","місяців")+" тому";
- const y=Math.floor(days/365);return language()==="en"?y+" years ago":plural(y,"рік","роки","років")+" тому";
+ if(days<30)return language()==="en"?days+" day"+(days===1?"":"s")+" ago":plural(days,"день","дні","днів")+" тому";
+ const m=Math.floor(days/30);if(days<365)return language()==="en"?m+" month"+(m===1?"":"s")+" ago":plural(m,"місяць","місяці","місяців")+" тому";
+ const y=Math.floor(days/365);return language()==="en"?y+" year"+(y===1?"":"s")+" ago":plural(y,"рік","роки","років")+" тому";
 };
 const interactionKinds=new Set(["post_comment","post_reply","avatar_comment","album_comment","album_photo_like","post_share","post_mention","comment_mention"]);
 const exactNoticeUUID=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(id||""));
@@ -137,41 +144,168 @@ const feminineEvents={
  comment_mention:"{name} згадала вас у коментарі"
 };
 const neutralEvents={
- friend_accepted:"Вашу заявку в друзі прийнято: {name}",
- friend_declined:"Вашу заявку в друзі відхилено: {name}",
- post_like:"Вашу публікацію вподобано: {name}",
- comment_like:"Ваш коментар вподобано: {name}",
- avatar_like:"Ваше фото профілю вподобано: {name}",
- avatar_comment_like:"Ваш коментар під фото вподобано: {name}",
- member_post:"Нова публікація: {name}",
- member_story:"Нова історія: {name}",
- post_comment:"Новий коментар до вашої публікації від {name}",
- post_reply:"Нова відповідь на ваш коментар від {name}",
- avatar_comment:"Новий коментар до вашого фото профілю від {name}",
- album_comment:"Новий коментар до вашої фотографії від {name}",
- album_photo_like:"Вашу фотографію вподобано: {name}",
- post_share:"Вашу публікацію поширено: {name}",
- post_mention:"Вас згадано у публікації: {name}",
- comment_mention:"Вас згадано у коментарі: {name}"
+ "friend_accepted": "Ваша заявка в друзі отримала підтвердження від {name}",
+ "friend_declined": "Ваша заявка в друзі отримала відмову від {name}",
+ "post_like": "Ваша публікація отримала вподобання від {name}",
+ "comment_like": "Ваш коментар отримав вподобання від {name}",
+ "avatar_like": "Ваша фотографія профілю отримала вподобання від {name}",
+ "avatar_comment_like": "Ваш коментар під фото отримав вподобання від {name}",
+ "member_post": "Нова публікація {name}",
+ "member_story": "Нова історія {name}",
+ "post_comment": "Новий коментар до вашої публікації від {name}",
+ "post_reply": "Нова відповідь на ваш коментар від {name}",
+ "avatar_comment": "Новий коментар до вашої фотографії профілю від {name}",
+ "album_comment": "Новий коментар до вашої фотографії від {name}",
+ "album_photo_like": "Ваша фотографія отримала вподобання від {name}",
+ "post_share": "Поширення вашої публікації від {name}",
+ "post_mention": "Згадка про вас у публікації від {name}",
+ "comment_mention": "Згадка про вас у коментарі від {name}"
+};
+const localizedEvents={
+ "pl": {
+  "friend_request": "Zaproszenie do znajomych od {name}",
+  "friend_accepted": "Potwierdzenie zaproszenia do znajomych od {name}",
+  "friend_declined": "Odmowa przyjęcia zaproszenia do znajomych od {name}",
+  "post_like": "Polubienie Twojego posta od {name}",
+  "comment_like": "Polubienie Twojego komentarza od {name}",
+  "avatar_like": "Polubienie Twojego zdjęcia profilowego od {name}",
+  "avatar_comment_like": "Polubienie Twojego komentarza pod zdjęciem od {name}",
+  "member_post": "Nowy post {name}",
+  "member_story": "Nowa relacja {name}",
+  "post_comment": "Nowy komentarz do Twojego posta od {name}",
+  "post_reply": "Odpowiedź na Twój komentarz od {name}",
+  "avatar_comment": "Nowy komentarz do Twojego zdjęcia profilowego od {name}",
+  "album_comment": "Nowy komentarz do Twojego zdjęcia od {name}",
+  "album_photo_like": "Polubienie Twojego zdjęcia od {name}",
+  "post_share": "Udostępnienie Twojego posta przez {name}",
+  "post_mention": "Wzmianka o Tobie w poście {name}",
+  "comment_mention": "Wzmianka o Tobie w komentarzu {name}"
+ },
+ "de": {
+  "friend_request": "{name} möchte mit dir befreundet sein",
+  "friend_accepted": "{name} hat deine Freundschaftsanfrage angenommen",
+  "friend_declined": "{name} hat deine Freundschaftsanfrage abgelehnt",
+  "post_like": "{name} gefällt dein Beitrag",
+  "comment_like": "{name} gefällt dein Kommentar",
+  "avatar_like": "{name} gefällt dein Profilfoto",
+  "avatar_comment_like": "{name} gefällt dein Kommentar zum Foto",
+  "member_post": "{name} hat einen Beitrag geteilt",
+  "member_story": "{name} hat eine Story geteilt",
+  "post_comment": "{name} hat deinen Beitrag kommentiert",
+  "post_reply": "{name} hat auf deinen Kommentar geantwortet",
+  "avatar_comment": "{name} hat dein Profilfoto kommentiert",
+  "album_comment": "{name} hat dein Foto kommentiert",
+  "album_photo_like": "{name} gefällt dein Foto",
+  "post_share": "{name} hat deinen Beitrag geteilt",
+  "post_mention": "{name} hat dich in einem Beitrag erwähnt",
+  "comment_mention": "{name} hat dich in einem Kommentar erwähnt"
+ },
+ "fr": {
+  "friend_request": "{name} souhaite vous ajouter à ses amis",
+  "friend_accepted": "{name} a accepté votre demande d’amitié",
+  "friend_declined": "{name} a refusé votre demande d’amitié",
+  "post_like": "{name} a aimé votre publication",
+  "comment_like": "{name} a aimé votre commentaire",
+  "avatar_like": "{name} a aimé votre photo de profil",
+  "avatar_comment_like": "{name} a aimé votre commentaire sous une photo",
+  "member_post": "{name} a partagé une publication",
+  "member_story": "{name} a partagé une story",
+  "post_comment": "{name} a commenté votre publication",
+  "post_reply": "{name} a répondu à votre commentaire",
+  "avatar_comment": "{name} a commenté votre photo de profil",
+  "album_comment": "{name} a commenté votre photo",
+  "album_photo_like": "{name} a aimé votre photo",
+  "post_share": "{name} a partagé votre publication",
+  "post_mention": "{name} a cité votre nom dans une publication",
+  "comment_mention": "{name} a cité votre nom dans un commentaire"
+ },
+ "it": {
+  "friend_request": "{name} vuole aggiungerti agli amici",
+  "friend_accepted": "{name} ha accettato la tua richiesta di amicizia",
+  "friend_declined": "{name} ha rifiutato la tua richiesta di amicizia",
+  "post_like": "{name} ha messo Mi piace al tuo post",
+  "comment_like": "{name} ha messo Mi piace al tuo commento",
+  "avatar_like": "{name} ha messo Mi piace alla tua foto del profilo",
+  "avatar_comment_like": "{name} ha messo Mi piace al tuo commento sotto una foto",
+  "member_post": "{name} ha condiviso un post",
+  "member_story": "{name} ha condiviso una storia",
+  "post_comment": "{name} ha commentato il tuo post",
+  "post_reply": "{name} ha risposto al tuo commento",
+  "avatar_comment": "{name} ha commentato la tua foto del profilo",
+  "album_comment": "{name} ha commentato la tua foto",
+  "album_photo_like": "{name} ha messo Mi piace alla tua foto",
+  "post_share": "{name} ha condiviso il tuo post",
+  "post_mention": "{name} ha menzionato il tuo nome in un post",
+  "comment_mention": "{name} ha menzionato il tuo nome in un commento"
+ },
+ "ka": {
+  "friend_request": "{name} მეგობრობის მოთხოვნა",
+  "friend_accepted": "{name} პასუხი თქვენს მეგობრობის მოთხოვნაზე — მიღებულია",
+  "friend_declined": "{name} პასუხი თქვენს მეგობრობის მოთხოვნაზე — უარყოფილია",
+  "post_like": "{name} მოწონება თქვენს პოსტზე",
+  "comment_like": "{name} მოწონება თქვენს კომენტარზე",
+  "avatar_like": "{name} მოწონება თქვენი პროფილის ფოტოზე",
+  "avatar_comment_like": "{name} მოწონება თქვენს კომენტარზე ფოტოს ქვეშ",
+  "member_post": "{name} ახალი პოსტი",
+  "member_story": "{name} ახალი ისტორია",
+  "post_comment": "{name} კომენტარი თქვენს პოსტზე",
+  "post_reply": "{name} პასუხი თქვენს კომენტარზე",
+  "avatar_comment": "{name} კომენტარი თქვენი პროფილის ფოტოზე",
+  "album_comment": "{name} კომენტარი თქვენს ფოტოზე",
+  "album_photo_like": "{name} მოწონება თქვენს ფოტოზე",
+  "post_share": "{name} გაზიარება — თქვენი პოსტი",
+  "post_mention": "თქვენი ხსენება {name} პოსტში",
+  "comment_mention": "თქვენი ხსენება {name} კომენტარში"
+ },
+ "bg": {
+  "friend_request": "{name} иска да ви добави като приятел",
+  "friend_accepted": "{name} прие заявката ви за приятелство",
+  "friend_declined": "{name} отхвърли заявката ви за приятелство",
+  "post_like": "{name} хареса публикацията ви",
+  "comment_like": "{name} хареса коментара ви",
+  "avatar_like": "{name} хареса профилната ви снимка",
+  "avatar_comment_like": "{name} хареса коментара ви под снимката",
+  "member_post": "{name} сподели публикация",
+  "member_story": "{name} сподели история",
+  "post_comment": "{name} коментира публикацията ви",
+  "post_reply": "{name} отговори на коментара ви",
+  "avatar_comment": "{name} коментира профилната ви снимка",
+  "album_comment": "{name} коментира снимката ви",
+  "album_photo_like": "{name} хареса снимката ви",
+  "post_share": "{name} сподели публикацията ви",
+  "post_mention": "{name} ви спомена в публикация",
+  "comment_mention": "{name} ви спомена в коментар"
+ }
 };
 const messageFor=(kind,name,form)=>{
  const first=String(name||"").trim().split(/\s+/u)[0]||name;
+ const locale=language(),local=localizedEvents[locale]?.[kind];
+ if(local){
+  const grammaticalCase=locale==="ka"?"genitive":locale==="pl"?(kind==="post_share"?"accusative":"genitive"):"nominative";
+  const person=window.VATRA_LANGUAGE?.personLabel?.(first,grammaticalCase,locale)||first;
+  return local.replace("{name}",()=>person);
+ }
  const [uk,en]=notificationTemplates[kind]||["{name}: нова подія","{name}: new activity"];
  const text=form==="feminine"?feminineEvents[kind]||uk:
   form==="masculine"?uk:neutralEvents[kind]||uk;
+ if(language()==="uk"&&form!=="feminine"&&form!=="masculine"){
+  const name=window.VATRA_LANGUAGE?.personLabel?.(first,"genitive")||"";
+  if(name&&Object.hasOwn(neutralEvents,kind))return format(text,en,{name});
+ }
  return language()==="uk"?format(text,en,{name:first}):format(uk,en,{name:first});
 };
 async function authorNames(rows){
  const ids=[...new Set(rows.map(x=>String(x.actor_vatra_id)).filter(validId))];
  const names=new Map(),avatars=new Map(),states=new Map(),forms=new Map();
+ const viewer=client;
  if(ids.length)try{
   const results=await Promise.allSettled([
    (window.VATRA_PUBLIC_NAMES?.get(client,ids)||
-    client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",ids)),
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
    (window.VATRA_AVATAR?.paths?.(client,ids)||
-    client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",ids)),
+    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids))),
    window.VATRA_AVATAR?.states(client,ids)||Promise.resolve(new Map()),
-   Promise.resolve().then(()=>client.from("profile_presence").select("vatra_id,form").in("vatra_id",ids))
+   Promise.resolve().then(()=>window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>client.from("profile_presence").select(fields.select("vatra_id,form")).in(fields.column("vatra_id"),ids)))
   ]);
   if(results[2].status==="fulfilled")for(const [id,state] of results[2].value)states.set(id,state);
   if(results[3].status==="fulfilled"&&!results[3].value.error)
@@ -191,7 +325,9 @@ async function authorNames(rows){
    }catch(_){}
   }
  }catch(_){}
- return {names,avatars,states,forms};
+ const blockedNames=await restrictedNames(viewer,ids.filter(id=>states.get(id)==="blocked"));
+ if(client!==viewer)blockedNames.clear();
+ return {names,avatars,states,forms,blockedNames};
 }
 function hiddenNotificationKinds(id){
  try{const value=JSON.parse(localStorage.getItem("vatra:notification-display:"+id)||"[]");return Array.isArray(value)?value.filter(x=>typeof x==="string"&&Object.hasOwn(notificationTemplates,x)):[];}catch(_){return [];}
@@ -207,13 +343,18 @@ async function unreadCount(){
  if(refreshBusy){refreshQueued=true;return;}
  refreshBusy=true;
  try{
-  const {count,error}=await applyDisplayFilter(run.client.from("member_notifications")
-   .select("id",{count:"exact",head:true}).eq("recipient_vatra_id",run.id).is("read_at",null),run.id);
+  let recipientColumn;
+  const {count,error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>{
+   recipientColumn=fields.column("recipient_vatra_id");
+   return applyDisplayFilter(run.client.from("member_notifications")
+    .select("id",{count:"exact",head:true}).eq(recipientColumn,run.id).is("read_at",null),run.id);
+  },{signal:run.controller.signal});
   if(error)throw error;
-  if(run!==notificationRun)return; 
+  if(run!==notificationRun)return;
+  run.subscribe?.(recipientColumn);
   const n=Number(count||0);
   badge.hidden=n===0;badge.textContent=n>99?"99+":String(n);
-  bell.setAttribute("aria-label",n?format("Сповіщення: {count} непрочитаних","Notifications: {count} unread",{count:n}):
+  bell.setAttribute("aria-label",n?unreadLabel(n):
    t("Сповіщення","Notifications"));
  }catch(_){if(run===notificationRun)badge.hidden=true;}
  finally{
@@ -226,19 +367,20 @@ async function unreadCount(){
 async function fetchRows({page,size,filter="all",sort="new"}){
  const run=notificationRun;
  if(!run)return {rows:[],hasNext:false};
- const columns="id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at";
- const oldest=sort==="old",start=page*size;
- const fetchPage=async fields=>{
-  let query=run.client.from("member_notifications").select(fields).eq("recipient_vatra_id",run.id);
+ const fetchPage=extra=>window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>{
+  let query=run.client.from("member_notifications").select(fields.select(
+   "id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at")+extra)
+   .eq(fields.column("recipient_vatra_id"),run.id);
   query=applyDisplayFilter(query,run.id);
   if(filter==="unread")query=query.is("read_at",null);
   if(filter==="read")query=query.not("read_at","is",null);
+  const oldest=sort==="old",start=page*size;
   return query.order("created_at",{ascending:oldest}).order("id",{ascending:oldest}).range(start,start+size);
- };
- let result=await fetchPage(columns+",official_title,official_body");
+ },{signal:run.controller.signal});
+ let result=await fetchPage(",official_title,official_body");
  if(run!==notificationRun)return {rows:[],hasNext:false};
  if(result.error&&["42703","PGRST204"].includes(String(result.error.code))&&/\bofficial_(title|body)\b/i.test(String(result.error.message||""))){
-  result=await fetchPage(columns);
+  result=await fetchPage("");
  }
  if(run!==notificationRun)return {rows:[],hasNext:false};
  if(result.error)throw result.error;
@@ -249,8 +391,8 @@ async function markRead(id){
  const run=notificationRun;
  if(!run)return false;
  try{
-  const {error}=await run.client.from("member_notifications").update({read_at:new Date().toISOString()})
-   .eq("recipient_vatra_id",run.id).eq("id",id).is("read_at",null);
+  const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications").update({read_at:new Date().toISOString()})
+   .eq(fields.column("recipient_vatra_id"),run.id).eq("id",id).is("read_at",null),{signal:run.controller.signal});
   if(error)throw error;
   if(run!==notificationRun)return false;
   void unreadCount();return true;
@@ -259,8 +401,8 @@ async function markRead(id){
 async function remove(id){
  const run=notificationRun;
  if(!run)throw Error("Notification session unavailable");
- const {error}=await run.client.from("member_notifications").delete()
-  .eq("recipient_vatra_id",run.id).eq("id",id);
+ const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications").delete()
+  .eq(fields.column("recipient_vatra_id"),run.id).eq("id",id),{signal:run.controller.signal});
  if(error)throw error;
  if(run===notificationRun)void unreadCount();
 }
@@ -310,7 +452,7 @@ async function noticeContent(run,table,fields,id){
  if(!request){
   request=Promise.resolve().then(async()=>{
    if(run!==notificationRun)throw Error("Notification viewer changed");
-   const result=await run.client.from(table).select(fields).eq("id",id).maybeSingle();
+   const result=await window.COLUMN_CONTRACT.run(run.client,table,contract=>run.client.from(table).select(contract.select(fields)).eq("id",id).maybeSingle());
    if(run!==notificationRun||result.error||!result.data)throw Error("Notification content unavailable");
    return result.data;
   }).finally(()=>{if(pending.get(key)===request)pending.delete(key);});
@@ -359,7 +501,7 @@ async function enrichInteraction(record,body,link){
     if(name&&run===notificationRun)link.textContent+=t(" користувача "," of ")+name;
    }
   }else if(["album_comment","album_photo_like"].includes(kind)){
-   if(kind==="album_comment")content=await read("photo_album_comments","id,body,album_id,photo_id",record.target_id);
+   if(kind==="album_comment")content=await read("photo_album-comments","id,body,album_id,photo_id",record.target_id);
    const photo=await read("album_photos","id,album_id,owner_vatra_id,media_path,caption,archived_at",content?.photo_id||record.target_id);
    if(photo.archived_at||!validId(photo.owner_vatra_id)||!exactNoticeUUID(photo.album_id))return;
    if(content&&content.album_id!==photo.album_id)return;
@@ -507,13 +649,15 @@ function createOfficialRow(record,index,onChange){
  const del=make("button","vatra-notification-delete vatra-notification-delete-"+index);del.type="button";del.setAttribute("aria-label",t("Видалити сповіщення","Delete notification"));del.append(icon("official-delete-"+index,"M5 5l14 14M19 5 5 19"));del.addEventListener("click",async()=>{if(del.disabled)return;del.disabled=true;try{await remove(record.id);await onChange()}catch(_){}finally{del.disabled=false}});actions.append(del);
  article.append(mark,stack,body,actions);return article;
 }
-function createRow(record,name,index,onChange,photoUrl,accountState=null,form=null){
+function createRow(record,name,index,onChange,photoUrl,accountState=null,form=null,restrictedName=""){
  if(officialKind(record.kind))return createOfficialRow(record,index,onChange);
  const article=make("article","vatra-notification-row ui-vatra-notification-row-"+index);
  if(accountState==="blocked"){
   const avatar=make("span","vatra-notification-avatar ui-vatra-notification-avatar-"+index);
   avatar.setAttribute("role","img");avatar.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));
-  window.VATRA_AVATAR?.fallback(avatar,"blocked");article.append(avatar);return article;
+  window.VATRA_AVATAR?.fallback(avatar,"blocked");article.append(avatar);
+  if(restrictedName){avatar.setAttribute("aria-hidden","true");const body=make("div","vatra-notification-content ui-vatra-notification-content-"+index),link=make("a","vatra-notification-link vatra-notification-link-"+index,restrictedName);link.href=new URL("id"+record.actor_vatra_id,root).href;body.append(link);article.append(body);}
+  return article;
  }
  if(!record.read_at)article.classList.add("is-unread");
  const mark=make("span","vatra-notification-unread ui-vatra-notification-unread-"+index);
@@ -605,7 +749,7 @@ async function renderRows(list,status,opts,onChange,prev,next,pageLabel){
   const run=notificationRun;
   const {rows,hasNext}=await fetchRows(opts);
   if(run!==notificationRun)return [];
-  const {names,avatars,states,forms}=await authorNames(rows);
+  const {names,avatars,states,forms,blockedNames}=await authorNames(rows);
   if(run!==notificationRun)return [];
   const nodes=rows.map((record,i)=>{
    const id=String(record.actor_vatra_id),state=states.get(id);
@@ -613,7 +757,7 @@ async function renderRows(list,status,opts,onChange,prev,next,pageLabel){
     state==="blocked"?t("Акаунт заблоковано","Account blocked"):
     names.get(id)||format("Користувач VATRA ID {id}","VATRA user ID {id}",{id});
    return createRow(record,name,String(opts.page*opts.size+i+1),
-    onChange,avatars.get(id),state,forms.get(id));
+    onChange,avatars.get(id),state,forms.get(id),blockedNames.get(id));
   });
   list.replaceChildren(...nodes);
   if(!rows.length){
@@ -643,9 +787,9 @@ async function panelLoad(){
 
   const unread=rows.filter(row=>!row.read_at).map(row=>row.id);
   if(unread.length)try{
-   const {error}=await run.client.from("member_notifications")
+   const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications")
     .update({read_at:new Date().toISOString()})
-    .eq("recipient_vatra_id",run.id).in("id",unread).is("read_at",null);
+    .eq(fields.column("recipient_vatra_id"),run.id).in("id",unread).is("read_at",null),{signal:run.controller.signal});
    if(error)throw error;
    if(!open||run!==notificationRun)return;
    for(const node of list.querySelectorAll(".is-unread"))node.classList.remove("is-unread");
@@ -785,6 +929,16 @@ async function querySite(viewer,phrase,signal){
  if(!data||typeof data!=="object")throw Error("Invalid search response");
  const result=emptySiteSearch();
  for(const key of Object.keys(result))result[key]=Array.isArray(data[key])?data[key].slice(0,20):[];
+ try{
+  const query=viewer.rpc("search_restricted-members",{search_term:phrase,result_limit:20});
+  const restricted=await (typeof query.abortSignal==="function"?query.abortSignal(signal):query);
+  if(signal.aborted)return {result:emptySiteSearch(),cacheable:false};
+  if(!restricted.error&&Array.isArray(restricted.data)){
+   const safe=restricted.data.filter(r=>validId(String(r.member_id))&&typeof r.display_name==="string"&&r.display_name.trim()).map(r=>({vatra_id:String(r.member_id),display_name:r.display_name.slice(0,100),state:"blocked"}));
+   const hidden=new Set(safe.map(r=>r.vatra_id));
+   result.people=[...safe,...result.people.filter(r=>!hidden.has(String(r.vatra_id)))].slice(0,20);
+  }
+ }catch(_){}
  return {result,cacheable:true};
 }
 async function findSite(term,signal){
@@ -834,20 +988,36 @@ async function findSite(term,signal){
  }
  return consumeSiteSearch(entry,signal,state,key);
 }
+async function restrictedNames(viewer,ids){
+ const requested=[...new Set(ids.map(String).filter(validId))],names=new Map();
+ for(let i=0;i<requested.length;i+=100){
+  const batch=requested.slice(i,i+100),allowed=new Set(batch);
+  try{
+   const {data,error}=await viewer.rpc("restricted_member-names",{member_ids:batch});
+   if(!error&&Array.isArray(data))for(const row of data){
+    const id=String(row.member_id),name=String(row.display_name||"").trim();
+    if(allowed.has(id)&&name)names.set(id,name.slice(0,100));
+   }
+  }catch(_){}
+ }
+ return names;
+}
 async function recentPeople(ids){
  const viewer=client;
  const requested=[...new Set((ids||[]).map(String).filter(validId))].slice(0,20);
  if(!viewer||!requested.length)return [];
  const [states,profiles,media]=await Promise.all([
-  viewer.from("account_states").select("vatra_id,state,blocked_until").in("vatra_id",requested),
-  viewer.from("public_profiles").select("vatra_id,display_name").in("vatra_id",requested),
-  viewer.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",requested)
+  window.COLUMN_CONTRACT.run(viewer,"account_states",fields=>viewer.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),requested)),
+  window.COLUMN_CONTRACT.run(viewer,"public_profiles",fields=>viewer.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),requested)),
+  window.COLUMN_CONTRACT.run(viewer,"profile_media",fields=>viewer.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),requested))
  ]);
  if(client!==viewer||states.error||profiles.error||media.error)throw Error("Recent profiles unavailable");
  const restricted=new Map((states.data||[]).filter(r=>r.state==="deleted"||(r.state==="blocked"&&(!r.blocked_until||Date.parse(r.blocked_until)>Date.now()))).map(r=>[String(r.vatra_id),r.state]));
  const names=new Map((profiles.data||[]).map(r=>[String(r.vatra_id),r.display_name]));
  const paths=new Map((media.data||[]).map(r=>[String(r.vatra_id),r.avatar_path]));
- return requested.flatMap(id=>restricted.has(id)?[{vatra_id:id,state:restricted.get(id)}]:names.has(id)?[{vatra_id:id,display_name:names.get(id),avatar_path:paths.get(id)||null}]:[]);
+ const blockedNames=await restrictedNames(viewer,requested.filter(id=>restricted.get(id)==="blocked"));
+ if(client!==viewer)throw Error("Recent profiles unavailable");
+ return requested.flatMap(id=>restricted.has(id)?[{vatra_id:id,state:restricted.get(id),...(blockedNames.has(id)?{display_name:blockedNames.get(id)}:{})}]:names.has(id)?[{vatra_id:id,display_name:names.get(id),avatar_path:paths.get(id)||null}]:[]);
 }
 window.VATRA_SITE_SEARCH={search:findSite,recentPeople,avatarUrl:(id,path)=>{if(!client||!path||typeof path!=="string"||!path.startsWith(String(id)+"/avatar/"))return null;return client.storage.from("avatars").getPublicUrl(path).data?.publicUrl||null;},attachVerified:(target,id)=>{if(client)void window.VATRA_VERIFIED?.attach(client,target,id);}};
 
@@ -928,20 +1098,29 @@ function start(c,id){
  },{passive:true,signal:run.controller.signal});
  window.addEventListener("pagehide",event=>{if(event.persisted)pause();else stop();},{signal:run.controller.signal});
  if(!document.hidden)run.timer=setInterval(poll,60000);
- try{
-  if(typeof c.channel==="function")
-   liveChannel=c.channel("vatra-notices-"+run.id)
+ let liveColumn=null,subscriptionVersion=0;
+ run.subscribe=column=>{
+  if(notificationRun!==run||!["recipient_vatra_id","recipient_member-id"].includes(column)||typeof c.channel!=="function"||(liveChannel&&liveColumn===column))return;
+  const version=++subscriptionVersion;
+  if(liveChannel)try{c.removeChannel?.(liveChannel);}catch(_){}
+  liveChannel=null;subscribed=false;liveColumn=column;
+  try{
+   liveChannel=c.channel("vatra-notices-"+run.id+"-"+column)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"member_notifications",
-     filter:"recipient_vatra_id=eq."+run.id},payload=>{
-       if(notificationRun!==run)return;
+     filter:column+"=eq."+run.id},payload=>{
+       if(notificationRun!==run||version!==subscriptionVersion)return;
+       const row=payload?.new;
+       if(String(row?.[column])!==run.id)return;
        refresh(true);
-       if(!document.hidden&&!hiddenNotificationKinds(run.id).includes(String(payload?.new?.kind||""))){
-        window.VATRA_SOUNDS?.play?.(["friend_request","friend_accepted","friend_declined"].includes(payload?.new?.kind)?"newFollower":"notification");
-        incomingToast(payload?.new);
+       if(!document.hidden&&!hiddenNotificationKinds(run.id).includes(String(row?.kind||""))){
+        window.VATRA_SOUNDS?.play?.(["friend_request","friend_accepted","friend_declined"].includes(row?.kind)?"newFollower":"notification");
+        incomingToast({...row,actor_vatra_id:row.actor_vatra_id??row["actor_member-id"]});
        }
       })
-    .subscribe(status=>{if(notificationRun===run)subscribed=status==="SUBSCRIBED";});
- }catch(_){subscribed=false;}
+    .subscribe(status=>{if(notificationRun===run&&version===subscriptionVersion)subscribed=status==="SUBSCRIBED";});
+  }catch(_){subscribed=false;liveChannel=null;}
+ };
+ run.subscribe(window.COLUMN_CONTRACT?.preferredColumn?.("member_notifications","recipient_vatra_id")||"recipient_vatra_id");
 
  try{
   run.authSubscription=c.auth?.onAuthStateChange?.(event=>{
@@ -972,7 +1151,7 @@ async function pageLoad(append=false){
    const name=state==="deleted"?t("Акаунт видалено","Account deleted"):
     state==="blocked"?t("Акаунт заблоковано","Account blocked"):
     authors.names.get(id)||format("Користувач VATRA ID {id}","VATRA user ID {id}",{id});
-   list.append(createRow(row,name,String(index),()=>pageLoad(false),authors.avatars.get(id),state,authors.forms.get(id)));
+   list.append(createRow(row,name,String(index),()=>pageLoad(false),authors.avatars.get(id),state,authors.forms.get(id),authors.blockedNames.get(id)));
   }
   sectionPage=page;sectionScope=scope;
   more.hidden=!result.hasNext;
@@ -1041,8 +1220,7 @@ async function pageBoot(){
    location.replace(root.href);return;
   }
   const user=data.user;
-  const {data:account,error:accountError}=await clientRef.from("accounts")
-   .select("vatra_id").eq("user_id",user.id).maybeSingle();
+  const {data:account,error:accountError}=await window.COLUMN_CONTRACT.run(clientRef,"accounts",fields=>clientRef.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle());
   if(accountError||!validId(account?.vatra_id))throw Error("Missing member ID");
   const id=String(account.vatra_id);
   window.VATRA_PUBLIC_NAMES?.bindViewer?.(clientRef,user.id);
