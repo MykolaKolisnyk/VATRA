@@ -9,7 +9,7 @@ const digests=new Map();
 for(const [kind,extension] of [["js",".js"],["css",".css"]]){
  const root="assets/"+kind;
  for(const file of await assetFiles(root,extension)){
-  assert.ok(file.includes("/"),root+"/"+file+": missing section directory");
+  assert.ok(!file.includes("/"),root+"/"+file+": unexpected section directory");
   const path=root+"/"+file;
   const hash=createHash("sha256").update(await readFile(path)).digest("hex");
   assert.ok(!digests.has(hash),path+": identical copy of "+digests.get(hash));
@@ -25,7 +25,7 @@ assert.deepEqual(directAssetReferences('<script src="./assets/js/shared/test_fil
 assert.deepEqual(directAssetReferences('<script src="assets/js/shared/a.js"></script><script src="assets/js/shared/a.js?rev=2"></script>'),["assets/js/shared/a.js","assets/js/shared/a.js"]);
 for(const [page,paths] of Object.entries(map.routes))for(const path of paths)
  assert.ok(map.consumers[path].includes(page),"Reverse dependency missing "+path+" -> "+page);
-for(const path of ["assets/js/stories/story-views.js","assets/js/stories/story-view-progress.js","assets/js/stories/story-reactions.js"])
+for(const path of ["assets/js/story-views.js","assets/js/story-view-progress.js","assets/js/story-reactions.js"])
  assert.deepEqual(map.consumers[path],[],path+" is lazy, not a direct HTML dependency");
 const pages=Object.keys(map.routes);
 

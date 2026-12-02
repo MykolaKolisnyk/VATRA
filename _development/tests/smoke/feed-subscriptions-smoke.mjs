@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/feed/feed.js","utf8");
+const source=await readFile("assets/js/feed.js","utf8");
 const begin=source.indexOf(" async function loadSubscriptions(){");
 const end=source.indexOf(" function card(post,engagement){",begin);
 assert.ok(begin>0&&end>begin,"Find the production Feed audience loader");
@@ -20,14 +20,22 @@ const deferred=()=>{
  const promise=new Promise(done=>{resolve=done;});
  return {promise,resolve};
 };
+let canonicalFollows=false,legacyFollowsRejected=0;
 const client={
  from(table){
   assert.ok(Object.hasOwn(replies,table),"Unexpected database table "+table);
+  let filter;
   const query={
    select(){return query;},
    or(){return query;},
-   eq(){return query;},
-   limit(){return take(table);},
+   eq(key){filter=key;return query;},
+   limit(){
+    if(table==="community_follows"){
+     if(canonicalFollows&&filter==="member_vatra_id"){legacyFollowsRejected++;return Promise.resolve({data:null,error:{code:"42703",message:"column community_follows.member_vatra_id does not exist"}});}
+     assert.equal(filter,canonicalFollows?"member_id":"member_vatra_id");
+    }
+    return take(table);
+   },
    in(){return take(table);}
   };
   return query;
@@ -38,7 +46,7 @@ function take(table){
  assert.ok(replies[table].length,"Unexpected "+table+" request");
  return replies[table].shift();
 }
-const context={client,vatraId:"10",
+const context={window:{},client,vatraId:"10",
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id)),
  friends:new Set(),hiddenPostAuthors:new Set(),followedClubs:new Map(),
  subscriptionsInflight:null,subscriptionsLoadedAt:0,
@@ -49,6 +57,7 @@ const deadlineEnd=source.indexOf(" async function init(){",deadlineBegin);
 assert.ok(deadlineBegin>=0&&deadlineEnd>deadlineBegin,"Find production deadline helpers");
 context.setTimeout=setTimeout;
 context.clearTimeout=clearTimeout;
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),context);
 runInNewContext(source.slice(deadlineBegin,deadlineEnd)+source.slice(begin,end)+
  "\nglobalThis.feedAudience={ensureSubscriptions,loadSubscriptions};",context);
 const {ensureSubscriptions}=context.feedAudience;
@@ -121,7 +130,14 @@ assert.deepEqual(audience(),{friends:["10"],clubs:[]});
 enqueue(ok([friend(23)]),ok([]));
 await ensureSubscriptions();
 assert.deepEqual(audience(),{friends:["10","23"],clubs:[]});
-console.log("VATRA Feed audience: single-flight, only successful snapshots cached, safe retries passed.");
+canonicalFollows=true;now+=60_100;
+enqueue(ok([friend(24)]),ok([follow(104)]),ok([club(104,"Music")]));
+await ensureSubscriptions();
+assert.deepEqual(audience(),{friends:["10","24"],clubs:[["104","Music"]]});
+assert.equal(legacyFollowsRejected,1,"Only the explicit missing column triggers contract fallback");
+now+=60_100;enqueue(ok([friend(24)]),ok([follow(104)]),ok([club(104,"Music")]));await ensureSubscriptions();
+assert.equal(legacyFollowsRejected,1,"The successful canonical contract is cached");
+console.log("VATRA Feed audience: single-flight, legacy/canonical columns, only successful snapshots cached, safe retries passed.");
 
  
 // Independent avatar metadata reads must overlap, without revealing blocked avatars.

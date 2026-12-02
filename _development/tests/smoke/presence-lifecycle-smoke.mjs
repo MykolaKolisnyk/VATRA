@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/shared/presence.js","utf8");
+const source=await readFile("assets/js/presence.js","utf8");
 const first=source.indexOf("let active=null;"),end=source.indexOf("const PRESENCE_READ_TTL_MS=",first);
 assert.ok(first>=0&&end>first,"Locate the session-bound heartbeat");
 let now=1_000_000;
@@ -61,6 +61,7 @@ const context={
  clearInterval(id){intervals.delete(id);},
  window,document
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),context);
 runInNewContext(`
 const validId=x=>/^[1-9][0-9]{0,18}$/.test(String(x??""));
 const grammar=gender=>gender==="male"?"masculine":gender==="female"?"feminine":"neutral";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const source=await readFile("assets/js/shared/scheduler.js","utf8");
+const source=await readFile("assets/js/scheduler.js","utf8");
 function fixture(allowed=true){
  const timers=new Map();let seq=0,time=0;
  const window={VATRA_HOST_ALLOWED:allowed,setTimeout(fn){timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);},performance:{now:()=>time}};
@@ -50,7 +50,7 @@ assert.equal(fixture(false).api,undefined,"Do not initialize on prohibited hosts
 console.log("VATRA scheduler: priority fairness, time/task budgets, cancellation, failure isolation and async dispatch passed.");
 
 {
- const feed=await readFile("assets/js/feed/feed.js","utf8");
+ const feed=await readFile("assets/js/feed.js","utf8");
  const start=feed.indexOf(" function scheduleFeedMetadata("),end=feed.indexOf(" async function loadPosts(",start);
  assert.ok(start>=0&&end>start);
  const schedule=new Function(feed.slice(start,end)+"return scheduleFeedMetadata;")();
@@ -71,6 +71,6 @@ console.log("VATRA scheduler: priority fairness, time/task budgets, cancellation
  assert.deepEqual(calls,[["a","7"],["a","7"]]);assert.ok(Array.isArray(fallback));
  assert.ok(feed.includes("const metadataCards=Array.from(batch.children);")&&feed.includes("if(!posts.contains(card))return;"),"Only newly rendered cards within the feed may be refreshed");
  const html=await readFile("feed.html","utf8");
- assert.ok(html.indexOf("assets/js/shared/scheduler.js?rev=")>=0&&html.indexOf("assets/js/shared/scheduler.js?rev=")<html.indexOf("assets/js/feed/feed.js?rev="));
+ assert.ok(html.indexOf("assets/js/scheduler.js?rev=")>=0&&html.indexOf("assets/js/scheduler.js?rev=")<html.indexOf("assets/js/feed.js?rev="));
 }
 console.log("VATRA scheduler feed pilot: targeted metadata, detached cards, stale generations, cancellation and fallback passed.");

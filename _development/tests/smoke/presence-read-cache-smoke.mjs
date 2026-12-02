@@ -4,13 +4,14 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const source=await readFile("assets/js/shared/presence.js","utf8");
+const source=await readFile("assets/js/presence.js","utf8");
 const start=source.indexOf("const PRESENCE_READ_TTL_MS=15_000,PRESENCE_MISSING_TTL_MS=5_000");
 const end=source.indexOf("function format(record,",start);
 assert.ok(start>0&&end>start,"Find real presence read-cache implementation");
 let now=Date.parse("2026-11-14T12:00:00Z");
 class MockDate extends Date{static now(){return now;}}
-const scope={Date:MockDate,Map,WeakMap,Promise,AbortController,String,Error};
+const scope={Date:MockDate,Map,WeakMap,Promise,AbortController,String,Error,window:{}};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
 runInNewContext(`
 const validId=x=>/^[1-9][0-9]{0,18}$/.test(String(x??""));
 ${source.slice(start,end)}

@@ -1,4 +1,7 @@
 {
+  "Профіль верифіковано": "Profile verified",
+  "Профіль не верифіковано": "Profile not verified",
+  "Правила верифікації": "Verification rules",
   "Звуки сповіщень": "Notification sounds",
   "Звук нових сповіщень і подій дружби.": "Sound for new notifications and friendship events.",
   "Звуки вподобань": "Like sounds",
@@ -1240,6 +1243,21 @@
         "og:description": "VATRA terms: accounts, posts, communities, copyright, marketplace, and safety."
       },
       "nodes": {
+        "verification_rules_title": {
+          "text": {
+            "0": "Profile verification"
+          }
+        },
+        "verification_rules_link": {
+          "text": {
+            "0": "Verification rules"
+          }
+        },
+        "verification_rules_link_mobile": {
+          "text": {
+            "0": "Verification rules"
+          }
+        },
         "n1": {
           "text": {
             "0": "Skip to content"
@@ -1554,6 +1572,11 @@
         "docs_back_origin_001": {
           "text": {
             "0": "Back"
+          }
+        },
+        "verification_document_link": {
+          "text": {
+            "0": "Verification rules"
           }
         }
       }
@@ -3068,10 +3091,10 @@
     "documents": {
       "meta": {
         "title": "VATRA Documents",
-        "description": "VATRA documents: Terms of Service, Privacy, Cookies and Marketplace Rules.",
+        "description": "VATRA documents: terms and rules of use, privacy, profile verification, cookies and marketplace rules.",
         "og:locale": "en_US",
         "og:title": "VATRA Documents",
-        "og:description": "VATRA documents: Terms of Service, Privacy, Cookies and Marketplace Rules."
+        "og:description": "VATRA documents: terms and rules of use, privacy, profile verification, cookies and marketplace rules."
       },
       "nodes": {
         "docs_back_home_001": {
@@ -3177,6 +3200,489 @@
         "docs_back_origin_001": {
           "text": {
             "0": "Back"
+          }
+        },
+        "docs_card_05_kicker_001": {
+          "text": {
+            "0": "05 / RULES"
+          }
+        },
+        "docs_card_05_title_001": {
+          "text": {
+            "0": "Rules of use"
+          }
+        },
+        "docs_card_05_desc_001": {
+          "text": {
+            "0": "Rules of conduct on VATRA, prohibited actions, access restrictions and contacting support."
+          }
+        },
+        "docs_open_05_001": {
+          "text": {
+            "0": "Read document"
+          }
+        },
+        "docs_card_06_kicker_001": {
+          "text": {
+            "0": "06 / VERIFICATION"
+          }
+        },
+        "docs_card_06_title_001": {
+          "text": {
+            "0": "Profile verification"
+          }
+        },
+        "docs_card_06_desc_001": {
+          "text": {
+            "0": "What VATRA profile verification means, eligibility, application, review and badge revocation."
+          }
+        },
+        "docs_open_06_001": {
+          "text": {
+            "0": "Read document"
+          }
+        }
+      }
+    },
+    "rules": {
+      "meta": {
+        "title": "Rules of use",
+        "description": "Rules of conduct on VATRA, prohibited actions, access restrictions and contacting support.",
+        "og:locale": "en_US",
+        "og:title": "Rules of use — VATRA",
+        "og:description": "Rules of conduct on VATRA, prohibited actions, access restrictions and contacting support."
+      },
+      "nodes": {
+        "n1": {
+          "text": {
+            "0": "Skip to content"
+          }
+        },
+        "docs_back_origin_001": {
+          "text": {
+            "0": "Back"
+          }
+        },
+        "docs_back_001": {
+          "text": {
+            "0": "All documents"
+          }
+        },
+        "docs_kicker_001": {
+          "text": {
+            "0": "Platform rules"
+          }
+        },
+        "n19": {
+          "text": {
+            "0": "Updated November 23, 2026"
+          }
+        },
+        "n21": {
+          "attrs": {
+            "aria-label": "Contents"
+          }
+        },
+        "n22": {
+          "text": {
+            "0": "On this page"
+          }
+        },
+        "n34": {
+          "text": {
+            "0": "Contents"
+          }
+        },
+        "n88": {
+          "text": {
+            "1": " · Your people. Your stories. Your VATRA."
+          }
+        },
+        "n51": {
+          "text": {
+            "0": "To register, you must provide your first and last name, date of birth, email address, and create a password. Gender is optional. You must be ",
+            "1": " and meet any stricter age requirements that apply in your country."
+          }
+        },
+        "n52": {
+          "text": {
+            "0": "at least 13 years old"
+          }
+        },
+        "n53": {
+          "text": {
+            "0": "Provide accurate information, keep your password secure, and do not share access with others. Impersonating another person, using someone else’s account, or creating accounts to bypass restrictions is prohibited."
+          }
+        },
+        "n56": {
+          "text": {
+            "0": "Fraud, spam, harassment, threats, unlawful disclosure of private information, child exploitation, incitement to violence, and illegal content are prohibited on VATRA."
+          }
+        },
+        "n57": {
+          "text": {
+            "0": "Do not try to access other people’s data, bypass security measures, collect information automatically without permission, or overload the service. Respect other users’ rights and dignity."
+          }
+        },
+        "n60": {
+          "text": {
+            "0": "You are responsible for text, photos, videos, clips, music, listings, and other materials you post on VATRA, and you must have the right to use them. You retain copyright in content you create."
+          }
+        },
+        "n61": {
+          "text": {
+            "0": "By posting content on VATRA, you give the platform a non-exclusive permission to store, technically process, and display it in line with your access settings. This does not transfer ownership of your materials to VATRA."
+          }
+        },
+        "n69": {
+          "text": {
+            "0": "To protect accounts, VATRA may require email confirmation and apply technical safeguards against abuse. No security system can eliminate every risk to an account."
+          }
+        },
+        "n70": {
+          "text": {
+            "0": "If you lose your password, use ",
+            "1": ". If you suspect that your account has been compromised, never share verification codes or passwords with others."
+          }
+        },
+        "n71": {
+          "text": {
+            "0": "password recovery"
+          }
+        },
+        "n64": {
+          "text": {
+            "0": "When posting marketplace listings on VATRA, follow the Marketplace Rules, describe items accurately, do not mislead buyers and respect consumer rights. Prohibited items and services may not be offered through other areas of VATRA."
+          }
+        },
+        "n65": {
+          "text": {
+            "0": "Buyers and sellers arrange payment, delivery and returns in accordance with the law and mandatory consumer rights. ",
+            "1": " and does not arrange delivery. Do not post card details, passwords or verification codes in public comments."
+          }
+        },
+        "n66": {
+          "text": {
+            "0": "VATRA does not process marketplace payments"
+          }
+        },
+        "n74": {
+          "text": {
+            "0": "Violations of these rules may result in restricted access in accordance with applicable laws and procedures. Your mandatory rights, including personal data and consumer protections, remain in effect."
+          }
+        },
+        "n75": {
+          "text": {
+            "0": "If these terms change, an updated version and its date will appear on this page. Users are notified of material changes when required by law."
+          }
+        },
+        "n78": {
+          "text": {
+            "0": "Details of VATRA data processing appear in the ",
+            "1": ", and information about browser storage appears in the "
+          }
+        },
+        "n79": {
+          "text": {
+            "0": "Privacy Policy"
+          }
+        },
+        "n80": {
+          "text": {
+            "0": "Cookie Policy"
+          }
+        },
+        "n81": {
+          "text": {
+            "0": "VATRA is independently developed and owned by ",
+            "1": ", an individual. For questions about the terms or privacy, email ",
+            "2": ". Do not send passwords, sign-in codes, or personal documents without a dedicated secure process."
+          }
+        },
+        "n82": {
+          "text": {
+            "0": "Mykola Kolisnyk"
+          }
+        },
+        "n17": {
+          "text": {
+            "0": "Rules of use"
+          }
+        },
+        "n18": {
+          "text": {
+            "0": "Rules of conduct on VATRA, prohibited actions, access restrictions and contacting support."
+          }
+        },
+        "section_1": {
+          "text": {
+            "0": "1. Your account"
+          }
+        },
+        "toc_1": {
+          "text": {
+            "0": "1. Your account"
+          }
+        },
+        "mobile_toc_1": {
+          "text": {
+            "0": "1. Your account"
+          }
+        },
+        "section_2": {
+          "text": {
+            "0": "2. Respect and safety"
+          }
+        },
+        "toc_2": {
+          "text": {
+            "0": "2. Respect and safety"
+          }
+        },
+        "mobile_toc_2": {
+          "text": {
+            "0": "2. Respect and safety"
+          }
+        },
+        "section_3": {
+          "text": {
+            "0": "3. Content and copyright"
+          }
+        },
+        "toc_3": {
+          "text": {
+            "0": "3. Content and copyright"
+          }
+        },
+        "mobile_toc_3": {
+          "text": {
+            "0": "3. Content and copyright"
+          }
+        },
+        "section_4": {
+          "text": {
+            "0": "4. Account security"
+          }
+        },
+        "toc_4": {
+          "text": {
+            "0": "4. Account security"
+          }
+        },
+        "mobile_toc_4": {
+          "text": {
+            "0": "4. Account security"
+          }
+        },
+        "section_5": {
+          "text": {
+            "0": "5. Business, goods, and services"
+          }
+        },
+        "toc_5": {
+          "text": {
+            "0": "5. Business, goods, and services"
+          }
+        },
+        "mobile_toc_5": {
+          "text": {
+            "0": "5. Business, goods, and services"
+          }
+        },
+        "section_6": {
+          "text": {
+            "0": "6. Restrictions and liability"
+          }
+        },
+        "toc_6": {
+          "text": {
+            "0": "6. Restrictions and liability"
+          }
+        },
+        "mobile_toc_6": {
+          "text": {
+            "0": "6. Restrictions and liability"
+          }
+        },
+        "section_7": {
+          "text": {
+            "0": "7. Policies and contact"
+          }
+        },
+        "toc_7": {
+          "text": {
+            "0": "7. Policies and contact"
+          }
+        },
+        "mobile_toc_7": {
+          "text": {
+            "0": "7. Policies and contact"
+          }
+        }
+      }
+    },
+    "verification": {
+      "meta": {
+        "title": "Profile verification",
+        "description": "What VATRA profile verification means, eligibility, application, review and badge revocation.",
+        "og:locale": "en_US",
+        "og:title": "Profile verification — VATRA",
+        "og:description": "What VATRA profile verification means, eligibility, application, review and badge revocation."
+      },
+      "nodes": {
+        "n1": {
+          "text": {
+            "0": "Skip to content"
+          }
+        },
+        "docs_back_origin_001": {
+          "text": {
+            "0": "Back"
+          }
+        },
+        "docs_back_001": {
+          "text": {
+            "0": "All documents"
+          }
+        },
+        "docs_kicker_001": {
+          "text": {
+            "0": "Platform rules"
+          }
+        },
+        "n19": {
+          "text": {
+            "0": "Updated November 23, 2026"
+          }
+        },
+        "n21": {
+          "attrs": {
+            "aria-label": "Contents"
+          }
+        },
+        "n22": {
+          "text": {
+            "0": "On this page"
+          }
+        },
+        "n34": {
+          "text": {
+            "0": "Contents"
+          }
+        },
+        "n88": {
+          "text": {
+            "1": " · Your people. Your stories. Your VATRA."
+          }
+        },
+        "verification_rules_meaning": {
+          "text": {
+            "0": "A verification badge indicates that VATRA administrators have reviewed the authenticity of a profile. It does not guarantee the accuracy of every post, endorse the member or grant special privileges."
+          }
+        },
+        "verification_rules_eligibility": {
+          "text": {
+            "0": "Only the profile owner may apply via Edit profile → Profile → Verification. The profile must be at least 7 days old, have a profile photo, be public, have a confirmed email address and at least one original public post in the past 30 days, and not be currently blocked. Friend or follower counts are not requirements."
+          }
+        },
+        "verification_rules_application": {
+          "text": {
+            "0": "Describe yourself and your work and, where possible, include public links for review. The statement must contain 10–1500 characters. Do not send passwords, login codes, passports or other confidential documents. The application is available to administrators for review, not other members."
+          }
+        },
+        "verification_rules_review": {
+          "text": {
+            "0": "Meeting the requirements allows you to apply but does not guarantee approval. Administrators may decline an application if the information is insufficient to establish authenticity or the profile violates VATRA rules. Check the decision in Edit profile. You cannot submit another application while one is pending. After rejection, you can apply again after 7 days."
+          }
+        },
+        "verification_rules_revocation": {
+          "text": {
+            "0": "Administrators may revoke verification, including for false information, impersonation or breaches of VATRA rules. After revocation the owner may apply again if the requirements are met."
+          }
+        },
+        "n17": {
+          "text": {
+            "0": "Profile verification"
+          }
+        },
+        "n18": {
+          "text": {
+            "0": "What VATRA profile verification means, eligibility, application, review and badge revocation."
+          }
+        },
+        "section_1": {
+          "text": {
+            "0": "1. Meaning of the badge"
+          }
+        },
+        "toc_1": {
+          "text": {
+            "0": "1. Meaning of the badge"
+          }
+        },
+        "mobile_toc_1": {
+          "text": {
+            "0": "1. Meaning of the badge"
+          }
+        },
+        "section_2": {
+          "text": {
+            "0": "2. Profile requirements"
+          }
+        },
+        "toc_2": {
+          "text": {
+            "0": "2. Profile requirements"
+          }
+        },
+        "mobile_toc_2": {
+          "text": {
+            "0": "2. Profile requirements"
+          }
+        },
+        "section_3": {
+          "text": {
+            "0": "3. Submitting an application"
+          }
+        },
+        "toc_3": {
+          "text": {
+            "0": "3. Submitting an application"
+          }
+        },
+        "mobile_toc_3": {
+          "text": {
+            "0": "3. Submitting an application"
+          }
+        },
+        "section_4": {
+          "text": {
+            "0": "4. Application review"
+          }
+        },
+        "toc_4": {
+          "text": {
+            "0": "4. Application review"
+          }
+        },
+        "mobile_toc_4": {
+          "text": {
+            "0": "4. Application review"
+          }
+        },
+        "section_5": {
+          "text": {
+            "0": "5. Revocation of verification"
+          }
+        },
+        "toc_5": {
+          "text": {
+            "0": "5. Revocation of verification"
+          }
+        },
+        "mobile_toc_5": {
+          "text": {
+            "0": "5. Revocation of verification"
           }
         }
       }
@@ -3317,6 +3823,8 @@
   "Видалити сповіщення": "Delete notification",
   "Акаунт видалено": "Account deleted",
   "Акаунт заблоковано": "Account blocked",
+  "Користувача заблоковано": "User blocked",
+  "Користувача видалено": "User deleted",
   "Сповіщень поки немає.": "No notifications yet.",
   "Не вдалося завантажити сповіщення. Спробуйте ще раз.": "Could not load notifications. Please retry.",
   "Ваші сповіщення": "Your notifications",
@@ -4059,8 +4567,7 @@
   "Адреса може перенаправити на інший сайт.": "The address may redirect to another website.",
   "Посилання може завантажити виконуваний файл.": "The link may download an executable file.",
   "Додати до чорного списку": "Add to blocked list",
-  "Посилання на профіль або VATRA ID": "Profile link or VATRA ID"
-,
+  "Посилання на профіль або VATRA ID": "Profile link or VATRA ID",
   "Комп’ютер": "Computer",
   "Мобільний пристрій": "Mobile device",
   "Планшет": "Tablet",
@@ -4157,14 +4664,18 @@
   "Довільне": "Free",
   "Автопокращення": "Auto enhance",
   "Автоматична корекція освітлення, контрасту та кольору.": "Automatic adjustment of lighting, contrast and color.",
+  "Для всіх": "Everyone",
+  "Лише для себе": "Only me",
+  "Змінити мініатюру": "Change thumbnail",
+  "Вибрати": "Select",
+  "Чому ви скаржитеся на цей альбом?": "Why are you reporting this album?",
+  "Альбом": "Album",
   "Додати історію": "Add story",
   "Видалити історію": "Delete story",
   "Максимум 6 історій за раз.": "Up to 6 stories at once.",
   "Опублікувати повторно": "Publish again",
   "Історію опубліковано.": "Story published.",
   "Не вдалося видалити історію.": "Could not delete story.",
-  "Для всіх": "Everyone",
-  "Лише для себе": "Only me",
-  "Змінити мініатюру": "Change thumbnail",
-  "Вибрати": "Select"
+  "Поділилася фотографією профілю": "Shared a profile photo",
+  "Поділився фотографією профілю": "Shared a profile photo"
 }

@@ -3,12 +3,12 @@ import {readFile} from "node:fs/promises";
 import {runInNewContext,Script} from "node:vm";
 
 const [script,css,html,profile,commentRow,sql,indexes,summarySql,redisPolicy,featureLoader]=await Promise.all([
- "assets/js/albums/photo-albums.js","assets/css/albums/photo-albums.css","profile.html",
- "assets/js/profile/profile.js","assets/js/profile/profile-avatar-comment-row.js",
+ "assets/js/photo-albums.js","assets/css/photo-albums.css","profile.html",
+ "assets/js/profile.js","assets/js/profile-avatar-comment-row.js",
  "_development/supabase/migrations/20261122122000_photo_albums_private_storage.sql",
  "_development/supabase/migrations/20261122123500_album_foreign_key_indexes.sql",
  "_development/supabase/migrations/20261122134500_photo_album_summary_view.sql",
- "_development/docs/redis-cache-policy.md","assets/js/shared/feature-loader.js"
+ "_development/docs/redis-cache-policy.md","assets/js/feature-loader.js"
 ].map(path=>readFile(path,"utf8")));
 assert.doesNotThrow(()=>new Script(script),"Album script must parse as JavaScript");
 const window={};
@@ -16,11 +16,11 @@ runInNewContext(script,{window});
 assert.equal(typeof window.VATRA_ALBUMS?.mount,"function","Album module must export a single mount API");
 
 assert.ok(
- !html.includes('src="assets/js/albums/photo-albums.js?rev=')&&
- !html.includes('href="assets/css/albums/photo-albums.css?rev=')&&
- html.includes('assets/js/shared/feature-loader.js?rev=')&&
- featureLoader.includes('assets/js/albums/photo-albums.js?rev=')&&
- featureLoader.includes('assets/css/albums/photo-albums.css?rev=')&&
+ !html.includes('src="assets/js/photo-albums.js?rev=')&&
+ !html.includes('href="assets/css/photo-albums.css?rev=')&&
+ html.includes('assets/js/feature-loader.js?rev=')&&
+ featureLoader.includes('assets/js/photo-albums.js?rev=')&&
+ featureLoader.includes('assets/css/photo-albums.css?rev=')&&
  profile.includes('setupLazyProfileAlbums(client,ownId,targetId,user.id,isMine)')&&
  profile.includes('window.VATRA_FEATURES.load("albums")')&&
  script.includes('section.dataset.vatraAlbumsReady="true"'),
@@ -33,8 +33,8 @@ assert.ok(html.includes('data-profile-archive="archive-photos"')&&html.includes(
  "Photo archive must be a separate owner-only profile archive section with existing bulk actions");
 for(const marker of [
  'photo_albums").insert','photo_albums").update','photo_albums").delete',
- 'album_photos").insert','album_photos").delete','photo_album_comments").insert',
- 'photo_album_comments").delete','show_in_photos','visibility','comments_mode',
+ 'album_photos").insert','album_photos").delete','photo_album-comments").insert',
+ 'photo_album-comments").delete','show_in_photos','visibility','comments_mode',
  'createSignedUrl(path,120)','upload(path,file,','remove([row.media_path])',
  'window.VATRA_OPEN_PROFILE_AVATAR',
  'const requested=photoParams.get("album")'
@@ -77,14 +77,14 @@ assert.ok(
  "Album summary must obey viewer RLS and return indexed covers with exact counts"
 );
 assert.ok(
- script.includes('client.from("photo_album_summaries")')&&
+ script.includes('client.from("photo_album-summaries")')&&
  script.includes('loadFeaturedPage(true)')&&
  script.includes('loadAvatarPage(true)')&&
  script.includes("const PAGE_SIZE=18,FEATURED_LIMIT=12")&&
  script.includes(".range(offset,offset+PAGE_SIZE)")&&
  script.includes("state.photoHasMore")&&
  script.includes("state.photosBusy")&&
- script.includes("new IntersectionObserver(entries=>")&&
+ script.includes("new IntersectionObserver(records=>")&&script.includes("observer.observe(entry.tile)")&&script.includes("const limit=constrained()?2:4")&&
  script.includes("pendingSignatures.has(path)")&&
  script.includes('client.auth?.onAuthStateChange?.((event,session)=>')&&
  script.includes('viewer===signatureViewer)return')&&
@@ -112,8 +112,8 @@ assert.ok(
 );
 
 const photoSchema=await readFile("_development/supabase/migrations/20261122140000_photo_per_image_comments_personal_album.sql","utf8");
-const media=await readFile("assets/js/posts/post-media.js","utf8");
-const gallery=await readFile("assets/js/profile/profile-gallery.js","utf8");
+const media=await readFile("assets/js/post-media.js","utf8");
+const gallery=await readFile("assets/js/profile-gallery.js","utf8");
 assert.ok(
  script.includes('t("Фотографії","Photos")')&&
  !script.includes('t("Знімки","Photos")')&&
@@ -126,7 +126,7 @@ assert.ok(
  script.includes("ranks[album.visibility]<=ranks[a.visibility]")&&
  script.includes('caption:row.caption||""')&&
  script.includes('photo_id:photo?.id||null')&&
- script.includes('client.from("album_photo_likes")')&&
+ script.includes('client.from("album_photo-likes")')&&
  script.includes('commentsList.prepend(pending)')&&
  script.includes('commentsList.prepend(commentRow')===false&&
  script.includes('const PAGE_SIZE=18,FEATURED_LIMIT=12')&&
@@ -136,7 +136,7 @@ assert.ok(
  media.includes("mediaFooterDelete.onclick=()=>settings.removePost(post)")&&
  script.includes('document.addEventListener("vatra:delete-whole-photo-post"')&&
  script.includes('if(isMine)void deleteWholePhotoPost(event.detail?.post_id)')&&
- script.includes('client.from("feed_posts").delete().eq("id",id).eq("author_vatra_id",ownId)')&&
+ script.includes('client.from("feed_posts").delete().eq("id",id).eq(fields.column("author_vatra_id"),ownId)')&&
  profile.includes("window.VATRA_OPEN_PROFILE_AVATAR=path=>")&&
  media.includes("openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory"),
  "Source-aware photographs, direct uploads, per-photo interactions and incremental loading must remain intact"
@@ -165,7 +165,7 @@ assert.ok(
  script.includes('photoActionButtons(photo,album)')&&
  script.includes('client.storage.from(BUCKET).download(row.media_path)')&&
  script.includes('state.pendingPhotoId')&&
- script.includes('photo_album_comments")')&&
+ script.includes('photo_album-comments")')&&
  css.includes('.ui-vatra-album-photo-side-001')&&
  css.includes('.ui-vatra-album-tile-menu-items-001'),
  "Standalone photos must use consistent photo viewer layout with VK-style photo actions on tiles and in full screen"
@@ -197,19 +197,19 @@ assert.ok(
  media.includes('function mediaDescription({kind,limit,translate=tr,onSave,onError})')&&
  media.includes('if(post&&kind==="image"&&attachmentCount===1)')&&
  media.includes('description.paint(post.body,mine)')&&
- media.includes('client.from("feed_posts").update({body}).eq("id",post.id).eq("author_vatra_id",ownerId)')&&
+ media.includes('client.from("feed_posts").update({body}).eq("id",post.id).eq(fields.column("author_vatra_id"),ownerId)')&&
  script.includes('VATRA_POST_MEDIA.mediaDescription({kind:"album-photo"')&&
  script.includes('photoCaptionEditor.paint(state.currentPhoto?.caption,isMine)')&&
- script.includes('client.from("album_photos").update({caption}).eq("id",row.id).eq("owner_vatra_id",ownId)')&&
+ script.includes('client.from("album_photos").update({caption}).eq("id",row.id).eq(fields.column("owner_vatra_id"),ownId)')&&
  script.includes('photoCaptionEditor.reset()')&&
  !profile.includes('VATRA_POST_MEDIA.mediaDescription({kind:"avatar-photo"')&&
  !profile.includes("loadAvatarDescription")&&
- !profile.includes('from("avatar_photo_descriptions").upsert')&&
+ !profile.includes('from("avatar_photo_descriptions").upsert')&&!profile.includes('from("avatar_photo-descriptions").upsert')&&
  profile.includes("VATRA_USE_PHOTO_AS_AVATAR"),
  "Only single-post and ordinary album photos may have descriptions; preserve owner-scoped writes and avatar selection"
 );
 
-const feedCss=await readFile("assets/css/feed/feed.css","utf8");
+const feedCss=await readFile("assets/css/feed.css","utf8");
 assert.ok(
  script.includes('const portrait=make("a","vatra-album-comment-avatar-001")')&&
  script.includes('void paintAvatars(portraits,ticket)')&&
@@ -237,7 +237,7 @@ assert.ok(
 );
 console.log("VATRA albums: syntax, navigation, CRUD, private Storage, RLS, responsive UI and cache isolation passed.");
 
-assert.ok(!profile.includes('from("avatar_photo_descriptions").select')&&!profile.includes('from("avatar_photo_descriptions").upsert'),"Avatar viewer must not read or edit descriptions");
+assert.ok(!profile.includes('from("avatar_photo_descriptions").select')&&!profile.includes('from("avatar_photo-descriptions").select')&&!profile.includes('from("avatar_photo_descriptions").upsert')&&!profile.includes('from("avatar_photo-descriptions").upsert'),"Avatar viewer must not read or edit descriptions");
 assert.ok(script.includes("selectedPhotos=new Map()")&&script.includes("selectPhoto(photo)")&&script.includes("bulkDelete"),"Album multi-selection must manage actual photo rows");
 
 const photoActions=await readFile("_development/supabase/migrations/20261124065500_avatar_photo_descriptions.sql","utf8");
@@ -268,7 +268,9 @@ assert.ok(script.includes("if(!await window.VATRA_POST_MEDIA.removeGallery(")&&s
  const post={id:"p",author_vatra_id:2,media_kind:"image",media_path:"2/posts/photo.jpg"};
  const client={from(){requests++;const chain={};for(const k of ["select","eq","or","is","order"])chain[k]=()=>chain;
   chain.range=async()=>({data:[post],error:null});return chain}};
- runInNewContext(gallery,{window:mockWindow,MutationObserver:Observer,CustomEvent:class{constructor(type){this.type=type}}});
+ const galleryEnv={window:mockWindow,MutationObserver:Observer,CustomEvent:class{constructor(type){this.type=type}}};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),galleryEnv);
+ runInNewContext(gallery,galleryEnv);
  mockWindow.VATRA_PROFILE_GALLERY.mount({client,targetId:2,ownId:1,userId:"u",q:id=>elements[id],node:el,t:(uk,en)=>en,home:"https://example.test/"});
  const settle=()=>new Promise(resolve=>setImmediate(resolve));
  await settle();
@@ -298,10 +300,10 @@ assert.ok(script.includes("if(!await window.VATRA_POST_MEDIA.removeGallery(")&&s
 console.log("VATRA profile gallery: retry routing, quick tab reuse and mutation invalidation passed.");
 
 {
- const profile=await readFile("assets/js/profile/profile.js","utf8");
+ const profile=await readFile("assets/js/profile.js","utf8");
  const html=await readFile("profile.html","utf8");
- const css=await readFile("assets/css/albums/photo-albums.css","utf8");
- const login=await readFile("assets/css/log-in/log-in.css","utf8");
+ const css=await readFile("assets/css/photo-albums.css","utf8");
+ const login=await readFile("assets/css/log-in.css","utf8");
  assert.ok(gallery.includes('action("Вибрати","Select",selectPhoto)')&&gallery.includes('action("Архівувати","Archive",()=>archiveFromPhoto(post))')&&gallery.includes('action("Видалити","Delete"')&&!gallery.includes('action("Перейти до публікації"'),"Post photo tile menu contains only Select, Archive and Delete");
  assert.ok(profile.includes('if(focusPost)query=query.eq("id",focusPost)')&&profile.includes('?.("posts")'),"Profile deep link must select the publication tab and fetch the exact post");
  for(const id of ["messenger","gift","hide-news","post-notice","story-notice","remove-friend"])assert.ok(html.includes('id="profile-'+id+'"'));
@@ -341,7 +343,7 @@ console.log("VATRA album viewer: icon-only like and standalone empty comments si
  const albumList=script.slice(script.indexOf("  function renderAlbumPane(){"),script.indexOf("  async function loadAlbumPage("));
  assert.ok(!albumList.includes("const virtual=")&&!albumList.includes("VATRA_OPEN_PROFILE_AVATAR")&&!albumList.includes("state.avatarList"),"Profile photos must not be listed as an album");
  assert.ok(albumList.includes('const visibleAlbums=state.albums.filter(album=>!album.is_personal)')&&albumList.includes('album.cover_path?{media_path:album.cover_path}:null'),"Only real albums use their own summary cover");
- assert.ok(script.includes("imageObserver.observe(image.parentElement)")&&script.includes('entry.target.querySelector("img[data-path]")'),"Observe the laid-out tile instead of the not-yet-loaded image");
+ assert.ok(script.includes("observer.observe(entry.tile)")&&script.includes("const tile=image.parentElement;"),"Observe the laid-out tile instead of the not-yet-loaded image");
  assert.ok(photoActions.includes("p.album_id=a.id and p.archived_at is null\n  order by p.created_at desc,p.id desc limit 1) as cover_path"),"The latest active photo from the same album must be its cover regardless of pin order");
  assert.ok(script.includes("async function refreshPhotoLists(){\n   endSelection();await loadAlbums();"),"Media mutations must refresh album summaries");
 }
@@ -402,7 +404,7 @@ console.log("VATRA album viewer: outside click, Escape, close and timed query ca
 {
  const start=gallery.indexOf("async function archivePhotoPost("),end=gallery.indexOf("function mount(",start);
  assert.ok(start>=0&&end>start);
- const env={};runInNewContext(gallery.slice(start,end)+"\nglobalThis.archive=archivePhotoPost;",env);
+ const env={window:{}};runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);runInNewContext(gallery.slice(start,end)+"\nglobalThis.archive=archivePhotoPost;",env);
  const calls=[];const id="00000000-0000-4000-8000-000000000001";
  const query={update(value){calls.push(["update",value]);return this;},eq(...args){calls.push(["eq",...args]);return this;},is(...args){calls.push(["is",...args]);return this;},select(...args){calls.push(["select",...args]);return this;},async maybeSingle(){return {data:{id},error:null};}};
  const client={from(table){calls.push(["from",table]);return query;}};

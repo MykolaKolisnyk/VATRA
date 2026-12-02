@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const code=await readFile("assets/js/feed/feed.js","utf8");
+const code=await readFile("assets/js/feed.js","utf8");
 const first=code.indexOf(" let globalSearchTicket=0,globalSearchController=null");
 const last=code.indexOf(" let sourceState=null,renderedIds=new Set(),lastFeedScope=null;",first);
 assert.ok(first>0&&last>first,"Global search code is available");
@@ -47,6 +47,7 @@ const client={from(table){
 }};
 const scope={
  AbortController,Promise,Map,String,Date,Array,Error,
+ window:{},
  client,globalResults,searchHeading,searchGroups,
  node:make,t:uk=>uk,
  loadAvatars:async()=>{groups.push("avatar-lookup");},
@@ -54,6 +55,7 @@ const scope={
  home:"https://example.invalid/VATRA/",URL,
  document:{createElementNS:()=>make("svg")}
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
 runInNewContext(`
 let searchTerm="";
 ${code.slice(first,last)}

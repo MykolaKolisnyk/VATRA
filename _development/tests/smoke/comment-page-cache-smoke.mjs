@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const full=await readFile("assets/js/posts/post-interactions.js","utf8");
+const full=await readFile("assets/js/post-interactions.js","utf8");
 const start=full.indexOf(" const COMMENT_PAGE_TTL_MS=15_000,COMMENT_PAGE_MAX=32;");
 const end=full.indexOf(" const engagementQueryCache=new WeakMap()",start);
 assert.ok(start>0&&end>start,"Locate the real comment page implementation");
@@ -23,7 +23,7 @@ function fakeClient(){
  const client={
   auth:{onAuthStateChange(fn){listener=fn;}},
   rpc(name,args){
-   assert.equal(name,"vatra_comment_thread_page");
+   assert.equal(name,"comment_thread-page");
    assert.equal(args.p_post_id,id);
    calls++;
    return new Promise(resolve=>requests.push(resolve));
@@ -129,7 +129,7 @@ console.log("VATRA comment cache: single-flight, TTL, account isolation, writes 
  const otherId="94fe25a7-77d5-4abf-b077-cdd932161a53";
  const requests=[];let auth;
  const client={auth:{onAuthStateChange(fn){auth=fn;}},rpc(name,args){
-  assert.equal(name,"vatra_comment_thread_page");
+  assert.equal(name,"comment_thread-page");
   return new Promise(resolve=>requests.push({args,resolve}));
  }};
  const other={...params,p_post_id:otherId};
