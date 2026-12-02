@@ -29,11 +29,10 @@ function create(client,{userId,owner,draftId=null}){
   if(pendingWrite){
    const existing=checked(await selectDraft());active();
    if(!existing||existing.id!==id||existing.user_id!==userId)throw Error("article-draft-conflict");
-   if(existing.revision===pendingWrite.revision){
-    // The previous write did not commit; keep the original optimistic lock.
-   }else if(existing.revision===pendingWrite.revision+1&&JSON.stringify(normalize(existing))===JSON.stringify(pendingWrite.payload)){
+   if(existing.revision!==pendingWrite.revision){
+    if(existing.revision!==pendingWrite.revision+1||JSON.stringify(normalize(existing))!==JSON.stringify(pendingWrite.payload))throw Error("article-draft-conflict");
     accept(existing);
-   }else throw Error("article-draft-conflict");
+   }
    pendingWrite=null;
   }
   if(id!==null&&revision===null){
