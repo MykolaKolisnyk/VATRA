@@ -5,7 +5,7 @@ import {runInNewContext} from "node:vm";
 
 const columnContractSource=await readFile("assets/js/column-contract.js","utf8");
 const feed=await readFile("assets/js/feed.js","utf8");
-const subscriptionsStart=feed.indexOf(" async function loadSubscriptions(){");
+const subscriptionsStart=feed.indexOf(" async function loadSubscriptions(signal){");
 const subscriptionsEnd=feed.indexOf(" function card(",subscriptionsStart);
 const storiesStart=feed.indexOf(" let storyPreviewObserver=null,storyLoadGeneration=0");
 const storiesEnd=feed.indexOf(" function bindComposer(){",storiesStart);
@@ -60,6 +60,9 @@ function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetada
     const builder={select(){return builder;},in:async()=>({data:[],error:null})};
     return builder;
    }
+   if(table==="member_content_preferences"){
+    const builder={select(){return builder;},eq(){return builder;},in(){return builder;},limit:async()=>({data:[],error:null})};return builder;
+   }
    if(table==="stories"){
     storyCalls++;
     const builder={
@@ -98,7 +101,7 @@ function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetada
  const context={
   matchMedia:()=>({matches:wide}),Date:FakeDate,Map,Set,Promise,String,Number,IntersectionObserver:lazy?PreviewObserver:undefined,
   client:database,vatraId:owner,friends:new Set(),hiddenPostAuthors:new Set(),followedClubs:new Map(),
-  subscriptionsLoadedAt:0,subscriptionsInflight:null,
+  subscriptionsLoadedAt:0,subscriptionsInflight:null,subscriptionsRetryAt:0,subscriptionsController:null,AbortController,
   validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id)),
   q:key=>key==="#feed-friend-stories"?holder:key===".feed-stories"?style:viewerNodes.get(key),
   requestAnimationFrame(fn){fn();},updateStoryArrow(){},setTimeout,clearTimeout,

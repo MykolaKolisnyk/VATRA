@@ -51,13 +51,13 @@
  let feedMetadataController=new AbortController();
  let feedPager=null;
  window.addEventListener("pagehide",event=>{
-  if(!event.persisted){feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();}
+  if(!event.persisted){feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();cancelSubscriptions();}
  });
  let pendingDeleteFlush=Promise.resolve();
  let visibleFeed=[],friends=new Set(),hiddenPostAuthors=new Set(),publicNames=new Map(),followedClubs=new Map();
  const posts=q("#feed-posts"),status=q("#feed-status"),more=q("#feed-more");
  const filterSummary=q("#feed-filter-summary");
- let subscriptionsLoadedAt=0,subscriptionsInflight=null;
+ let subscriptionsLoadedAt=0,subscriptionsInflight=null,subscriptionsRetryAt=0,subscriptionsController=null;
  const describeFilter=()=>{
   if(!filterSummary)return;
   filterSummary.textContent=feedFilter==="friends"?
@@ -195,66 +195,65 @@
    for(const profile of data||[])publicNames.set(String(profile.vatra_id),profile.display_name);
   }catch(_){ }
  }
- async function loadSubscriptions(){
-  const viewerId=vatraId;
+ async function loadSubscriptions(signal){
+  const viewerId=vatraId,viewerClient=client;
+  const isCurrent=()=>!signal?.aborted&&viewerId===vatraId&&viewerClient===client;
   if(!validId(viewerId)){
    friends=new Set();hiddenPostAuthors=new Set();followedClubs=new Map();
    return false;
   }
+  if(!isCurrent())return false;
   if(!friends.size)friends.add(viewerId);
-  let connectionQuery=Promise.resolve({data:[],error:null});
-  let followedQuery=Promise.resolve({data:[],error:null});
-  let connectionsAvailable=false,followsAvailable=false;
-  try{
-   const query=client.from("friendships").select("requester_id,recipient_id,status");
-   connectionQuery=query.or("requester_id.eq."+viewerId+",recipient_id.eq."+viewerId)
-    .eq("status","accepted").limit(500);
-   connectionsAvailable=true;
-  }catch(_){ }
-  try{
-   followedQuery=window.COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id")
-    .eq(fields.column("member_vatra_id"),viewerId).limit(500));
-   followsAvailable=true;
-  }catch(_){ }
-  const [connections,subscriptions]=await Promise.allSettled([feedQueryDeadline(connectionQuery,7000),feedQueryDeadline(followedQuery,7000)]);
-  const hasRows=result=>result.status==="fulfilled"&&!result.value?.error&&
-   Array.isArray(result.value?.data);
-  if(!connectionsAvailable||!followsAvailable||
-   !hasRows(connections)||!hasRows(subscriptions)||viewerId!==vatraId)return false;
-  const nextFriends=new Set([viewerId]),nextClubs=new Map();
+  const read=query=>signal&&typeof query?.abortSignal==="function"?query.abortSignal(signal):query;
+  const hasRows=result=>result.status==="fulfilled"&&!result.value?.error&&Array.isArray(result.value?.data);
+  const [connections,subscriptions]=await Promise.allSettled([
+   (async()=>read(viewerClient.from("friendships").select("requester_id,recipient_id,status")
+    .or("requester_id.eq."+viewerId+",recipient_id.eq."+viewerId).eq("status","accepted").limit(500)))(),
+   (async()=>window.COLUMN_CONTRACT.run(viewerClient,"community_follows",fields=>read(viewerClient.from("community_follows")
+    .select("club_id").eq(fields.column("member_vatra_id"),viewerId).limit(500)),{signal}))()
+  ]);
+  if(!isCurrent()||!hasRows(connections)||!hasRows(subscriptions))return false;
+  const nextFriends=new Set([viewerId]),nextClubs=new Map(),nextHidden=new Set();
   for(const item of connections.value.data){
-   const other=String(item.requester_id)===viewerId?
-    String(item.recipient_id):String(item.requester_id);
+   const other=String(item.requester_id)===viewerId?String(item.recipient_id):String(item.requester_id);
    if(validId(other))nextFriends.add(other);
   }
-  const ids=subscriptions.value.data.map(x=>String(x.club_id)).filter(validId);
-  const nextHidden=new Set([...hiddenPostAuthors].filter(id=>nextFriends.has(id)));
+  const ids=[...new Set(subscriptions.value.data.map(x=>String(x.club_id)).filter(validId))];
   const authors=[...nextFriends].filter(id=>id!==viewerId);
   const [groups,preferences]=await Promise.allSettled([
-   Promise.resolve().then(()=>ids.length?feedQueryDeadline(client.from("communities").select("club_id,name").in("club_id",ids),7000):{data:[],error:null}),
-   Promise.resolve().then(()=>authors.length?feedQueryDeadline(client.from("member_content_preferences").select("author_vatra_id")
-    .eq("viewer_vatra_id",viewerId).eq("hide_posts",true).in("author_vatra_id",authors).limit(500),7000):{data:[],error:null})
+   (async()=>ids.length?read(viewerClient.from("communities").select("club_id,name").in("club_id",ids)):{data:[],error:null})(),
+   (async()=>authors.length?read(viewerClient.from("member_content_preferences").select("author_vatra_id")
+    .eq("viewer_vatra_id",viewerId).eq("hide_posts",true).in("author_vatra_id",authors).limit(500)):{data:[],error:null})()
   ]);
-  if(!hasRows(groups)||viewerId!==vatraId)return false;
-  for(const group of groups.value.data)nextClubs.set(String(group.club_id),group.name);
-  if(hasRows(preferences)){
-   nextHidden.clear();
-   for(const row of preferences.value.data){const id=String(row.author_vatra_id);if(nextFriends.has(id)&&id!==viewerId)nextHidden.add(id);}
+  if(!isCurrent()||!hasRows(groups)||!hasRows(preferences))return false;
+  const allowedClubs=new Set(ids);
+  for(const group of groups.value.data)if(allowedClubs.has(String(group.club_id)))nextClubs.set(String(group.club_id),group.name);
+  for(const row of preferences.value.data){
+   const id=String(row.author_vatra_id);if(nextFriends.has(id)&&id!==viewerId)nextHidden.add(id);
   }
-  if(viewerId!==vatraId)return false;
   friends=nextFriends;followedClubs=nextClubs;hiddenPostAuthors=nextHidden;
   return true;
  }
+ function cancelSubscriptions(){
+  subscriptionsController?.abort();subscriptionsController=null;subscriptionsInflight=null;
+  subscriptionsLoadedAt=0;subscriptionsRetryAt=0;
+  friends=new Set();followedClubs=new Map();hiddenPostAuthors=new Set();
+ }
  function ensureSubscriptions(){
   if(subscriptionsInflight)return subscriptionsInflight;
+  if(!validId(vatraId)||Date.now()<subscriptionsRetryAt)return Promise.resolve();
   if(subscriptionsLoadedAt&&Date.now()-subscriptionsLoadedAt<60000)return Promise.resolve();
-  const request=loadSubscriptions().then(success=>{
-   if(success)subscriptionsLoadedAt=Date.now();
+  const controller=new AbortController();
+  subscriptionsController=controller;
+  const request=feedDeadline(loadSubscriptions(controller.signal),12000,controller).catch(()=>false).then(success=>{
+   if(subscriptionsController!==controller)return;
+   if(success){subscriptionsLoadedAt=Date.now();subscriptionsRetryAt=0;}
+   else subscriptionsRetryAt=Date.now()+15000;
+  }).finally(()=>{
+   if(subscriptionsController===controller)subscriptionsController=null;
+   if(subscriptionsInflight===request)subscriptionsInflight=null;
   });
   subscriptionsInflight=request;
-  void request.finally(()=>{
-   if(subscriptionsInflight===request)subscriptionsInflight=null;
-  }).catch(()=>{});
   return request;
  }
  function reportFeedFailure(stage,error){
@@ -720,7 +719,7 @@
     feedPager?.fail();
     posts.querySelectorAll(".feed-post-placeholder").forEach(el=>el.remove());
     reportFeedFailure(stage,error);
-    const retryFeed=()=>{invalidateFeedPages(client);subscriptionsLoadedAt=0;return loadPosts(reset);};
+    const retryFeed=()=>{invalidateFeedPages(client);subscriptionsLoadedAt=0;subscriptionsRetryAt=0;return loadPosts(reset);};
     const illustrated=window.VATRA_SERVICE_NOTICE?.report(error,{session:!["PGRST301","PGRST303","bad_jwt","refresh_token_already_used"].includes(error?.code),retry:retryFeed});
     if(reset){
      visibleFeed=previousFeed||[];
@@ -1141,8 +1140,8 @@
    }
    user=data.user;
    client.auth.onAuthStateChange?.((event,session)=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
     if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==user.id)){
+     cancelSubscriptions();vatraId=null;feedRequestVersion++;feedMetadataController.abort();feedPager?.dispose();
      storyLoadGeneration++;storySequence=[];refreshFeedStoryRings();
     }
    });
