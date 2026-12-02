@@ -364,6 +364,9 @@ jobs:
               await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
               console.log("VATRA official notifications: "+name+" passed");
             }
+            const postflight=await db.query(await readFile("_development/supabase/official-notifications-release-postflight.sql","utf8"));
+            if(!postflight.rows.length||postflight.rows.some(row=>row.ok!==true))throw Error("Postflight failed: "+JSON.stringify(postflight.rows.filter(row=>row.ok!==true)));
+            console.log("VATRA official notifications: "+postflight.rows.length+" postflight metadata checks passed");
           } finally { await db.end(); }
           NODE
       - name: Verify poll RLS and scheduled publishing on disposable PostgreSQL
