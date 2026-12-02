@@ -51,6 +51,8 @@ assert.equal(canonicalRequests.length,1);
 canonical.retry();await tick();assert.equal(canonicalRequests.length,2);
 canonical.dispose();
 for(const url of ["https://example.com/reset-password/secret","https://example.com/%69nvite/secret","https://example.com/auth/session","https://example.com/%2569nvite/secret"])assert.equal(candidate(url,base),null,"Sensitive or ambiguous path: "+url);
+for(const url of ["https://example.com/sign-in/user","https://example.com/oauth2/callback","https://example.com/reset_password;session","https://example.com/a%2Finvite/secret","https://example.com/a%5cb","https://example.com/a%00b","https://example.com/private/document","https://example.com/a/0123456789abcdef0123456789abcdef","https://example.com/a/ABcdef0123456789ABcdef0123456789ABcdef"])assert.equal(candidate(url,base),null,"Do not automatically resolve ambiguous or private URL: "+url);
+assert.equal(candidate("https://example.com/news/2026/ordinary-story-title",base).requestUrl,"https://example.com/news/2026/ordinary-story-title");
 assert.equal(metadata({requestUrl:link.requestUrl,title:"a".repeat(1000000)},link).title.length,200);
 assert.equal(candidate("https://example.com/a"+")".repeat(10000),base),null,"Bound URL before parenthesis processing");
 assert.equal(candidate("https://example.com/a(b)))",base).destination,"https://example.com/a(b)");
