@@ -137,9 +137,9 @@ function bindLinkComposer(container,{input,client,dialog,locale}){
   }).catch(()=>{}).finally(()=>{if(ticket===epoch)pending=null;});
  };
  input.addEventListener("input",refresh);
- const close=()=>{epoch++;if(view){seed=view.getSelection();seedBody=seed?input.value:null;}else if(seedBody!==input.value)clearSeed();view?.dispose();view=null;pending=null;};
+ const close=()=>{if(dialog.open&&!disposed)return;epoch++;if(view){seed=view.getSelection();seedBody=seed?input.value:null;}else if(seedBody!==input.value)clearSeed();view?.dispose();view=null;pending=null;};
  dialog.addEventListener("close",close);
- return Object.freeze({refresh,restore(value){if(disposed)return;seed=value||null;seedBody=seed?input.value:null;if(view){view.restore(seed);clearSeed();}else refresh();},getSelection(){return disposed?null:view?view.getSelection():pendingSelection();},reset(){clearSeed();view?.reset();},dispose(){if(disposed)return;disposed=true;close();clearSeed();input.removeEventListener("input",refresh);dialog.removeEventListener("close",close);}});
+ return Object.freeze({refresh,restore(value){if(disposed)return;seed=value||null;seedBody=seed?input.value:null;if(view){view.restore(seed);clearSeed();}else refresh();},getSelection(){return disposed?null:view?view.getSelection():pendingSelection();},reset(){clearSeed();if(view)view.reset();else{epoch++;pending=null;}},dispose(){if(disposed)return;disposed=true;close();clearSeed();input.removeEventListener("input",refresh);dialog.removeEventListener("close",close);}});
 }
 const previewStorage=()=>window.VATRA_LINK_PREVIEW_STORAGE_ENABLED===true;
 const previewFields=fields=>previewStorage()?fields+",link_preview":fields;
