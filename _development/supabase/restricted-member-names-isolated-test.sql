@@ -1,5 +1,5 @@
 do $$ begin
- if has_function_privilege('anon','public.search_restricted_members(text,integer)','execute') or has_function_privilege('anon','admin_private.search_restricted_members(text,integer)','execute') or has_function_privilege('anon','public.restricted_member_names(bigint[])','execute') or has_function_privilege('anon','admin_private.restricted_member_names(bigint[])','execute') then raise exception 'Anonymous grant'; end if;
+ if has_function_privilege('anon','public.search_restricted_members(text,integer)','execute') or has_function_privilege('anon','security_private.search_restricted_members(text,integer)','execute') or has_function_privilege('anon','public.restricted_member_names(bigint[])','execute') or has_function_privilege('anon','security_private.restricted_member_names(bigint[])','execute') then raise exception 'Anonymous grant'; end if;
 end $$;
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
@@ -16,4 +16,12 @@ do $$ begin
  if exists(select 1 from public.search_restricted_members('Allowed',20)) then raise exception 'Blocked viewer can search';end if;
  if exists(select 1 from public.restricted_member_names(array[2,4,6]::bigint[])) then raise exception 'Blocked viewer gained access';end if;
 end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000099',false);
+do $ begin
+ if exists(select 1 from public.search_restricted_members('Allowed',20)) or exists(select 1 from public.restricted_member_names(array[2]::bigint[])) then raise exception 'Unknown account gained access';end if;
+end $;
+select set_config('request.jwt.claim.sub','',false);
+do $ begin
+ if exists(select 1 from public.search_restricted_members('Allowed',20)) or exists(select 1 from public.restricted_member_names(array[2]::bigint[])) then raise exception 'Missing identity gained access';end if;
+end $;
 reset role;
