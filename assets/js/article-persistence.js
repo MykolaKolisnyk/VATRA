@@ -7,7 +7,7 @@ const summaryFields="id,title,visibility,comments_enabled,revision,updated_at";
 function create(client,{userId,owner,draftId=null}){
  const m=window.ARTICLE_MODEL;
  if(!m||!client||!uuid.test(userId)||!/^[1-9][0-9]{0,18}$/.test(String(owner))||(draftId!==null&&!uuid.test(draftId)))throw Error("article-session");
- let id=draftId,revision=null,closed=false,consumed=false,tail=Promise.resolve(),pendingInsert=null,pendingWrite=null,pendingPublish=null;
+ let id=draftId,revision=null,confirmedSnapshot=null,closed=false,consumed=false,tail=Promise.resolve(),pendingInsert=null,pendingWrite=null,pendingPublish=null;
  const active=()=>{if(closed||consumed)throw Error("article-session-closed");};
  const checked=result=>{if(result.error)throw result.error;return result.data;};
  const selectDraft=()=>client.from("article_drafts").select(fields).eq("id",id).eq("user_id",userId).maybeSingle();
@@ -17,7 +17,8 @@ function create(client,{userId,owner,draftId=null}){
   active();
   if(!row||row.id!==id||row.user_id!==userId||!Number.isSafeInteger(row.revision)||row.revision<0)throw Error("article-draft-unavailable");
   const normalized=m.normalize({...row,cover:row.cover??null},owner);
-  revision=row.revision;
+  const snapshot=JSON.stringify(normalized);
+  revision=row.revision;confirmedSnapshot=snapshot;
   return normalized;
  }
  async function load(){
@@ -66,8 +67,8 @@ function create(client,{userId,owner,draftId=null}){
   publish:value=>{const payload=normalize(value,true);return serialize(async()=>{
    const snapshot=JSON.stringify(payload);
    if(!pendingPublish||pendingPublish.snapshot!==snapshot){
-    await write(payload);active();
-    pendingPublish={revision,snapshot};
+    if(revision===null||pendingInsert||pendingWrite||confirmedSnapshot!==snapshot)await write(payload);
+    active();pendingPublish={revision,snapshot};
    }
    const postId=checked(await client.rpc("publish_article-draft",{p_id:id,p_revision:pendingPublish.revision}));
    if(typeof postId!=="string"||postId!==id)throw Error("article-publish-response");

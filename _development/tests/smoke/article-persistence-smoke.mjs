@@ -137,6 +137,47 @@ for(const operation of ["insert","update"]){
  assert.equal(receipts.get(stableId),1,"Publish uses the already confirmed revision");
  recovery.dispose();
 }
+{
+ const session=create(client,{userId:uid,owner:"42"});
+ const payload=value("Already saved");
+ const stableId=await session.saveDraft(payload),start=calls.length;
+ assert.equal(await session.publish(payload),stableId);
+ assert.equal(calls.length,start,"An identical confirmed draft needs no additional database read or write before publication");
+ assert.equal(receipts.get(stableId),0);
+}
+{
+ const session=create(client,{userId:uid,owner:"42"});
+ const payload=value("Saved in first tab");
+ const stableId=await session.saveDraft(payload);
+ const competing=create(client,{userId:uid,owner:"42",draftId:stableId});
+ await competing.load();await competing.saveDraft(value("Changed in second tab"));
+ const start=calls.length;
+ await assert.rejects(session.publish(payload),/Draft changed/);
+ assert.equal(calls.length,start,"The publish RPC must reject the stale revision without overwriting the other tab");
+ assert.equal(rows.get(stableId).title,"Changed in second tab");
+ assert.equal(receipts.has(stableId),false);
+ session.dispose();competing.dispose();
+}
+{
+ const session=create(client,{userId:uid,owner:"42"});
+ const payload=value("Loaded draft");
+ const stableId=await session.saveDraft(payload);session.dispose();
+ const loaded=create(client,{userId:uid,owner:"42",draftId:stableId});
+ const restored=await loaded.load(),start=calls.length;
+ assert.equal(await loaded.publish(restored),stableId);
+ assert.equal(calls.length,start,"A loaded and unchanged draft needs only the publish RPC");
+ assert.equal(receipts.get(stableId),0);
+}
+{
+ const session=create(client,{userId:uid,owner:"42"});
+ const original=value("Original confirmed content"),stableId=await session.saveDraft(original);
+ updateFailure="after";
+ await assert.rejects(session.saveDraft(value("Uncertain update")),/Response lost/);
+ const start=calls.length;
+ assert.equal(await session.publish(original),stableId);
+ assert.equal(calls.slice(start).filter(c=>c.op==="update").length,1,"An unresolved update must be reconciled even if the requested content matches the older snapshot");
+ assert.equal(receipts.get(stableId),2);
+}
 const uncertain=create(client,{userId:uid,owner:"42"});
 insertFailure="after";await assert.rejects(uncertain.saveDraft(value("Initial")),/Response lost/);
 const uncertainId=uncertain.getId();
