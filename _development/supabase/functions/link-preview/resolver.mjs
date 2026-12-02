@@ -58,7 +58,7 @@ const decode=value=>value.replace(/&(#x[a-f0-9]{1,6}|#\d{1,7}|amp|lt|gt|quot|apo
  return point>0&&point<=0x10ffff&&!(point>=0xd800&&point<=0xdfff)?String.fromCodePoint(point):" ";
 });
 const plain=(value,limit)=>Array.from(decode(value||"").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu," ").replace(/\s+/gu," ").trim()).slice(0,limit).join("");
-export function extractMetadata(html){
+function headMetadata(html){
  if(typeof html!=="string"||html.length>LIMIT)return null;
  // Only examine the head; discard comments and raw-text elements before meta extraction.
  const cleaned=html.replace(/<!--[\s\S]*?(?:-->|$)/g,"").replace(/<(script|style|template|noscript)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\1\s*>|$)/gi,"");
@@ -71,11 +71,27 @@ export function extractMetadata(html){
    const key=a[1].toLowerCase();if(!attrs.has(key))attrs.set(key,a[2]??a[3]??a[4]);
   }
   const key=(attrs.get("property")||attrs.get("name")||"").toLowerCase();
-  if(["og:title","og:description","twitter:title","twitter:description","description"].includes(key)&&!fields.has(key))fields.set(key,attrs.get("content")||"");
+  if(["og:title","og:description","twitter:title","twitter:description","description","og:image","og:image:secure_url","twitter:image"].includes(key)&&!fields.has(key))fields.set(key,attrs.get("content")||"");
  }
+ return {head,fields};
+}
+export function extractMetadata(html){
+ const parsed=headMetadata(html);if(!parsed)return null;
+ const {head,fields}=parsed;
  const title=plain(fields.get("og:title")||fields.get("twitter:title")||head.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1],200);
  const description=plain(fields.get("og:description")||fields.get("twitter:description")||fields.get("description"),320);
  return title||description?{title,description}:null;
+}
+export function extractImageCandidate(html,pageUrl,allowedHosts){
+ const page=validateRequest(pageUrl),parsed=headMetadata(html);
+ if(!page||!parsed||!(allowedHosts instanceof Set)||!allowedHosts.size)return null;
+ for(const key of ["og:image:secure_url","og:image","twitter:image"]){
+  const value=parsed.fields.get(key);if(!value||value.length>4096)continue;
+  let absolute;try{absolute=new URL(decode(value).trim(),page).href;}catch{continue;}
+  const url=validateRequest(absolute);
+  if(url&&allowedHosts.has(url.hostname))return url.href;
+ }
+ return null;
 }
 export async function resolveMetadata(raw,{lookup=resolve4,transport=fetchPinned,timeoutMs=6500,signal:externalSignal}={}){
  const url=validateRequest(raw);if(!url)return null;
