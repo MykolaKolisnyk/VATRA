@@ -178,7 +178,7 @@ console.log("VATRA comments: targeted mutation invalidation, pending reader isol
  const a=full.indexOf("    let replyOffset=0,"),b=full.indexOf("    expand.hidden=replyCount===0;label();",a);
  assert.ok(a>=0&&b>a);
  const make=()=>({hidden:true,disabled:false,rows:[],addEventListener(){},replaceChildren(){this.rows=[];},append(row){this.rows.push(row);}});
- const viewer={generation:0},requests=[],scope={commentsOnly:true,commentEvents:{signal:{aborted:false}},commentPageState:()=>viewer,tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
+ const viewer={generation:0},requests=[],scope={commentsOnly:true,commentEvents:{signal:{aborted:false}},commentPageState:()=>viewer,tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),optionalPostRead:operation=>operation(),postReadSignal:query=>query,userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
  runInNewContext(full.slice(a,b)+"\nglobalThis.api={setOpen,loadReplies};",scope);
  const first=scope.api.setOpen(true);
  await scope.api.setOpen(false);
@@ -303,3 +303,21 @@ console.log("VATRA comments: foreground-only pagination, detach, BFCache and scr
 }
 
 console.log("VATRA post read caches: timeout, capacity, targeted cancellation and recovery passed.");
+
+{
+ const start=full.indexOf(" async function optionalPostRead("),end=full.indexOf(" const commentPageCaches=",start);
+ let serial=0;const timers=new Map(),requests=[];
+ const window={VATRA_PUBLIC_NAMES:{get:async()=>({data:[{vatra_id:"9",display_name:"Name"},{vatra_id:"10",display_name:"Not requested"}],error:null})},VATRA_AVATAR:{paths:()=>new Promise(()=>{})}};
+ const client={storage:{from(){return {getPublicUrl(){return {data:{publicUrl:"https://cxrcycxrlkufozomsxcs.supabase.co/a"}}}}}}};
+ const api=new Function("window","validId","AbortController","setTimeout","clearTimeout",full.slice(start,end)+"return {authorMap,optionalPostRead};")(
+ window,id=>/^[1-9][0-9]*$/.test(id),AbortController,(fn,ms)=>{assert.equal(ms,4000);timers.set(++serial,fn);return serial;},id=>timers.delete(id));
+ const pending=api.authorMap(client,[{author_vatra_id:"9"}]);
+ for(let i=0;i<8;i++)await Promise.resolve();
+ assert.equal(timers.size,1);[...timers.values()][0]();
+ const result=await pending;assert.equal(result.names.get("9"),"Name");assert.equal(result.names.size,1);assert.equal(result.images.size,0);assert.equal(timers.size,0);
+ const malformed=await api.optionalPostRead(()=>Promise.reject(Error("network")));assert.ok(malformed.error);assert.equal(timers.size,0);
+ let signal;const hung=api.optionalPostRead(s=>{signal=s;return new Promise(()=>{});});[...timers.values()][0]();
+ assert.equal((await hung).error.code,"VATRA_POST_READ_TIMEOUT");assert.equal(signal.aborted,true);assert.equal(timers.size,0);
+}
+
+console.log("VATRA comment metadata: optional deadline, partial author data, response scope and cleanup passed.");

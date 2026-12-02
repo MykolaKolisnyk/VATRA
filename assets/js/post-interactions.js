@@ -104,19 +104,27 @@
    {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}
   ).format(date);
  };
+ async function optionalPostRead(operation,timeoutMs=4000){
+  const read=createPostRead(operation,timeoutMs);
+  try{return await read.promise;}
+  catch(error){return {data:null,error};}
+ }
  async function authorMap(client,rows){
   const ids=[...new Set(rows.map(x=>String(x.author_vatra_id)).filter(validId))];
   const names=new Map(),images=new Map();
   if(!ids.length)return {names,images};
+  const allowed=new Set(ids);
   const [profile,media]=await Promise.all([
-   (window.VATRA_PUBLIC_NAMES?.get(client,ids)||
-    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
-   (window.VATRA_AVATAR?.paths?.(client,ids)||
-    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids)))
+   optionalPostRead(signal=>window.VATRA_PUBLIC_NAMES?.get(client,ids)||
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>postReadSignal(client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids),signal),{signal})),
+   optionalPostRead(signal=>window.VATRA_AVATAR?.paths?.(client,ids)||
+    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>postReadSignal(client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids),signal),{signal}))
   ]);
-  if(!profile.error)for(const x of profile.data||[])names.set(String(x.vatra_id),x.display_name);
-  if(!media.error)for(const x of media.data||[]){
-   const id=String(x.vatra_id),path=x.avatar_path;
+  if(!profile?.error&&Array.isArray(profile?.data))for(const x of profile.data)
+   if(allowed.has(String(x?.vatra_id))&&typeof x.display_name==="string")names.set(String(x.vatra_id),x.display_name);
+  if(!media?.error&&Array.isArray(media?.data))for(const x of media.data){
+   const id=String(x?.vatra_id),path=x?.avatar_path;
+   if(!allowed.has(id))continue;
    if(typeof path!=="string"||!path.startsWith(id+"/avatar/"))continue;
    const url=client.storage.from("avatars").getPublicUrl(path)?.data?.publicUrl;
    if(url)try{
@@ -1663,9 +1671,9 @@ function appendAudience(container,level,isGroup=false){
       if(!viewerCurrent())return;
       const [people,likes]=await Promise.all([
        authorMap(client,rows),
-       ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+       ids.length?optionalPostRead(signal=>postReadSignal(client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId),signal)):Promise.resolve({data:[],error:null})
       ]);
-      const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
+      const mine=new Set((!likes?.error&&Array.isArray(likes?.data)?likes.data:[]).map(x=>x?.comment_id).filter(id=>ids.includes(id)));
       if(!viewerCurrent()||replyReload)return;
       for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true,0,!likes?.error&&Array.isArray(likes?.data)));
       replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;
@@ -1718,7 +1726,7 @@ function appendAudience(container,level,isGroup=false){
    }
    busy=true;more.disabled=true;entries.setAttribute("aria-busy","true");
    const token=++ticket,viewer=commentPageState(client),generation=viewer.generation;
-   const viewerCurrent=()=>viewer.generation===generation;
+   const viewerCurrent=()=>viewer.generation===generation&&panel.isConnected&&!panel.hidden&&(!commentsOnly||!commentEvents.signal.aborted);
    if(reset){canLoadMore=false;sentinel.hidden=true;}
    const previousRows=reset&&keepVisible?
     new Map([...entries.children].filter(el=>el.dataset?.commentId)
@@ -1740,16 +1748,16 @@ function appendAudience(container,level,isGroup=false){
 
     const [people,replyResult,likes]=await Promise.all([
      authorMap(client,rows),
-     ids.length?client.rpc("comment_reply-counts",{
+     ids.length?optionalPostRead(signal=>postReadSignal(client.rpc("comment_reply-counts",{
       p_kind:kind,p_post_id:post.id,p_parents:ids
-     }):Promise.resolve({data:[],error:null}),
-     ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+     }),signal)):Promise.resolve({data:[],error:null}),
+     ids.length?optionalPostRead(signal=>postReadSignal(client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId),signal)):Promise.resolve({data:[],error:null})
     ]);
     const replyCounts=new Map(
-     (replyResult?.error?[]:replyResult?.data||[])
-      .map(item=>[item.parent_id,Math.max(0,Number(item.reply_count)||0)])
+     (!replyResult?.error&&Array.isArray(replyResult?.data)?replyResult.data:[])
+      .filter(item=>ids.includes(item?.parent_id)).map(item=>[item.parent_id,Math.max(0,Number(item.reply_count)||0)])
     );
-    const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
+    const mine=new Set((!likes?.error&&Array.isArray(likes?.data)?likes.data:[]).map(x=>x?.comment_id).filter(id=>ids.includes(id)));
     if(token!==ticket||!viewerCurrent())return;
     const fresh=[];
     const seen=new Set();
@@ -1787,15 +1795,15 @@ function appendAudience(container,level,isGroup=false){
       new URLSearchParams(location.search).get(commentsOnly?"id":"post")?.toLowerCase()===post.id.toLowerCase()){
      let target=document.getElementById("vatra-comment-"+deepComment);
      if(!target)try{
-      const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments")
+      const result=await optionalPostRead(signal=>window.COLUMN_CONTRACT.run(client,"post_comments",fields=>postReadSignal(client.from("post_comments")
        .select(fields.select("id,post_kind,post_id,author_vatra_id,author_id,body,media_kind,media_path,moderation_status,created_at,parent_comment_id"))
-       .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle());
+       .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle(),signal),{signal}));
       const found=result.data;
       if(!result.error&&found&&token===ticket&&viewerCurrent()&&panel.isConnected){
        const people=await authorMap(client,[found]);
        if(token===ticket&&viewerCurrent()){
-        const ownLike=await client.from("post_comment-likes")
-         .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle();
+        const ownLike=await optionalPostRead(signal=>postReadSignal(client.from("post_comment-likes")
+         .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle(),signal));
         if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),
           found.parent_comment_id||found.id,!!found.parent_comment_id,0,false);
@@ -1817,7 +1825,7 @@ function appendAudience(container,level,isGroup=false){
     if(pendingReset){
      const keep=pendingKeep;
      pendingReset=false;pendingKeep=false;
-     if(viewerCurrent())void loadComments(true,keep);
+     if(panel.isConnected&&!panel.hidden&&(!commentsOnly||!commentEvents.signal.aborted)&&viewer.generation===generation)void loadComments(true,keep);
     }
    }
   }
