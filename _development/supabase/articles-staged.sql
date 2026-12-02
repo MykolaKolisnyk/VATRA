@@ -83,15 +83,15 @@ create table public.articles (
 alter table public.articles enable row level security;
 revoke all on public.articles from public,anon,authenticated;
 grant select,insert on public.articles to authenticated;
-create policy articles_read_parent on public.articles for select to authenticated using (
+create policy "articles_read-parent" on public.articles for select to authenticated using (
  exists(select 1 from public.feed_posts p where p.id=articles.post_id and p.archived_at is null and not p.is_clip and p."shared_post-id" is null)
 );
-create policy articles_insert_own_parent on public.articles for insert to authenticated with check (
+create policy "articles_insert-own-parent" on public.articles for insert to authenticated with check (
  exists(select 1 from public.feed_posts p where p.id=articles.post_id and p.author_id=(select auth.uid()) and p.archived_at is null and not p.is_clip and p."shared_post-id" is null and p.poll is null
   and p.media_items=public."article_media-items"(articles.blocks,articles.cover,p."author_member-id")
   and public."article_media-ready"(p.media_items))
 );
-create policy articles_active_account on public.articles as restrictive for all to authenticated
+create policy "articles_active-account" on public.articles as restrictive for all to authenticated
  using ((select security_private.allowed())) with check ((select security_private.allowed()));
 
 create function public."publish-article"(p_title text,p_blocks jsonb,p_visibility text,p_comments_enabled boolean,p_cover jsonb default null)
@@ -137,17 +137,17 @@ begin
 end;
 $$;
 revoke all on function public."article_draft-revision"() from public,anon,authenticated;
-create trigger article_drafts_revision before insert or update on public.article_drafts
+create trigger "article_drafts-revision" before insert or update on public.article_drafts
  for each row execute function public."article_draft-revision"();
-create index article_drafts_owner_updated_idx on public.article_drafts(user_id,updated_at desc,id);
+create index "article_drafts-owner-updated-idx" on public.article_drafts(user_id,updated_at desc,id);
 alter table public.article_drafts enable row level security;
 revoke all on public.article_drafts from public,anon,authenticated;
 grant select,insert,update,delete on public.article_drafts to authenticated;
-create policy article_drafts_own on public.article_drafts for all to authenticated
+create policy "article_drafts-own" on public.article_drafts for all to authenticated
  using(user_id=(select auth.uid())) with check(user_id=(select auth.uid()) and exists(
   select 1 from public.accounts a where a.user_id=article_drafts.user_id and public."article_media-items"(article_drafts.blocks,article_drafts.cover,a.member_id) is not null
  ));
-create policy article_drafts_active on public.article_drafts as restrictive for all to authenticated
+create policy "article_drafts-active" on public.article_drafts as restrictive for all to authenticated
  using((select security_private.allowed())) with check((select security_private.allowed()));
 
 create function public."publish_article-draft"(p_id uuid,p_revision bigint default null)
@@ -156,7 +156,7 @@ declare d public.article_drafts%rowtype; new_post uuid;
 begin
  select * into d from public.article_drafts where id=p_id and user_id=(select auth.uid()) for update;
  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
- if p_revision is not null and d.revision<>p_revision then raise exception 'Draft changed' using errcode='40001'; end if;
+ if p_revision is null or p_revision<0 or d.revision<>p_revision then raise exception 'Draft changed' using errcode='40001'; end if;
  new_post:=public."publish-article"(d.title,d.blocks,d.visibility,d.comments_enabled,d.cover);
  delete from public.article_drafts where id=d.id and user_id=(select auth.uid());
  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;

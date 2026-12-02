@@ -55,7 +55,7 @@ begin
  insert into public.article_drafts default values returning id into draft;
  if not exists(select 1 from public.article_drafts where id=draft and title='' and blocks='[]'::jsonb) then raise exception 'Empty draft unavailable';end if;
  begin
-  perform public."publish_article-draft"(draft);
+  perform public."publish_article-draft"(draft,0);
   raise exception 'Empty draft published';
  exception when invalid_parameter_value then null;end;
  if not exists(select 1 from public.article_drafts where id=draft) then raise exception 'Failed publish lost draft';end if;
@@ -87,6 +87,15 @@ begin
   raise exception 'Oversize draft accepted';
  exception when check_violation then null;end;
  if (select revision from public.article_drafts where id=draft)<>1 then raise exception 'Draft revision not advanced';end if;
+ begin
+  perform public."publish_article-draft"(draft);
+  raise exception 'Missing revision published';
+ exception when serialization_failure then null;end;
+ begin
+  perform public."publish_article-draft"(draft,null);
+  raise exception 'Null revision published';
+ exception when serialization_failure then null;end;
+ if not exists(select 1 from public.article_drafts where id=draft) then raise exception 'Missing revision lost draft';end if;
  begin
   perform public."publish_article-draft"(draft,0);
   raise exception 'Stale revision published';

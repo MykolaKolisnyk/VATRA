@@ -56,6 +56,21 @@ try{
  await page.waitForFunction(()=>mediaPublished.length===1);
  assert.equal(await page.evaluate(()=>mediaPublished[0].blocks[0].caption),"Video caption");
  await page.evaluate(id=>{
+  editor.dispose();window.discarded=[];window.cleanupSaveFails=true;window.cleanupUploads=0;
+  const savedCover={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000021.webp"};
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:{...ARTICLE_MODEL.fromPost("Text","only_me",true),title:"Cleanup",cover:savedCover},saveDraft:async()=>{if(cleanupSaveFails)throw Error("Unknown save result");},publish:async()=>id,uploadMedia:async()=>({media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-"+String(++cleanupUploads).padStart(12,"0")+".webp"}),discardMedia:async item=>discarded.push(item.media_path)});
+ },id);
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"cover.webp",mimeType:"image/webp",buffer:Buffer.from("fixture")});
+ await page.waitForFunction(()=>editor.read().cover?.media_path.endsWith("000000000001.webp"));
+ await page.evaluate(()=>document.querySelector(".vatra-article-cover-remove").click());
+ await page.waitForFunction(()=>discarded.length===1);
+ assert.deepEqual(await page.evaluate(()=>discarded),["42/posts/00000000-0000-4000-8000-000000000001.webp"],"Only the fresh uncommitted replacement may be removed");
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"cover.webp",mimeType:"image/webp",buffer:Buffer.from("fixture")});
+ await page.waitForFunction(()=>editor.read().cover?.media_path.endsWith("000000000002.webp"));
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ await page.evaluate(()=>document.querySelector(".vatra-article-cover-remove").click());
+ assert.equal(await page.evaluate(()=>discarded.length),1,"An uncertain draft write must never trigger file deletion");
+ await page.evaluate(id=>{
   editor.dispose();window.unsavedFailure=false;
   window.leaveBlocked=()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true}));
   window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async()=>{if(unsavedFailure)throw Error("Offline");},publish:async()=>id});
