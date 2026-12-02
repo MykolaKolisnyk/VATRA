@@ -11,8 +11,8 @@ const source=await readFile("assets/js/video-converter.js","utf8");
 {
  const start=source.indexOf("function boundedOutput("),end=source.indexOf("self.onmessage=",start);
  assert.ok(start>=0&&end>start);
- const context={limit:52428800};
- runInNewContext(source.slice(start,end)+"\nglobalThis.readOutput=boundedOutput;",context);
+ const context={limit:52428800,ArrayBuffer};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.readOutput=boundedOutput;globalThis.transferOutput=transferableOutput;",context);
  let reads=0;
  const fixture=(size,bytes)=>({FS:{stat(path){assert.equal(path,"output.mp4");return {size};},readFile(path){assert.equal(path,"output.mp4");reads++;return bytes;}}});
  for(const size of [0,-1,52428801,NaN,Infinity,1.5])assert.throws(()=>context.readOutput(fixture(size,new Uint8Array(0))),/output limit/);
@@ -21,7 +21,14 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.equal(context.readOutput(fixture(3,bytes)),bytes);
  assert.throws(()=>context.readOutput(fixture(4,bytes)),/output limit/);
  assert.equal(reads,2);
- console.log("VATRA video: output size verified before reading the WASM file.");
+ assert.equal(context.transferOutput(bytes),bytes.buffer,"Whole owned buffer must not be copied");
+ const surrounding=new Uint8Array([99,1,2,88]),view=surrounding.subarray(1,3);
+ const isolated=context.transferOutput(view);
+ assert.notEqual(isolated,surrounding.buffer);
+ assert.deepEqual(new Uint8Array(isolated),new Uint8Array([1,2]),"Never transfer bytes outside the view");
+ const shared=new Uint8Array(new SharedArrayBuffer(2));shared.set([7,8]);
+ assert.deepEqual(new Uint8Array(context.transferOutput(shared)),new Uint8Array([7,8]));
+ console.log("VATRA video: bounded output and exact transferable buffer verified.");
 }
 
 {
@@ -31,6 +38,9 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  const context={base:"https://engine.invalid/",crypto:webcrypto,Uint8Array,Blob,URL,fetch:async(url,opts)=>{fetchOptions=opts;return response;}};
  runInNewContext(source.slice(start,end)+"\nglobalThis.engineBytes=engineBytes;globalThis.verified=verified;",context);
  const bytes=new Uint8Array([1,2,3]),hash=createHash("sha256").update(bytes).digest("hex");
+ const single=new Uint8Array([4,5,6]);
+ const singleStream=new ReadableStream({start(c){c.enqueue(single);c.close();}});
+ assert.equal(await context.engineBytes(new Response(singleStream),3),single,"One engine chunk needs no assembly copy");
  response=new Response(bytes);
  const url=await context.verified("core.js",hash,"text/javascript",3);
  assert.equal(fetchOptions.redirect,"error");assert.equal(fetchOptions.credentials,"omit");
