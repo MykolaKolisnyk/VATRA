@@ -20,7 +20,22 @@ try{
  const preflight=await readFile("_development/supabase/link-preview-release-preflight.sql","utf8");
  const ready=(await db.query(preflight)).rows;
  assert.ok(ready.length>=20&&ready.every(x=>x.ok===true),JSON.stringify(ready.filter(x=>!x.ok)));
+ const postflight=await readFile("_development/supabase/link-preview-release-postflight.sql","utf8");
+ const notInstalled=(await db.query(postflight)).rows;
+ assert.ok(notInstalled.some(x=>!x.ok&&x.name==="nullable JSONB preview: feed_posts"));
  await db.query(await readFile("_development/supabase/link-preview-staged.sql","utf8"));
+ const installed=(await db.query(postflight)).rows;
+ assert.equal(installed.length,20);
+ assert.ok(installed.every(x=>x.ok===true),JSON.stringify(installed.filter(x=>!x.ok)));
+ // Simulate privilege and trigger drift only in the disposable database.
+ await db.query("begin");
+ try{
+  await db.query("grant update(link_preview) on public.community_posts to authenticated");
+  await db.query("alter table public.feed_posts disable trigger clear_stale_link_preview");
+  const drift=(await db.query(postflight)).rows;
+  assert.deepEqual(drift.filter(x=>!x.ok).map(x=>x.name).sort(),["community update remains restricted","enabled stale-preview trigger: feed_posts"]);
+ }finally{await db.query("rollback");}
+ assert.ok((await db.query(postflight)).rows.every(x=>x.ok===true),"Reverted drift restores the catalog contract");
  const applied=(await db.query(preflight)).rows;
  assert.ok(applied.some(x=>!x.ok&&x.name==="preview columns absent"),"Preflight must detect already installed schema");
  await db.query("insert into public.accounts values ($1,1),($2,2)",[a,b]);
