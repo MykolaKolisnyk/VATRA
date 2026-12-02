@@ -69,6 +69,8 @@ jobs:
         run: node _development/tests/smoke/restriction-appeal-smoke.mjs
       - name: Verify restricted login without email code
         run: node _development/tests/smoke/restriction-password-login-smoke.mjs
+      - name: Verify restriction gateway without live credentials
+        run: node _development/tests/smoke/restriction-gateway-smoke.mjs
       - name: Check retired administration console and presence privacy
         run: node _development/tests/smoke/retired-admin-presence-smoke.mjs
       - name: Check comment thread viewer cache
