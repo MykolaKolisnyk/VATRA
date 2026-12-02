@@ -5632,7 +5632,7 @@ try{
   await profilePage.locator("#profile-avatar-next").click();
   assert.ok(/\/avatars\/654321\/avatar\/previous-profile(?:-original)?\.webp/.test(await profilePage.locator("#profile-media-viewer-image").getAttribute("src")));
   assert.equal(await profilePage.locator("#profile-avatar-gallery-count").textContent(),
-   (language==="en"?"Profile photo":"Фото профілю"),
+   (language==="en"?"Profile photo":"Фотографія профілю"),
    "Own photo captions should have no repeated name or decorative separator");
   await profilePage.waitForFunction(()=>{const photo=document.querySelector("#profile-media-viewer-image");return photo?.complete&&photo.naturalWidth>0;});
   const fullscreenAvatar=await profilePage.evaluate(()=>{
@@ -6554,7 +6554,7 @@ try{
   assert.equal(await profilePage.locator("#profile-block-toggle").isVisible(),true,
    "The More menu exposes Block next to Report");
   assert.equal(await profilePage.locator("#profile-block-toggle svg").count(),1);
-  const firstVisitorName=(await profilePage.locator("#profile-heading").textContent()).trim().split(/\s+/)[0];
+  const firstVisitorName=await profilePage.evaluate(()=>window.VATRA_LANGUAGE.personLabel(document.querySelector("#profile-heading").textContent,"accusative"));
   assert.ok((await profilePage.locator("#profile-block-toggle").getAttribute("aria-label")).includes(firstVisitorName),
    "Block action must identify only the first name, not the surname");
   assert.equal(await profilePage.locator(".ui-profile-block-member-icon-001").count(),1,

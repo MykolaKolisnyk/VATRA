@@ -41,6 +41,13 @@ let notificationRun=null,panelLoadPending=null,panelLoadQueued=false;
 let sectionPage=0,sectionFilter="all",sectionSort="new",sectionLoading=false,sectionQueued=false,sectionScope=null;
 const pageURL=()=>new URL("notifications",root).href;
 const plural=(n,a,b,c)=>{const x=n%100,d=n%10;return n+" "+(d===1&&x!==11?a:d>=2&&d<=4&&(x<12||x>14)?b:c)};
+const unreadForms={"uk":{"one":"непрочитане сповіщення","few":"непрочитані сповіщення","many":"непрочитаних сповіщень","other":"непрочитаних сповіщень"},"en":{"one":"unread notification","other":"unread notifications"},"pl":{"one":"nieprzeczytane powiadomienie","few":"nieprzeczytane powiadomienia","many":"nieprzeczytanych powiadomień","other":"nieprzeczytanych powiadomień"},"de":{"one":"ungelesene Benachrichtigung","other":"ungelesene Benachrichtigungen"},"fr":{"one":"notification non lue","other":"notifications non lues"},"it":{"one":"notifica non letta","other":"notifiche non lette"},"ka":{"other":"წაუკითხავი შეტყობინება"},"bg":{"one":"непрочетено известие","other":"непрочетени известия"}};
+const countFormatters=new Map();
+const unreadLabel=(n,locale=language())=>{
+ const code=Object.hasOwn(unreadForms,locale)?locale:"uk",forms=unreadForms[code];
+ let rules=countFormatters.get(code);if(!rules){rules=new Intl.PluralRules(code);countFormatters.set(code,rules);}
+ return n+" "+(forms[rules.select(n)]||forms.other);
+};
 const relativeFormatters=new Map();
 const timeValue=date=>{
  const d=new Date(date),ms=Math.max(0,Date.now()-d.getTime());if(!Number.isFinite(d.getTime()))return "";
@@ -55,9 +62,9 @@ const timeValue=date=>{
  }
  if(ms<3600000)return language()==="en"?n+" minute"+(n===1?"":"s")+" ago":plural(n,"хвилину","хвилини","хвилин")+" тому";
  if(ms<86400000)return language()==="en"?h+" hour"+(h===1?"":"s")+" ago":plural(h,"годину","години","годин")+" тому";
- if(days<30)return language()==="en"?days+" days ago":plural(days,"день","дні","днів")+" тому";
- const m=Math.floor(days/30);if(days<365)return language()==="en"?m+" months ago":plural(m,"місяць","місяці","місяців")+" тому";
- const y=Math.floor(days/365);return language()==="en"?y+" years ago":plural(y,"рік","роки","років")+" тому";
+ if(days<30)return language()==="en"?days+" day"+(days===1?"":"s")+" ago":plural(days,"день","дні","днів")+" тому";
+ const m=Math.floor(days/30);if(days<365)return language()==="en"?m+" month"+(m===1?"":"s")+" ago":plural(m,"місяць","місяці","місяців")+" тому";
+ const y=Math.floor(days/365);return language()==="en"?y+" year"+(y===1?"":"s")+" ago":plural(y,"рік","роки","років")+" тому";
 };
 const interactionKinds=new Set(["post_comment","post_reply","avatar_comment","album_comment","album_photo_like","post_share","post_mention","comment_mention"]);
 const exactNoticeUUID=id=>/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(String(id||""));
@@ -134,28 +141,154 @@ const feminineEvents={
  comment_mention:"{name} згадала вас у коментарі"
 };
 const neutralEvents={
- friend_accepted:"Вашу заявку в друзі прийнято: {name}",
- friend_declined:"Вашу заявку в друзі відхилено: {name}",
- post_like:"Вашу публікацію вподобано: {name}",
- comment_like:"Ваш коментар вподобано: {name}",
- avatar_like:"Ваше фото профілю вподобано: {name}",
- avatar_comment_like:"Ваш коментар під фото вподобано: {name}",
- member_post:"Нова публікація: {name}",
- member_story:"Нова історія: {name}",
- post_comment:"Новий коментар до вашої публікації від {name}",
- post_reply:"Нова відповідь на ваш коментар від {name}",
- avatar_comment:"Новий коментар до вашого фото профілю від {name}",
- album_comment:"Новий коментар до вашої фотографії від {name}",
- album_photo_like:"Вашу фотографію вподобано: {name}",
- post_share:"Вашу публікацію поширено: {name}",
- post_mention:"Вас згадано у публікації: {name}",
- comment_mention:"Вас згадано у коментарі: {name}"
+ "friend_accepted": "Ваша заявка в друзі отримала підтвердження від {name}",
+ "friend_declined": "Ваша заявка в друзі отримала відмову від {name}",
+ "post_like": "Ваша публікація отримала вподобання від {name}",
+ "comment_like": "Ваш коментар отримав вподобання від {name}",
+ "avatar_like": "Ваша фотографія профілю отримала вподобання від {name}",
+ "avatar_comment_like": "Ваш коментар під фото отримав вподобання від {name}",
+ "member_post": "Нова публікація {name}",
+ "member_story": "Нова історія {name}",
+ "post_comment": "Новий коментар до вашої публікації від {name}",
+ "post_reply": "Нова відповідь на ваш коментар від {name}",
+ "avatar_comment": "Новий коментар до вашої фотографії профілю від {name}",
+ "album_comment": "Новий коментар до вашої фотографії від {name}",
+ "album_photo_like": "Ваша фотографія отримала вподобання від {name}",
+ "post_share": "Поширення вашої публікації від {name}",
+ "post_mention": "Згадка про вас у публікації від {name}",
+ "comment_mention": "Згадка про вас у коментарі від {name}"
+};
+const localizedEvents={
+ "pl": {
+  "friend_request": "Zaproszenie do znajomych od {name}",
+  "friend_accepted": "Potwierdzenie zaproszenia do znajomych od {name}",
+  "friend_declined": "Odmowa przyjęcia zaproszenia do znajomych od {name}",
+  "post_like": "Polubienie Twojego posta od {name}",
+  "comment_like": "Polubienie Twojego komentarza od {name}",
+  "avatar_like": "Polubienie Twojego zdjęcia profilowego od {name}",
+  "avatar_comment_like": "Polubienie Twojego komentarza pod zdjęciem od {name}",
+  "member_post": "Nowy post {name}",
+  "member_story": "Nowa relacja {name}",
+  "post_comment": "Nowy komentarz do Twojego posta od {name}",
+  "post_reply": "Odpowiedź na Twój komentarz od {name}",
+  "avatar_comment": "Nowy komentarz do Twojego zdjęcia profilowego od {name}",
+  "album_comment": "Nowy komentarz do Twojego zdjęcia od {name}",
+  "album_photo_like": "Polubienie Twojego zdjęcia od {name}",
+  "post_share": "Udostępnienie Twojego posta przez {name}",
+  "post_mention": "Wzmianka o Tobie w poście {name}",
+  "comment_mention": "Wzmianka o Tobie w komentarzu {name}"
+ },
+ "de": {
+  "friend_request": "{name} möchte mit dir befreundet sein",
+  "friend_accepted": "{name} hat deine Freundschaftsanfrage angenommen",
+  "friend_declined": "{name} hat deine Freundschaftsanfrage abgelehnt",
+  "post_like": "{name} gefällt dein Beitrag",
+  "comment_like": "{name} gefällt dein Kommentar",
+  "avatar_like": "{name} gefällt dein Profilfoto",
+  "avatar_comment_like": "{name} gefällt dein Kommentar zum Foto",
+  "member_post": "{name} hat einen Beitrag geteilt",
+  "member_story": "{name} hat eine Story geteilt",
+  "post_comment": "{name} hat deinen Beitrag kommentiert",
+  "post_reply": "{name} hat auf deinen Kommentar geantwortet",
+  "avatar_comment": "{name} hat dein Profilfoto kommentiert",
+  "album_comment": "{name} hat dein Foto kommentiert",
+  "album_photo_like": "{name} gefällt dein Foto",
+  "post_share": "{name} hat deinen Beitrag geteilt",
+  "post_mention": "{name} hat dich in einem Beitrag erwähnt",
+  "comment_mention": "{name} hat dich in einem Kommentar erwähnt"
+ },
+ "fr": {
+  "friend_request": "{name} souhaite vous ajouter à ses amis",
+  "friend_accepted": "{name} a accepté votre demande d’amitié",
+  "friend_declined": "{name} a refusé votre demande d’amitié",
+  "post_like": "{name} a aimé votre publication",
+  "comment_like": "{name} a aimé votre commentaire",
+  "avatar_like": "{name} a aimé votre photo de profil",
+  "avatar_comment_like": "{name} a aimé votre commentaire sous une photo",
+  "member_post": "{name} a partagé une publication",
+  "member_story": "{name} a partagé une story",
+  "post_comment": "{name} a commenté votre publication",
+  "post_reply": "{name} a répondu à votre commentaire",
+  "avatar_comment": "{name} a commenté votre photo de profil",
+  "album_comment": "{name} a commenté votre photo",
+  "album_photo_like": "{name} a aimé votre photo",
+  "post_share": "{name} a partagé votre publication",
+  "post_mention": "{name} a cité votre nom dans une publication",
+  "comment_mention": "{name} a cité votre nom dans un commentaire"
+ },
+ "it": {
+  "friend_request": "{name} vuole aggiungerti agli amici",
+  "friend_accepted": "{name} ha accettato la tua richiesta di amicizia",
+  "friend_declined": "{name} ha rifiutato la tua richiesta di amicizia",
+  "post_like": "{name} ha messo Mi piace al tuo post",
+  "comment_like": "{name} ha messo Mi piace al tuo commento",
+  "avatar_like": "{name} ha messo Mi piace alla tua foto del profilo",
+  "avatar_comment_like": "{name} ha messo Mi piace al tuo commento sotto una foto",
+  "member_post": "{name} ha condiviso un post",
+  "member_story": "{name} ha condiviso una storia",
+  "post_comment": "{name} ha commentato il tuo post",
+  "post_reply": "{name} ha risposto al tuo commento",
+  "avatar_comment": "{name} ha commentato la tua foto del profilo",
+  "album_comment": "{name} ha commentato la tua foto",
+  "album_photo_like": "{name} ha messo Mi piace alla tua foto",
+  "post_share": "{name} ha condiviso il tuo post",
+  "post_mention": "{name} ha menzionato il tuo nome in un post",
+  "comment_mention": "{name} ha menzionato il tuo nome in un commento"
+ },
+ "ka": {
+  "friend_request": "{name} მეგობრობის მოთხოვნა",
+  "friend_accepted": "{name} პასუხი თქვენს მეგობრობის მოთხოვნაზე — მიღებულია",
+  "friend_declined": "{name} პასუხი თქვენს მეგობრობის მოთხოვნაზე — უარყოფილია",
+  "post_like": "{name} მოწონება თქვენს პოსტზე",
+  "comment_like": "{name} მოწონება თქვენს კომენტარზე",
+  "avatar_like": "{name} მოწონება თქვენი პროფილის ფოტოზე",
+  "avatar_comment_like": "{name} მოწონება თქვენს კომენტარზე ფოტოს ქვეშ",
+  "member_post": "{name} ახალი პოსტი",
+  "member_story": "{name} ახალი ისტორია",
+  "post_comment": "{name} კომენტარი თქვენს პოსტზე",
+  "post_reply": "{name} პასუხი თქვენს კომენტარზე",
+  "avatar_comment": "{name} კომენტარი თქვენი პროფილის ფოტოზე",
+  "album_comment": "{name} კომენტარი თქვენს ფოტოზე",
+  "album_photo_like": "{name} მოწონება თქვენს ფოტოზე",
+  "post_share": "{name} გაზიარება — თქვენი პოსტი",
+  "post_mention": "თქვენი ხსენება {name} პოსტში",
+  "comment_mention": "თქვენი ხსენება {name} კომენტარში"
+ },
+ "bg": {
+  "friend_request": "{name} иска да ви добави като приятел",
+  "friend_accepted": "{name} прие заявката ви за приятелство",
+  "friend_declined": "{name} отхвърли заявката ви за приятелство",
+  "post_like": "{name} хареса публикацията ви",
+  "comment_like": "{name} хареса коментара ви",
+  "avatar_like": "{name} хареса профилната ви снимка",
+  "avatar_comment_like": "{name} хареса коментара ви под снимката",
+  "member_post": "{name} сподели публикация",
+  "member_story": "{name} сподели история",
+  "post_comment": "{name} коментира публикацията ви",
+  "post_reply": "{name} отговори на коментара ви",
+  "avatar_comment": "{name} коментира профилната ви снимка",
+  "album_comment": "{name} коментира снимката ви",
+  "album_photo_like": "{name} хареса снимката ви",
+  "post_share": "{name} сподели публикацията ви",
+  "post_mention": "{name} ви спомена в публикация",
+  "comment_mention": "{name} ви спомена в коментар"
+ }
 };
 const messageFor=(kind,name,form)=>{
  const first=String(name||"").trim().split(/\s+/u)[0]||name;
+ const locale=language(),local=localizedEvents[locale]?.[kind];
+ if(local){
+  const grammaticalCase=locale==="ka"?"genitive":locale==="pl"?(kind==="post_share"?"accusative":"genitive"):"nominative";
+  const person=window.VATRA_LANGUAGE?.personLabel?.(first,grammaticalCase,locale)||first;
+  return local.replace("{name}",()=>person);
+ }
  const [uk,en]=notificationTemplates[kind]||["{name}: нова подія","{name}: new activity"];
  const text=form==="feminine"?feminineEvents[kind]||uk:
   form==="masculine"?uk:neutralEvents[kind]||uk;
+ if(language()==="uk"&&form!=="feminine"&&form!=="masculine"){
+  const name=window.VATRA_LANGUAGE?.personLabel?.(first,"genitive")||"";
+  if(name&&Object.hasOwn(neutralEvents,kind))return format(text,en,{name});
+ }
  return language()==="uk"?format(text,en,{name:first}):format(uk,en,{name:first});
 };
 async function authorNames(rows){
@@ -218,7 +351,7 @@ async function unreadCount(){
   run.subscribe?.(recipientColumn);
   const n=Number(count||0);
   badge.hidden=n===0;badge.textContent=n>99?"99+":String(n);
-  bell.setAttribute("aria-label",n?format("Сповіщення: {count} непрочитаних","Notifications: {count} unread",{count:n}):
+  bell.setAttribute("aria-label",n?unreadLabel(n):
    t("Сповіщення","Notifications"));
  }catch(_){if(run===notificationRun)badge.hidden=true;}
  finally{
