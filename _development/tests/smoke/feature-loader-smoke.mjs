@@ -421,3 +421,8 @@ assert.ok(audienceMarkup.includes('value="friends"')&&audienceMarkup.includes("s
 assert.ok(avatarEditor.includes('audience.value="friends";syncAudience()')&&avatarEditor.includes('!["public","friends","only_me"].includes(visibility)')&&avatarEditor.includes('body:"",visibility,media_items:uploaded'));
 assert.ok(!avatarEditor.includes('body:"",visibility:"friends",media_items:uploaded'));
 console.log("Avatar post audience selector and validated insert contract passed.");
+
+assert.ok(avatarEditor.includes('post_origin:authorForm===')&&profile.includes('comments_enabled,post_origin')&&feed.includes('comments_enabled,post_origin'));
+for(const value of ['profile_photo','profile_photo_female','profile_photo_male'])for(const code of [avatarEditor,profile,feed])assert.ok(code.includes('"'+value+'"'));
+assert.ok(profile.includes('if(originLabel)meta.append')&&feed.includes('if(post.kind==="person"&&originLabel)meta.append'));
+console.log("Profile photo post origin metadata and header rendering passed.");
