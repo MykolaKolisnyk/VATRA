@@ -78,6 +78,7 @@ create table public.articles (
  title text not null check (char_length(btrim(title)) between 1 and 200),
  cover jsonb,
  blocks jsonb not null,
+ draft_revision bigint check(draft_revision>=0),
  check(public."article_content-valid"(blocks,cover))
 );
 alter table public.articles enable row level security;
@@ -94,13 +95,22 @@ create policy "articles_insert-own-parent" on public.articles for insert to auth
 create policy "articles_active-account" on public.articles as restrictive for all to authenticated
  using ((select security_private.allowed())) with check ((select security_private.allowed()));
 
-create function public."publish-article"(p_title text,p_blocks jsonb,p_visibility text,p_comments_enabled boolean,p_cover jsonb default null)
+create function public."publish-article"(p_title text,p_blocks jsonb,p_visibility text,p_comments_enabled boolean,p_cover jsonb default null,p_draft_id uuid default null,p_draft_revision bigint default null)
 returns uuid language plpgsql security invoker set search_path='' as $$
-declare actor uuid:=auth.uid(); owner_number bigint; new_post uuid; excerpt text; gallery jsonb;
+declare actor uuid:=auth.uid(); owner_number bigint; new_post uuid; excerpt text; gallery jsonb; source_draft record;
 begin
  if actor is null or p_title is null or char_length(btrim(p_title)) not between 1 and 200
   or p_visibility is null or p_visibility not in ('public','friends','only_me') or p_comments_enabled is null
   or not public."article_content-valid"(p_blocks,p_cover) then raise exception 'Invalid article' using errcode='22023'; end if;
+ if (p_draft_id is null)<>(p_draft_revision is null) or p_draft_revision<0 then raise exception 'Invalid draft publication' using errcode='22023'; end if;
+ if p_draft_id is not null then
+  select * into source_draft from public.article_drafts where id=p_draft_id and user_id=actor for update;
+  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
+  if source_draft.revision<>p_draft_revision or source_draft.title is distinct from p_title
+   or source_draft.blocks is distinct from p_blocks or source_draft.cover is distinct from p_cover
+   or source_draft.visibility is distinct from p_visibility or source_draft.comments_enabled is distinct from p_comments_enabled
+   then raise exception 'Draft changed' using errcode='40001'; end if;
+ end if;
  select a.member_id into owner_number from public.accounts a where a.user_id=actor;
  if owner_number is null then raise exception 'Account unavailable' using errcode='42501'; end if;
  gallery:=public."article_media-items"(p_blocks,p_cover,owner_number);
@@ -108,14 +118,18 @@ begin
  select coalesce(btrim(regexp_replace(string_agg(b.value->>'text',' ' order by b.ordinality),'[[:space:]]+',' ','g')),'') into excerpt
  from jsonb_array_elements(p_blocks) with ordinality as b(value,ordinality);
  if char_length(excerpt)>280 then excerpt:=rtrim(left(excerpt,279))||'…'; end if;
- insert into public.feed_posts(author_id,"author_member-id",body,visibility,comments_enabled,media_items)
- values(actor,owner_number,excerpt,p_visibility,p_comments_enabled,gallery) returning id into new_post;
- insert into public.articles(post_id,title,blocks,cover) values(new_post,btrim(p_title),p_blocks,p_cover);
+ insert into public.feed_posts(id,author_id,"author_member-id",body,visibility,comments_enabled,media_items)
+ values(coalesce(p_draft_id,gen_random_uuid()),actor,owner_number,excerpt,p_visibility,p_comments_enabled,gallery) returning id into new_post;
+ insert into public.articles(post_id,title,blocks,cover,draft_revision) values(new_post,btrim(p_title),p_blocks,p_cover,p_draft_revision);
+ if p_draft_id is not null then
+  delete from public.article_drafts where id=p_draft_id and user_id=actor and revision=p_draft_revision;
+  if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
+ end if;
  return new_post;
 end;
 $$;
-revoke all on function public."publish-article"(text,jsonb,text,boolean,jsonb) from public,anon;
-grant execute on function public."publish-article"(text,jsonb,text,boolean,jsonb) to authenticated;
+revoke all on function public."publish-article"(text,jsonb,text,boolean,jsonb,uuid,bigint) from public,anon;
+grant execute on function public."publish-article"(text,jsonb,text,boolean,jsonb,uuid,bigint) to authenticated;
 create table public.article_drafts (
  id uuid primary key default gen_random_uuid(),
  user_id uuid not null default auth.uid() references public.accounts(user_id) on delete cascade,
@@ -155,12 +169,14 @@ returns uuid language plpgsql security invoker set search_path='' as $$
 declare d public.article_drafts%rowtype; new_post uuid;
 begin
  select * into d from public.article_drafts where id=p_id and user_id=(select auth.uid()) for update;
- if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
+ if not found then
+  select a.post_id into new_post from public.articles a join public.feed_posts p on p.id=a.post_id
+   where a.post_id=p_id and a.draft_revision=p_revision and p.author_id=(select auth.uid());
+  if found then return new_post; end if;
+  raise exception 'Draft unavailable' using errcode='42501';
+ end if;
  if p_revision is null or p_revision<0 or d.revision<>p_revision then raise exception 'Draft changed' using errcode='40001'; end if;
- new_post:=public."publish-article"(d.title,d.blocks,d.visibility,d.comments_enabled,d.cover);
- delete from public.article_drafts where id=d.id and user_id=(select auth.uid());
- if not found then raise exception 'Draft unavailable' using errcode='42501'; end if;
- return new_post;
+ return public."publish-article"(d.title,d.blocks,d.visibility,d.comments_enabled,d.cover,d.id,d.revision);
 end;
 $$;
 revoke all on function public."publish_article-draft"(uuid,bigint) from public,anon;
