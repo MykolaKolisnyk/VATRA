@@ -51,7 +51,7 @@
  let feedMetadataController=new AbortController();
  let feedPager=null;
  window.addEventListener("pagehide",event=>{
-  if(!event.persisted){feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();cancelSubscriptions();clearFeedMetadata();storyLoadGeneration++;storyPreviewObserver?.disconnect();storyPreviewObserver=null;storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();}
+  if(!event.persisted){feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();cancelSubscriptions();clearFeedMetadata();cancelStoryRead();storyPreviewObserver?.disconnect();storyPreviewObserver=null;storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();}
  });
  let pendingDeleteFlush=Promise.resolve();
  let visibleFeed=[],friends=new Set(),hiddenPostAuthors=new Set(),publicNames=new Map(),followedClubs=new Map();
@@ -834,6 +834,11 @@
   window.addEventListener("pageshow",event=>{if(event.persisted)queueArrowUpdate();});
  }
  let storyPreviewObserver=null,storyLoadGeneration=0,storySequence=[],viewSequence=[],viewIndex=-1;
+ let storyReadController=null;
+ function cancelStoryRead(){
+  storyLoadGeneration++;
+  storyReadController?.abort();storyReadController=null;
+ }
  let storyRingExpirations=new Map(),storyRingTimer=null;
  function collectStoryRingExpirations(sequence,now=Date.now()){
   const authors=new Map();
@@ -917,22 +922,29 @@
  async function loadStories(){
   const holder=q("#feed-friend-stories"),storyRail=q(".feed-stories");
   if(!holder||!vatraId||(typeof metadataInvalidated!=="undefined"&&metadataInvalidated))return;
-  const generation=++storyLoadGeneration;
+  cancelStoryRead();
+  const generation=storyLoadGeneration,controller=new AbortController();storyReadController=controller;
+  const current=()=>generation===storyLoadGeneration&&!controller.signal.aborted;
   storyPreviewObserver?.disconnect();storyPreviewObserver=null;
   holder.setAttribute("aria-busy","true");
   try{
    await feedDeadline(ensureSubscriptions());
-   if(generation!==storyLoadGeneration)return;
-   const {data,error}=await feedDeadline(window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories")
-    .select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))
-    .gt("expires_at",new Date().toISOString())
-    .order("created_at",{ascending:false}).limit(60)));
-   if(generation!==storyLoadGeneration)return;
+   if(!current())return;
+   const {data,error}=await boundedFeedRead(signal=>window.COLUMN_CONTRACT.run(client,"stories",fields=>{
+    if(signal?.aborted)throw Error("Story read cancelled");
+    return withFeedReadSignal(client.from("stories")
+     .select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))
+     .gt("expires_at",new Date().toISOString())
+     .order("created_at",{ascending:false}).limit(60),signal);
+   },{signal}),{signal:controller.signal,timeoutMs:12000});
+   if(!current())return;
    if(error)throw error;
-   const items=[],seen=new Set(),groups=new Map();
-   for(const story of data||[]){
-    const id=String(story.author_vatra_id);
-    if(!storyLive(story)||(id!==vatraId&&!friends.has(id)&&story.visibility!=="public"))continue;
+   if(!Array.isArray(data))throw Error("Invalid stories response");
+   const items=[],seen=new Set(),groups=new Map(),seenStories=new Set();
+   for(const story of data.slice(0,60)){
+    const id=String(story?.author_vatra_id),storyId=String(story?.id||"");
+    if(!validId(id)||!storyLive(story)||(id!==vatraId&&!friends.has(id)&&story.visibility!=="public"))continue;
+    if(storyId){if(seenStories.has(storyId))continue;seenStories.add(storyId);}
     if(!groups.has(id))groups.set(id,[]);groups.get(id).push(story);
     if(seen.has(id))continue;items.push(story);seen.add(id);
    }
@@ -950,7 +962,7 @@
      const preview=pendingPreviews.get(entry.target);
      if(!preview)continue;
      pendingPreviews.delete(entry.target);observer.unobserve(entry.target);
-     if(holder.contains(entry.target))void window.VATRA_POST_MEDIA?.renderStory(client,preview.story,preview.cover,true);
+     if(holder.contains(entry.target)&&storyLive(preview.story))void window.VATRA_POST_MEDIA?.renderStory(client,preview.story,preview.cover,true);
     }
     if(!pendingPreviews.size){observer.disconnect();if(storyPreviewObserver===observer)storyPreviewObserver=null;}
    }):null;
@@ -1000,7 +1012,10 @@
    }).catch(error=>reportFeedFailure("story metadata",error));
   }catch(error){
    if(generation===storyLoadGeneration){storyPreviewObserver?.disconnect();storyPreviewObserver=null;reportFeedFailure("stories",error);holder.replaceChildren();storySequence=[];refreshFeedStoryRings();if(storyRail){storyRail.hidden=true;storyRail.classList.add("is-empty");}}
-  }finally{if(generation===storyLoadGeneration){holder.setAttribute("aria-busy","false");requestAnimationFrame(updateStoryArrow);}}
+  }finally{
+   if(storyReadController===controller)storyReadController=null;
+   if(current()){holder.setAttribute("aria-busy","false");requestAnimationFrame(updateStoryArrow);}
+  }
  }
  function bindCreateMenu(){
   for(const root of document.querySelectorAll("[data-create-menu]")){
@@ -1235,7 +1250,7 @@
    client.auth.onAuthStateChange?.((event,session)=>{
     if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==user.id)){
      cancelSubscriptions();vatraId=null;feedRequestVersion++;feedMetadataController.abort();feedPager?.dispose();clearFeedMetadata();
-     storyLoadGeneration++;storyOpenTicket++;storyPreviewObserver?.disconnect();storyPreviewObserver=null;storySequence=[];refreshFeedStoryRings();
+     cancelStoryRead();storyOpenTicket++;storyPreviewObserver?.disconnect();storyPreviewObserver=null;storySequence=[];refreshFeedStoryRings();
      globalSearchTicket++;globalSearchController?.abort();refreshQueued=false;visibleFeed=[];renderedIds.clear();sourceState=null;
      posts.replaceChildren();q("#feed-friend-stories")?.replaceChildren();q("#feed-story-view")?.close();
      q("#feed-app").hidden=true;
@@ -1315,7 +1330,7 @@
     const button=q("#feed-logout");button.disabled=true;
     const {error}=await client.auth.signOut({scope:"local"});
     if(error){button.disabled=false;message(t("Не вдалося вийти. Повторіть спробу.","Could not sign out. Please retry."));return;}
-    feedMetadataController.abort();storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();
+    feedMetadataController.abort();cancelStoryRead();storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();
     window.VATRA_ONBOARDING?.stop();
     try{sessionStorage.setItem("vatra-just-signed-out","1");}catch(_){}
     window.VATRA_AVATAR?.clearHeader();

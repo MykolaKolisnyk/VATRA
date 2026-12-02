@@ -15,7 +15,9 @@ assert.ok(subscriptionsStart>=0&&subscriptionsEnd>subscriptionsStart&&
 const deadlineStart=feed.indexOf(" function feedDeadline(");
 const deadlineEnd=feed.indexOf(" async function init(){",deadlineStart);
 assert.ok(deadlineStart>=0&&deadlineEnd>deadlineStart,"Locate real Feed deadline helpers");
-const source=feed.slice(deadlineStart,deadlineEnd)+"\n"+
+const readStart=feed.indexOf(" function withFeedReadSignal("),readEnd=feed.indexOf(" async function fillSource(",readStart);
+assert.ok(readStart>=0&&readEnd>readStart);
+const source=feed.slice(readStart,readEnd)+"\n"+feed.slice(deadlineStart,deadlineEnd)+"\n"+
  feed.slice(subscriptionsStart,subscriptionsEnd)+"\n"+
  feed.slice(storiesStart,storiesEnd);
 
@@ -494,3 +496,24 @@ console.log("VATRA feed avatar story rings: latest author expiry, late cards and
 }
 
 console.log("VATRA story rings: changed-author repaint, dialog coverage, hidden timer and forced restoration passed.");
+
+{
+ const start=feed.indexOf(" let storyReadController=null;"),end=feed.indexOf(" let storyRingExpirations=",start);
+ const api=new Function("AbortController","let storyLoadGeneration=0;"+feed.slice(start,end)+"return {cancelStoryRead,set(c){storyReadController=c;},get generation(){return storyLoadGeneration;},get controller(){return storyReadController;}};")(AbortController);
+ const a=new AbortController();api.set(a);api.cancelStoryRead();assert.equal(a.signal.aborted,true);assert.equal(api.generation,1);assert.equal(api.controller,null);
+ const b=new AbortController();api.set(b);api.cancelStoryRead();assert.equal(b.signal.aborted,true);assert.equal(api.generation,2);
+ assert.ok(feed.includes("withFeedReadSignal(client.from(\"stories\")"));
+ assert.ok(feed.includes("storyLive(preview.story)"));
+}
+{
+ const v=makeViewer(["789012"],{lazy:true,storyRows:[
+  {id:"one",author_vatra_id:"789012",body:"Valid",theme:0,media_kind:"image",media_path:"789012/stories/photo.jpg",expires_at:new Date(now+100).toISOString()},
+  {id:"one",author_vatra_id:"789012",body:"Duplicate",theme:0},
+  {id:"other",author_vatra_id:"invalid",visibility:"public",body:"Invalid author"}
+ ]});
+ await v.context.feedTest.loadStories();
+ assert.equal(v.holder.children.length,1);
+ now+=101;v.observers[0].fire(v.holder.children[0]);assert.equal(v.rendererCalls,0);
+}
+
+console.log("VATRA story reads: generation cancellation, duplicate/invalid records and expired preview guard verified.");
