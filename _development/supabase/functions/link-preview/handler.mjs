@@ -21,7 +21,9 @@ async function readBody(req,signal){
 }
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,"0")).join("");
 function safeBase64(value,max){
- return typeof value==="string"&&value.length>0&&value.length<=Math.ceil(max/3)*4&&value.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(value);
+ if(typeof value!=="string"||!value.length||value.length>Math.ceil(max/3)*4||value.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))return false;
+ const padding=value.endsWith("==")?2:value.endsWith("=")?1:0;
+ return value.length/4*3-padding<=max;
 }
 function validData(value,images=false){
  if(!(value&&typeof value.title==="string"&&Array.from(value.title).length<=200&&typeof value.description==="string"&&Array.from(value.description).length<=320&&(value.title||value.description)))return null;
@@ -51,22 +53,26 @@ export function createHandler({enabled,allowedHosts,authorize,store,resolve=reso
    if(!user)return reply(401);
    const cache=await store();
    if(!cache||signal.aborted)return reply(503);
-   if(!await cache.reserve(user))return reply(429);
+   const reserved=await cache.reserve(user);
+   if(signal.aborted)return reply(503);
+   if(!reserved)return reply(429);
    const key=await digest((images?"image-v1:":"text-v1:")+url.href);
    const read=async()=>{const hit=await cache.read(key);if(hit===null)return null;return {preview:validData(hit,images)};};
    const response=data=>reply(200,{preview:data?{requestUrl:payload.url,...data}:null});
-   const hit=await read();if(hit)return response(hit.preview);
-   if(signal.aborted)return reply(503);
+   const hit=await read();if(signal.aborted)return reply(503);
+   if(hit)return response(hit.preview);
    const lock=crypto.randomUUID();
-   if(!await cache.lock(key,lock))return response(null);
+   const acquired=await cache.lock(key,lock);
+   if(!acquired)return signal.aborted?reply(503):response(null);
    try{
-    const late=await read();if(late)return response(late.preview);
     if(signal.aborted)return reply(503);
+    const late=await read();if(signal.aborted)return reply(503);
+    if(late)return response(late.preview);
     const fresh=await resolve(url.href,{signal});
     if(signal.aborted)return reply(503);
     const data=fresh?.requestUrl===url.href?validData(fresh,images):null;
     await cache.write(key,data||{},data&&!data.sourceImage&&(!images||data.thumbnail)?600:60);
-    return response(data);
+    return signal.aborted?reply(503):response(data);
    }finally{try{await cache.unlock(key,lock);}catch{/* TTL releases it. */}}
   }catch{return reply(503);}
  };
