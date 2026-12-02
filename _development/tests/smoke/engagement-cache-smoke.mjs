@@ -339,7 +339,7 @@ console.log("VATRA optimistic comment likes: immediate paint, verified delete, r
  assert.ok(full.includes('return ensureComments().mountMedia(side,description);'));
  assert.ok(full.includes('const runtime=ensureComments();runtime.openComments();return runtime.createDispose();'));
  assert.ok(full.includes('queueMicrotask(()=>{if(shell.isConnected)ensureComments().openComments();});'));
- assert.ok(full.includes('document.removeEventListener("pointerdown",outsideMenu);'));
+ assert.ok(full.includes('doc.removeEventListener("pointerdown",outsideMenu);')&&full.includes('commentMenuLifecycle?.close(form);'));
 }
 console.log("VATRA comments: lazy per-post construction and explicit activation paths passed.");
 
