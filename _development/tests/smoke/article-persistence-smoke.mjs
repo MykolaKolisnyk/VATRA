@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {runInNewContext} from "node:vm";
+import {randomUUID} from "node:crypto";
+const window={};
+for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,crypto:{randomUUID}});
+const {create,list,removeDraft,loadPublished,convertPost}=window.ARTICLE_PERSISTENCE;
+const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),calls=[];
+let failPublish=false,insertFailure=null,updateFailure=null;
+const client={
+ from(table){
+  assert.equal(table,"article_drafts");
+  let op="select",payload,fields,filters=[],orders=[],range;
+  const q={
+   select(value){fields=value;return q;},insert(value){op="insert";payload=value;return q;},update(value){op="update";payload=value;return q;},delete(){op="delete";return q;},
+   eq(key,value){filters.push([key,value]);return q;},order(key,value){orders.push([key,value]);return q;},range(a,b){range=[a,b];return q;},
+   async single(){return q.maybeSingle();},
+   async maybeSingle(){
+    calls.push({op,filters,fields});
+    if(op==="insert"){
+     assert.equal(rows.has(payload.id),false,"A retry must not duplicate an existing draft");
+     if(insertFailure==="before"){insertFailure=null;throw Error("Network interrupted before insert");}
+     const row={...payload,revision:0};rows.set(row.id,row);
+     if(insertFailure==="after"){insertFailure=null;return {error:Error("Response lost after insert")};}
+     return {data:row};
+    }
+    const row=[...rows.values()].find(r=>filters.every(([k,v])=>r[k]===v));
+    if(!row)return {data:null};
+    if(op==="delete"){rows.delete(row.id);return {data:{id:row.id}};}
+    if(op==="update"){
+     if(updateFailure==="before"){updateFailure=null;throw Error("Network interrupted before update");}
+     const next={...row,...payload,revision:row.revision+1};rows.set(next.id,next);
+     if(updateFailure==="after"){updateFailure=null;return {error:Error("Response lost after update")};}
+     return {data:next};
+    }
+    return {data:row};
+   },
+   then(resolve,reject){calls.push({op,filters,fields,orders,range});return Promise.resolve({data:[...rows.values()].filter(r=>filters.every(([k,v])=>r[k]===v)).map(({blocks,cover,user_id,...r})=>r)}).then(resolve,reject);}
+  };return q;
+ },
+ async rpc(name,args){assert.equal(name,"publish_article-draft");const row=rows.get(args.p_id);assert.equal(row.revision,args.p_revision);if(failPublish)return {error:new Error("publish failed")};rows.delete(args.p_id);return {data:post};}
+};
+const value=(title,text="Body")=>({title,blocks:[{type:"paragraph",text}],cover:null,visibility:"friends",comments_enabled:false});
+const a=create(client,{userId:uid,owner:"42"});
+assert.equal((await a.load()).title,"");
+await Promise.all([a.saveDraft(value("First")),a.saveDraft(value("Second"))]);
+const id=a.getId();assert.equal(rows.size,1);assert.equal(rows.get(id).title,"Second");
+const b=create(client,{userId:uid,owner:"42",draftId:id});
+assert.equal((await b.load()).title,"Second");
+await a.saveDraft(value("Third"));
+await assert.rejects(b.saveDraft(value("Stale")),/conflict/);assert.equal(rows.get(id).title,"Third");
+await assert.rejects(create(client,{userId:other,owner:"99",draftId:id}).load(),/unavailable/);
+const summaries=await list(client,uid);assert.equal(summaries.length,1);assert.equal(calls.at(-1).fields.includes("blocks"),false);assert.deepEqual(calls.at(-1).range,[0,29]);
+failPublish=true;await assert.rejects(a.publish(value("Final")),/publish failed/);assert.equal(rows.get(id).title,"Final");
+failPublish=false;assert.equal(await a.publish(value("Final")),post);assert.equal(rows.size,0);
+await assert.rejects(a.saveDraft(value("After publication")),/closed/);
+b.dispose();await assert.rejects(b.load(),/closed/);
+const original="  "+"т".repeat(19996)+"\n ";
+const convertedId=await convertPost(client,{userId:uid,owner:"42",body:original,visibility:"friends",comments_enabled:false});
+assert.equal(rows.get(convertedId).blocks[0].text,original);
+assert.equal(rows.get(convertedId).visibility,"friends");
+assert.equal(rows.get(convertedId).comments_enabled,false);
+assert.equal(rows.get(convertedId).user_id,uid);
+assert.equal((await create(client,{userId:uid,owner:"42",draftId:convertedId}).load()).blocks[0].text,original);
+await assert.rejects(create(client,{userId:other,owner:"99",draftId:convertedId}).load(),/unavailable/);
+const disposable=create(client,{userId:uid,owner:"42"});
+const deleteId=await disposable.saveDraft(value("Delete me"));
+await assert.rejects(removeDraft(client,other,deleteId,0),/conflict/);
+assert.equal(rows.has(deleteId),true);
+await disposable.saveDraft(value("Changed elsewhere"));
+await assert.rejects(removeDraft(client,uid,deleteId,0),/conflict/);
+assert.equal(rows.has(deleteId),true);
+await assert.rejects(removeDraft(client,uid,deleteId,-1),/options/);
+assert.equal(await removeDraft(client,uid,deleteId,1),true);
+assert.equal(rows.has(deleteId),false);
+await assert.rejects(removeDraft(client,uid,deleteId,1),/conflict/);
+assert.equal(rows.has(convertedId),true);
+disposable.dispose();
+for(const failure of ["before","after"]){
+ const recovery=create(client,{userId:uid,owner:"42"});
+ const sizeBefore=rows.size;insertFailure=failure;
+ await assert.rejects(recovery.saveDraft(value("Initial")),/Network interrupted|Response lost/);
+ const stableId=recovery.getId();assert.ok(stableId);
+ assert.equal(rows.size,sizeBefore+(failure==="after"?1:0));
+ assert.equal(await recovery.saveDraft(value("Recovered")),stableId);
+ assert.equal(rows.size,sizeBefore+1);
+ assert.equal(rows.get(stableId).title,"Recovered");
+ recovery.dispose();
+}
+const uncertain=create(client,{userId:uid,owner:"42"});
+insertFailure="after";await assert.rejects(uncertain.saveDraft(value("Initial")),/Response lost/);
+const uncertainId=uncertain.getId();
+const otherTab=create(client,{userId:uid,owner:"42",draftId:uncertainId});
+await assert.rejects(otherTab.saveDraft(value("Without load")),/load-required/);
+await otherTab.load();await otherTab.saveDraft(value("Other tab"));
+await assert.rejects(uncertain.saveDraft(value("Stale retry")),/conflict/);
+assert.equal(rows.get(uncertainId).title,"Other tab");
+uncertain.dispose();otherTab.dispose();
+for(const failure of ["before","after"]){
+ const recovery=create(client,{userId:uid,owner:"42"});
+ const stableId=await recovery.saveDraft(value("Original"));
+ updateFailure=failure;
+ await assert.rejects(recovery.saveDraft(value("Attempted update")),/Network interrupted|Response lost/);
+ assert.equal(rows.get(stableId).revision,failure==="after"?1:0);
+ assert.equal(await recovery.saveDraft(value("Recovered update")),stableId);
+ assert.equal(rows.get(stableId).title,"Recovered update");
+ assert.equal(rows.get(stableId).revision,failure==="after"?2:1);
+ recovery.dispose();
+}
+for(const failure of ["before","after"]){
+ const recovery=create(client,{userId:uid,owner:"42"});
+ const stableId=await recovery.saveDraft(value("Original"));
+ updateFailure=failure;
+ await assert.rejects(recovery.saveDraft(value("Attempted update")),/Network interrupted|Response lost/);
+ const competing=create(client,{userId:uid,owner:"42",draftId:stableId});
+ await competing.load();await competing.saveDraft(value("Other tab update"));
+ await assert.rejects(recovery.saveDraft(value("Stale retry")),/conflict/);
+ assert.equal(rows.get(stableId).title,"Other tab update");
+ recovery.dispose();competing.dispose();
+}
+const controller=new AbortController();
+let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
+const readerClient={from(table){
+ assert.equal(table,"articles");reads++;
+ const q={select(fields){assert.equal(fields,"post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.equal(signal,controller.signal);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
+ return q;
+}};
+const published=await loadPublished(readerClient,post.toUpperCase(),{signal:controller.signal});
+assert.equal(published.postId,post);assert.equal(published.owner,"42");assert.equal(published.article.blocks[0].text,"Full text");assert.equal(published.article.comments_enabled,false);assert.equal(published.article.visibility,"friends");
+publishedRow={...publishedRow,parent:null};assert.equal(await loadPublished(readerClient,post),null);
+publishedRow=null;assert.equal(await loadPublished(readerClient,post),null);
+readError=new Error("Network unavailable");await assert.rejects(loadPublished(readerClient,post),/Network unavailable/);
+const before=reads;await assert.rejects(loadPublished(readerClient,"invalid"),/article-id/);assert.equal(reads,before);
+console.log("VATRA article persistence: serialized writes, owner scope, stale revision rejection, bounded listing and atomic publish contract");
+
+
+{
+ const source=await readFile("assets/js/post-interactions.js","utf8");
+ const start=source.indexOf(" const relativeRoot=()=>{"),end=source.indexOf(" const dateValue=",start);
+ assert.ok(start>=0&&end>start,"Article preview helpers must exist");
+ const make=(tag,className,text)=>({tag,className,textContent:text,children:[],append(...items){this.children.push(...items);}});
+ const location={pathname:"/VATRA/feed",origin:"https://example.com"};
+ const validUUID=value=>/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(String(value||""));
+ const validId=value=>/^[1-9]\d{0,18}$/.test(String(value||""));
+ const coverCalls=[],window={VATRA_POST_MEDIA:{mountArticleCover:(...args)=>coverCalls.push(args)}};
+ const preview=runInNewContext(source.slice(start,end)+"\n({articleProjection,articleTitle,appendArticlePreview,permalink});",{make,location,URL,validUUID,validId,window});
+ const fields={select:projection=>projection.replace("author_vatra_id","author_vatra_id:author_member-id")};
+ assert.equal(preview.articleProjection(fields,"id,author_vatra_id,body"),"id,author_vatra_id:author_member-id,body,article:articles(title)");
+ assert.ok(!preview.articleProjection(fields,"id,body").includes("blocks"),"Feed must not download full article content");
+ const article={id:post,kind:"person",article:{title:"<img src=x onerror=alert(1)>"},body:"ї".repeat(300)};
+ const container=make("div","");
+ assert.equal(preview.appendArticlePreview(container,article),true);
+ assert.equal(container.children.length,1);
+ const link=container.children[0];
+ assert.equal(link.href,"https://example.com/VATRA/article?id="+post);
+ assert.equal(link.children[0].textContent,article.article.title);
+ assert.equal(Array.from(link.children[1].textContent).length,280);
+ const cardClient={},mediaContainer=make("div","");
+ assert.equal(preview.appendArticlePreview(mediaContainer,article,cardClient),true);
+ assert.equal(coverCalls.length,1);assert.equal(coverCalls[0][0],cardClient);assert.equal(coverCalls[0][1],article);assert.equal(coverCalls[0][2],mediaContainer.children[0]);
+ assert.equal(preview.appendArticlePreview(container,{...article,kind:"group"}),false);
+ assert.equal(preview.appendArticlePreview(container,{...article,id:"invalid"}),false);
+ assert.equal(preview.appendArticlePreview(container,{...article,article:{title:"x".repeat(201)}}),false);
+ assert.equal(preview.permalink({id:post,kind:"person",article:null}),"https://example.com/VATRA/feed?post="+post);
+ assert.ok(source.includes("if(articleCard)row.append(like,share);else row.append(like,commentsButton,share);"));
+ assert.ok(source.includes("if(articleCard)return;"));
+ assert.ok(source.includes('if(!articleTitle(post))option("edit"'),"Excerpt must not be edited as the complete article");
+ for(const file of ["feed","profile"]){
+  const script=await readFile("assets/js/"+file+".js","utf8");
+  assert.ok(script.includes("articleProjection?.(fields,")&&script.includes("appendArticlePreview?.("));
+  assert.ok(script.includes("if(!articleCard&&(post.media_items?.length"),"Article cards must not mount the entire media gallery");
+ }
+ console.log("Article previews: bounded projection, literal text, reader links, ordinary post compatibility and card actions verified.");
+}
+
+{
+ const item={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp",preview_path:"42/posts/00000000-0000-4000-8000-000000000011.webp"};
+ const rich={...value("Media"),cover:item,blocks:[{type:"media",media:item,caption:"Photo"}]};
+ const session=create(client,{userId:uid,owner:"42"});const draft=await session.saveDraft(rich);
+ const restored=await create(client,{userId:uid,owner:"42",draftId:draft}).load();
+ assert.equal(restored.cover.preview_path,item.preview_path);assert.equal(restored.blocks[0].media.media_path,item.media_path);
+ assert.equal(await session.publish(rich),post);
+ readError=null;publishedRow={post_id:post,title:"Media",blocks:rich.blocks,cover:item,parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}};
+ const media=await loadPublished(readerClient,post);
+ assert.equal(media.article.cover.media_path,item.media_path);assert.equal(media.article.blocks[0].caption,"Photo");
+ console.log("Article persistence: cover, preview, media blocks and draft restoration verified.");
+}

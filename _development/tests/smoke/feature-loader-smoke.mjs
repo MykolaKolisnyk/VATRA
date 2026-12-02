@@ -110,6 +110,9 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
       rejectGallery=false;el.onerror?.();return;
      }
      if(el.src.includes("profile-gallery.js"))window.VATRA_PROFILE_GALLERY={mount(){}};
+     if(el.src.includes("article-model.js"))window.ARTICLE_MODEL={normalize(){}};
+     if(el.src.includes("article-persistence.js")){assert.ok(window.ARTICLE_MODEL);window.ARTICLE_PERSISTENCE={create(){}};}
+     if(el.src.includes("article-ui.js")){assert.ok(window.ARTICLE_PERSISTENCE);window.ARTICLE_UI={mountRoute(){}};}
      if(el.src.includes("profile-cover-editor.js"))window.VATRA_PROFILE_COVER_EDITOR={mount(){}};
      if(el.src.includes("profile-avatar-editor.js")&&rejectAvatar){
       rejectAvatar=false;el.onerror?.();return;
@@ -414,6 +417,17 @@ console.log("VATRA lazy styles: shared pending CSS, dependency retry, bounded ti
  assert.equal(elements.length,2,"Successful retry must be reused");
 }
 console.log("VATRA lazy scripts: shared request, bounded timeout, late callback isolation and retry passed.");
+
+const articleBrowser=fakeBrowser();
+assert.equal(articleBrowser.requests.length,0);
+const articleTask=articleBrowser.window.VATRA_FEATURES.load("article");
+assert.strictEqual(articleBrowser.window.VATRA_FEATURES.load("article"),articleTask);
+await articleTask;
+assert.equal(articleBrowser.requests.length,4,"Article requests model, persistence, UI and CSS only on demand");
+assert.deepEqual(articleBrowser.requests.filter(r=>r.tag==="SCRIPT").map(r=>new URL(r.src).pathname.split("/").pop()),["article-model.js","article-persistence.js","article-ui.js"]);
+await articleBrowser.window.VATRA_FEATURES.load("article");
+assert.equal(articleBrowser.requests.length,4,"Article runtime is reused");
+console.log("VATRA article lazy dependencies and request coalescing verified.");
 
 const audienceMarkup=profileHtml.slice(profileHtml.indexOf('id="profile-avatar-post-audience-row"'),profileHtml.indexOf('class="ui-profile-avatar-publish-story-label-001"'));
 for(const value of ["public","friends","only_me"])assert.ok(audienceMarkup.includes('value="'+value+'"'),"Avatar post must offer "+value);

@@ -3,11 +3,20 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 const root=new URL("../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
+ "article-model":{js:"assets/js/article-model.js?rev=6647d28c0e3c8ca78991f61634adffbd96cb222f",key:"ARTICLE_MODEL"},
+ "article-persistence":{js:"assets/js/article-persistence.js?rev=50c157f453b46e49b1993c0f62a174aa546a49d0",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
+ article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=b8b5c7daa613392baa502dd5a7c1939929bdd78a",key:"ARTICLE_UI",requires:["article-persistence"]},
+ "column-contract":{js:"assets/js/column-contract.js?rev=83afd6a5d42f6dfead1ff52fed20adf34bac29c3",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
+ "comment-avatars":{js:"assets/js/avatar.js?rev=422e9e36a95aac1b1939ba3454837fb477adf5c7",key:"VATRA_AVATAR",requires:["column-contract"]},
+ "comment-names":{js:"assets/js/public-name-cache.js?rev=4fe29730bced51e7fc1756dacb85a4eec14278d7",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},
+ "comment-media":{js:"assets/js/post-media.js?rev=82a218ce62cf1c83471b5eb7d74000bce1dc3ddb",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
+ "comment-badges":{js:"assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec",key:"VATRA_VERIFIED",requires:["column-contract"]},
+ "article-comments":{css:"assets/css/feed.css?rev=0537a524f3edc88449b3fdc3d4b0a01c80cbbaeb",js:"assets/js/post-interactions.js?rev=d273a46802bd7b4f79fd5d4b61cc4cae3a4062b7",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=8e30c13c9839646c169b73413fcca1c6aac63d76",key:"VATRA_REPORT"},
  "form-select":{css:"assets/css/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
  albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=73679c10b9764be5b39b3c126ec4d89f02d51d1b",key:"VATRA_ALBUMS"},
  story:{css:"assets/css/story-editor.css?rev=6fa962225a37a60b3c173718dd24ff04b1546e8f",js:"assets/js/story-editor.js?rev=1c1959021551ba57e9b7a42f5e89aad3443e24ce",key:"VATRA_STORY_EDITOR"},
- composer:{css:"assets/css/post-composer.css?rev=a1036096ca552c5ac0c7f51c0f58522441bdba94",js:"assets/js/post-composer-ui.js?rev=5bad09230ab66232ec045e8de5a6a850eeac8824",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
+ composer:{css:"assets/css/post-composer.css?rev=728146f1157d10c74c3bd65ba05cb19130e84b56",js:"assets/js/post-composer-ui.js?rev=72de65442150024c7eb39726117ef5c328d1561c",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
  "profile-gallery":{js:"assets/js/profile-gallery.js?rev=65c4af58a9d0a5a1e375fe172ad1174d146b1c75",key:"VATRA_PROFILE_GALLERY"},
  "cover-editor":{js:"assets/js/profile-cover-editor.js?rev=2e235c801a28160a7cd594ef8a201fe1c26eebdf",key:"VATRA_PROFILE_COVER_EDITOR"},
@@ -56,11 +65,12 @@ function stylesheet(source){
  styleRequests.set(href,shared);
  return shared;
 }
-function script({js:source,key}){
+function script({js:source,key,columnSchema}){
  return new Promise((resolve,reject)=>{
   const element=document.createElement("script");
   element.src=new URL(source,root).href;
   element.async=true;element.dataset.vatraLazyScript=source;
+  if(columnSchema)element.dataset.columnSchema=columnSchema;
   let settled=false,timer=null;
   function settle(error){
    if(settled)return;

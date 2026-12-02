@@ -19,7 +19,7 @@
     <link rel="apple-touch-icon" href="assets/logo/logo_app-icon.webp">
     <link rel="preload" href="assets/fonts/Onest-Variable.ttf" as="font" type="font/ttf" crossorigin>
     <link rel="stylesheet" href="assets/css/base.css?rev=de1e95aed53ea48ab541fadf8ff9f83ab2e4c402">
-    <link rel="stylesheet" href="assets/css/feed.css?rev=78a2156305c2f350ef04427da1a5fa0f990113d9">
+    <link rel="stylesheet" href="assets/css/feed.css?rev=0537a524f3edc88449b3fdc3d4b0a01c80cbbaeb">
     <link rel="stylesheet" href="assets/css/story-viewer.css?rev=42c9fab0cc40fdb6092845f2ce668f7b583a622c">
     <link rel="stylesheet" href="assets/css/vatra-player.css?rev=6d2ceb40c665f32c1d852ebf73cb7ffafdc6e434">
     <link rel="stylesheet" href="assets/css/onboarding.css?rev=ef59ff61d74fe57f7cc8d73407a12a8dfce32fec">
@@ -29,16 +29,16 @@
     <script defer src="assets/js/avatar.js?rev=422e9e36a95aac1b1939ba3454837fb477adf5c7"></script>
   <script defer src="assets/js/public-name-cache.js?rev=4fe29730bced51e7fc1756dacb85a4eec14278d7"></script>
     <script defer src="assets/js/vatra-player.js?rev=bdde6b099b7447f198151a42f9f1fd3d820eef02"></script>
-    <script defer src="assets/js/post-media.js?rev=ee189dea475bceb93174c6495d224afc42b4f24f"></script>
+    <script defer src="assets/js/post-media.js?rev=82a218ce62cf1c83471b5eb7d74000bce1dc3ddb"></script>
     <script defer src="assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec"></script>
-    <script defer src="assets/js/post-interactions.js?rev=3053e55dc9bd450f20348aeac4a3ce72e10937bf"></script>
+    <script defer src="assets/js/post-interactions.js?rev=d273a46802bd7b4f79fd5d4b61cc4cae3a4062b7"></script>
 <script defer src="assets/js/presence.js?rev=2182117301fd0ffde270e0fbf2392b9459b00640"></script>
     <script defer src="assets/js/notifications.js?rev=3370d3d80b23165a667d37ecddb4de7852283015"></script>
     <script defer src="assets/js/ads.js?rev=2f9839001dcc172c5eafe3e70e70ba185e2ffffa"></script>
     <script defer src="assets/js/onboarding.js?rev=731ca05658d273014467f6c15cbbc46cd23dddfc"></script>
-    <script defer src="assets/js/feature-loader.js?rev=646bd0c3e395bf59eee24386dc951b1c5210c9e1"></script>
+    <script defer src="assets/js/feature-loader.js?rev=af3fe66bf973cfcdaabd3bc9078c30788c75e261"></script>
     <script defer src="assets/js/scheduler.js?rev=53fe4376b07e37ada6bd888ca8bc00e06cdcd551"></script>
-    <script defer src="assets/js/feed.js?rev=7ea232a3debe8ea4e9ca697be4dc71f2204e45b3"></script>
+    <script defer src="assets/js/feed.js?rev=87e8b8acd4e1e497469413c519d1e03b8ab97411"></script>
     <script defer src="assets/js/network.js?rev=c6b83c02d2eae06216298018ae0d513bd8b5ae10"></script>
     <script defer src="assets/js/social-shell.js?rev=2874eae1ba5c4cd609e2afed6e9ef6be4e7772cd"></script>
     <script defer src="assets/js/scroll-rail.js?rev=b647db54473fdaf6e4a5fafbe4d9e921f3fa1962"></script>
@@ -165,6 +165,7 @@
               <div id="feed-create-menu-panel" class="ui-create-menu-panel-001" data-create-panel hidden>
                 <div class="ui-create-menu-items-001">
                   <button type="button" id="feed-compose-open" class="vatra-create-menu-item-001 ui-feed-create-post-001"><svg class="ui-feed-create-post-icon-001" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ui-feed-create-post-path-001" d="M6 3.5h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2ZM8 8h8m-8 4h8m-8 4h5"/></svg><span class="vatra-feed-create-post-label-001" data-social-uk="Публікація" data-social-en="Post">Публікація</span></button>
+                  <button type="button" id="feed-create-menu-article" class="vatra-create-menu-item-001 ui-feed-create-article-action-001"><svg class="ui-feed-create-article-icon-001" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ui-feed-create-article-path-001" d="M6 3.5h9l5 5v12H6zM15 3.5v5h5M9 12h8m-8 4h8"/></svg><span class="vatra-feed-create-article-label-001" data-social-uk="Стаття" data-social-en="Article">Стаття</span></button>
                   <button type="button" id="feed-create-menu-story" class="vatra-create-menu-item-001 ui-feed-create-story-action-001"><svg class="ui-feed-create-story-icon-001" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ui-feed-create-story-path-001" d="M7 3.5h10a3.5 3.5 0 0 1 3.5 3.5v10a3.5 3.5 0 0 1-3.5 3.5H7a3.5 3.5 0 0 1-3.5-3.5V7A3.5 3.5 0 0 1 7 3.5ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/></svg><span class="vatra-feed-create-story-label-001" data-social-uk="Історія" data-social-en="Story">Історія</span></button>
                 </div>
               </div>

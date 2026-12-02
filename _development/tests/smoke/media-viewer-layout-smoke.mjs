@@ -66,7 +66,8 @@ assert.ok(
  postMedia.includes('restoreOwnerMenu?.()')&&
  postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&
  postInteractions.includes('optionsPanel.prepend(saved)')&&
- postInteractions.includes('row.append(like,commentsButton,share);shell.append(row)')&&
+ postInteractions.includes('if(articleCard)row.append(like,share);else row.append(like,commentsButton,share);if(!commentsOnly)shell.append(row)')&&
+ postInteractions.includes('const articleCard=!!articleTitle(post)&&!settings.inlineComments;')&&
  !postInteractions.includes('row.append(like,commentsButton,share,saved)')&&
  postCss.includes('color:#e43d56;background:transparent')&&
  profileCss.includes('color:#e43d56')&&

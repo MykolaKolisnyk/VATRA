@@ -1,0 +1,45 @@
+(()=>{
+"use strict";
+if(window.VATRA_HOST_ALLOWED!==true)return;
+const root=new URL("./",location.href),app=document.querySelector("#vatra-article-app"),status=document.querySelector("#vatra-article-status"),home=document.querySelector("#vatra-article-home");
+const project="https://cxrcycxrlkufozomsxcs.supabase.co",key="sb_publishable_oKypZDxi8PP1oxSylfh5wQ_H6HxeM-i";
+const words={uk:["До стрічки","Завантаження…","Статті недоступні. Спробуйте пізніше."],en:["Back to feed","Loading…","Articles unavailable. Try again later."],pl:["Wróć do aktualności","Wczytywanie…","Artykuły niedostępne. Spróbuj później."],de:["Zum Feed","Wird geladen…","Artikel nicht verfügbar. Versuche es später erneut."],fr:["Retour au fil","Chargement…","Articles indisponibles. Réessayez plus tard."],it:["Torna al feed","Caricamento…","Articoli non disponibili. Riprova più tardi."],ka:["არხზე დაბრუნება","იტვირთება…","სტატიები მიუწვდომელია. მოგვიანებით სცადეთ."],bg:["Към емисията","Зареждане…","Статиите не са достъпни. Опитайте по-късно."]};
+let dispose=null,subscription=null,closed=false,client=null;
+function deadline(task,ms=15000){let timer;return Promise.race([Promise.resolve(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Article request timed out")),ms);})]).finally(()=>clearTimeout(timer));}
+function cleanup(){closed=true;dispose?.();dispose=null;subscription?.unsubscribe?.();subscription=null;}
+window.addEventListener("pagehide",cleanup,{once:true});
+window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
+async function init(){
+ await window.VATRA_LANGUAGE?.ready;
+ if(closed)return;
+ const t=words[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||words.uk;home.textContent=t[0];status.textContent=t[1];
+ try{
+  if(!window.supabase?.createClient||!window.VATRA_FEATURES?.load)throw Error("Article dependencies unavailable");
+  client=window.supabase.createClient(project,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}});
+  const {data,error}=await deadline(client.auth.getUser());if(closed)return;
+  if(error){if(error.name==="AuthSessionMissingError"||["session_expired","session_not_found","refresh_token_not_found","user_not_found"].includes(error.code)){location.replace(root.href);return;}throw error;}
+  if(!data?.user?.id||!data.user.email_confirmed_at){location.replace(root.href);return;}
+  const userId=data.user.id;
+  subscription=client.auth.onAuthStateChange?.((event,session)=>{if(event==="SIGNED_OUT"||session?.user?.id&&session.user.id!==userId){cleanup();app.replaceChildren();location.replace(root.href);}})?.data?.subscription;
+  const account=await deadline(client.from("accounts").select("member_id").eq("user_id",userId).maybeSingle());
+  if(closed)return;
+  if(account.error||!(/^[1-9][0-9]{0,18}$/.test(String(account.data?.member_id||""))))throw Error("Article account unavailable");
+  const owner=String(account.data.member_id);
+  const state=await deadline(client.from("account_states").select("state,blocked_until").eq("member_id",owner).maybeSingle());
+  if(closed)return;
+  if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||Date.parse(state.data.blocked_until)>Date.now()))throw Error("Article account restricted");
+  const module=await deadline(window.VATRA_FEATURES.load("article"),45000);if(closed)return;
+  const mountComments=async(panel,postId,{owner:author,article})=>{
+   const interactions=await deadline(window.VATRA_FEATURES.load("article-comments"),45000);
+   if(closed||!panel.isConnected)return ()=>{};
+   if(article.comments_enabled!==true)throw Error("Article comments disabled");
+   const destroy=interactions.mount(client,{id:postId,kind:"person",author_vatra_id:author,article:{title:article.title},comments_enabled:true},panel,{ownId:owner,userId,inlineComments:true,commentsOnly:true});
+   if(typeof destroy!=="function")throw Error("Article comments unavailable");
+   return destroy;
+  };
+  dispose=module.mountRoute(app,{client,userId,owner,root:root.href,url:location.href,mountComments,onPublished:id=>location.assign(window.ARTICLE_MODEL.permalink(id,root.href))});
+  status.hidden=true;
+ }catch(_){if(!closed){app.replaceChildren();status.textContent=t[2];status.hidden=false;}}
+}
+void init();
+})();

@@ -64,11 +64,27 @@
   const path=location.pathname;
   return path.startsWith("/VATRA/")?new URL("/VATRA/",location.origin):new URL("/",location.origin);
  };
+ const articleProjection=(fields,projection)=>fields.select(projection)+",article:articles(title)";
+ const articleTitle=post=>{
+  const title=post?.article?.title;
+  return post?.kind!=="group"&&validUUID(post?.id)&&typeof title==="string"&&title.trim()&&Array.from(title).length<=200?title.trim():"";
+ };
+ function appendArticlePreview(container,post,client){
+  const title=articleTitle(post);
+  if(!title||!container)return false;
+  const link=make("a","article-preview-card");
+  link.href=permalink(post);
+  link.append(make("strong","article-preview-title",title),
+   make("p","article-preview-excerpt",Array.from(String(post.body||"")).slice(0,280).join("")));
+  container.append(link);
+  if(client)window.VATRA_POST_MEDIA?.mountArticleCover?.(client,post,link);
+  return true;
+ }
  const permalink=post=>{
   if(post?.kind==="group"&&validId(post.club_id))
    return new URL("club"+post.club_id+
     (validUUID(post.id)?"?post="+encodeURIComponent(post.id):""),relativeRoot()).href;
-  return new URL((post.is_clip?"clips?clip=":"feed?post=")+encodeURIComponent(post.id),relativeRoot()).href;
+  return new URL((articleTitle(post)?"article?id=":post.is_clip?"clips?clip=":"feed?post=")+encodeURIComponent(post.id),relativeRoot()).href;
  };
  const dateValue=input=>{
   const date=new Date(input);
@@ -481,7 +497,7 @@ function appendAudience(container,level,isGroup=false){
   if(client&&post&&validUUID(post.id)&&post.kind!=="group"&&String(post.author_vatra_id)===String(ownId)&&typeof onDelete==="function"){
    const update=async changes=>{const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId).select("id").maybeSingle());if(error||!data)throw Error("Not saved");onChange?.();};
    option("pin",post.pinned_at?tr("Відкріпити","Unpin"):tr("Закріпити","Pin"),async()=>{const {data,error}=await client.rpc("set_post-pin",{p_post_id:post.id,p_pin:!post.pinned_at});if(error||data!==true)throw Error("Not pinned");onChange?.();});
-   option("edit",tr("Редагувати","Edit"),()=>openPostEditor(client,post,ownId,onChange));
+   if(!articleTitle(post))option("edit",tr("Редагувати","Edit"),()=>openPostEditor(client,post,ownId,onChange));
    option("copy",tr("Скопіювати посилання","Copy link"),async()=>{await navigator.clipboard.writeText(permalink(post));});
    option("comments",post.comments_enabled===false?tr("Увімкнути коментарі","Enable comments"):tr("Вимкнути коментарі","Disable comments"),()=>update({comments_enabled:post.comments_enabled===false}));
   }
@@ -849,6 +865,9 @@ function appendAudience(container,level,isGroup=false){
   const kind=post?.kind==="group"?"group":"person";
   if(!validUUID(post?.id)||!client||!container)return;
   const ownId=String(settings.ownId||""),userId=settings.userId;
+  const articleCard=!!articleTitle(post)&&!settings.inlineComments;
+  const commentsOnly=settings.commentsOnly===true&&settings.inlineComments===true;
+  const commentEvents=commentsOnly?new AbortController():null;
   if(validId(ownId))container.dataset.vatraViewerId=ownId;
   const snapshot=settings.engagement?.post_id===post.id&&settings.engagement?.post_kind===kind?
    settings.engagement:null;
@@ -874,8 +893,8 @@ function appendAudience(container,level,isGroup=false){
   share.setAttribute("aria-expanded","false");
   const saved=action("vatra-post-save-001 vatra-post-owner-action vatra-post-owner-save-001","bookmark",tr("Зберегти","Save"));
   saved.setAttribute("aria-pressed","false");
-  row.append(like,commentsButton,share);shell.append(row);
-  if(validId(ownId)){
+  if(articleCard)row.append(like,share);else row.append(like,commentsButton,share);if(!commentsOnly)shell.append(row);
+  if(!articleCard&&!commentsOnly&&validId(ownId)){
    const postHead=container.querySelector(".feed-post-header");
    let optionsMenu=postHead?.querySelector("details[data-vatra-post-owner-menu]");
    if(!optionsMenu)optionsMenu=addOwnerMenu(postHead,{client,post,ownId});
@@ -964,8 +983,10 @@ function appendAudience(container,level,isGroup=false){
     .finally(()=>{likePending=null;});
    return likePending;
   };
-  if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);
-  else if(!snapshot){void hydrateLike();}
+  if(!commentsOnly){
+   if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);
+   else if(!snapshot){void hydrateLike();}
+  }
   like.addEventListener("click",async()=>{
    if(like.disabled)return;
    like.disabled=true;feedback("");
@@ -1173,10 +1194,10 @@ function appendAudience(container,level,isGroup=false){
     if(activeMenu===emojiPanel)positionPopover(emojiPanel);
    }catch(_){if(version===pickerVersion){const retry=make("button","vatra-picker-retry-001",tr("Повторити","Retry"));retry.type="button";retry.addEventListener("click",()=>void renderEmoji());emojiContent.replaceChildren(retry);}}
   }
-  document.addEventListener("pointerdown",event=>{
+  if(!articleCard)document.addEventListener("pointerdown",event=>{
    if(!form.isConnected)return;
    if(!attach.contains(event.target)&&!emoji.contains(event.target)&&!popovers.contains(event.target))hideMenus();
-  });
+  },commentEvents?{signal:commentEvents.signal}:undefined);
   form.addEventListener("keydown",event=>{
    if(event.key==="Escape"){hideMenus();if(replyTarget)stopReply();}
    if(event.key==="Enter"&&!event.shiftKey&&event.target===input&&!event.isComposing){
@@ -1566,7 +1587,7 @@ function appendAudience(container,level,isGroup=false){
     }
     const deepComment=new URLSearchParams(location.search).get("comment");
     if(reset&&validUUID(deepComment)&&
-      new URLSearchParams(location.search).get("post")===post.id){
+      new URLSearchParams(location.search).get(commentsOnly?"id":"post")?.toLowerCase()===post.id.toLowerCase()){
      let target=document.getElementById("vatra-comment-"+deepComment);
      if(!target)try{
       const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments")
@@ -1609,6 +1630,7 @@ function appendAudience(container,level,isGroup=false){
   const showComments=()=>{void loadComments(true,entries.children.length>0);pager.start();};
   let commentDialog=null;
   const openComments=()=>{
+   if(articleCard)return;
    if(settings.inlineComments){panel.hidden=!panel.hidden;commentsButton.setAttribute("aria-expanded",String(!panel.hidden));if(panel.hidden){pager.stop();hideMenus();}else showComments();return;}
    if(commentDialog?.open)return;
    const card=container.closest(".feed-post-card")||container;
@@ -1659,7 +1681,7 @@ function appendAudience(container,level,isGroup=false){
    showComments();
   };
   commentsButton.addEventListener("click",openComments);
-  if(new URLSearchParams(location.search).get("comment")&&
+  if(!articleCard&&!commentsOnly&&new URLSearchParams(location.search).get("comment")&&
    new URLSearchParams(location.search).get("post")===post.id)
    queueMicrotask(openComments);
   more.addEventListener("click",()=>void loadComments(false));
@@ -1715,6 +1737,7 @@ function appendAudience(container,level,isGroup=false){
 
   let socialTicket=0;
   async function refreshSocial(){
+   if(commentsOnly)return;
    const ticket=++socialTicket;
    try{
 
@@ -1726,6 +1749,10 @@ function appendAudience(container,level,isGroup=false){
    commentsCount.textContent=String(Math.max(0,Number(current.comment_count)||0));
    sharesCount.textContent=String(Math.max(0,Number(current.share_count)||0));
    }catch(_){ }
+  }
+  if(commentsOnly){
+   container.append(shell);openComments();
+   return ()=>{ticket++;pickerVersion++;cropVersion++;pendingReset=false;pendingKeep=false;pager.stop();hideMenus();commentEvents.abort();shell.remove();};
   }
   if(snapshot){
    commentsCount.textContent=String(Math.max(0,Number(snapshot.comment_count)||0));
@@ -1773,7 +1800,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   shareCaption.setAttribute("aria-label",tr("Ваш коментар до поширення","Your share caption"));
   const original=make("div","vatra-post-share-original ui-vatra-post-share-original-001");
   const originalHeading=make("strong","vatra-post-share-original-heading-001",
-   tr("Публікація VATRA","VATRA post"));
+   articleTitle(post)||tr("Публікація VATRA","VATRA post"));
   const originalText=make("p","vatra-post-share-original-text-001",
    Array.from(String(post.body||"")).slice(0,280).join("")||
    (post.media_kind==="video"?tr("Відеопублікація","Video post"):tr("Публікація з медіа","Media post")));
@@ -1853,7 +1880,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   });
   container.append(shell);
   observeEngagementOnce(shell,deferredEngagement);
-  mediaPanels.set(container,(side,description)=>{
+  if(!articleCard)mediaPanels.set(container,(side,description)=>{
    if(!shell.isConnected||commentDialog?.open)return null;
    const marker=make("span","ui-vatra-media-actions-origin-001");marker.hidden=true;shell.before(marker);
    const wasHidden=panel.hidden;side.append(shell);if(description)row.after(description);row.classList.add("vatra-media-actions-unified-001");panel.hidden=false;commentsButton.setAttribute("aria-expanded","true");side.closest("dialog")?.append(popovers);showComments();
@@ -1872,9 +1899,8 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   try{
    const table=kind==="person"?"feed_posts":"community_posts";
    const {data,error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
-    .select(fields.select(kind==="group"?
-     "id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at":
-     "id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip"))
+.select(kind==="group"?fields.select("id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at"):
+     articleProjection(fields,"id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip"))
     .eq("id",id).maybeSingle());
    if(error||!data)throw Error("Original post unavailable");
    if(!preview.isConnected)return;
@@ -1893,6 +1919,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     groupLink.href=new URL("club"+data.club_id,relativeRoot()).href;
     preview.append(groupLink);
    }
+   if(kind==="person"&&appendArticlePreview(preview,data,client))return;
    if(data.body){
     const body=make("p","feed-post-body vatra-post-share-preview-body-001",data.body);
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);preview.append(body);
@@ -1908,5 +1935,5 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
  window.VATRA_POST_INTERACTIONS={editPhoto(client,post,ownId,path,file,sourceMenu){
   if(!client||!validUUID(post?.id)||!validId(ownId)||post.kind==="group"||String(post.author_vatra_id)!==String(ownId)||!(file instanceof File)||!file.type.startsWith("image/"))return;
   return openPostEditor(client,post,ownId,photoEditRefresh.get(sourceMenu)||(()=>location.reload()),{path,file});
- },mount,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
+ },mount,articleProjection,appendArticlePreview,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
 })();

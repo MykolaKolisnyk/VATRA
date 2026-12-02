@@ -1673,10 +1673,10 @@ assert.ok(feedMarkup.includes('data-page="feed"')&&
  !feedScript.includes("vatra-feed-story-skeleton-001")&&
  memberProfileMarkup.includes('id="profile-compose-dialog"')&&
  memberProfileMarkup.includes('id="profile-compose-form"')&&
- profileScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
- profileScript.includes('client.from(table).insert(fields.payload(payload))')&&
- feedScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
- feedScript.includes('.insert(fields.payload(payload))')&&
+ profileScript.includes('VATRA_COMPOSER_UI.publishNewPost(client,')&&
+ feedScript.includes('VATRA_COMPOSER_UI.publishNewPost(client,')&&
+ (await read("assets/js/post-composer-ui.js")).includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
+ (await read("assets/js/post-composer-ui.js")).includes('COLUMN_CONTRACT.run(client,table,fields=>client.from(table).insert(fields.payload(payload)))')&&
  feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled,post_origin"')&&
  feedScript.includes('query.eq("is_clip",false)')&&
  !feedScript.includes("Independent, fixed-size Supabase cursors keep the two chronological feeds merged.\");")&&
@@ -1918,8 +1918,8 @@ assert.ok(
  interactionsScript.includes('const openComments=()=>{')&&
  interactionsScript.includes('dialog.showModal();content.scrollTop=0;close.focus(')&&
  !interactionsScript.includes('summaryObserver.disconnect();void refreshSocial();void loadComments(true);')&&
- (await read("assets/js/feed.js")).includes("media_items:uploaded||[]")&&
- profileExtraScript.includes("media_items:uploaded||[]")&&
+ postComposerScript.includes("media_items:uploaded||[]")&&
+ !feedScript.includes("media_items:uploaded||[]")&&!profileExtraScript.includes("media_items:uploaded||[]")&&
  clubPostScript.includes("media_items:uploaded||[]")&&
  postComposerScript.includes('vatra-post-composer-dialog')&&
  postComposerScript.includes('editing=false,existingContent=false')&&
@@ -2083,8 +2083,8 @@ assert.ok(
 assert.ok(
  feedScript.includes('.eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle()')&&
  feedScript.includes('String(data?.id)!==String(toDelete.id)')&&
- feedScript.includes('if(insertError)throw insertError;')&&
- feedScript.includes('if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}')&&
+ postComposerScript.includes('if(insertError)throw insertError;')&&
+ postComposerScript.includes('if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}')&&
  storyEditorRuntime.includes('if(insertError){const failure=Error("Story insert failed");')&&
  storyEditorRuntime.includes('throw failure;}inserted=true;')&&
  storyEditorRuntime.includes('if(uploaded&&!inserted)')&&
@@ -2652,7 +2652,7 @@ assert.ok(landing.includes('class="vatra-home-link-08"')&&
 // Persistent regression: no duplicate stylesheet variants, and saved-login
 // navigation occupies the top action row rather than a trailing form row.
 const cssFiles=await assetFiles("assets/css",".css");
-assert.deepEqual(cssFiles.sort(),["base.css","clips.css","communities.css","core.css","create-account.css","external-links.css","feed.css","form-select.css","friends.css","gifts.css","guest-view.css","legal.css","log-in.css","maintenance.css","marketplace.css","not-found.css","offline.css","onboarding.css","photo-albums.css","photo-editor.css","post-composer.css","profile.css","recovery.css","report.css","settings.css","story-editor.css","story-viewer.css","vatra-player.css","verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
+assert.deepEqual(cssFiles.sort(),["article.css","base.css","clips.css","communities.css","core.css","create-account.css","external-links.css","feed.css","form-select.css","friends.css","gifts.css","guest-view.css","legal.css","log-in.css","maintenance.css","marketplace.css","not-found.css","offline.css","onboarding.css","photo-albums.css","photo-editor.css","post-composer.css","profile.css","recovery.css","report.css","settings.css","story-editor.css","story-viewer.css","vatra-player.css","verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
 const javascriptFiles=await assetFiles("assets/js",".js");
 assert.ok(!javascriptFiles.includes("create-menu.js")&&!cssFiles.includes("create-menu.css"),"Create menu must be integrated into feed assets");
 for(const route of ["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"]){const markup=await read(route+".html");assert.ok(!markup.includes("assets/js/create-menu.js")&&!markup.includes("assets/css/create-menu.css"),route+" must not request deleted standalone menu assets");}

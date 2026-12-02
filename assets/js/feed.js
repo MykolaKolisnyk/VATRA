@@ -310,13 +310,14 @@
    });
   }
   item.append(head);
-   if(post.body){
+   const articleCard=window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post,client);
+   if(!articleCard&&post.body){
      const body=node("p","feed-post-body vatra-feed-post-body-001",post.body);
      optionalFeedFeature("hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
      item.append(body);
      optionalFeedFeature("post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
     }
-   if(post.media_items?.length||(post.media_kind&&post.media_path))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
+   if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    if(post.shared_post_id)optionalFeedFeature("shared preview",()=>window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,item));
    optionalFeedFeature("interactions",()=>window.VATRA_POST_INTERACTIONS?.mount(client,post,item,{
     ownId:vatraId,userId:user?.id,
@@ -333,12 +334,13 @@
    item.dataset.postId=String(post.id);item.dataset.postKind=post.kind;
    const name=node("a","feed-post-name vatra-feed-post-name-001",memberName(String(post.author_vatra_id)));
    name.href=new URL("id"+String(post.author_vatra_id),home).href;item.append(name);
-   if(post.body){
+   const articleCard=window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post,client);
+   if(!articleCard&&post.body){
     const body=node("p","feed-post-body vatra-feed-post-body-001",String(post.body));item.append(body);
     optionalFeedFeature("recovered hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
     optionalFeedFeature("recovered post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
    }
-   if(post.media_items?.length||(post.media_kind&&post.media_path))optionalFeedFeature("recovered media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
+   if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("recovered media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    return item;
   }
  }
@@ -536,7 +538,7 @@
     [...personIds].sort(),[...clubIds].sort()]);
    const table=isPerson?"feed_posts":"community_posts";
    const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline(window.COLUMN_CONTRACT.run(client,table,fields=>{
-    let query=client.from(table).select(fields.select(isPerson?personFields:clubFields));
+    let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields)||fields.select(personFields)):fields.select(clubFields));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
      query=query.in(fields.column("author_vatra_id"),personIds);
     }
@@ -623,7 +625,7 @@
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select(personFields)).eq("id",requested).maybeSingle()),
+     window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields)||fields.select(personFields)).eq("id",requested).maybeSingle()),
      window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(clubFields)).eq("id",requested).maybeSingle())
     ]);
     if(version!==feedRequestVersion)return;
@@ -928,7 +930,7 @@
   const dialog=q("#feed-compose-dialog"),form=q("#feed-compose-form");
   const text=q("#feed-compose-text"),error=q("#feed-compose-error");
   const visibility=q("#feed-compose-visibility");
-  const submit=q("#feed-compose-save"),counter=q("#feed-compose-counter");
+  const submit=q("#feed-compose-save");
   const showError=value=>{error.textContent=value;error.hidden=!value;};
   let composerUI=null,composerLoading=null;
   const picker=window.VATRA_POST_MEDIA?.bindGalleryPicker({
@@ -940,7 +942,7 @@
    if(dialog.open)return true;
    if(!composerLoading){
     composerLoading=window.VATRA_FEATURES.load("composer").then(module=>{
-     composerUI=module.bind({prefix:"feed",ownerId:vatraId,client,getFile:()=>picker?.getFile()});
+     composerUI=module.bind({prefix:"feed",ownerId:vatraId,userId:user.id,client,getFile:()=>picker?.getFiles()?.length>0});
     }).catch(error=>{composerLoading=null;throw error;});
    }
    const trigger=q("#feed-compose-open");
@@ -955,9 +957,8 @@
    }finally{trigger.disabled=false;trigger.removeAttribute("aria-busy");}
   };
   q("#feed-compose-open").addEventListener("click",()=>void open());
+  q("#feed-create-menu-article")?.addEventListener("click",()=>location.assign(new URL("article",home).href));
   q("#feed-compose-cancel").addEventListener("click",()=>dialog.close());
-  const updateCounter=()=>{counter.textContent=text.value.length+" / "+POST_LIMIT;counter.hidden=text.value.length<POST_LIMIT*0.9;};
-  text.addEventListener("input",updateCounter);updateCounter();
   form.addEventListener("submit",async event=>{
    event.preventDefault();
    if(submit.disabled||!validId(vatraId))return;
@@ -970,27 +971,15 @@
      "Check the text, poll and scheduled date."));return;
    }
    submit.disabled=true;showError("");
-   let uploaded=null;
    try{
-    if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,vatraId,files);
-    const payload={
-     author_id:user.id,author_vatra_id:vatraId,body,
-     visibility:["public","friends","only_me"].includes(visibility?.value)?visibility.value:"public",
-     media_items:uploaded||[],poll
-    };
-    if(publishAt)payload.publish_at=publishAt;
-    const table=publishAt?"scheduled_feed-posts":"feed_posts";
-    const {error:insertError}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
-     .insert(fields.payload(payload)));
-    if(insertError)throw insertError;
+    await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:vatraId,body,visibility:visibility?.value,files,poll,publishAt});
    }catch(ex){
-    if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
     showError(ex?.message||t("Не вдалося опублікувати допис.","Could not publish post."));
     submit.disabled=false;return;
    }
    submit.disabled=false;
    invalidateFeedPages(client);
-   dialog.close();text.value="";updateCounter();picker?.reset();composerUI?.reset();
+   dialog.close();text.value="";picker?.reset();composerUI?.reset();
    message(publishAt?
     t("Публікацію заплановано. Вона з’явиться автоматично у вибраний час.",
       "Post scheduled. It will publish automatically at the selected time."):

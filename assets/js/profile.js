@@ -1338,7 +1338,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
  try{
   const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
   let query=client.from("feed_posts")
-   .select(fields.select("id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin"))
+   .select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,"id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin")||fields.select("id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin"))
    .eq(fields.column("author_vatra_id"),targetId).eq("is_clip",false);
   if(typeof query.is==="function")query=query.is("archived_at",null);
 
@@ -1361,7 +1361,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
   const batch=document.createDocumentFragment();
   for(const post of rows){
    const fingerprint=JSON.stringify([post.id,post.body,post.visibility,post.media_kind,
-    post.media_path,post.media_items,post.pinned_at,post.comments_enabled,post.post_origin]);
+    post.media_path,post.media_items,post.pinned_at,post.comments_enabled,post.post_origin,post.article?.title]);
    const cached=oldCards.get(String(post.id));
    if(cached?._vatraPostFingerprint===fingerprint){batch.append(cached);continue;}
    const article=node("article","feed-post-card ui-profile-post-card-001");
@@ -1421,13 +1421,14 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
    }
    article.append(header);
    if(post.pinned_at)article.append(node("div","vatra-profile-post-pinned-001",t("Закріплена публікація","Pinned post")));
-   if(post.body){
+   const articleCard=window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(article,post,client);
+   if(!articleCard&&post.body){
     const body=node("p","feed-post-body vatra-profile-post-body-001",post.body);
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);
     article.append(body);
     window.VATRA_POST_MEDIA?.collapsibleBody(body);
    }
-   if(post.media_items?.length||(post.media_kind&&post.media_path))void window.VATRA_POST_MEDIA?.mount(client,post,article);
+   if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))void window.VATRA_POST_MEDIA?.mount(client,post,article);
    if(post.shared_post_id)void window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,article);
    window.VATRA_POST_INTERACTIONS?.mount(client,{...post,kind:"person"},article,{
     ownId,userId,engagementPromise:engagement,
@@ -1861,14 +1862,12 @@ function bindPostComposer(client,user,ownId){
  const input=q("#profile-compose-text");
  const submit=q("#profile-compose-submit");
  const cancel=q("#profile-compose-cancel");
- const counter=q("#profile-compose-counter");
  const visibility=q("#profile-compose-visibility");
  const status=q("#profile-compose-status");
  if(!trigger||!dialog||!form||!input||!submit||!validId(ownId))return;
  let publishing=false,picker=null,composerUI=null,composerLoading=null;
  const update=()=>{
   const length=input.value.length;
-  counter.textContent=length+" / 20000";counter.hidden=length<18000;
   submit.disabled=publishing||(!input.value.trim()&&!picker?.getFiles()?.length&&!composerUI?.getPoll?.())||length>20000||!!composerUI?.hasInvalidPoll?.()||!!composerUI?.hasInvalidSchedule?.();
  };
  const clearStatus=()=>{status.textContent="";status.hidden=true;};
@@ -1882,7 +1881,7 @@ function bindPostComposer(client,user,ownId){
   if(dialog.open)return true;
   if(!composerLoading){
    composerLoading=window.VATRA_FEATURES.load("composer").then(module=>{
-    composerUI=module.bind({prefix:"profile",ownerId:ownId,client,
+    composerUI=module.bind({prefix:"profile",ownerId:ownId,userId:user.id,client,
      getFile:()=>picker?.getFiles()?.length>0});
    }).catch(error=>{composerLoading=null;throw error;});
   }
@@ -1924,18 +1923,9 @@ function bindPostComposer(client,user,ownId){
   publishing=true;
   update();
   clearStatus();
-  let uploaded=null,postSaved=false;
+  let postSaved=false;
   try{
-   if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,ownId,files);
-   const payload={
-    author_id:user.id,author_vatra_id:ownId,body,
-    visibility:["public","friends","only_me"].includes(visibility?.value)?visibility.value:"public",
-    media_items:uploaded||[],poll
-   };
-   if(publishAt)payload.publish_at=publishAt;
-   const table=publishAt?"scheduled_feed-posts":"feed_posts";
-   const {error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table).insert(fields.payload(payload)));
-   if(error)throw error;
+   await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:ownId,body,visibility:visibility?.value,files,poll,publishAt});
    postSaved=true;
    input.value="";picker?.reset();composerUI?.reset();
    dialog.close();
@@ -1949,7 +1939,6 @@ function bindPostComposer(client,user,ownId){
       "Post scheduled. It will publish automatically at the selected time."),"success");
    }
   }catch(error){
-   if(uploaded&&!postSaved)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
    if(postSaved){window.VATRA_TOAST?.show?.(t("Публікацію додано.","Post published."),"success");}
    else{
     status.textContent=error?.message||t("Не вдалося опублікувати допис. Повторіть спробу.",
