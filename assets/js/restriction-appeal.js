@@ -23,8 +23,12 @@ const words=()=>({
  statement:tr("Ваше звернення","Your appeal")
 });
 const validStatement=s=>typeof s==="string"&&[...s.trim()].length>=20&&[...s.trim()].length<=3000;
-const validFiles=files=>files.length<=3&&files.every(f=>["image/jpeg","image/png","image/webp"].includes(f.type)&&f.size>0&&f.size<=5*1024*1024);
-const normalizeTicket=t=>t&&typeof t.id==="string"&&["pending","resolved","rejected"].includes(t.status)&&typeof t.statement==="string"?t:null;
+const validFiles=files=>Array.isArray(files)&&files.length<=3&&files.every(f=>f&&["image/jpeg","image/png","image/webp"].includes(f.type)&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=5*1024*1024);
+const normalizeTicket=t=>{
+ if(!t||typeof t.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(t.id)||!["pending","resolved","rejected"].includes(t.status)||!validStatement(t.statement))return null;
+ if(t.status==="pending"?t.response!=null:typeof t.response!=="string"||!t.response.trim()||Array.from(t.response.trim()).length>3000)return null;
+ return {id:t.id,status:t.status,statement:t.statement,response:t.response??null};
+};
 function mount(container,api,{onBack=()=>{}}={}){
  if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
  const w=words(),doc=container.ownerDocument;
@@ -79,7 +83,7 @@ function mount(container,api,{onBack=()=>{}}={}){
   if(disposed||busy)return;busy=true;const request=++version;body.replaceChildren();status.textContent=w.loading;
   try{const result=await api.read();if(disposed||request!==version)return;
    if(result?.ok!==true||!(result.ticket===null||normalizeTicket(result.ticket)))throw Error("Invalid gateway result");
-   render(result.ticket);
+   render(result.ticket===null?null:normalizeTicket(result.ticket));
   }catch(_){if(!disposed&&request===version){status.textContent=w.failure;body.append(button(w.retry,load))}}
   finally{if(request===version)busy=false}
  }
