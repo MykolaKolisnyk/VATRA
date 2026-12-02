@@ -18,7 +18,7 @@ select jsonb_build_object(
   from (select b.id,b.public as is_public,count(o.bucket_id) as objects from storage.buckets b
   left join storage.objects o on o.bucket_id=b.id group by b.id,b.public) q),
  'rpc_fingerprints',(select coalesce(jsonb_object_agg(signature,fingerprint),'{}'::jsonb) from (
-  select p.oid::regprocedure::text as signature,md5(pg_get_functiondef(p.oid)) as fingerprint from pg_proc p
+  select format('%I.%I(%s)',n.nspname,p.proname,oidvectortypes(p.proargtypes)) as signature,md5(pg_get_functiondef(p.oid)) as fingerprint from pg_proc p join pg_namespace n on n.oid=p.pronamespace
   where p.oid in (to_regprocedure('public."claim_post-media-cleanup"(text)'),to_regprocedure('private."queue_post-media"(bigint,text,text,text)'),to_regprocedure('admin_private.require_staff()'),to_regprocedure('security_private.allowed()'))
  ) q),
  'realtime_notifications',exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='member_notifications'),

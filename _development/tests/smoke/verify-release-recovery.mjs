@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtemp,mkdir,writeFile,rm,symlink} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,rm,symlink,link} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {compareInventories,verifyRecovery} from '../../tools/verify-release-recovery.mjs';
@@ -10,12 +10,28 @@ test('complete inventory, differences, and missing evidence',()=>{
  const changed=structuredClone(inventory);changed.counts.accounts++;changed.realtime_notifications=false;
  assert.deepEqual(compareInventories(inventory,changed),['counts','realtime_notifications']);
  delete changed.counts.auth_users;assert.throws(()=>compareInventories(inventory,changed));
+ const wrong=structuredClone(inventory);delete wrong.rpc_fingerprints['admin_private.require_staff()'];wrong.rpc_fingerprints['public.require_staff(text)']='3'.repeat(32);assert.throws(()=>compareInventories(inventory,wrong));
 });
 test('storage comparison checks bytes, missing files, and independent locations',async()=>{
  const root=await mkdtemp(join(tmpdir(),'vatra-recovery-'));
  try{
   const a=join(root,'source'),b=join(root,'restored');
   for(const dir of [a,b]){await mkdir(join(dir,'storage','media'),{recursive:true});await writeFile(join(dir,'inventory.json'),JSON.stringify(inventory));await writeFile(join(dir,'storage','media','fixture.bin'),'abc');}
+  assert.equal((await verifyRecovery(a,b)).ok,true);
+  await rm(join(b,'storage','media','fixture.bin'));
+  await link(join(a,'storage','media','fixture.bin'),join(b,'storage','media','fixture.bin'));
+  await assert.rejects(verifyRecovery(a,b),"Hard-linked media is not independent evidence");
+  await rm(join(b,'storage','media','fixture.bin'));
+  await writeFile(join(b,'storage','media','fixture.bin'),'abc');
+  await rm(join(b,'inventory.json'));
+  await link(join(a,'inventory.json'),join(b,'inventory.json'));
+  await assert.rejects(verifyRecovery(a,b),"Hard-linked inventory is not independent evidence");
+  await rm(join(b,'inventory.json'));await writeFile(join(b,'inventory.json'),JSON.stringify(inventory));
+  if(process.platform!=='win32'){
+   const alias=join(root,'alias');await symlink(b,alias,'dir');
+   await assert.rejects(verifyRecovery(a,alias),"Symlinked evidence root is not accepted");
+   await rm(alias);
+  }
   assert.equal((await verifyRecovery(a,b)).ok,true);
   await writeFile(join(b,'storage','media','fixture.bin'),'abd');
   assert.equal((await verifyRecovery(a,b)).mismatchedObjects,1);

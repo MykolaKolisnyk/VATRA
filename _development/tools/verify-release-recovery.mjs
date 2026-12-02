@@ -6,7 +6,8 @@ import {pathToFileURL} from 'node:url';
 
 const counts=['accounts','auth_users','feed_posts','community_posts','post_comments','member_notifications','verified_accounts','account_restrictions','admin_audit'];
 const tables=['articles','article_drafts','restriction_appeals','dispatches'];
-const signatures=['claim_post-media-cleanup','queue_post-media','require_staff','allowed'];
+const signatures=['public.claim_post-media-cleanup(text)','private.queue_post-media(bigint,text,text,text)','admin_private.require_staff()','security_private.allowed()'];
+const normalizedSignature=k=>k.replaceAll('"','').replace(/\s+/g,'');
 const fail=()=>{throw Error('Invalid or incomplete recovery evidence');};
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const integer=x=>Number.isSafeInteger(x)&&x>=0;
@@ -17,7 +18,7 @@ export function validateInventory(value){
  const v=Array.isArray(value)&&value.length===1?value[0]?.recovery_inventory:value;
  if(!record(v)||typeof v.server_version!=='string'||!/^\d{6}$/.test(v.server_version)||!sameKeys(v.counts,counts)||!counts.every(k=>integer(v.counts[k]))||!sameKeys(v.release_tables,tables)||!tables.every(k=>typeof v.release_tables[k]==='boolean')||typeof v.realtime_notifications!=='boolean')fail();
  if(!record(v.storage)||!Object.keys(v.storage).length||!Object.entries(v.storage).every(([k,b])=>bucketName(k)&&sameKeys(b,['public','objects'])&&typeof b.public==='boolean'&&integer(b.objects)))fail();
- if(!record(v.rpc_fingerprints)||Object.keys(v.rpc_fingerprints).length!==4||!Object.values(v.rpc_fingerprints).every(x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x))||!signatures.every(name=>Object.keys(v.rpc_fingerprints).some(k=>k.replaceAll('"','').split('(')[0].split('.').at(-1)===name)))fail();
+ if(!record(v.rpc_fingerprints)||Object.keys(v.rpc_fingerprints).length!==4||!Object.values(v.rpc_fingerprints).every(x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x))||!signatures.every(name=>Object.keys(v.rpc_fingerprints).some(k=>normalizedSignature(k)===name)))fail();
  return v;
 }
 const stable=x=>record(x)?JSON.stringify(Object.keys(x).sort().map(k=>[k,stable(x[k])])):JSON.stringify(x);
@@ -40,7 +41,10 @@ async function storageManifest(root,inventory){
   if(s.isSymbolicLink())fail();
   if(s.isDirectory()){
    for(const name of await readdir(path))await walk(join(path,name),key+'/'+name);
-  }else if(s.isFile())out.set(key,{size:s.size,sha256:await digest(path)});
+  }else if(s.isFile()){
+   if(s.nlink!==1)fail();
+   out.set(key,{size:s.size,sha256:await digest(path)});
+  }
   else fail();
  }
  for(const bucket of expected){
@@ -53,9 +57,11 @@ async function storageManifest(root,inventory){
 }
 function nested(a,b){const r=relative(a,b);return r===''||(!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep));}
 export async function verifyRecovery(sourceDir,restoredDir){
+ const roots=await Promise.all([lstat(sourceDir),lstat(restoredDir)]);
+ if(roots.some(s=>!s.isDirectory()||s.isSymbolicLink()))fail();
  const a=await realpath(sourceDir),b=await realpath(restoredDir);
  if(nested(a,b)||nested(b,a))fail();
- const load=async dir=>{const path=join(dir,'inventory.json'),s=await lstat(path);if(!s.isFile()||s.isSymbolicLink()||s.size>1048576)fail();return validateInventory(JSON.parse(await readFile(path,'utf8')));};
+ const load=async dir=>{const path=join(dir,'inventory.json'),s=await lstat(path);if(!s.isFile()||s.isSymbolicLink()||s.nlink!==1||s.size>1048576)fail();return validateInventory(JSON.parse(await readFile(path,'utf8')));};
  const [source,restored]=await Promise.all([load(a),load(b)]);
  const differences=compareInventories(source,restored);
  const [left,right]=await Promise.all([storageManifest(join(a,'storage'),source),storageManifest(join(b,'storage'),restored)]);
