@@ -2623,7 +2623,7 @@ function setupProfilePresence(client,targetId,ownId,signupGender){
  const pause=()=>{if(timer!==null){clearInterval(timer);timer=null;}};
  const resume=()=>{
   if(!available()||timer!==null)return;
-  timer=setInterval(()=>void refresh(),30000);
+  timer=setInterval(()=>void refresh(),45000);
   void refresh();
  };
  document.addEventListener("visibilitychange",()=>{if(available())resume();else pause();},{signal,passive:true});

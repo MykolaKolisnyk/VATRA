@@ -236,7 +236,7 @@ console.log("VATRA profile lazy bootstrap: one observer, retry after failure and
  win.VATRA_PRESENCE={load(){return new Promise(resolve=>requests.push(resolve));},format(record){return record;},appendDevice(){}};
  const caption={textContent:"initial",hidden:true,dataset:{},removeAttribute(){}};
  let id=0;
- const setup=new Function("window","document","q","t","english","setInterval","clearInterval",source+"return setupProfilePresence;")(win,doc,()=>caption,x=>x,false,fn=>{timers.set(++id,fn);return id;},key=>timers.delete(key));
+ const setup=new Function("window","document","q","t","english","setInterval","clearInterval",source+"return setupProfilePresence;")(win,doc,()=>caption,x=>x,false,(fn,ms)=>{assert.equal(ms,45000);timers.set(++id,fn);return id;},key=>timers.delete(key));
  const emit=(target,type,props={})=>target.dispatchEvent(Object.assign(new Event(type),props));
  const flush=()=>new Promise(resolve=>setImmediate(resolve));
  setup({},"2","1");
