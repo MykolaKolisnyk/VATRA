@@ -879,12 +879,13 @@ function headerUI(){
 
 
 const SITE_SEARCH_TTL_MS=8_000,SITE_SEARCH_MAX=24;
+const SITE_SEARCH_ACTIVE_MAX=3,SITE_SEARCH_TIMEOUT=12000,SITE_SEARCH_BACKOFF=15000;
 const siteSearchCaches=new WeakMap();
 const emptySiteSearch=()=>({people:[],communities:[],posts:[],products:[],clips:[],photos:[],videos:[]});
 function siteSearchState(viewer){
  let state=siteSearchCaches.get(viewer);
  if(state)return state;
- state={entries:new Map(),pending:new Map(),generation:0,seen:false,viewer:null,token:null};
+ state={entries:new Map(),pending:new Map(),generation:0,seen:false,viewer:null,token:null,active:0,retryAt:0};
  siteSearchCaches.set(viewer,state);
  if(typeof viewer.auth?.onAuthStateChange==="function"){
   viewer.auth.onAuthStateChange((event,session)=>{
@@ -934,16 +935,36 @@ async function querySite(viewer,phrase,signal){
  const result=emptySiteSearch();
  for(const key of Object.keys(result))result[key]=Array.isArray(data[key])?data[key].slice(0,20):[];
  try{
-  const query=viewer.rpc("search_restricted-members",{search_term:phrase,result_limit:20});
-  const restricted=await (typeof query.abortSignal==="function"?query.abortSignal(signal):query);
+  let restricted;
+  if(Array.isArray(data.restricted_people))restricted={data:data.restricted_people,error:null};
+  else{
+   const query=viewer.rpc("search_restricted-members",{search_term:phrase,result_limit:20});
+   restricted=await (typeof query.abortSignal==="function"?query.abortSignal(signal):query);
+  }
   if(signal.aborted)return {result:emptySiteSearch(),cacheable:false};
   if(!restricted.error&&Array.isArray(restricted.data)){
-   const safe=restricted.data.filter(r=>validId(String(r.member_id))&&typeof r.display_name==="string"&&r.display_name.trim()).map(r=>({vatra_id:String(r.member_id),display_name:r.display_name.slice(0,100),state:"blocked"}));
+   const safe=restricted.data.slice(0,20).filter(r=>validId(String(r?.member_id))&&typeof r.display_name==="string"&&r.display_name.trim()).map(r=>({vatra_id:String(r.member_id),display_name:r.display_name.slice(0,100),state:"blocked"}));
    const hidden=new Set(safe.map(r=>r.vatra_id));
    result.people=[...safe,...result.people.filter(r=>!hidden.has(String(r.vatra_id)))].slice(0,20);
   }
  }catch(_){}
  return {result,cacheable:true};
+}
+async function runSiteSearch(viewer,phrase,entry,state){
+ const signal=entry.controller.signal;
+ let timer,onAbort;
+ const cancelled=()=>({result:emptySiteSearch(),cacheable:false});
+ const deadline=new Promise((resolve,reject)=>{
+  onAbort=()=>resolve(cancelled());
+  signal.addEventListener("abort",onAbort,{once:true});
+  timer=setTimeout(()=>{
+   state.retryAt=Date.now()+SITE_SEARCH_BACKOFF;
+   reject(Error("Search request timed out"));
+   entry.controller.abort();
+  },SITE_SEARCH_TIMEOUT);
+ });
+ try{return await Promise.race([deadline,querySite(viewer,phrase,signal)]);}
+ finally{clearTimeout(timer);signal.removeEventListener("abort",onAbort);}
 }
 async function findSite(term,signal){
  const phrase=String(term||"").trim().slice(0,120);
@@ -962,10 +983,13 @@ async function findSite(term,signal){
   }
   state.entries.delete(key);
  }
+ if(Date.now()<state.retryAt)throw Error("Search temporarily paused");
+ if(state.active>=SITE_SEARCH_ACTIVE_MAX)throw Error("Too many active searches");
  const entry={pending:null,expires:0,controller:new AbortController(),
   consumers:0,uncancelable:false};
+ state.active++;
  let pending;
- pending=querySite(viewer,phrase,entry.controller.signal).then(({result,cacheable})=>{
+ pending=runSiteSearch(viewer,phrase,entry,state).then(({result,cacheable})=>{
 
   if(state.generation!==generation||entry.controller.signal.aborted)return emptySiteSearch();
   if(state.pending.get(key)===entry&&cacheable){
@@ -974,6 +998,7 @@ async function findSite(term,signal){
   }
   return result;
  }).finally(()=>{
+  state.active--;
   if(state.pending.get(key)===entry)state.pending.delete(key);
  });
  entry.pending=pending;
