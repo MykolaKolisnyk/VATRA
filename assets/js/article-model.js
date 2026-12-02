@@ -17,9 +17,27 @@ function media(item,owner){
  if(typeof path!=="string")throw Error("article-media-path");
  const parts=path.split("/"),file=parts[2]?.split(".")||[];
  if(parts.length!==3||parts[0]!==String(owner)||parts[1]!=="posts"||file.length!==2||!uuid.test(file[0]))throw Error("article-media-path");
- const extensions=item.media_kind==="image"?["jpg","jpeg","png","webp","gif"]:["mp4","webm","mov"];
- if(!extensions.includes(file[1].toLowerCase()))throw Error("article-media-kind");
- return {media_kind:item.media_kind,media_path:path};
+ const extensions=item.media_kind==="image"?["jpg","png","webp"]:["mp4","webm"];
+ if(!extensions.includes(file[1])||file[0]!==file[0].toLowerCase())throw Error("article-media-kind");
+ const normalized={media_kind:item.media_kind,media_path:path};
+ if(Object.hasOwn(item,"preview_path")){
+  const preview=item.preview_path;
+  if(item.media_kind!=="image"||typeof preview!=="string"||preview===path||!new RegExp("^"+owner+"/posts/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]webp$").test(preview))throw Error("article-preview-path");
+  normalized.preview_path=preview;
+ }
+ return normalized;
+}
+function gallery(blocks,cover){
+ const items=[],paths=new Set(),byPath=new Map();let videos=0;
+ for(const item of [cover,...blocks.filter(b=>b.type==="media").map(b=>b.media)].filter(Boolean)){
+  const prior=byPath.get(item.media_path);
+  if(prior){if(prior.media_kind!==item.media_kind||prior.preview_path!==item.preview_path)throw Error("article-media-conflict");continue;}
+  if(paths.has(item.media_path)||(item.preview_path&&paths.has(item.preview_path)))throw Error("article-media-conflict");
+  paths.add(item.media_path);if(item.preview_path)paths.add(item.preview_path);
+  byPath.set(item.media_path,item);items.push(item);if(item.media_kind==="video")videos++;
+  if(items.length>12||videos>4)throw Error("article-media-limit");
+ }
+ return items;
 }
 function normalize(article,owner,{publish=false}={}){
  if(!article||!member.test(String(owner))||!audiences.has(article.visibility)||typeof article.comments_enabled!=="boolean")throw Error("article-settings");
@@ -42,6 +60,7 @@ function normalize(article,owner,{publish=false}={}){
  });
  const cover=article.cover==null?null:media(article.cover,owner);
  if(cover&&cover.media_kind!=="image")throw Error("article-cover");
+ gallery(blocks,cover);
  if(publish&&(!title||!blocks.some(b=>b.type==="media"||b.text.trim())))throw Error("article-empty");
  return {title,blocks,cover,visibility:article.visibility,comments_enabled:article.comments_enabled};
 }

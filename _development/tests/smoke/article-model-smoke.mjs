@@ -29,3 +29,17 @@ assert.equal(Array.from(m.preview({...article,blocks:[{type:"paragraph",text:"ðŸ
 assert.equal(m.permalink(id,"https://example.com/VATRA/"),"https://example.com/VATRA/article?id="+id);
 assert.throws(()=>m.permalink("../draft","https://example.com/VATRA/"),/article-id/);
 console.log("VATRA article model: preview precedence, bounded blocks, audience, media ownership, permalink and lossless post conversion passed.");
+
+const withPreview={...image,preview_path:"42/posts/11111111-1111-4111-8111-111111111111.webp"};
+const rich={...article,blocks:[article.blocks[0],{type:"media",media:withPreview,caption:"Caption"}],cover:withPreview};
+assert.equal(m.normalize(rich,"42").cover.preview_path,withPreview.preview_path);
+assert.equal(m.normalize(rich,"42").blocks[1].media.preview_path,withPreview.preview_path);
+assert.throws(()=>m.normalize({...rich,cover:image},"42"),/article-media-conflict/);
+assert.throws(()=>m.normalize({...rich,cover:{...withPreview,preview_path:"43/posts/11111111-1111-4111-8111-111111111111.webp"}},"42"),/article-preview-path/);
+assert.throws(()=>m.normalize({...rich,cover:{...withPreview,preview_path:image.media_path}},"42"),/article-preview-path/);
+assert.throws(()=>m.normalize({...article,cover:{...image,media_path:"42/posts/"+id+".gif"}},"42"),/article-media-kind/);
+const distinct=(n,kind="image")=>({type:"media",caption:"",media:{media_kind:kind,media_path:"42/posts/00000000-0000-4000-8000-"+String(n).padStart(12,"0")+(kind==="image"?".webp":".mp4")}});
+assert.throws(()=>m.normalize({...article,blocks:Array.from({length:13},(_,i)=>distinct(i))},"42"),/article-media-limit/);
+assert.throws(()=>m.normalize({...article,blocks:Array.from({length:5},(_,i)=>distinct(i,"video"))},"42"),/article-media-limit/);
+assert.equal(m.normalize({...article,blocks:Array.from({length:12},(_,i)=>distinct(i))},"42").blocks.length,12);
+console.log("Article media: private gallery formats, preview ownership, duplicate safety and existing gallery limits verified.");

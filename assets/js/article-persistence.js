@@ -2,7 +2,7 @@
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const fields="id,user_id,title,blocks,visibility,comments_enabled,revision,updated_at";
+const fields="id,user_id,title,blocks,cover,visibility,comments_enabled,revision,updated_at";
 const summaryFields="id,title,visibility,comments_enabled,revision,updated_at";
 function create(client,{userId,owner,draftId=null}){
  const m=window.ARTICLE_MODEL;
@@ -12,16 +12,12 @@ function create(client,{userId,owner,draftId=null}){
  const checked=result=>{if(result.error)throw result.error;return result.data;};
  const selectDraft=()=>client.from("article_drafts").select(fields).eq("id",id).eq("user_id",userId).maybeSingle();
  const serialize=work=>{const run=tail.then(()=>{active();return work();});tail=run.catch(()=>{});return run;};
- const normalize=(value,publish=false)=>{
-  const data=m.normalize(value,owner,{publish});
-  if(data.cover||data.blocks.some(b=>b.type==="media"))throw Error("article-media-unavailable");
-  const {cover,...payload}=data;return payload;
- };
+ const normalize=(value,publish=false)=>m.normalize(value,owner,{publish});
  function accept(row){
   active();
   if(!row||row.id!==id||row.user_id!==userId||!Number.isSafeInteger(row.revision)||row.revision<0)throw Error("article-draft-unavailable");
   revision=row.revision;
-  return m.normalize({...row,cover:null},owner);
+  return m.normalize({...row,cover:row.cover??null},owner);
  }
  async function load(){
   if(!id)return m.fromPost("","only_me",true);
@@ -76,14 +72,14 @@ async function loadPublished(client,postId,{signal}={}){
  const m=window.ARTICLE_MODEL;
  if(!m||!client||typeof postId!=="string"||!uuid.test(postId))throw Error("article-id");
  const id=postId.toLowerCase();
- let query=client.from("articles").select("post_id,title,blocks,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)").eq("post_id",id);
+ let query=client.from("articles").select("post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)").eq("post_id",id);
  if(signal)query=query.abortSignal(signal);
  const {data,error}=await query.maybeSingle();
  if(error)throw error;
  if(!data||data.post_id!==id||data.parent?.id!==id)return null;
  const owner=data.parent.author_member_id;
  if(typeof owner!=="string"&&!Number.isSafeInteger(owner))throw Error("article-owner");
- const article=m.normalize({title:data.title,blocks:data.blocks,cover:null,visibility:data.parent.visibility,comments_enabled:data.parent.comments_enabled},String(owner),{publish:true});
+ const article=m.normalize({title:data.title,blocks:data.blocks,cover:data.cover??null,visibility:data.parent.visibility,comments_enabled:data.parent.comments_enabled},String(owner),{publish:true});
  return {postId:id,owner:String(owner),article};
 }
 async function convertPost(client,{userId,owner,body,visibility,comments_enabled=true}){

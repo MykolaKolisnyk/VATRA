@@ -30,7 +30,7 @@ const client={
     if(op==="update"){const next={...row,...payload,revision:row.revision+1};rows.set(next.id,next);return {data:next};}
     return {data:row};
    },
-   then(resolve,reject){calls.push({op,filters,fields,orders,range});return Promise.resolve({data:[...rows.values()].filter(r=>filters.every(([k,v])=>r[k]===v)).map(({blocks,user_id,...r})=>r)}).then(resolve,reject);}
+   then(resolve,reject){calls.push({op,filters,fields,orders,range});return Promise.resolve({data:[...rows.values()].filter(r=>filters.every(([k,v])=>r[k]===v)).map(({blocks,cover,user_id,...r})=>r)}).then(resolve,reject);}
   };return q;
  },
  async rpc(name,args){assert.equal(name,"publish_article-draft");const row=rows.get(args.p_id);assert.equal(row.revision,args.p_revision);if(failPublish)return {error:new Error("publish failed")};rows.delete(args.p_id);return {data:post};}
@@ -95,7 +95,7 @@ const controller=new AbortController();
 let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){
  assert.equal(table,"articles");reads++;
- const q={select(fields){assert.equal(fields,"post_id,title,blocks,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.equal(signal,controller.signal);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
+ const q={select(fields){assert.equal(fields,"post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.equal(signal,controller.signal);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
  return q;
 }};
 const published=await loadPublished(readerClient,post.toUpperCase(),{signal:controller.signal});
@@ -139,4 +139,17 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
   assert.ok(script.includes("articleProjection?.(fields,")&&script.includes("appendArticlePreview?.("));
  }
  console.log("Article previews: bounded projection, literal text, reader links, ordinary post compatibility and card actions verified.");
+}
+
+{
+ const item={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp",preview_path:"42/posts/00000000-0000-4000-8000-000000000011.webp"};
+ const rich={...value("Media"),cover:item,blocks:[{type:"media",media:item,caption:"Photo"}]};
+ const session=create(client,{userId:uid,owner:"42"});const draft=await session.saveDraft(rich);
+ const restored=await create(client,{userId:uid,owner:"42",draftId:draft}).load();
+ assert.equal(restored.cover.preview_path,item.preview_path);assert.equal(restored.blocks[0].media.media_path,item.media_path);
+ assert.equal(await session.publish(rich),post);
+ readError=null;publishedRow={post_id:post,title:"Media",blocks:rich.blocks,cover:item,parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}};
+ const media=await loadPublished(readerClient,post);
+ assert.equal(media.article.cover.media_path,item.media_path);assert.equal(media.article.blocks[0].caption,"Photo");
+ console.log("Article persistence: cover, preview, media blocks and draft restoration verified.");
 }
