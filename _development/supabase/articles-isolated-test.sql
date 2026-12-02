@@ -102,6 +102,13 @@ begin
  exception when serialization_failure then null;end;
  if not exists(select 1 from public.article_drafts where id=draft) then raise exception 'Stale publish lost draft';end if;
  pub:=public."publish_article-draft"(draft,1);
+ if pub<>draft then raise exception 'Publication identity changed';end if;
+ if public."publish_article-draft"(draft,1) is distinct from pub then raise exception 'Retry changed publication identity';end if;
+ if (select count(*) from public.articles where post_id=pub)<>1 then raise exception 'Duplicate publication';end if;
+ begin perform public."publish_article-draft"(draft,0);raise exception 'Stale publication retry accepted';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+ begin perform public."publish_article-draft"(draft,1);raise exception 'Foreign publication retry accepted';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
  if exists(select 1 from public.article_drafts where id=draft) then raise exception 'Published draft retained';end if;
  if not exists(select 1 from public.articles where post_id=pub and title='Private draft' and blocks->0->>'text'='Private text') then raise exception 'Draft contents lost';end if;
  if not exists(select 1 from public.feed_posts where id=pub and visibility='friends' and not comments_enabled) then raise exception 'Draft settings lost';end if;
