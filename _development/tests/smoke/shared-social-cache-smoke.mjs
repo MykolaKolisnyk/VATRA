@@ -2,14 +2,20 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
+import {stripTypeScriptTypes} from "node:module";
 
-const friends=await readFile("assets/js/friends/friends.js","utf8");
+const friends=await readFile("assets/js/friends.js","utf8");
+const columnContract=await readFile("assets/js/column-contract.js","utf8");
+const helperStart=friends.indexOf("async function restrictedNames(client,ids){"),helperEnd=friends.indexOf("function stateFor(",helperStart);
+assert.ok(helperStart>=0&&helperEnd>helperStart);
 const friendStart=friends.indexOf("async function data(){");
 const friendEnd=friends.indexOf("function actionButton(",friendStart);
 assert.ok(friendStart>=0&&friendEnd>friendStart,"Find real friends data loader");
-const notification=await readFile("assets/js/notifications/notifications.js","utf8");
+const notification=await readFile("assets/js/notifications.js","utf8");
 const actorStart=notification.indexOf("async function authorNames(rows){");
 const actorEnd=notification.indexOf("async function unreadCount(){",actorStart);
+const restrictedStart=notification.indexOf("async function restrictedNames(viewer,ids){"),restrictedEnd=notification.indexOf("async function recentPeople(ids){",restrictedStart);
+assert.ok(restrictedStart>=0&&restrictedEnd>restrictedStart);
 assert.ok(actorStart>=0&&actorEnd>actorStart,"Find real notification author loader");
 
 const avatarUrl=path=>"https://cxrcycxrlkufozomsxcs.supabase.co/storage/v1/object/public/avatars/"+path;
@@ -50,11 +56,11 @@ const client={
 };
 const context={
  client,window:cached,URL,Promise,Map,Set,String,
- rows:[],targetId:"999",ownId:"999",me:true,ownRelations:new Map(),names:new Map(),photos:new Map(),accountStates:new Map(),
+ rows:[],targetId:"999",ownId:"999",me:true,ownRelations:new Map(),names:new Map(),photos:new Map(),accountStates:new Map(),blockedNames:new Map(),
  counterpart:item=>String(item.recipient_id),
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id))
 };
-runInNewContext(friends.slice(friendStart,friendEnd)+"\nglobalThis.loadFriendsData=data;",context);
+runInNewContext(friends.slice(helperStart,helperEnd)+friends.slice(friendStart,friendEnd)+"\nglobalThis.loadFriendsData=data;",context);
 await context.loadFriendsData();
 assert.equal(namesCalls.length,3);
 assert.equal(pathsCalls.length,3);
@@ -71,9 +77,9 @@ assert.equal(context.photos.size,204);
 // A visitor reads only accepted relationships for the selected member, while their own relations stay separate.
 const visitorFilters=[];
 const visitorClient={...client,from(table){assert.equal(table,"friendships");let owner="",status=null;const q={select(){return q;},or(value){owner=value;return q;},eq(key,value){assert.equal(key,"status");status=value;return q;},order(){return q;},async limit(n){assert.equal(n,350);visitorFilters.push({owner,status});return {data:owner.includes("eq.999")?[{requester_id:"999",recipient_id:"1201",status:"pending"}]:[{requester_id:"777",recipient_id:"1201",status:"accepted"}],error:null};}};return q;}};
-const visitorContext={...context,client:visitorClient,me:false,targetId:"777",ownId:"999",rows:[],ownRelations:new Map(),names:new Map(),photos:new Map(),accountStates:new Map()};
+const visitorContext={...context,client:visitorClient,me:false,targetId:"777",ownId:"999",rows:[],ownRelations:new Map(),names:new Map(),photos:new Map(),accountStates:new Map(),blockedNames:new Map()};
 const savedCalls=[namesCalls.length,pathsCalls.length,statesCalls.length];
-runInNewContext(friends.slice(friendStart,friendEnd)+"\nglobalThis.loadFriendsData=data;",visitorContext);
+runInNewContext(friends.slice(helperStart,helperEnd)+friends.slice(friendStart,friendEnd)+"\nglobalThis.loadFriendsData=data;",visitorContext);
 await visitorContext.loadFriendsData();
 assert.equal(visitorFilters.length,2);
 assert.equal(visitorFilters[0].status,"accepted");
@@ -90,7 +96,8 @@ const notifyContext={
  client,window:cached,URL,Promise,Map,Set,String,
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id))
 };
-runInNewContext(notification.slice(actorStart,actorEnd)+
+runInNewContext(columnContract,notifyContext);
+runInNewContext(notification.slice(restrictedStart,restrictedEnd)+notification.slice(actorStart,actorEnd)+
  "\nglobalThis.loadAuthors=authorNames;",notifyContext);
 const result=await notifyContext.loadAuthors([
  {actor_vatra_id:"1201"},{actor_vatra_id:"1405"}
@@ -124,9 +131,10 @@ const direct={
 };
 const fallbackContext={
  ...context,client:direct,window:{VATRA_AVATAR:{}},
- rows:[],names:new Map(),photos:new Map(),accountStates:new Map()
+ rows:[],names:new Map(),photos:new Map(),accountStates:new Map(),blockedNames:new Map()
 };
-runInNewContext(friends.slice(friendStart,friendEnd)+
+runInNewContext(columnContract,fallbackContext);
+runInNewContext(friends.slice(helperStart,helperEnd)+friends.slice(friendStart,friendEnd)+
  "\nglobalThis.loadFriendsData=data;",fallbackContext);
 await fallbackContext.loadFriendsData();
 assert.equal(fallbackContext.names.get("222"),"Fallback member");
@@ -159,6 +167,50 @@ console.log("VATRA shared social cache: 205 friends, RLS fallbacks, notification
   assert.ok(!/await (?:cache\.(?:mGet|get|set)|writes\.exec)\(/.test(edge));
  }
  const names=await readFile("_development/supabase/functions/public-profile-names/index.ts","utf8");
- assert.ok(names.includes("await Promise.all([")&&names.includes("if (error || badgeError)"));
+ assert.ok(names.includes("const readIdentity = async")&&names.includes("if (error || badgeError)")&&names.includes("await Promise.all([\n      readIdentity("));
 }
 console.log("VATRA Redis: bounded connection/read/write operations, stalled socket retirement and parallel profile reads verified.");
+
+{
+ const source=await readFile("_development/supabase/functions/public-profile-names/index.ts","utf8");
+ const executable=stripTypeScriptTypes(source.replace(/^import .*;\r?$/gm,""));
+ async function exercise({canonical=[],failures={},authorized=true}={}){
+  const reads=[],writes=[];let handler,authChecks=0,cacheReads=0;
+  const client={
+   auth:{async getUser(){authChecks++;return authorized?{data:{user:{id:"synthetic-user"}},error:null}:{data:null,error:{code:"401"}};}},
+   from(table){assert.ok(["public_profiles","verified_accounts"].includes(table));return {
+    select(projection){return {async in(key,ids){
+     reads.push({table,projection,key,ids:Array.from(ids)});
+     if(failures[table])return {data:null,error:failures[table]};
+     const expected=canonical.includes(table)?"member_id":"vatra_id";
+     if(key!==expected)return {data:null,error:{code:"42703",message:"column "+table+"."+key+" does not exist"}};
+     assert.equal(projection,table==="public_profiles"?(key==="member_id"?"vatra_id:member_id,display_name":"vatra_id,display_name"):(key==="member_id"?"vatra_id:member_id":"vatra_id"));
+     return {data:table==="public_profiles"?[{vatra_id:5,display_name:"Member Five"},{vatra_id:999,display_name:"Unrequested"}]:[{vatra_id:5}],error:null};
+    }};}
+   };}
+  };
+  const cache={isReady:true,on(){},async connect(){},destroy(){},async mGet(keys){cacheReads++;return keys.map(()=>null);},multi(){return {set(key,value,options){writes.push({key,value:JSON.parse(value),ttl:options.EX});return this;},async exec(){return [];}};}};
+  const env={URL,Response,Request,Deno:{env:{get(name){return {SUPABASE_URL:"https://example.invalid",SUPABASE_ANON_KEY:"synthetic-key",REDIS_ENABLED:"true",REDIS_URL:"redis://example.invalid"}[name];}},serve(fn){handler=fn;}},
+   createSupabaseClient(_url,_key,options){assert.equal(options.global.headers.Authorization,"Bearer synthetic-token");assert.equal(options.auth.persistSession,false);return client;},
+   createRedisClient(){return cache;},redisDeadline:task=>task()};
+  runInNewContext(executable,env);
+  const response=await handler(new Request("https://example.invalid/public-profile-names",{method:"POST",headers:{Authorization:"Bearer synthetic-token","Content-Type":"application/json"},body:JSON.stringify({ids:[5]})}));
+  return {status:response.status,body:await response.json(),reads,writes,authChecks,cacheReads};
+ }
+ const legacy=await exercise();
+ assert.equal(legacy.status,200);assert.equal(legacy.reads.length,4);
+ assert.deepEqual(legacy.body,{data:[{vatra_id:5,display_name:"Member Five",verified:true}]});
+ assert.equal(legacy.writes.length,1);assert.equal(legacy.writes[0].ttl,120);
+ assert.equal(legacy.writes[0].key,"vatra:public:profile-name:5");
+ const migrated=await exercise({canonical:["public_profiles","verified_accounts"]});
+ assert.equal(migrated.status,200);assert.equal(migrated.reads.length,2);assert.deepEqual(migrated.body,legacy.body);
+ const mixed=await exercise({canonical:["verified_accounts"]});
+ assert.equal(mixed.status,200);assert.equal(mixed.reads.length,3);assert.deepEqual(mixed.body,legacy.body);
+ for(const failure of [{code:"42501",message:"permission denied"},{code:"42703",message:"column unrelated does not exist"},{code:"42703",message:"unexpected member_id error"}]){
+  const denied=await exercise({canonical:["public_profiles","verified_accounts"],failures:{verified_accounts:failure}});
+  assert.equal(denied.status,503);assert.equal(denied.reads.length,2);assert.equal(denied.writes.length,0);
+ }
+ const unauthorized=await exercise({authorized:false});
+ assert.equal(unauthorized.status,401);assert.equal(unauthorized.authChecks,1);assert.equal(unauthorized.cacheReads,0);assert.equal(unauthorized.reads.length,0);
+}
+console.log("VATRA profile-name Edge handler: legacy/canonical/mixed schema reads, JWT gate and fail-closed errors verified.");

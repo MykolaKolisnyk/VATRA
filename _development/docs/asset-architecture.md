@@ -44,55 +44,9 @@ node _development/tools/build-static.mjs
 
 
 
-## Section directories
+## Canonical assets
 
-Each runtime and stylesheet has one canonical path. Shared resources remain in `shared/`; loading order, lazy loaders and fingerprints are independent of directory organization. The `feed/` stylesheet still contains shared member-shell styles and must remain available to its existing consumers. The settings and VATRA ID controllers remain shared within `settings/` until a separately tested decomposition.
-
-| Directory under `assets/` | Files |
-|---|---|
-| `css/albums/` | `photo-albums.css` |
-| `css/clips/` | `clips.css` |
-| `css/communities/` | `communities.css` |
-| `css/create-account/` | `create-account.css` |
-| `css/errors/` | `maintenance.css`, `not-found.css`, `offline.css` |
-| `css/feed/` | `feed.css` |
-| `css/friends/` | `friends.css` |
-| `css/gifts/` | `gifts.css` |
-| `css/legal/` | `legal.css` |
-| `css/log-in/` | `log-in.css` |
-| `css/marketplace/` | `marketplace.css` |
-| `css/media/` | `vatra-player.css` |
-| `css/onboarding/` | `onboarding.css` |
-| `css/posts/` | `link-preview.css`, `post-composer.css` |
-| `css/profile/` | `profile.css` |
-| `css/recovery/` | `recovery.css` |
-| `css/settings/` | `settings.css` |
-| `css/shared/` | `base.css`, `core.css`, `external-links.css`, `form-select.css`, `guest-view.css` |
-| `css/stories/` | `story-editor.css`, `story-viewer.css` |
-| `css/verify/` | `verify.css` |
-| `js/albums/` | `photo-albums.js` |
-| `js/clips/` | `clip-composer.js`, `clips.js` |
-| `js/communities/` | `club.js`, `communities.js`, `community-core.js` |
-| `js/create-account/` | `create-account.js` |
-| `js/errors/` | `maintenance.js`, `not-found.js`, `offline.js` |
-| `js/feed/` | `feed.js` |
-| `js/friends/` | `friends.js` |
-| `js/gifts/` | `gift-catalog.js`, `gift-viewer.js`, `gifts.js` |
-| `js/legal/` | `legal-navigation.js` |
-| `js/log-in/` | `hero.js`, `log-in.js` |
-| `js/marketplace/` | `marketplace-editor.js`, `marketplace.js` |
-| `js/media/` | `vatra-player.js` |
-| `js/notifications/` | `notifications.js` |
-| `js/onboarding/` | `onboarding.js` |
-| `js/posts/` | `comment-picker.js`, `link-preview.js`, `post-composer-ui.js`, `post-interactions.js`, `post-media.js` |
-| `js/profile/` | `profile-avatar-comment-row.js`, `profile-avatar-editor.js`, `profile-cover-editor.js`, `profile-cover-viewer.js`, `profile-gallery.js`, `profile.js` |
-| `js/recovery/` | `recovery.js` |
-| `js/settings/` | `settings.js` |
-| `js/shared/` | `account-guard.js`, `ads.js`, `auth-core.js`, `avatar.js`, `captcha.js`, `core.js`, `external-links.js`, `feature-loader.js`, `form-select.js`, `guest-view.js`, `host.js`, `lang.js`, `network.js`, `presence.js`, `public-name-cache.js`, `scroll-rail.js`, `social-shell.js`, `toast.js`, `verified.js` |
-| `js/stories/` | `story-editor.js`, `story-reactions.js`, `story-view-progress.js`, `story-views.js` |
-| `js/verify/` | `verify.js` |
-
-The directory inventory does not imply that every module is loaded on every route. Do not copy modules between feature folders.
+Runtime JavaScript and CSS use flat paths under `assets/js/` and `assets/css/`. Feature boundaries are defined by the lazy loader and page dependencies, not by duplicate copies or nested feature directories. The existing feed stylesheet provides shared member-shell styles. The staged link preview has one canonical module (`assets/js/link-preview.js`) and stylesheet (`assets/css/link-preview.css`). External metadata requests remain disabled until a trusted resolver, safe image delivery, persistence, and privacy tests are ready.
 
 ## Startup performance measurements
 
@@ -118,7 +72,3 @@ Shared avatar story indicators cover friends, profile friend cards, notification
 
 
 Public-name lookup retains its existing per-client cache, 48-ID batch size and RLS-scoped fallback. At most three batches are dispatched concurrently per current session generation; waiting batches are discarded on account change. Already-started old-session requests may finish but cannot populate the new cache. This is a concurrency bound, not a measured production speedup.
-
-External link preview controller is staged, not loaded by public pages. A trusted metadata resolver, persistence and composer/feed integration are still required. Client-side URL filtering is not an SSRF control; server-side DNS/redirect and egress validation are mandatory. Query-bearing URLs other than known tracking parameters are deliberately excluded from automatic resolution until consent and secure handling are designed. No arbitrary remote images are rendered.
-
-The staged preview UI is a disposable composer mount with its own semantic selectors and eight localized label sets. It requires an injected trusted resolver, makes no direct external requests, renders metadata as plain text only, and keeps at most eight successful sanitized metadata entries for two minutes within a single composer instance. Reset and disposal clear the cache. No public route loads the new stylesheet or controller yet.

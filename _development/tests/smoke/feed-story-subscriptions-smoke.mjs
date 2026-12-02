@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 
-const feed=await readFile("assets/js/feed/feed.js","utf8");
+const columnContractSource=await readFile("assets/js/column-contract.js","utf8");
+const feed=await readFile("assets/js/feed.js","utf8");
 const subscriptionsStart=feed.indexOf(" async function loadSubscriptions(){");
 const subscriptionsEnd=feed.indexOf(" function card(",subscriptionsStart);
 const storiesStart=feed.indexOf(" let storyPreviewObserver=null,storyLoadGeneration=0");
@@ -109,6 +110,7 @@ function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetada
   memberName:id=>(metadataReady?"Name ":"VATRA ID ")+id,initials:()=> "N",applyAvatar(){},
   node,t:(uk)=>uk
  };
+ runInNewContext(columnContractSource,context);
  runInNewContext(source+"\nglobalThis.feedTest={loadStories,ensureSubscriptions,openStoryAt,get index(){return viewIndex;}};",context);
  return {context,holder,style,observers,viewerNodes,get lastRendered(){return lastRendered;},
   get friendCalls(){return friendCalls;},
@@ -288,7 +290,7 @@ console.log("VATRA story viewer: owner-only deletion and real adjacent previews 
 
  // Exercise the actual shared viewer clock using a controlled monotonic clock.
 {
- const runtime=await readFile("assets/js/stories/story-view-progress.js","utf8");
+ const runtime=await readFile("assets/js/story-view-progress.js","utf8");
  let tick,clock=0,completed=0,blocked=false,media=null;
  const listeners=()=>({events:new Map(),addEventListener(k,fn){this.events.set(k,fn);},removeEventListener(k,fn){if(this.events.get(k)===fn)this.events.delete(k);}});
  const button={...listeners(),setAttribute(k,v){this[k]=v;},hidden:false};
@@ -332,8 +334,9 @@ console.log("VATRA story viewer: owner-only deletion and real adjacent previews 
 console.log("VATRA story clock: media readiness, pause, hidden tab, modal blocking, real video time, completion and cleanup verified.");
 
 {
- const runtime=await readFile("assets/js/stories/story-views.js","utf8");
+ const runtime=await readFile("assets/js/story-views.js","utf8");
  const window={},document={documentElement:{lang:"uk"}},location={href:"https://example.test/VATRA/feed"};
+ runInNewContext(columnContractSource,{window});
  runInNewContext(runtime,{window,document,location,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
  const api=window.VATRA_STORY_VIEWS,id="10000000-0000-0000-0000-000000000001",story={id,author_vatra_id:"101",expires_at:new Date(now+60000).toISOString()};
  assert.equal(api.profileHref("102"),"https://example.test/VATRA/id102");
@@ -356,7 +359,7 @@ console.log("VATRA story clock: media readiness, pause, hidden tab, modal blocki
 console.log("VATRA story views: live-only insert, self exclusion, duplicate/network handling and authoritative count verified.");
 
 {
- const runtime=await readFile("assets/js/stories/story-views.js","utf8");
+ const runtime=await readFile("assets/js/story-views.js","utf8");
  const element=()=>({events:new Map(),children:[],dataset:{},hidden:false,open:false,textContent:"",setAttribute(k,v){this[k]=v;},remove(){this.removed=true;},
   addEventListener(k,fn){this.events.set(k,fn);},removeEventListener(k,fn){if(this.events.get(k)===fn)this.events.delete(k);},
   append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;}});
@@ -368,6 +371,7 @@ console.log("VATRA story views: live-only insert, self exclusion, duplicate/netw
  VATRA_AVATAR:{paths:async(_client,ids)=>{avatarBatches++;return {data:ids.map(vatra_id=>({vatra_id,avatar_path:vatra_id==="103"?"103/avatar/test.webp":vatra_id==="104"?"104/avatar/test.webp":"999/avatar/other.webp"})),error:null};},
  states:async()=>new Map([["104","blocked"]])}},
  document={documentElement:{lang:"uk"},createElement:element},location={href:"https://example.test/VATRA/feed"};
+ runInNewContext(columnContractSource,{window});
  runInNewContext(runtime,{window,document,location,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
  const api=window.VATRA_STORY_VIEWS,id="10000000-0000-0000-0000-000000000001",story={id,author_vatra_id:"101",expires_at:new Date(now+60000).toISOString()};
  const pending=[];let countReads=0;
@@ -396,8 +400,9 @@ console.log("VATRA story views: live-only insert, self exclusion, duplicate/netw
 console.log("VATRA story views: list refresh, pagination deduplication, stale response isolation and teardown verified.");
 
 {
- const runtime=await readFile("assets/js/stories/story-reactions.js","utf8");
+ const runtime=await readFile("assets/js/story-reactions.js","utf8");
  const window={},document={documentElement:{lang:"uk"}};
+ runInNewContext(columnContractSource,{window});
  runInNewContext(runtime,{window,document,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
  const api=window.VATRA_STORY_REACTIONS,id="10000000-0000-0000-0000-000000000001",story={id,author_vatra_id:"101",expires_at:new Date(now+60000).toISOString()};
  let rows=null,calls=0,fail=false;
@@ -421,7 +426,8 @@ console.log("VATRA story reactions: self exclusion, type allowlist, server-confi
  const window={VATRA_PUBLIC_NAMES:{get:async(_client,ids)=>({data:ids.map(vatra_id=>({vatra_id,display_name:"Name "+vatra_id}))})}},document={documentElement:{lang:"uk"}};
  let batches=0;
  window.VATRA_AVATAR={paths:async(_client,ids)=>{batches++;return {data:ids.map(vatra_id=>({vatra_id,avatar_path:(vatra_id==="105"?"999":vatra_id)+"/avatar/test.webp"})),error:null};},states:async()=>new Map([["104","blocked"]])};
- for(const path of ["assets/js/stories/story-views.js","assets/js/stories/story-reactions.js"])runInNewContext(await readFile(path,"utf8"),{window,document,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
+ runInNewContext(columnContractSource,{window});
+ for(const path of ["assets/js/story-views.js","assets/js/story-reactions.js"])runInNewContext(await readFile(path,"utf8"),{window,document,WeakMap,Map,Set,Promise,Date:FakeDate,Number,String,URL});
  const api=window.VATRA_STORY_REACTIONS,story={id:"10000000-0000-0000-0000-000000000001",author_vatra_id:"101",expires_at:new Date(now+60000).toISOString()};
  const client={storage:{from(bucket){assert.equal(bucket,"avatars");return {getPublicUrl(path){return {data:{publicUrl:"https://cxrcycxrlkufozomsxcs.supabase.co/storage/v1/object/public/avatars/"+path}};}};}},from(table){assert.equal(table,"story_reactions");const q={select(){return q;},eq(){return q;},order(){return q;},async range(){return {data:[{reactor_vatra_id:"103",reaction:"heart"},{reactor_vatra_id:"104",reaction:"like"},{reactor_vatra_id:"105",reaction:"fire"}],error:null};}};return q;}};
  assert.equal(await api.page(client,story,"102",0),null);assert.equal(batches,0);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 const window={};
-runInNewContext(await readFile("assets/js/posts/link-preview.js","utf8"),{window,URL,AbortController,setTimeout,clearTimeout});
+runInNewContext(await readFile("assets/js/link-preview.js","utf8"),{window,URL,AbortController,setTimeout,clearTimeout});
 const {candidate,metadata,controller}=window.VATRA_LINK_PREVIEW;
 const base="https://mykolakolisnyk.github.io/VATRA/feed";
 const link=candidate("Привіт https://tsn.ua/svit/news.html?fbclid=123&utm_source=test#top",base);

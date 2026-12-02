@@ -5,8 +5,8 @@ for(const engine of [chromium,firefox,webkit]){
  try{
   const page=await browser.newPage({viewport:{width:360,height:780}});
   await page.setContent('<html lang="uk"><body><textarea id="body"></textarea><main id="preview"></main></body></html>');
-  await page.addScriptTag({path:"assets/js/posts/link-preview.js"});
-  await page.addStyleTag({path:"assets/css/posts/link-preview.css"});
+  await page.addScriptTag({path:"assets/js/link-preview.js"});
+  await page.addStyleTag({path:"assets/css/link-preview.css"});
   await page.evaluate(()=>{
    window.requests=[];window.changes=[];
    window.mountPreview=VATRA_LINK_PREVIEW.mount(document.querySelector("#preview"),{

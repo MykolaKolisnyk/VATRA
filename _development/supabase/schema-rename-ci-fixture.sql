@@ -1,0 +1,31 @@
+-- Disposable PostgreSQL only. Synthetic roles and functions.
+do $$ begin
+ if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+end $$;
+create schema vatra_guest_private;
+create schema vatra_internal;
+create schema vatra_market_private;
+create schema vatra_restriction_private;
+create schema vatra_scheduler;
+create schema vatra_security_private;
+create schema vatra_session_api;
+create schema cron;
+create table cron.job(jobid bigint primary key,command text,active boolean);
+create function cron.alter_job(job_id bigint,command text) returns void language sql as $$ update cron.job set command=$2 where jobid=$1 $$;
+insert into cron.job values(1,'select vatra_scheduler.publish_due_posts()',true);
+create function vatra_scheduler.publish_due_posts() returns integer language sql as $$ select 42 $$;
+create table vatra_security_private.site_owner(id integer primary key);
+insert into vatra_security_private.site_owner values(7);
+alter table vatra_security_private.site_owner enable row level security;
+create function vatra_security_private.allowed() returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from vatra_security_private.site_owner where id=7) $$;
+revoke all on function vatra_security_private.allowed() from public;
+grant usage on schema vatra_security_private to authenticated;
+grant execute on function vatra_security_private.allowed() to authenticated;
+create function public.test_access() returns boolean language sql set search_path='' as $$ select vatra_security_private.allowed() $$;
+create table public.test_rows(id int);
+insert into public.test_rows values(1);
+alter table public.test_rows enable row level security;
+create policy allowed on public.test_rows for select to authenticated using(vatra_security_private.allowed());
+grant select on public.test_rows to authenticated;
+create table public.test_identity(kind text primary key,object_id oid);
+insert into public.test_identity values('schema','vatra_security_private'::regnamespace::oid),('function','vatra_security_private.allowed()'::regprocedure::oid),('table','vatra_security_private.site_owner'::regclass::oid);

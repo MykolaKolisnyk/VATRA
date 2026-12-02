@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const full=await readFile("assets/js/posts/post-interactions.js","utf8");
+const full=await readFile("assets/js/post-interactions.js","utf8");
 const start=full.indexOf(" const engagementQueryCache=new WeakMap(),engagementAuthBound=new WeakSet();");
 const end=full.indexOf("function appendAudience(",start);
 assert.ok(start>=0&&end>start,"Find the exact engagement implementation");
@@ -39,7 +39,7 @@ function instance(){
  const c=instance();
  let requests=0;
  const client={rpc:async(name,args)=>{
-  assert.equal(name,"post_engagement_page");
+  assert.equal(name,"post_engagement-page");
   assert.equal(args.p_posts.length,1);
   requests++;
   return {data:[{post_kind:"person",post_id:uuid,like_count:2,
@@ -108,8 +108,8 @@ function instance(){
 }
 console.log("VATRA engagement cache: single-flight, short hit, invalidation failure fallback and auth transitions passed.");
 
-const feed=await readFile("assets/js/feed/feed.js","utf8");
-const profile=await readFile("assets/js/profile/profile.js","utf8");
+const feed=await readFile("assets/js/feed.js","utf8");
+const profile=await readFile("assets/js/profile.js","utf8");
 assert.ok(feed.includes("const engagement=feedDeadline(Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.prefetchEngagement(client,page)")&&
  !feed.includes("await engagement;")&&
  feed.includes("engagementPromise:engagement")&&profile.includes("ownId,userId,engagementPromise:engagement"),
@@ -275,7 +275,7 @@ console.log("VATRA optimistic saved posts: immediate state, affected-row checks 
  let total=4,mine={comment_id:uuid},failure=null;
  const calls=[];
  const client={from(table){
-  assert.equal(table,"post_comment_likes");
+  assert.equal(table,"post_comment-likes");
   const q={select(column,options){calls.push([column,options]);return q;},eq(key,value){calls.push([key,value]);return q;},
    maybeSingle:async()=>({data:mine,error:failure}),
    then(resolve,reject){return Promise.resolve({count:total,error:null}).then(resolve,reject);}};

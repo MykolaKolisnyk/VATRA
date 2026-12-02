@@ -3,6 +3,57 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
+
+// Exercise the actual shared name formatter without initializing browser or network code.
+const nameRuntime=await readFile("assets/js/lang.js","utf8");
+const nameSource=nameRuntime.slice(nameRuntime.indexOf("  const nameForms="),nameRuntime.indexOf("  window.VATRA_LANGUAGE = {"));
+assert.ok(nameSource.includes("function nameCase")&&nameSource.includes("function personLabel"));
+const names=Function("const current='uk';"+nameSource+";return {nameCase,personLabel,personPhrase};")();
+for(const [name,kind,expected] of [
+ ["Микола","genitive","Миколи"],["Микола","accusative","Миколу"],["Микола","dative","Миколі"],
+ ["Мар’яна","genitive","Мар’яни"],["Мар'яна","accusative","Мар'яну"],["Маряна","accusative","Маряну"],
+ ["Андрій","genitive","Андрія"],["Ілля","genitive","Іллі"],["ОЛЬГА","dative","ОЛЬЗІ"],
+ ["Марія","genitive","Марії"],["Любов","accusative","Любов"],["Петро","genitive","Петра"]
+])assert.equal(names.nameCase(name,kind),expected);
+assert.equal(names.nameCase("Микола Колісник","genitive"),"Миколи");
+assert.equal(names.nameCase("Мар’яна","accusative","en"),"Мар’яна");
+assert.equal(names.personLabel("Alex","genitive"),"користувача «Alex»");
+assert.equal(names.personLabel("12345","accusative"),"");
+const phraseCases=[
+ ["uk","Микола","profilePhoto","Фотографія профілю Миколи"],["uk","Мар’яна","block","Заблокувати Мар’яну"],
+ ["en","Anna","profilePhoto","Profile photo of Anna"],["pl","Anna","block","Zablokuj Annę"],["pl","Jan","photo","Zdjęcie Jana"],["pl","ANNA","unblock","Odblokuj ANNĘ"],
+ ["de","Anna","block","Anna blockieren"],["de","Anna","postPhoto","Foto aus einem Beitrag von Anna"],
+ ["fr","Anna","photo","Photo d’Anna"],["fr","Marie","profilePhoto","Photo de profil de Marie"],
+ ["it","Anna","profilePhoto","Foto del profilo di Anna"],["ka","გიორგი","profilePhoto","გიორგის პროფილის ფოტო"],["ka","მარიამი","block","მარიამის დაბლოკვა"],
+ ["bg","Иван","profilePhoto","Профилна снимка на Иван"],["bg","Мария","block","Блокиране на Мария"]
+];
+for(const [locale,name,kind,expected] of phraseCases)assert.equal(names.personPhrase(kind,name,locale),expected);
+assert.equal(names.personLabel("Alex","dative","pl"),"osobie „Alex”");
+assert.equal(names.personPhrase("block","Unknown","pl"),"Zablokuj osobę „Unknown”");
+assert.equal(names.nameCase("Микола","genitive","de"),"Микола");
+assert.equal(names.personPhrase("photo","12345","fr"),"");
+const eventSource=await readFile("assets/js/notifications.js","utf8");
+const events=Function("window","language","format",eventSource.slice(eventSource.indexOf("const notificationTemplates={"),eventSource.indexOf("async function authorNames("))+";return {messageFor,localizedEvents,notificationTemplates};");
+for(const locale of ["pl","de","fr","it","ka","bg"]){
+ const api=events({VATRA_LANGUAGE:names},()=>locale,(uk,en,values)=>uk.replace("{name}",values.name));
+ assert.deepEqual(Object.keys(api.localizedEvents[locale]),Object.keys(api.notificationTemplates));
+ for(const kind of Object.keys(api.notificationTemplates)){
+  const message=api.messageFor(kind,locale==="ka"?"გიორგი":"Anna","unknown");
+  assert.ok(message&&!message.includes("{name}"),locale+" "+kind);
+ }
+}
+assert.equal(events({VATRA_LANGUAGE:names},()=>"pl",()=>{}).messageFor("post_like","Anna","unknown"),"Polubienie Twojego posta od Anny");
+assert.equal(events({VATRA_LANGUAGE:names},()=>"pl",()=>{}).messageFor("post_share","Anna","unknown"),"Udostępnienie Twojego posta przez Annę");
+assert.equal(events({VATRA_LANGUAGE:names},()=>"ka",()=>{}).messageFor("member_story","გიორგი","unknown"),"გიორგის ახალი ისტორია");
+const unread=Function("language",eventSource.slice(eventSource.indexOf("const unreadForms="),eventSource.indexOf("const relativeFormatters="))+";return unreadLabel;")(()=>"uk");
+for(const [locale,n,expected] of [
+ ["uk",1,"1 непрочитане сповіщення"],["uk",2,"2 непрочитані сповіщення"],["uk",5,"5 непрочитаних сповіщень"],["uk",21,"21 непрочитане сповіщення"],
+ ["pl",1,"1 nieprzeczytane powiadomienie"],["pl",22,"22 nieprzeczytane powiadomienia"],["pl",12,"12 nieprzeczytanych powiadomień"],
+ ["en",1,"1 unread notification"],["de",2,"2 ungelesene Benachrichtigungen"],["fr",2,"2 notifications non lues"],["it",1,"1 notifica non letta"],["ka",5,"5 წაუკითხავი შეტყობინება"],["bg",2,"2 непрочетени известия"]
+])assert.equal(unread(n,locale),expected);
+
+
+
 const read=async code=>JSON.parse(await readFile("assets/i18n/"+code+".json","utf8"));
 const uk=await read("uk");
 const en=await read("en");
@@ -45,7 +96,7 @@ const pendingLegalReaderKeys=new Set();
 const retiredBindingsByPage={};
 assert.ok(uk.__pages.commerce&&en.__pages.commerce,"Published commerce page requires both active locales");
 const activePages=["index","404","feed","profile","offline","verify",
- "create-account","forgot","reset","terms","privacy","cookies","maintenance","commerce","documents"];
+ "create-account","forgot","reset","terms","privacy","cookies","maintenance","commerce","documents","rules","verification"];
 const dynamicKeys=Object.keys(en).filter(key=>key!=="__pages");
 // Account sign-in, validation, recovery, connection, post and session status
 // messages must be localized as one coherent release batch across all six languages.
@@ -71,8 +122,8 @@ const tourMessages=dynamicKeys.slice(tourStart,tourEnd+1);
 assert.equal(tourMessages.length,67,"Unexpected change in Vatryk tour translation group");
 
 
-const langJs=await readFile("assets/js/shared/lang.js","utf8");
-const socialShell=await readFile("assets/js/shared/social-shell.js","utf8");
+const langJs=await readFile("assets/js/lang.js","utf8");
+const socialShell=await readFile("assets/js/social-shell.js","utf8");
 const socialShellKeys=[
  "Зрозуміло",
  "Цей розділ готується до запуску у VATRA. Поки він не має активних даних або повідомлень.",
@@ -114,9 +165,9 @@ for(const key of socialShellKeys){
   "English social-shell translation missing: "+key);
 }
 
-const giftRuntime=await readFile("assets/js/gifts/gifts.js","utf8");
-const giftViewerRuntime=await readFile("assets/js/gifts/gift-viewer.js","utf8");
-const giftCatalogueRuntime=await readFile("assets/js/gifts/gift-catalog.js","utf8");
+const giftRuntime=await readFile("assets/js/gifts.js","utf8");
+const giftViewerRuntime=await readFile("assets/js/gift-viewer.js","utf8");
+const giftCatalogueRuntime=await readFile("assets/js/gift-catalog.js","utf8");
 const giftsMarkup=await readFile("gifts.html","utf8");
 const giftKeys=[
  "У колекції",
@@ -154,7 +205,7 @@ for(const key of giftKeys){
   "Gift translation has no source reference: "+key);
 }
 
-const postMediaRuntime=await readFile("assets/js/posts/post-media.js","utf8");
+const postMediaRuntime=await readFile("assets/js/post-media.js","utf8");
 assert.ok(postMediaRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")&&
  postMediaRuntime.includes('const language=()=>window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";')&&
  !postMediaRuntime.includes('const tr=(uk,en)=>document.documentElement.lang==="en"?en:uk;'),
@@ -162,7 +213,7 @@ assert.ok(postMediaRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")&&
 // Read labels from actual post media controls, including aria and error strings.
 const postMediaKeys=[...new Set([...postMediaRuntime.matchAll(/\b(?:tr|translate)\(\s*("(?:\\.|[^"\\])*")\s*,\s*("(?:\\.|[^"\\])*")\s*\)/g)]
  .map(match=>JSON.parse(match[1])))];
-assert.equal(postMediaKeys.length,51,"Post media runtime includes retry, photo zoom, shared description and original-photo controls");
+assert.equal(postMediaKeys.length,53,"Post media runtime includes retry, photo zoom, shared description and original-photo controls");
 for(const key of ["Фотографія з публікації","Відкрити оригінал"])assert.ok(postMediaKeys.includes(key),"Missing photo viewer label: "+key);
 for(const key of ["Редагувати опис","Введіть опис","Зберегти","Скасувати","Показати більше","Показати менше"])assert.ok(postMediaKeys.includes(key),"Missing description label: "+key);
 for(const key of ["Масштаб фотографії","Наблизити","Віддалити","Показати менше"])assert.ok(postMediaKeys.includes(key),"Missing zoom label: "+key);
@@ -173,7 +224,7 @@ for(const key of postMediaKeys){
  assert.equal(en[key].endsWith(" "),key.endsWith(" "),
   "English post media prefix whitespace mismatch: "+key);
 }
-const postInteractionsRuntime=await readFile("assets/js/posts/post-interactions.js","utf8");
+const postInteractionsRuntime=await readFile("assets/js/post-interactions.js","utf8");
 assert.ok(postInteractionsRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")&&
  postInteractionsRuntime.includes('const language=()=>window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";')&&
  postInteractionsRuntime.includes('dateLocales[language()]||"uk-UA"')&&
@@ -202,7 +253,7 @@ for(const key of postEngagementKeys){
  assert.ok(postInteractionsRuntime.includes(key)&&typeof en[key]==="string"&&en[key].trim(),
   "Missing English post engagement string: "+key);
 }
-const communityRuntime=(await Promise.all(["community-core","communities","club"].map(name=>readFile("assets/js/communities/"+name+".js","utf8")))).join("\n");
+const communityRuntime=(await Promise.all(["community-core","communities","club"].map(name=>readFile("assets/js/"+name+".js","utf8")))).join("\n");
 const communityPages=[
  await readFile("communities.html","utf8"),
  await readFile("club.html","utf8")
@@ -265,7 +316,7 @@ for(const key of communityKeys){
   "Community translation key is no longer in source: "+key);
 }
 
-const composerRuntime=await readFile("assets/js/posts/post-composer-ui.js","utf8");
+const composerRuntime=await readFile("assets/js/post-composer-ui.js","utf8");
 const composerKeys=[
  "Новий пост",
  "Чернетки",
@@ -302,7 +353,7 @@ for(const key of composerKeys){
   "Composer no longer uses the localized key: "+key);
 }
 
-const friendsRuntime=await readFile("assets/js/friends/friends.js","utf8");
+const friendsRuntime=await readFile("assets/js/friends.js","utf8");
 const friendsKeys=[
  "Дію виконано, але список не оновився. Оновіть сторінку.",
  "Не вдалося виконати дію.",
@@ -333,7 +384,7 @@ for(const key of friendsKeys){
   "English friend-page translation missing: "+key);
 }
 
-const notificationRuntime=await readFile("assets/js/notifications/notifications.js","utf8");
+const notificationRuntime=await readFile("assets/js/notifications.js","utf8");
 const notificationKeys=[
   "{name} хоче додатися до вас у друзі",
   "{name} прийняв вашу заявку в друзі",
@@ -380,7 +431,7 @@ assert.ok(notificationRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")
  notificationRuntime.includes("const feminineEvents={")&&
  notificationRuntime.includes("const neutralEvents={")&&
  notificationRuntime.includes("format(text,en,{name:first})")&&
- notificationRuntime.includes('format("Сповіщення: {count} непрочитаних"')&&
+ notificationRuntime.includes("unreadLabel(n)")&&notificationRuntime.includes("new Intl.PluralRules(code)")&&
  notificationRuntime.includes('format("Користувач VATRA ID {id}"')&&
  notificationRuntime.includes('format("Сторінка {page}"')&&
  notificationRuntime.includes("const timeValue=date=>{")&&
@@ -394,8 +445,8 @@ for(const key of notificationKeys){
   "English notification placeholder mismatch: "+key);
 }
 
-const feedRuntime=await readFile("assets/js/feed/feed.js","utf8");
-const profileRuntime=await readFile("assets/js/profile/profile.js","utf8");
+const feedRuntime=await readFile("assets/js/feed.js","utf8");
+const profileRuntime=await readFile("assets/js/profile.js","utf8");
 const socialPageKeys=["VATRA — Стрічка","У розробці","У мережі"];
 for(const key of socialPageKeys){
  assert.ok(typeof en[key]==="string"&&en[key].trim(),
@@ -411,8 +462,8 @@ for(const source of [feedRuntime,profileRuntime]){
 assert.ok(profileRuntime.includes('t("У мережі","Online")'),
  "Online presence label must be localized");
 
-const verifyRuntime=await readFile("assets/js/verify/verify.js","utf8");
-const signupRuntime=await readFile("assets/js/create-account/create-account.js","utf8");
+const verifyRuntime=await readFile("assets/js/verify.js","utf8");
+const signupRuntime=await readFile("assets/js/create-account.js","utf8");
 const verificationKeys=[
  "Підтвердження пошти не завершено",
  "Якщо пошту вже підтверджено, увійдіть за email і паролем. Інакше запросіть новий лист на пристрої реєстрації.",
@@ -427,19 +478,19 @@ for(const key of verificationKeys){
 }
 assert.ok(verifyRuntime.includes('replace("{name}",name)'),
  "Localized named greeting must interpolate the displayed name");
-const formSelectRuntime=await readFile("assets/js/shared/form-select.js","utf8");
+const formSelectRuntime=await readFile("assets/js/form-select.js","utf8");
 const signupHtml=await readFile("create-account.html","utf8");
-const idRuntime=await readFile("assets/js/settings/settings.js","utf8");
+const idRuntime=await readFile("assets/js/settings.js","utf8");
 assert.ok(signupRuntime.includes('preferred_locale:window.VATRA_LANGUAGE?.locale||"uk"')&&
  signupRuntime.includes('VATRA_FORM_SELECT.fillBirthdays(')&&
  formSelectRuntime.includes('const locale=window.VATRA_LANGUAGE?.locale||"uk"')&&
  formSelectRuntime.includes('new Intl.DateTimeFormat(dateLocales[locale]||"uk-UA"')&&
- signupHtml.includes('assets/js/shared/form-select.js')&&
+ signupHtml.includes('assets/js/form-select.js')&&
  idRuntime.includes('VATRA_FORM_SELECT')&&
  ["uk-UA","en-US","pl-PL","de-DE","fr-FR","it-IT","ka-GE","bg-BG"].every(locale=>formSelectRuntime.includes(locale)),
  "Signup and VATRA ID must share locale-aware date names while signup retains preferred locale metadata");
 
-const authRuntimeSource=await readFile("assets/js/shared/auth-core.js","utf8");
+const authRuntimeSource=await readFile("assets/js/auth-core.js","utf8");
 const pendingPasswordLocaleKeys=[
  "Використайте щонайменше 12 символів.",
  "Використайте не більше 128 символів.",
@@ -451,8 +502,8 @@ const pendingPasswordLocaleKeys=[
  "Введіть пароль.",
  "Встановіть новий пароль"
 ];
-const signInRuntime=await readFile("assets/js/log-in/log-in.js","utf8");
-const recoveryRuntime=await readFile("assets/js/recovery/recovery.js","utf8");
+const signInRuntime=await readFile("assets/js/log-in.js","utf8");
+const recoveryRuntime=await readFile("assets/js/recovery.js","utf8");
 for(const key of pendingPasswordLocaleKeys){
  assert.ok(typeof en[key]==="string"&&en[key].trim(),
   "Missing English auth and recovery text: "+key);
@@ -510,7 +561,7 @@ for(const code of codes){
  assert.equal(status.legal_review_complete,false,
   code+": legal translations require expert review before launch");
  assert.deepEqual(Object.keys(dictionary.__pages).sort(),[...activePages].sort(),
-  code+": all 15 published page catalogs must be complete");
+  code+": all 17 published page catalogs must be complete");
  let texts=0,unchanged=0;
  for(const page of activePages){
   const source=uk.__pages[page];
@@ -622,7 +673,7 @@ for(const code of codes){
 }
 console.log("VATRA eight-language page and dynamic locale integrity: OK; beta email templates excluded");
 
-const clipsRuntime=await readFile("assets/js/clips/clips.js","utf8");
+const clipsRuntime=await readFile("assets/js/clips.js","utf8");
 const clipsDynamicKeys=[...new Set([...clipsRuntime.matchAll(/\bt\(\s*("(?:\\.|[^"\\])*")\s*,\s*("(?:\\.|[^"\\])*")/g)]
  .map(match=>JSON.parse(match[1])))];
 assert.ok(clipsDynamicKeys.length>=28,"Clips localization coverage must include all dynamic controls");
@@ -645,7 +696,7 @@ for(const code of ["uk","en","pl","de","fr","it","ka","bg"]){
  }
 }
 
-const photoEditorRuntime=await readFile("assets/js/profile/photo-editor.js","utf8");
+const photoEditorRuntime=await readFile("assets/js/photo-editor.js","utf8");
 const photoEditorKeys=[...new Set([...photoEditorRuntime.matchAll(/\bt\(\s*("(?:\\.|[^"\\])*")\s*,\s*("(?:\\.|[^"\\])*")/g)].map(match=>JSON.parse(match[1])))];
 assert.ok(photoEditorKeys.length>=60,"Photo editor dynamic labels missing from audit");
 for(const code of ["en",...codes]){

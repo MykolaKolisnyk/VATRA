@@ -1,0 +1,386 @@
+{
+  "status": "staged-unverified",
+  "requires": "eight-column migration, full disposable regression, client and Realtime deployment review",
+  "columns": [
+    {
+      "relation": "album_photos",
+      "kind": "r",
+      "from": "owner_vatra_id",
+      "to": "owner_member-id",
+      "attnum": 3,
+      "dependencies": 12,
+      "realtime": false
+    },
+    {
+      "relation": "avatar_comments",
+      "kind": "r",
+      "from": "owner_vatra_id",
+      "to": "owner_member-id",
+      "attnum": 2,
+      "dependencies": 7,
+      "realtime": false
+    },
+    {
+      "relation": "avatar_comments",
+      "kind": "r",
+      "from": "author_vatra_id",
+      "to": "author_member-id",
+      "attnum": 7,
+      "dependencies": 4,
+      "realtime": false
+    },
+    {
+      "relation": "avatar_likes",
+      "kind": "r",
+      "from": "owner_vatra_id",
+      "to": "owner_member-id",
+      "attnum": 1,
+      "dependencies": 7,
+      "realtime": false
+    },
+    {
+      "relation": "avatar_photo-descriptions",
+      "kind": "r",
+      "from": "owner_vatra_id",
+      "to": "owner_member-id",
+      "attnum": 1,
+      "dependencies": 10,
+      "realtime": false
+    },
+    {
+      "relation": "avatar_photo-tags",
+      "kind": "r",
+      "from": "owner_vatra_id",
+      "to": "owner_member-id",
+      "attnum": 2,
+      "dependencies": 9,
+      "realtime": false
+    },
+    {
+      "relation": "avatar_photo-tags",
+      "kind": "r",
+      "from": "tagged_vatra_id",
+      "to": "tagged_member-id",
+      "attnum": 4,
+      "dependencies": 7,
+      "realtime": false
+    },
+    {
+      "relation": "community_follows",
+      "kind": "r",
+      "from": "member_vatra_id",
+      "to": "member_id",
+      "attnum": 2,
+      "dependencies": 8,
+      "realtime": false
+    },
+    {
+      "relation": "community_posts",
+      "kind": "r",
+      "from": "author_vatra_id",
+      "to": "author_member-id",
+      "attnum": 3,
+      "dependencies": 12,
+      "realtime": false
+    },
+    {
+      "relation": "feed_posts",
+      "kind": "r",
+      "from": "author_vatra_id",
+      "to": "author_member-id",
+      "attnum": 3,
+      "dependencies": 18,
+      "realtime": false
+    },
+    {
+      "relation": "feed_posts",
+      "kind": "r",
+      "from": "shared_post_kind",
+      "to": "shared_post-kind",
+      "attnum": 8,
+      "dependencies": 3,
+      "realtime": false
+    },
+    {
+      "relation": "feed_posts",
+      "kind": "r",
+      "from": "shared_post_id",
+      "to": "shared_post-id",
+      "attnum": 9,
+      "dependencies": 8,
+      "realtime": false
+    },
+    {
+      "relation": "member_notifications",
+      "kind": "r",
+      "from": "recipient_vatra_id",
+      "to": "recipient_member-id",
+      "attnum": 2,
+      "dependencies": 8,
+      "realtime": true
+    },
+    {
+      "relation": "member_notifications",
+      "kind": "r",
+      "from": "actor_vatra_id",
+      "to": "actor_member-id",
+      "attnum": 3,
+      "dependencies": 3,
+      "realtime": true
+    },
+    {
+      "relation": "member_notifications",
+      "kind": "r",
+      "from": "avatar_owner_vatra_id",
+      "to": "avatar_owner-member-id",
+      "attnum": 8,
+      "dependencies": 0,
+      "realtime": true
+    },
+    {
+      "relation": "photo_album-comments",
+      "kind": "r",
+      "from": "author_vatra_id",
+      "to": "author_member-id",
+      "attnum": 4,
+      "dependencies": 4,
+      "realtime": false
+    },
+    {
+      "relation": "photo_album-summaries",
+      "kind": "v",
+      "from": "owner_vatra_id",
+      "to": "owner_member-id",
+      "attnum": 2,
+      "dependencies": 1,
+      "realtime": false
+    },
+    {
+      "relation": "photo_album-summaries",
+      "kind": "v",
+      "from": "show_in_photos",
+      "to": "show_in-photos",
+      "attnum": 7,
+      "dependencies": 1,
+      "realtime": false
+    },
+    {
+      "relation": "photo_albums",
+      "kind": "r",
+      "from": "owner_vatra_id",
+      "to": "owner_member-id",
+      "attnum": 2,
+      "dependencies": 16,
+      "realtime": false
+    },
+    {
+      "relation": "photo_albums",
+      "kind": "r",
+      "from": "show_in_photos",
+      "to": "show_in-photos",
+      "attnum": 7,
+      "dependencies": 2,
+      "realtime": false
+    },
+    {
+      "relation": "post_comments",
+      "kind": "r",
+      "from": "author_vatra_id",
+      "to": "author_member-id",
+      "attnum": 5,
+      "dependencies": 5,
+      "realtime": false
+    },
+    {
+      "relation": "post_comments",
+      "kind": "r",
+      "from": "parent_comment_id",
+      "to": "parent_comment-id",
+      "attnum": 9,
+      "dependencies": 5,
+      "realtime": false
+    },
+    {
+      "relation": "post_saves",
+      "kind": "r",
+      "from": "owner_vatra_id",
+      "to": "owner_member-id",
+      "attnum": 1,
+      "dependencies": 6,
+      "realtime": false
+    },
+    {
+      "relation": "profile_gifts",
+      "kind": "r",
+      "from": "recipient_vatra_id",
+      "to": "recipient_member-id",
+      "attnum": 2,
+      "dependencies": 4,
+      "realtime": false
+    },
+    {
+      "relation": "profile_reports",
+      "kind": "r",
+      "from": "target_vatra_id",
+      "to": "target_member-id",
+      "attnum": 3,
+      "dependencies": 8,
+      "realtime": false
+    },
+    {
+      "relation": "profile_reports",
+      "kind": "r",
+      "from": "album_photo_id",
+      "to": "album_photo-id",
+      "attnum": 13,
+      "dependencies": 3,
+      "realtime": false
+    },
+    {
+      "relation": "scheduled_feed-posts",
+      "kind": "r",
+      "from": "author_vatra_id",
+      "to": "author_member-id",
+      "attnum": 3,
+      "dependencies": 4,
+      "realtime": false
+    },
+    {
+      "relation": "stories",
+      "kind": "r",
+      "from": "author_vatra_id",
+      "to": "author_member-id",
+      "attnum": 2,
+      "dependencies": 17,
+      "realtime": false
+    },
+    {
+      "relation": "story_reactions",
+      "kind": "r",
+      "from": "reactor_vatra_id",
+      "to": "reactor_member-id",
+      "attnum": 2,
+      "dependencies": 8,
+      "realtime": false
+    },
+    {
+      "relation": "story_views",
+      "kind": "r",
+      "from": "viewer_vatra_id",
+      "to": "viewer_member-id",
+      "attnum": 2,
+      "dependencies": 6,
+      "realtime": false
+    }
+  ],
+  "routines": [
+    {
+      "signature": "admin_private.\"can_read-report-photo\"(text,text)",
+      "expectedSourceHash": "9a0fb2aa9b0b448068f040784f1fed19",
+      "reviewedLineEdits": 4
+    },
+    {
+      "signature": "admin_private.read_data(text,text,text,integer)",
+      "expectedSourceHash": "51a31008e44c9cb064da3ee6b71c2732",
+      "reviewedLineEdits": 14
+    },
+    {
+      "signature": "admin_private.verification_state()",
+      "expectedSourceHash": "80982b63d7fa93c99e79e1985d6756b5",
+      "reviewedLineEdits": 1
+    },
+    {
+      "signature": "internal.\"award_beta-member-gift\"()",
+      "expectedSourceHash": "f70ef01a3f30bc399157ae24b61f47b9",
+      "reviewedLineEdits": 2
+    },
+    {
+      "signature": "internal.\"award_welcome-gift\"()",
+      "expectedSourceHash": "09c35998ad1bae74921b2c7cc9c664e5",
+      "reviewedLineEdits": 2
+    },
+    {
+      "signature": "private.\"emit_member-notification\"()",
+      "expectedSourceHash": "8bac7efe8b62aa79dab5e0bf52abf34f",
+      "reviewedLineEdits": 8
+    },
+    {
+      "signature": "private.\"notify_friend-declined\"()",
+      "expectedSourceHash": "7294aa6347dfb96bb2ff740c5ef98185",
+      "reviewedLineEdits": 4
+    },
+    {
+      "signature": "private.\"on_person-post-delete\"()",
+      "expectedSourceHash": "7b2d74b792b4f06fc153dd665db6a01f",
+      "reviewedLineEdits": 3
+    },
+    {
+      "signature": "private.\"on_post-comment-delete\"()",
+      "expectedSourceHash": "508a9eca93b772504edecd59d2a4d807",
+      "reviewedLineEdits": 1
+    },
+    {
+      "signature": "private.\"validate_comment-reply\"()",
+      "expectedSourceHash": "a13bed39a2a7ade2b7e601de6b0da090",
+      "reviewedLineEdits": 4
+    },
+    {
+      "signature": "public.\"album_photo-preserve-source\"()",
+      "expectedSourceHash": "a669e3c46b9e106bdcfe1f987126cde7",
+      "reviewedLineEdits": 4
+    },
+    {
+      "signature": "public.\"avatar_comment-page\"(bigint,text,text,integer,integer)",
+      "expectedSourceHash": "1d24a60d2c74ef239013dcef62b1e3b2",
+      "reviewedLineEdits": 4
+    },
+    {
+      "signature": "public.\"avatar_description-preserve-source\"()",
+      "expectedSourceHash": "0920f3184cce53407d87cbd85a7589c6",
+      "reviewedLineEdits": 1
+    },
+    {
+      "signature": "public.comment_page(text,uuid,text,integer,integer)",
+      "expectedSourceHash": "c9215768265ac76d0b1837aa93aaeab3",
+      "reviewedLineEdits": 4
+    },
+    {
+      "signature": "public.\"comment_reply-counts\"(text,uuid,uuid[])",
+      "expectedSourceHash": "5bc22cad7c1d06743403dcfc18816620",
+      "reviewedLineEdits": 3
+    },
+    {
+      "signature": "public.\"comment_thread-page\"(text,uuid,text,integer,integer,uuid)",
+      "expectedSourceHash": "c4c21f1c77e8625c3a6dcbaab798269b",
+      "reviewedLineEdits": 5
+    },
+    {
+      "signature": "public.\"post_engagement-page\"(jsonb)",
+      "expectedSourceHash": "cf3fa2b3b7788fd0333283ae33c0746f",
+      "reviewedLineEdits": 4
+    },
+    {
+      "signature": "public.\"scheduled_post-guard\"()",
+      "expectedSourceHash": "4e44fb97c074d3c7e3894ca168d6b17b",
+      "reviewedLineEdits": 1
+    },
+    {
+      "signature": "scheduler.\"publish_due-posts\"()",
+      "expectedSourceHash": "286e305640d6e15940a97a6707bf9bff",
+      "reviewedLineEdits": 4
+    }
+  ],
+  "preservedLegacyViews": [
+    "avatar_photo_descriptions",
+    "avatar_photo_tags",
+    "photo_album_comments",
+    "photo_album_summaries",
+    "scheduled_feed_posts"
+  ],
+  "notes": [
+    "RPC output names retained, including author_vatra_id and parent_comment_id.",
+    "Admin report album_photo_id CTE/JSON output kept; only source JSON key changes.",
+    "Admin post shared_post_id JSON output explicitly aliased.",
+    "No live DDL. Whole-row serialization, Realtime, cron and external client gates remain."
+  ]
+}
