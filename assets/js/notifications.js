@@ -884,15 +884,18 @@ const emptySiteSearch=()=>({people:[],communities:[],posts:[],products:[],clips:
 function siteSearchState(viewer){
  let state=siteSearchCaches.get(viewer);
  if(state)return state;
- state={entries:new Map(),generation:0};
+ state={entries:new Map(),pending:new Map(),generation:0,seen:false,viewer:null,token:null};
  siteSearchCaches.set(viewer,state);
  if(typeof viewer.auth?.onAuthStateChange==="function"){
-  viewer.auth.onAuthStateChange(event=>{
-
-   if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+  viewer.auth.onAuthStateChange((event,session)=>{
+   const next=session?.user?.id||null,token=session?.access_token||null;
+   const initial=!state.seen&&event==="INITIAL_SESSION";
+   const same=state.seen&&next&&token&&next===state.viewer&&token===state.token;
+   state.seen=true;state.viewer=next;state.token=token;
+   if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
    state.generation++;
-   for(const entry of state.entries.values())entry.controller?.abort();
-   state.entries.clear();
+   for(const entry of state.pending.values())entry.controller.abort();
+   state.pending.clear();state.entries.clear();
   });
  }
  return state;
@@ -915,7 +918,7 @@ function consumeSiteSearch(entry,signal,state,key){
    finish(emptySiteSearch());
    if(entry.consumers===0&&!entry.uncancelable){
     entry.controller.abort();
-    if(state.entries.get(key)===entry)state.entries.delete(key);
+    if(state.pending.get(key)===entry)state.pending.delete(key);
    }
   };
   signal.addEventListener("abort",onAbort,{once:true});
@@ -947,47 +950,35 @@ async function findSite(term,signal){
  const viewer=client;
  if(signal?.aborted||!viewer||(phrase.length<2&&!/^[1-9]$/.test(phrase)))return emptySiteSearch();
  const state=siteSearchState(viewer),key=phrase.toLocaleLowerCase();
+ const generation=state.generation;
+ const copy=result=>client===viewer&&state.generation===generation&&!signal?.aborted?JSON.parse(JSON.stringify(result)):emptySiteSearch();
+ const shared=state.pending.get(key);
+ if(shared)return consumeSiteSearch(shared,signal,state,key).then(copy);
  const previous=state.entries.get(key);
  if(previous){
-  if(previous.pending){
-
-   state.entries.delete(key);state.entries.set(key,previous);
-   return consumeSiteSearch(previous,signal,state,key);
-  }
   if(previous.expires>Date.now()){
    state.entries.delete(key);state.entries.set(key,previous);
-   return previous.result;
+   return copy(previous.result);
   }
   state.entries.delete(key);
  }
- const generation=state.generation;
  const entry={pending:null,expires:0,controller:new AbortController(),
   consumers:0,uncancelable:false};
  let pending;
  pending=querySite(viewer,phrase,entry.controller.signal).then(({result,cacheable})=>{
 
-  if(state.generation!==generation)return emptySiteSearch();
-  if(state.entries.get(key)===entry){
-   state.entries.delete(key);
-   if(cacheable&&!entry.controller.signal.aborted)
-    state.entries.set(key,{result,expires:Date.now()+SITE_SEARCH_TTL_MS});
+  if(state.generation!==generation||entry.controller.signal.aborted)return emptySiteSearch();
+  if(state.pending.get(key)===entry&&cacheable){
+   state.entries.set(key,{result,expires:Date.now()+SITE_SEARCH_TTL_MS});
+   while(state.entries.size>SITE_SEARCH_MAX)state.entries.delete(state.entries.keys().next().value);
   }
   return result;
- }).catch(error=>{
-  if(state.entries.get(key)===entry)state.entries.delete(key);
-  throw error;
+ }).finally(()=>{
+  if(state.pending.get(key)===entry)state.pending.delete(key);
  });
  entry.pending=pending;
- state.entries.set(key,entry);
- while(state.entries.size>SITE_SEARCH_MAX){
-  const oldest=state.entries.keys().next().value;
-  const expired=state.entries.get(oldest);
-
-  if(expired?.pending&&expired.consumers===0&&!expired.uncancelable)
-   expired.controller.abort();
-  state.entries.delete(oldest);
- }
- return consumeSiteSearch(entry,signal,state,key);
+ state.pending.set(key,entry);
+ return consumeSiteSearch(entry,signal,state,key).then(copy);
 }
 async function restrictedNames(viewer,ids){
  const requested=[...new Set(ids.map(String).filter(validId))],names=new Map();

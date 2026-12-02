@@ -105,11 +105,12 @@ async function states(client,ids){
  return result;
 }
 const PATH_TTL_MS=15_000,PATH_MISSING_TTL_MS=5_000,PATH_CACHE_MAX=256;
+const PATH_MAX_ACTIVE=3;
 const pathLookupCaches=new WeakMap();
 function pathsFor(client){
  let state=pathLookupCaches.get(client);
  if(state)return state;
- state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0};
+ state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0,active:0};
  pathLookupCaches.set(client,state);
  if(typeof client.auth?.onAuthStateChange==="function"){
   client.auth.onAuthStateChange((event,session)=>{
@@ -144,21 +145,20 @@ function rememberPath(state,id,row){
  while(state.rows.size>PATH_CACHE_MAX)
   state.rows.delete(state.rows.keys().next().value);
 }
-function enqueuePath(client,state,id){
- const existing=state.pending.get(id);
- if(existing)return existing.promise;
- const entry={resolve:null,reject:null,promise:null};
- entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
- state.pending.set(id,entry);state.queued.set(id,entry);
- if(!state.scheduled){
-  state.scheduled=true;
-  void Promise.resolve().then(()=>{
-   state.scheduled=false;
-   const generation=state.generation,queued=[...state.queued];
-   state.queued.clear();
-   for(let offset=0;offset<queued.length;offset+=100){
-    const batch=queued.slice(offset,offset+100);
-    void (async()=>{
+function schedulePaths(client,state){
+ if(state.scheduled||!state.queued.size||state.active>=PATH_MAX_ACTIVE)return;
+ state.scheduled=true;
+ void Promise.resolve().then(()=>{
+  state.scheduled=false;
+  const generation=state.generation;
+  while(state.active<PATH_MAX_ACTIVE&&state.queued.size){
+   const batch=[];
+   for(const pair of state.queued){
+    batch.push(pair);state.queued.delete(pair[0]);
+    if(batch.length===100)break;
+   }
+   state.active++;
+   void (async()=>{
      try{
       const needed=batch.map(([key])=>key);
       const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),needed));
@@ -181,11 +181,20 @@ function enqueuePath(client,state,id){
        if(state.pending.get(key)!==waiting)continue;
        state.pending.delete(key);waiting.reject(error);
       }
+     }finally{
+      state.active--;schedulePaths(client,state);
      }
     })();
    }
   });
- }
+}
+function enqueuePath(client,state,id){
+ const existing=state.pending.get(id);
+ if(existing)return existing.promise;
+ const entry={resolve:null,reject:null,promise:null};
+ entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
+ state.pending.set(id,entry);state.queued.set(id,entry);
+ schedulePaths(client,state);
  return entry.promise;
 }
 async function paths(client,ids){

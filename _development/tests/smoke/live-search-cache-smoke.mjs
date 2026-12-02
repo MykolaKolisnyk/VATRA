@@ -20,14 +20,17 @@ function viewer(label,{slow=false,fail=false}={}){
   if(slow)held.push(settle);else settle();
   response.abortSignal=signal=>{const cancel=()=>{aborts.push(args.p_query);finish({data:null,error:Error("Aborted")});};if(signal.aborted)cancel();else signal.addEventListener("abort",cancel,{once:true});return response;};return response;
  }};
- return {client,calls,held,aborts,event:name=>auth(name),settle:()=>held.splice(0).forEach(fn=>fn())};
+ return {client,calls,held,aborts,event:(name,session)=>auth(name,session),settle:()=>held.splice(0).forEach(fn=>fn())};
 }
 {
  const v=viewer("One");context.client=v.client;
  const [a,b]=await Promise.all([findSite(" VATRA "),findSite("vatra")]);assert.equal(v.calls.length,1);
  assert.equal(a.people[0].display_name,"One");assert.equal(b.products.length,1);assert.equal(a.clips.length,1);assert.equal(a.photos.length,1);assert.equal(a.videos.length,1);
  await findSite("VATRA");assert.equal(v.calls.length,1);
- v.event("INITIAL_SESSION");v.event("TOKEN_REFRESHED");await findSite("vatra");assert.equal(v.calls.length,1);
+ const session={user:{id:"viewer-a"},access_token:"test-token-a"};
+ v.event("INITIAL_SESSION",session);v.event("TOKEN_REFRESHED",session);v.event("SIGNED_IN",session);await findSite("vatra");assert.equal(v.calls.length,1);
+ a.people[0].display_name="mutated";a.people.push({vatra_id:"2"});
+ assert.equal(b.people[0].display_name,"One");assert.equal((await findSite("vatra")).people.length,1);
  const other=viewer("Other");context.client=other.client;assert.equal((await findSite("vatra")).people[0].display_name,"Other");assert.equal(other.calls.length,1);
  context.client=v.client;v.event("SIGNED_OUT");await findSite("vatra");assert.equal(v.calls.length,2);
  now+=8100;await findSite("vatra");assert.equal(v.calls.length,3);
@@ -54,3 +57,18 @@ console.log("VATRA global search: single RPC, seven categories, cache TTL, viewe
  assert.ok(sql.includes("where q.exact_id is not null")&&sql.includes("where q.exact_id is null and (p.display_name ilike q.pattern or p.status_text ilike q.pattern)"),"Numeric and pattern lookup branches must stay mutually exclusive");
 }
 console.log("VATRA server search: bounded numeric cast and separate exact lookup verified.");
+
+{
+ const v=viewer("Pressure",{slow:true});context.client=v.client;
+ const requests=Array.from({length:30},(_,i)=>findSite("phrase "+i));
+ const shared=findSite("phrase 0");
+ assert.equal(v.calls.length,30,"Pending searches survive settled-cache pressure");
+ v.settle();await Promise.all([...requests,shared]);
+ await findSite("phrase 29");assert.equal(v.calls.length,30);
+ const old=findSite("old session");
+ v.event("INITIAL_SESSION",{user:{id:"a"},access_token:"a"});
+ v.event("TOKEN_REFRESHED",{user:{id:"b"},access_token:"b"});
+ v.settle();assert.equal((await old).people.length,0);
+ const fresh=findSite("old session");v.settle();assert.equal((await fresh).people.length,1);
+}
+console.log("VATRA search: independent in-flight requests, copy isolation and changed-session cancellation passed.");
