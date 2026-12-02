@@ -17,7 +17,7 @@ for(const [index,ext] of [[0,"jpg"],[0,"png"],[0,"webp"],[1,"mp4"],[1,"webm"]]){
 }
 assert.ok(storyMediaMigration.includes("IS TRUE"),"Incomplete media metadata must fail the database check");
 
-assert.ok(source.includes("collapsibleBody,signed};"),"Expose the shared signed URL helper");
+assert.ok(source.includes("collapsibleBody,signed,forgetFailedSignedURL};"),"Expose shared signed URL and failure invalidation helpers");
 assert.ok(source.includes("if(missing.length>1)await preSignGallery(client,missing,ttl);")&&source.includes("await preSignVisible(client,imageTiles)"),
  "Only multiple uncached visible previews may trigger bulk signing");
 assert.ok(interactions.includes("getSigned(client,kind,path,300)")&&
