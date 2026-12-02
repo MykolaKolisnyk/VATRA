@@ -315,17 +315,17 @@ console.log("VATRA media: failed image URL invalidation and fresh retry verified
 // Inline video requests are deferred; a failed media download returns the
 // real retry button, discards only its failed URL, and leaves autoplay denial alone.
 {
- const a=source.indexOf(" async function mount(client,post,container){");
+ const a=source.indexOf(" function createInlinePlaybackLifecycle(");
  const b=source.indexOf(" async function openPostPhoto(",a);
  assert.ok(a>=0&&b>a);
  const el=tag=>({tag,children:[],dataset:{},isConnected:true,parentNode:null,events:{},
   classList:{add(){},remove(){}},setAttribute(){},removeAttribute(){},
   append(...children){for(const c of children){c.parentNode=this;this.children.push(c);}},
   replaceChildren(...children){for(const c of this.children)c.parentNode=null;this.children=[];this.append(...children);},
-  addEventListener(k,fn){this.events[k]=fn;},pause(){},load(){},
+  addEventListener(k,fn){const prior=this.events[k];this.events[k]=prior?event=>{prior(event);fn(event);}:fn;},pause(){},load(){},
   play(){return Promise.reject(Error("Autoplay blocked"));}});
  let signedCalls=0,invalidated=[],opened=[];
- const env={document:{createElement:el,createElementNS:(_ns,tag)=>el(tag)},
+ const env={window:{},document:{createElement:el,createElementNS:(_ns,tag)=>el(tag)},
   tr:(_uk,en)=>en,name:()=>true,
   registerFeedPhotos:(_client,post)=>assert.equal(post.media_kind,"video"),
   signed:async()=>host+"/video?token="+(++signedCalls),
