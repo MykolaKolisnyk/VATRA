@@ -130,18 +130,27 @@
 
 
  const COMMENT_PAGE_TTL_MS=15_000,COMMENT_PAGE_MAX=32;
+ function watchViewerCache(client,clear){
+  let seen=false,viewer=null,token=null;
+  if(typeof client.auth?.onAuthStateChange!=="function")return;
+  client.auth.onAuthStateChange((event,session)=>{
+   const nextViewer=session?.user?.id||null,nextToken=session?.access_token||null;
+   const initial=!seen&&event==="INITIAL_SESSION";
+   const same=seen&&nextViewer&&nextToken&&nextViewer===viewer&&nextToken===token;
+   seen=true;viewer=nextViewer;token=nextToken;
+   if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
+   clear();
+  });
+ }
  const commentPageCaches=new WeakMap();
  function commentPageState(client){
   let state=commentPageCaches.get(client);
   if(state)return state;
   state={entries:new Map(),pending:new Map(),generation:0};
   commentPageCaches.set(client,state);
-  if(typeof client.auth?.onAuthStateChange==="function"){
-   client.auth.onAuthStateChange(event=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
-    state.generation++;state.entries.clear();state.pending.clear();
-   });
-  }
+  watchViewerCache(client,()=>{
+   state.generation++;state.entries.clear();state.pending.clear();
+  });
   return state;
  }
  function invalidateComments(client,kind,postId){
@@ -227,11 +236,7 @@
  function bindEngagementAuth(client){
   if(engagementAuthBound.has(client))return;
   engagementAuthBound.add(client);
-  if(typeof client.auth?.onAuthStateChange==="function")
-   client.auth.onAuthStateChange(event=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
-    invalidateEngagement(client);
-   });
+  watchViewerCache(client,()=>invalidateEngagement(client));
  }
  async function prefetchEngagement(client,posts){
   const unique=new Map();

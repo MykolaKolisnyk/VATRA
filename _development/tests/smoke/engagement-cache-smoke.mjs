@@ -6,7 +6,8 @@ const full=await readFile("assets/js/post-interactions.js","utf8");
 const start=full.indexOf(" const engagementQueryCache=new WeakMap(),engagementAuthBound=new WeakSet();");
 const end=full.indexOf("function appendAudience(",start);
 assert.ok(start>=0&&end>start,"Find the exact engagement implementation");
-const isolated=full.slice(start,end)+"\nglobalThis.cacheTest={prefetchEngagement,invalidateEngagement};";
+const watcher=full.slice(full.indexOf(" function watchViewerCache("),full.indexOf(" const commentPageCaches="));
+const isolated=watcher+full.slice(start,end)+"\nglobalThis.cacheTest={prefetchEngagement,invalidateEngagement};";
 // Card fallbacks for likes and comment/share counts must share the same
 // viewer-scoped snapshot rather than issue three/four independent reads.
 const hydrateStart=full.indexOf("  const hydrateLike=(retry=false)=>{");
@@ -93,8 +94,9 @@ function instance(){
  };
  const old=c.prefetchEngagement(client,request);
  assert.equal(calls,1);
- listener("INITIAL_SESSION");listener("TOKEN_REFRESHED");
- // Token refresh does not change viewer identity; the in-flight request survives.
+ const session={user:{id:"viewer-a"},access_token:"test-token-a"};
+ listener("INITIAL_SESSION",session);listener("TOKEN_REFRESHED",session);listener("SIGNED_IN",session);
+ // Identical session events preserve the in-flight request.
  const shared=c.prefetchEngagement(client,request);
  assert.equal(calls,1);
  listener("SIGNED_OUT");
@@ -105,6 +107,26 @@ function instance(){
  assert.equal(calls,2,"A fresh session must read its own reaction snapshot");
  complete({data:[{post_kind:"person",post_id:uuid,viewer_liked:false}],error:null});
  assert.equal((await next).get("person:"+uuid).viewer_liked,false);
+}
+{
+ const c=instance(),requests=[];
+ let auth;
+ const session={user:{id:"viewer-a"},access_token:"test-token-a"};
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},rpc:()=>new Promise(resolve=>requests.push(resolve))};
+ const old=c.prefetchEngagement(client,request);
+ auth("INITIAL_SESSION",session);auth("SIGNED_IN",session);
+ const shared=c.prefetchEngagement(client,request);
+ assert.equal(requests.length,1);
+ auth("TOKEN_REFRESHED",{...session,access_token:"test-token-b"});
+ const fresh=c.prefetchEngagement(client,request);
+ assert.equal(requests.length,2);
+ requests[0]({data:[{post_kind:"person",post_id:uuid,viewer_liked:true}],error:null});
+ requests[1]({data:[{post_kind:"person",post_id:uuid,viewer_liked:false}],error:null});
+ assert.equal((await old).size,0);assert.equal((await shared).size,0);
+ assert.equal((await fresh).get("person:"+uuid).viewer_liked,false);
+ auth("INITIAL_SESSION",{user:{id:"viewer-b"},access_token:"test-token-c"});
+ const switched=c.prefetchEngagement(client,request);
+ assert.equal(requests.length,3);requests[2]({data:[],error:null});await switched;
 }
 console.log("VATRA engagement cache: single-flight, short hit, invalidation failure fallback and auth transitions passed.");
 

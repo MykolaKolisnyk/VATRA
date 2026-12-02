@@ -33,7 +33,7 @@ function fakeClient(){
   const resolve=requests.shift();
   assert.ok(resolve,"Expected a pending RPC");
   resolve({data:rows,error});
- },event(name){assert.ok(listener);listener(name);}};
+ },event(name,session){assert.ok(listener);listener(name,session);}};
 }
 const row=body=>({id,body,author_vatra_id:"12"});
 {
@@ -67,7 +67,8 @@ const row=body=>({id,body,author_vatra_id:"12"});
 {
  const a=fakeClient();
  const old=commentThreadPage(a.client,params);
- a.event("INITIAL_SESSION");a.event("TOKEN_REFRESHED");
+ const session={user:{id:"viewer-a"},access_token:"test-token-a"};
+ a.event("INITIAL_SESSION",session);a.event("TOKEN_REFRESHED",session);a.event("SIGNED_IN",session);
  assert.equal(a.calls,1);
  a.event("SIGNED_OUT");
  const fresh=commentThreadPage(a.client,params);
@@ -100,6 +101,24 @@ const row=body=>({id,body,author_vatra_id:"12"});
  assert.ok((await commentThreadPage(a.client,{...params,p_sort:"bad"})).error);
  assert.equal(a.calls,2,"Invalid sort should not call RPC");
 }
+{
+ const a=fakeClient(),session={user:{id:"viewer-a"},access_token:"test-token-a"};
+ const old=commentThreadPage(a.client,params);
+ a.event("INITIAL_SESSION",session);
+ a.event("SIGNED_IN",session);
+ const shared=commentThreadPage(a.client,params);
+ assert.equal(a.calls,1,"Identical auth events must preserve a pending request");
+ a.event("TOKEN_REFRESHED",{...session,access_token:"test-token-b"});
+ const current=commentThreadPage(a.client,params);
+ assert.equal(a.calls,2,"Changed token invalidates the prior session snapshot");
+ a.complete([row("old token")]);a.complete([row("new token")]);
+ assert.ok((await old).error);assert.ok((await shared).error);
+ assert.equal((await current).data[0].body,"new token");
+ a.event("INITIAL_SESSION",{user:{id:"viewer-b"},access_token:"test-token-c"});
+ const switched=commentThreadPage(a.client,params);
+ assert.equal(a.calls,3,"A later initial-session event cannot preserve another viewer's cache");
+ a.complete([row("new viewer")]);assert.equal((await switched).data[0].body,"new viewer");
+}
 console.log("VATRA comment cache: single-flight, TTL, account isolation, writes and failure retry passed.");
 
 {
@@ -114,7 +133,7 @@ console.log("VATRA comment cache: single-flight, TTL, account isolation, writes 
 {
  const a=full.indexOf(" const engagementQueryCache="),b=full.indexOf("function appendAudience(",a);
  const ctx={Map,WeakMap,WeakSet,Set,Date,Promise,validUUID:env.validUUID};
- runInNewContext(full.slice(a,b)+"\nglobalThis.api={prefetchEngagement,engagementQueryCache};",ctx);
+ runInNewContext(full.slice(full.indexOf(" function watchViewerCache("),full.indexOf(" const commentPageCaches="))+full.slice(a,b)+"\nglobalThis.api={prefetchEngagement,engagementQueryCache};",ctx);
  let calls=0;const finish=[],client={rpc(){calls++;return new Promise(resolve=>finish.push(resolve));}};
  const posts=i=>[{id:"94fe25a7-77d5-4abf-b077-"+String(i).padStart(12,"0"),kind:"person"}];
  const pages=Array.from({length:24},(_,i)=>ctx.api.prefetchEngagement(client,posts(i)));
