@@ -656,7 +656,7 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
   part(" async function removeGallery("," async function uploadGallery(")+
   part(" async function upload(client,"," const signedURLCaches=")+
   part(" const signedURLCaches="," async function renderStory(")+
-  "\nglobalThis.clipTest={prepareVideo,isVideoInput,upload,uploadClip,uploadStory,remove,removeGallery,signed,preSignGallery,clipPathValid,storyPathValid,bucketFor};",env);
+  "\nglobalThis.clipTest={prepareVideo,isVideoInput,upload,uploadClip,uploadStory,remove,removeGallery,signed,preSignGallery,clipPathValid,storyPathValid,bucketFor,queuedVideoCount:()=>videoQueue.length};",env);
  const api=env.clipTest,events=[];
  const client={storage:{from:bucket=>({
   async upload(path){events.push(["upload",bucket,path]);return {error:null};},
@@ -690,6 +690,13 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  cancel.abort();
  await assert.rejects(queued,/cancelled/);
  assert.equal(activeWorkers,1,"Cancelling queued work must not stop another conversion");
+ assert.equal(api.queuedVideoCount(),0,"Cancelled files must leave the queue immediately");
+ const queuedControllers=Array.from({length:12},()=>new AbortController());
+ const queuedTasks=queuedControllers.map((c,i)=>api.prepareVideo({name:"queued"+i+".mov",type:"video/quicktime",size:42},c.signal));
+ assert.equal(api.queuedVideoCount(),12);
+ const settled=Promise.allSettled(queuedTasks);queuedControllers.forEach(c=>c.abort());
+ assert.ok((await settled).every(x=>x.status==="rejected"));
+ assert.equal(api.queuedVideoCount(),0,"Cancelled batch must release queued file references");
  releaseWorker();await running;
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(conversions,expected,"Cancelled queued work must never start a worker");
@@ -704,6 +711,9 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  const recovered=await api.prepareVideo({name:"recovered.mov",type:"video/quicktime",size:42});
  assert.equal(recovered.type,"video/mp4");assert.equal(activeWorkers,0);
 
+ const beforeInvalid=conversions,storageBefore=events.length;
+ for(const upload of [api.upload,api.uploadClip,api.uploadStory])await assert.rejects(upload(client,"invalid",{name:"invalid.mov",type:"video/quicktime",size:42}),/VATRA ID unavailable/);
+ assert.equal(conversions,beforeInvalid,"Invalid owner must not start conversion");assert.equal(events.length,storageBefore,"Invalid owner must not write Storage");
  assert.equal(video.media_path,"7/posts/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(clip.media_path,"7/clips/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(api.clipPathValid(video.media_path,7),false);
