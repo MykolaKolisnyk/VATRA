@@ -349,6 +349,9 @@ jobs:
               await db.query(await readFile("_development/supabase/articles-"+suffix+".sql","utf8"));
               console.log("VATRA articles: "+suffix+" passed");
             }
+            const postflight=await db.query(await readFile("_development/supabase/articles-release-postflight.sql","utf8"));
+            if(!postflight.rows.length||postflight.rows.some(row=>row.ok!==true))throw Error("Article postflight failed: "+JSON.stringify(postflight.rows.filter(row=>row.ok!==true)));
+            console.log("VATRA articles: "+postflight.rows.length+" postflight metadata checks passed");
           } finally { await db.end(); }
           NODE
       - name: Verify restricted member name access on disposable PostgreSQL
