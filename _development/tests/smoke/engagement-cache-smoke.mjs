@@ -325,3 +325,20 @@ console.log("VATRA optimistic comment likes: immediate paint, verified delete, r
   assert.ok(full.includes('if(ticket!==shareOpenTicket||!shareMenu.open)return;'));
  }
  console.log("VATRA post share: lazy construction, independent instances and detached dialog cleanup guards passed.");
+
+// Normal cards defer comment editors; direct links, media and article comments
+// use the same per-card lazy instance without constructing unused controls.
+{
+ const start=full.indexOf(" function createLazyPostSection("),end=full.indexOf(" function createLazyShareOpener(",start);
+ const create=new Function(full.slice(start,end)+"return createLazyPostSection;")();
+ let builds=0;
+ const a=create(()=>{builds++;return {};});
+ const b=create(()=>{builds++;return {};});
+ assert.equal(builds,0);assert.equal(a(),a());assert.equal(builds,1);assert.equal(b(),b());assert.equal(builds,2);
+ assert.ok(full.includes('const ensureComments=createLazyPostSection(()=>{'));
+ assert.ok(full.includes('return ensureComments().mountMedia(side,description);'));
+ assert.ok(full.includes('const runtime=ensureComments();runtime.openComments();return runtime.createDispose();'));
+ assert.ok(full.includes('queueMicrotask(()=>{if(shell.isConnected)ensureComments().openComments();});'));
+ assert.ok(full.includes('document.removeEventListener("pointerdown",outsideMenu);'));
+}
+console.log("VATRA comments: lazy per-post construction and explicit activation paths passed.");
