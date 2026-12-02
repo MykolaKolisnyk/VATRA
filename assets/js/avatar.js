@@ -105,12 +105,12 @@ async function states(client,ids){
  return result;
 }
 const PATH_TTL_MS=15_000,PATH_MISSING_TTL_MS=5_000,PATH_CACHE_MAX=256;
-const PATH_MAX_ACTIVE=3;
+const PATH_MAX_ACTIVE=3,PATH_READ_TIMEOUT=12000,PATH_BACKOFF=15000;
 const pathLookupCaches=new WeakMap();
 function pathsFor(client){
  let state=pathLookupCaches.get(client);
  if(state)return state;
- state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0,active:0};
+ state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0,active:0,retryAt:0};
  pathLookupCaches.set(client,state);
  if(typeof client.auth?.onAuthStateChange==="function"){
   client.auth.onAuthStateChange((event,session)=>{
@@ -121,7 +121,7 @@ function pathsFor(client){
    state.authViewer=viewer;
    state.generation++;
    state.rows.clear();
-   state.queued.clear();
+   state.queued.clear();state.retryAt=0;
    for(const entry of state.pending.values())entry.reject(Error("Session changed while loading avatar paths"));
    state.pending.clear();
   });
@@ -146,12 +146,12 @@ function rememberPath(state,id,row){
   state.rows.delete(state.rows.keys().next().value);
 }
 function schedulePaths(client,state){
- if(state.scheduled||!state.queued.size||state.active>=PATH_MAX_ACTIVE)return;
+ if(state.scheduled||!state.queued.size||state.active>=PATH_MAX_ACTIVE||Date.now()<state.retryAt)return;
  state.scheduled=true;
  void Promise.resolve().then(()=>{
   state.scheduled=false;
   const generation=state.generation;
-  while(state.active<PATH_MAX_ACTIVE&&state.queued.size){
+  while(state.active<PATH_MAX_ACTIVE&&state.queued.size&&Date.now()>=state.retryAt){
    const batch=[];
    for(const pair of state.queued){
     batch.push(pair);state.queued.delete(pair[0]);
@@ -161,7 +161,10 @@ function schedulePaths(client,state){
    void (async()=>{
      try{
       const needed=batch.map(([key])=>key);
-      const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),needed));
+      const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_media",(fields,signal)=>{
+       const query=client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),needed);
+       return signal&&typeof query.abortSignal==="function"?query.abortSignal(signal):query;
+      },{timeoutMs:PATH_READ_TIMEOUT});
       if(error)throw error;
       if(state.generation!==generation)return;
       const allowed=new Set(needed),found=new Map();
@@ -177,6 +180,11 @@ function schedulePaths(client,state){
        state.pending.delete(key);waiting.resolve(row);
       }
      }catch(error){
+      if(state.generation===generation&&error?.code==="VATRA_READ_TIMEOUT"){
+       state.retryAt=Date.now()+PATH_BACKOFF;
+       for(const [key,waiting] of state.queued){state.pending.delete(key);waiting.reject(error);}
+       state.queued.clear();
+      }
       for(const [key,waiting] of batch){
        if(state.pending.get(key)!==waiting)continue;
        state.pending.delete(key);waiting.reject(error);
@@ -191,6 +199,7 @@ function schedulePaths(client,state){
 function enqueuePath(client,state,id){
  const existing=state.pending.get(id);
  if(existing)return existing.promise;
+ if(Date.now()<state.retryAt)return Promise.reject(Error("Avatar reads paused after timeout"));
  const entry={resolve:null,reject:null,promise:null};
  entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
  state.pending.set(id,entry);state.queued.set(id,entry);

@@ -47,21 +47,38 @@ function missingGroup(error,table,mask){
  const hits=maps[table].map((group,i)=>Object.keys(group).some(name=>new RegExp("(^|[^a-zA-Z0-9_-])"+mapping.column(name)+"([^a-zA-Z0-9_-]|$)").test(message))?i:-1).filter(i=>i>=0);
  return hits.length===1?hits[0]:-1;
 }
-async function run(client,table,operation,{signal}={}){
+async function runContract(client,table,operation,{signal}={}){
  if(!Object.hasOwn(maps,table))throw Error("Unsupported column contract table");
  let state=clients.get(client);if(!state){state=new Map();clients.set(client,state);}
  let mask=state.get(table)??initialMask(table);
  const tried=new Set();
  for(let attempt=0;attempt<=maps[table].length;attempt++){
   tried.add(mask);
-  const result=await operation(fields(table,mask));
-  if(result&&!result.error){state.set(table,mask);return result;}
+  const result=await operation(fields(table,mask),signal);
+  if(result&&!result.error){if(!signal?.aborted)state.set(table,mask);return result;}
   const group=missingGroup(result?.error,table,mask);
   if(signal?.aborted||group<0)return result;
   const next=mask^(1<<group);
   if(tried.has(next)||attempt===maps[table].length)return result;
   mask=next;
  }
+}
+// Opt-in deadline for idempotent reads only. Existing writes keep their
+// original contract, and schema compatibility retries share one deadline.
+async function run(client,table,operation,{signal,timeoutMs}={}){
+ if(!Number.isFinite(timeoutMs)||timeoutMs<=0||typeof AbortController!=="function"||typeof setTimeout!=="function"||typeof clearTimeout!=="function")
+  return runContract(client,table,operation,{signal});
+ if(signal?.aborted)throw signal.reason??Error("Read cancelled");
+ const controller=new AbortController();
+ let timer,cancel;
+ const timeout=Object.assign(Error("Database read timed out"),{code:"VATRA_READ_TIMEOUT"});
+ const deadline=new Promise((_,reject)=>{
+  cancel=()=>{reject(signal.reason??Error("Read cancelled"));controller.abort();};
+  signal?.addEventListener("abort",cancel,{once:true});
+  timer=setTimeout(()=>{reject(timeout);controller.abort();},timeoutMs);
+ });
+ try{return await Promise.race([deadline,runContract(client,table,operation,{signal:controller.signal})]);}
+ finally{clearTimeout(timer);signal?.removeEventListener("abort",cancel);}
 }
 window.COLUMN_CONTRACT=Object.freeze({run,preferredColumn:(table,name)=>fields(table,initialMask(table)).column(name)});
 })();
