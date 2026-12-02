@@ -57,7 +57,14 @@ await assert.rejects(deadlineContext.deadline(new Promise(()=>{})),error=>error.
 let signal;
 await assert.rejects(deadlineContext.queryDeadline({abortSignal(s){signal=s;return new Promise(()=>{});}}),error=>error.code==="VATRA_FEED_TIMEOUT");
 assert.ok(signal.aborted,"A timed-out feed query must abort its underlying request");
-assert.ok(feedRuntime.includes("invalidateFeedPages(client);subscriptionsLoadedAt=0;return loadPosts(true)"),"Manual retry clears the failed cursor cache and refreshes subscription reads");
+const retrySource=feedRuntime.match(/const retryFeed=(\(\)=>\{invalidateFeedPages\(client\);subscriptionsLoadedAt=0;subscriptionsRetryAt=0;return loadPosts\(reset\);\});/)?.[1];
+assert.ok(retrySource,"Manual retry clears failed cursor cache and subscription cooldown while retaining reset/append intent");
+for(const reset of [true,false]){
+ const calls=[],makeRetry=new Function("client","invalidateFeedPages","loadPosts","reset",
+  "let subscriptionsLoadedAt=42,subscriptionsRetryAt=99;const retry="+retrySource+";return {retry,state:()=>[subscriptionsLoadedAt,subscriptionsRetryAt]};");
+ const client={},test=makeRetry(client,c=>calls.push(["invalidate",c]),flag=>{calls.push(["load",flag]);return flag;},reset);
+ assert.equal(test.retry(),reset);assert.deepEqual(test.state(),[0,0]);assert.deepEqual(calls,[["invalidate",client],["load",reset]]);
+}
 assert.ok(feedRuntime.includes('pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,vatraId))')&&
  !feedRuntime.includes('await window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes')&&
  feedRuntime.includes('await Promise.all([feedDeadline(ensureSubscriptions()),feedDeadline(pendingDeleteFlush)])'),
