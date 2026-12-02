@@ -106,8 +106,8 @@ try{
  await page.evaluate(()=>editor.dispose());
 
  await page.evaluate(id=>{
-  editor.dispose();window.mounted=0;window.commentDisposals=0;window.commentContext=null;
-  window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async (panel,postId,context)=>{mounted++;commentContext={postId,owner:context.owner,enabled:context.article.comments_enabled};panel.textContent="Comment";return ()=>{commentDisposals++;};}});
+  editor.dispose();window.mounted=0;window.commentDisposals=0;window.commentContext=null;window.commentVisibility=[];
+  window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async (panel,postId,context)=>{mounted++;commentContext={postId,owner:context.owner,enabled:context.article.comments_enabled};panel.textContent="Comment";const dispose=()=>{commentDisposals++;};dispose.setVisible=value=>commentVisibility.push(value);return dispose;}});
  },id);
  assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"<img src=x onerror=alert(1)>");
  assert.equal(await page.locator("#app img,#app script").count(),0);
@@ -119,6 +119,7 @@ try{
  await page.locator(".vatra-article-comments-toggle").click();
  await page.locator(".vatra-article-comments-toggle").click();
  assert.equal(await page.evaluate(()=>mounted),1);
+ assert.deepEqual(await page.evaluate(()=>commentVisibility),[true,false,true]);
  await page.evaluate(id=>{destroy();ARTICLE_UI.mountPreview(document.querySelector("#app"),{id,root:"https://example.com/VATRA/",title:"Title",excerpt:"Excerpt"});},id);
  assert.equal(await page.locator(".vatra-article-preview").getAttribute("href"),"https://example.com/VATRA/article?id="+id);
  assert.equal(await page.evaluate(()=>commentDisposals),1);
@@ -285,6 +286,11 @@ try{
   assert.equal(await commentsPage.locator(".vatra-post-share-dialog").count(),0);
   assert.deepEqual(await commentsPage.evaluate(()=>commentCalls.map(c=>c.name)),["comment_thread-page"]);
   assert.equal(await commentsPage.evaluate(()=>commentCalls[0].params.p_post_id),id);
+  await commentsPage.evaluate(()=>closeComments.setVisible(false));
+  assert.equal(await commentsPage.locator(".vatra-post-comments-empty-001").isVisible(),false);
+  await commentsPage.evaluate(()=>closeComments.setVisible(true));
+  assert.equal(await commentsPage.locator(".vatra-post-comments-empty-001").isVisible(),true);
+  assert.equal(await commentsPage.evaluate(()=>commentCalls.length),1,"Reopening does not refetch the first page");
   await commentsPage.evaluate(()=>closeComments());
   assert.equal(await commentsPage.locator("#app > *").count(),0);
  }finally{await commentsPage.close();}
