@@ -21,6 +21,7 @@ Release independently, one feature at a time. Recheck current head and main, wai
 | Articles | #461 | none | preflight -> articles-staged.sql -> postflight -> REST/RLS tests -> compatible frontend |
 | Appeals | #484 | #2 | preflight -> appeal SQL -> password-proof SQL -> postflight -> verified gateway -> client -> ADMIN |
 | Notifications | #485 | #3 | preflight -> official notification SQL -> postflight -> inbox + Realtime -> ADMIN |
+| Link previews | #505 | none | read-only phase check -> link-preview-staged.sql -> postflight -> isolated REST and Edge runtime tests -> enable storage -> enable metadata -> enable images |
 | Video | #414 | none | exact engine source/license review -> mobile/CSP and codec tests -> frontend |
 
 SQL paths are under _development/supabase/ in the corresponding PR. Preflight and postflight are read-only; every result must be true at its expected phase. Staged SQL is not an instruction to apply it blindly. Use the project's established migration-history workflow, verify each transaction and do not rerun an already applied script.
@@ -52,3 +53,9 @@ Run from the repository root with Node.js 22 or later:
 The utility compares all required inventory fields and streams SHA-256 over every exported object; it rejects incomplete evidence, mismatched object counts, identical/nested directories and symbolic links. Only aggregate differences are printed, with a nonzero exit on failure. A different PostgreSQL version requires manual drift review rather than silently ignoring mismatches. Keep the evidence private. A passing result does not verify the database dump, role passwords, Auth/RLS behavior, application recovery, or completeness of the managed configuration. Independently verify all gates in section 1 before production release.
 
 Synthetic tests: node --test _development/tests/smoke/verify-release-recovery.mjs
+
+## 6. Link preview activation
+
+Run `_development/supabase/link-preview-release-check.sql` before the authorized migration and require all six preflight booleans to be true. The current production read-only check confirmed the expected schema and scheduler fingerprint, with no preview columns. Community posts have no general authenticated UPDATE grant: preserve that boundary. After the migration require every postflight boolean to be true; then verify the actual REST projection, owner visibility and scheduler with isolated accounts. The check is structural evidence, not proof of RLS behavior or backup recovery.
+
+Keep `VATRA_LINK_PREVIEW_STORAGE_ENABLED` and `VATRA_LINK_PREVIEW_ENABLED` disabled until their dependencies are verified. Enable storage first after schema and REST verification, then the metadata resolver only after isolated hosted-runtime pinning, authentication, Redis limits and approved host validation. Images require a separate approval and configuration. Turning flags off must not drop columns or remove user data. Existing text and safe URL-only cards remain the fallback. See link-preview-resolver.md for transport and publisher requirements.

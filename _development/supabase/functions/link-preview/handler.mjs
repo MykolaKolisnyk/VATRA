@@ -65,7 +65,7 @@ export function createHandler({enabled,allowedHosts,authorize,store,resolve=reso
     const fresh=await resolve(url.href,{signal});
     if(signal.aborted)return reply(503);
     const data=fresh?.requestUrl===url.href?validData(fresh,images):null;
-    await cache.write(key,data||{},data&&!data.sourceImage?600:60);
+    await cache.write(key,data||{},data&&!data.sourceImage&&(!images||data.thumbnail)?600:60);
     return response(data);
    }finally{try{await cache.unlock(key,lock);}catch{/* TTL releases it. */}}
   }catch{return reply(503);}
