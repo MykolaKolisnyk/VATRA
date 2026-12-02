@@ -76,6 +76,20 @@ try{
  assert.equal(await page.evaluate(()=>editor.save()),false);
  await page.evaluate(()=>document.querySelector(".vatra-article-cover-remove").click());
  assert.equal(await page.evaluate(()=>discarded.length),1,"An uncertain draft write must never trigger file deletion");
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"cover.webp",mimeType:"image/webp",buffer:Buffer.from("fixture")});
+ await page.waitForFunction(()=>editor.read().cover?.media_path.endsWith("000000000003.webp"));
+ await page.evaluate(()=>editor.dispose());
+ await page.waitForFunction(()=>discarded.length===2);
+ assert.deepEqual(await page.evaluate(()=>discarded.map(path=>path.split("/").pop())),["00000000-0000-4000-8000-000000000001.webp","00000000-0000-4000-8000-000000000003.webp"],"Disposal removes only never-submitted media");
+ await page.evaluate(id=>{
+  window.lateDiscarded=[];window.finishLateUpload=null;
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async()=>{throw Error("Unexpected save");},publish:async()=>id,uploadMedia:()=>new Promise(resolve=>{window.finishLateUpload=resolve;}),discardMedia:async item=>lateDiscarded.push(item.media_path)});
+ },id);
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"late.webp",mimeType:"image/webp",buffer:Buffer.from("fixture")});
+ await page.waitForFunction(()=>typeof finishLateUpload==="function");
+ await page.evaluate(()=>{editor.dispose();finishLateUpload({media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000098.webp"});});
+ await page.waitForFunction(()=>lateDiscarded.length===1);
+ assert.equal(await page.evaluate(()=>lateDiscarded[0]),"42/posts/00000000-0000-4000-8000-000000000098.webp","Closed editor discards a late successful upload without saving a draft");
  await page.evaluate(id=>{
   editor.dispose();window.unsavedFailure=false;
   window.leaveBlocked=()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true}));
