@@ -133,6 +133,10 @@ jobs:
           npx playwright install --with-deps chromium firefox webkit
       - name: Verify VATRA photo editor rendering and export
         run: node _development/tests/smoke/photo-editor-browser-smoke.mjs
+      - name: Check staged external link preview lifecycle
+        run: node _development/tests/smoke/link-preview-smoke.mjs
+      - name: Check staged external link preview UI in Chromium Firefox WebKit
+        run: node _development/tests/smoke/link-preview-browser-smoke.mjs
       - name: Check external link dialog in Chromium Firefox WebKit
         run: node _development/tests/smoke/external-links-browser-smoke.mjs
       - name: Check VATRA Player controls in Chromium Firefox WebKit
