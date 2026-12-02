@@ -97,7 +97,14 @@ for(const engine of [chromium,firefox,webkit]){
     const normalized=await VATRA_LINK_PREVIEW.normalizeImage({requestUrl:"https://example.com/photo",title:"Photo",description:"",sourceImage:{type,bytes:uri.split(",")[1],width:48,height:32}},new AbortController().signal);
     const card=VATRA_LINK_PREVIEW.mountPublished(document.querySelector("#preview"),{preview:{url:"https://example.com/photo",title:normalized.title,description:normalized.description,thumbnail:normalized.thumbnail},body:"https://example.com/photo",base:"https://vatra.example/feed"});
     const img=card.querySelector("img");
-    if(img)await img.decode();
+    if(!img)throw Error("Thumbnail missing: "+type);
+    await new Promise((resolve,reject)=>{
+     const done=()=>{clearTimeout(timer);img.removeEventListener("load",loaded);img.removeEventListener("error",failed);};
+     const loaded=()=>{done();resolve();},failed=()=>{done();reject(Error("Thumbnail failed to load: "+type));};
+     const timer=setTimeout(()=>{done();reject(Error("Thumbnail load deadline: "+type));},5000);
+     img.addEventListener("load",loaded,{once:true});img.addEventListener("error",failed,{once:true});
+     if(img.complete){if(img.naturalWidth)loaded();else failed();}
+    });
     result.push({type,supported:true,thumbnail:!!normalized.thumbnail,source:!!normalized.sourceImage,src:img?.getAttribute("src")?.startsWith("data:image/png;base64,"),size:normalized.thumbnail?.length,width:img?.naturalWidth,height:img?.naturalHeight});
    }
    return result;

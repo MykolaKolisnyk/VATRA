@@ -175,7 +175,7 @@ function mount(container,{input,resolve,base,locale,delay=350,onChange=()=>{},gu
  const t=labels[locale||document.documentElement.lang]||labels.uk;
  const make=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
  const card=make("section","ui-vatra-link-preview");card.hidden=true;card.setAttribute("aria-label",t[0]);
- const image=make("img","vatra-link-preview-image");image.hidden=true;image.alt="";image.decoding="async";
+ const image=make("img","vatra-link-preview-image");image.hidden=true;image.alt="";image.decoding="async";image.addEventListener("error",()=>{image.removeAttribute("src");image.hidden=true;image.remove();});
  const body=make("div","ui-vatra-link-preview-body");
  const domain=make("span","vatra-link-preview-domain");
  const title=make("strong","vatra-link-preview-title");
@@ -227,7 +227,7 @@ function mountPublished(container,{preview,body,base}){
  if(!checked||checked.suspicious)return null;
  const make=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
  const card=make("a","ui-vatra-link-preview vatra-link-preview-published");card.href=data.url;card.target="_blank";card.rel="noopener noreferrer";
- const image=make("img","vatra-link-preview-image");image.alt="";image.loading="lazy";image.decoding="async";setThumbnail(image,data.thumbnail);
+ const image=make("img","vatra-link-preview-image");image.alt="";image.decoding="async";image.addEventListener("error",()=>image.remove(),{once:true});setThumbnail(image,data.thumbnail);
  const content=make("div","ui-vatra-link-preview-body");
  content.append(make("span","vatra-link-preview-domain",data.domain),make("strong","vatra-link-preview-title",data.title),make("p","vatra-link-preview-description",data.description));
  if(!image.hidden)card.append(image);card.append(content);container.append(card);return card;
