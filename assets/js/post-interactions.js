@@ -878,6 +878,54 @@ function appendAudience(container,level,isGroup=false){
   function dispose(){if(disposed)return;disposed=true;stop();doc.removeEventListener("visibilitychange",sync);win.removeEventListener("pagehide",hide);win.removeEventListener("pageshow",show);connection?.removeEventListener?.("change",sync);}
   return Object.freeze({sync,fail(){failed=true;stop();},resume(){failed=false;sync();},dispose});
  }
+ function createCommentMenuLifecycle(doc,win,Observer=win.MutationObserver){
+  let current=null,observer=null,frame=null;
+  const viewport=win.visualViewport;
+  const cancelFrame=()=>{if(frame!==null){win.cancelAnimationFrame?.(frame);frame=null;}};
+  const clear=()=>{
+   if(!current)return;
+   current=null;cancelFrame();observer?.disconnect();observer=null;
+   doc.removeEventListener("pointerdown",outsideMenu);
+   doc.removeEventListener("visibilitychange",visibility);
+   doc.removeEventListener("scroll",schedule,true);
+   win.removeEventListener("resize",schedule);
+   win.removeEventListener("pagehide",dismiss);
+   viewport?.removeEventListener("resize",schedule);
+   viewport?.removeEventListener("scroll",schedule);
+  };
+  const dismiss=()=>{const active=current;clear();active?.close();};
+  const connected=()=>current?.form.isConnected&&current?.element.isConnected;
+  const outsideMenu=event=>{if(!connected()||!current.contains(event.target))dismiss();};
+  const visibility=()=>{if(doc.hidden||doc.visibilityState==="hidden")dismiss();};
+  const schedule=()=>{
+   if(!current)return;
+   if(!connected()){dismiss();return;}
+   if(frame!==null)return;
+   if(typeof win.requestAnimationFrame!=="function"){current.position();return;}
+   const active=current;
+   frame=win.requestAnimationFrame(()=>{frame=null;if(current!==active)return;if(connected())active.position();else dismiss();});
+  };
+  return Object.freeze({
+   open(entry){
+    dismiss();
+    if(doc.hidden||!entry.form.isConnected||!entry.element.isConnected){entry.close();return;}
+    current=entry;
+    doc.addEventListener("pointerdown",outsideMenu);
+    doc.addEventListener("visibilitychange",visibility);
+    doc.addEventListener("scroll",schedule,{capture:true,passive:true});
+    win.addEventListener("resize",schedule);
+    win.addEventListener("pagehide",dismiss);
+    viewport?.addEventListener("resize",schedule);
+    viewport?.addEventListener("scroll",schedule);
+    if(typeof Observer==="function"&&doc.documentElement){
+     const instance=new Observer(()=>{if(observer===instance&&!connected())dismiss();});
+     observer=instance;instance.observe(doc.documentElement,{childList:true,subtree:true});
+    }
+   },
+   close(form){if(current?.form===form)clear();}
+  });
+ }
+ let commentMenuLifecycle=null;
  function createCommentPager(panel,sentinel,canLoad,load){
   let observer=null,active=false,epoch=0;
   const check=()=>{
@@ -1196,12 +1244,9 @@ function appendAudience(container,level,isGroup=false){
   const clearMenuClose=()=>{
    if(menuCloseTimer){clearTimeout(menuCloseTimer);menuCloseTimer=0;}
   };
-  const outsideMenu=event=>{
-   if(!form.isConnected||(!attach.contains(event.target)&&!emoji.contains(event.target)&&!popovers.contains(event.target)))hideMenus();
-  };
   const hideMenus=()=>{
    clearMenuClose();activeMenu=null;
-   document.removeEventListener("pointerdown",outsideMenu);
+   commentMenuLifecycle?.close(form);
    attachmentMenu.hidden=true;emojiPanel.hidden=true;
    attach.setAttribute("aria-expanded","false");
    emoji.setAttribute("aria-expanded","false");
@@ -1234,7 +1279,9 @@ function appendAudience(container,level,isGroup=false){
   const openMenu=(element,trigger)=>{
    hideMenus();
    activeMenu=element;element.hidden=false;trigger.setAttribute("aria-expanded","true");
-   document.addEventListener("pointerdown",outsideMenu);
+   commentMenuLifecycle??=createCommentMenuLifecycle(document,window);
+   commentMenuLifecycle.open({form,element,close:hideMenus,contains:target=>attach.contains(target)||emoji.contains(target)||popovers.contains(target),position:()=>positionPopover(element)});
+   if(activeMenu!==element)return;
    if(element===emojiPanel&&!emojiContent.children.length)void renderEmoji();
    positionPopover(element);
   };
@@ -1734,14 +1781,6 @@ function appendAudience(container,level,isGroup=false){
    close.append(glyph("x"));
    const content=make("div","vatra-post-comment-dialog-content ui-vatra-post-comment-dialog-content-001");
    content.append(card);dialog.append(close,content,popovers);document.body.append(dialog);
-   const reposition=()=>{
-    if(activeMenu)positionPopover(activeMenu);
-   };
-   const viewport=window.visualViewport;
-   content.addEventListener("scroll",reposition,{passive:true});
-   window.addEventListener("resize",reposition);
-   viewport?.addEventListener("resize",reposition);
-   viewport?.addEventListener("scroll",reposition);
    commentDialog=dialog;panel.hidden=false;
    commentsButton.setAttribute("aria-expanded","true");
    const previousFocus=document.activeElement;
@@ -1749,10 +1788,6 @@ function appendAudience(container,level,isGroup=false){
    const restore=()=>{
     if(restored)return;restored=true;
     hideMenus();
-    content.removeEventListener("scroll",reposition);
-    window.removeEventListener("resize",reposition);
-    viewport?.removeEventListener("resize",reposition);
-    viewport?.removeEventListener("scroll",reposition);
     composer.insertBefore(popovers,fileInput);
     panel.hidden=true;pager.stop();commentsButton.setAttribute("aria-expanded","false");
     if(marker.parentNode)marker.parentNode.replaceChild(card,marker);

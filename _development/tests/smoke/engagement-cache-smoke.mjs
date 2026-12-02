@@ -387,3 +387,29 @@ console.log("VATRA shared previews: deferred reads, once-only load, removed targ
 }
 
 console.log("VATRA engagement: hidden page suspension, BFCache restoration and lifecycle cleanup passed.");
+
+{
+ const start=full.indexOf(" function createCommentMenuLifecycle("),end=full.indexOf(" let commentMenuLifecycle=null;",start);
+ const build=new Function(full.slice(start,end)+"return createCommentMenuLifecycle;")();
+ const target=()=>{const events=new Map();return {events,addEventListener(n,f){events.set(n,f);},removeEventListener(n,f){if(events.get(n)===f)events.delete(n);},fire(n,e){events.get(n)?.(e);}};};
+ const doc=Object.assign(target(),{hidden:false,documentElement:{}}),win=Object.assign(target(),{visualViewport:target()});
+ let serial=0;const frames=new Map(),observers=[];
+ win.requestAnimationFrame=fn=>{frames.set(++serial,fn);return serial;};win.cancelAnimationFrame=id=>frames.delete(id);
+ class MO{constructor(fn){this.fn=fn;observers.push(this);}observe(){}disconnect(){this.stopped=true;}}
+ const lifecycle=build(doc,win,MO);let closes=0,positions=0;
+ const make=()=>({form:{isConnected:true},element:{isConnected:true},contains:t=>t==="inside",close(){closes++;lifecycle.close(this.form);},position(){positions++;}});
+ const a=make(),b=make();
+ lifecycle.open(a);doc.fire("pointerdown",{target:"inside"});assert.equal(closes,0);
+ win.fire("resize");doc.fire("scroll");win.visualViewport.fire("scroll");assert.equal(frames.size,1);
+ const [id,fn]=frames.entries().next().value;frames.delete(id);fn();assert.equal(positions,1);
+ lifecycle.open(b);assert.equal(closes,1);assert.equal(observers[0].stopped,true);
+ observers[0].fn();assert.equal(closes,1);
+ win.fire("resize");assert.equal(frames.size,1);b.form.isConnected=false;observers[1].fn();assert.equal(closes,2);assert.equal(frames.size,0);
+ assert.equal(doc.events.size+win.events.size+win.visualViewport.events.size,0);
+ lifecycle.open(a);doc.hidden=true;doc.fire("visibilitychange");assert.equal(closes,3);
+ doc.hidden=false;lifecycle.open(a);win.fire("pagehide");assert.equal(closes,4);
+ lifecycle.open(a);doc.fire("pointerdown",{target:"outside"});assert.equal(closes,5);
+ assert.equal(doc.events.size+win.events.size+win.visualViewport.events.size,0);
+}
+
+console.log("VATRA comment menus: shared active lifecycle, frame coalescing and detach/hidden cleanup passed.");
