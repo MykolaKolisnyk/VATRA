@@ -45,3 +45,15 @@ await production.run(reverse,"profile_presence",f=>{assert.equal(f.column("vatra
 await production.run(reverse,"profile_presence",f=>f.column("vatra_id")==="vatra_id"?unknown("vatra_id"):ok);
 await production.run(reverse,"profile_presence",f=>{assert.equal(f.column("vatra_id"),"member_id");return ok;});
 console.log("VATRA published canonical-first contract: zero initial retries, reverse and mixed-schema negotiation verified.");
+
+for(const [table,path] of [["feed_posts","assets/js/clip-composer.js"],["stories","assets/js/story-editor.js"]]){
+ const runtime=await readFile(path,"utf8");
+ assert.ok(runtime.includes('COLUMN_CONTRACT.run(client,"'+table+'",fields=>client.from("'+table+'").insert(fields.payload('));
+ const writes=[];
+ await production.run({},table,fields=>{writes.push(fields.payload({author_vatra_id:42,body:"test"}));return ok;});
+ assert.equal(JSON.stringify(writes),JSON.stringify([{"author_member-id":42,body:"test"}]));
+ const oldWrites=[];
+ await production.run({},table,fields=>{oldWrites.push(fields.payload({author_vatra_id:42,body:"test"}));return oldWrites.length===1?unknown("author_member-id","PGRST204"):ok;});
+ assert.equal(JSON.stringify(oldWrites),JSON.stringify([{"author_member-id":42,body:"test"},{author_vatra_id:42,body:"test"}]));
+}
+console.log("VATRA clip and story publication use the canonical-first write contract.");

@@ -206,7 +206,7 @@ async function clips(){
   composerLoading=true;action.setAttribute("aria-busy","true");
   try{
    if(!composerDialog){
-    const module=await import(new URL("assets/js/clip-composer.js?rev=b5e5daff23a409d666c883ec9538f1b97473e1cc",root).href);
+    const module=await import(new URL("assets/js/clip-composer.js?rev=af0dc789c3c32f4ee0a93bee30d29828bd8cdd53",root).href);
     composerDialog=module.createClipComposer({dialog,field,t,make,submit,message,client,ownId,user,load});
    }
    if(action.isConnected)composerDialog.showModal();
