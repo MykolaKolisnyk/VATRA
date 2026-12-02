@@ -822,6 +822,29 @@ function appendAudience(container,level,isGroup=false){
    observer.observe(document.documentElement,{childList:true,subtree:true});
   }
  }
+ function bindPostPager(button,{canLoad,load,rootMargin="0px 0px 260px 0px",document:doc=document,window:win=window,connection=typeof navigator!=="undefined"?navigator.connection:null,Observer=typeof IntersectionObserver==="function"?IntersectionObserver:null}){
+  let observer=null,disposed=false,suspended=false,failed=false;
+  const constrained=()=>connection?.saveData===true||["slow-2g","2g"].includes(connection?.effectiveType);
+  const allowed=()=>!disposed&&!suspended&&!failed&&!doc.hidden&&doc.visibilityState!=="hidden"&&!constrained();
+  function stop(){const current=observer;observer=null;current?.disconnect();}
+  function sync(){
+   if(!Observer||!allowed()||button.hidden){stop();return;}
+   if(observer)return;
+   const current=new Observer(entries=>{
+    if(observer!==current||!allowed()||!button.isConnected||button.hidden||button.disabled||!canLoad())return;
+    if(entries.some(entry=>entry.target===button&&entry.isIntersecting))load();
+   },{rootMargin});
+   observer=current;observer.observe(button);
+  }
+  const hide=event=>{suspended=true;stop();if(event?.persisted===false)dispose();};
+  const show=()=>{suspended=false;sync();};
+  doc.addEventListener("visibilitychange",sync);
+  win.addEventListener("pagehide",hide);
+  win.addEventListener("pageshow",show);
+  connection?.addEventListener?.("change",sync);
+  function dispose(){if(disposed)return;disposed=true;stop();doc.removeEventListener("visibilitychange",sync);win.removeEventListener("pagehide",hide);win.removeEventListener("pageshow",show);connection?.removeEventListener?.("change",sync);}
+  return Object.freeze({sync,fail(){failed=true;stop();},resume(){failed=false;sync();},dispose});
+ }
  function createCommentPager(panel,sentinel,canLoad,load){
   let observer=null,active=false,epoch=0;
   const check=()=>{
@@ -1967,5 +1990,5 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
  window.VATRA_POST_INTERACTIONS={editPhoto(client,post,ownId,path,file,sourceMenu){
   if(!client||!validUUID(post?.id)||!validId(ownId)||post.kind==="group"||String(post.author_vatra_id)!==String(ownId)||!(file instanceof File)||!file.type.startsWith("image/"))return;
   return openPostEditor(client,post,ownId,photoEditRefresh.get(sourceMenu)||(()=>location.reload()),{path,file});
- },mount,articleProjection,articleRead,appendArticlePreview,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
+ },mount,bindPostPager,articleProjection,articleRead,appendArticlePreview,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
 })();

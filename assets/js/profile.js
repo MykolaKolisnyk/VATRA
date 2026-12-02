@@ -1311,7 +1311,8 @@ function missingProfile(state="not-found",restrictedName=""){
  q(".profile-panels")?.remove();
  finish();
 }
-let profilePostsRequest=0;
+let profilePostsRequest=0,profilePostPager=null;
+window.addEventListener("pagehide",event=>{if(!event.persisted){profilePostsRequest++;profilePostPager?.dispose();profilePostPager=null;}});
 async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=null){
  const list=q("#profile-posts"),empty=q("#profile-posts-empty"),more=q("#profile-posts-more");
  if(!list||(append&&list.dataset.loading==="true"))return;
@@ -1320,6 +1321,9 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
  const year=Number(q("#profile-post-filter-year")?.value||0);
  const month=Number(q("#profile-post-filter-month")?.value||0);
  const scope=String(targetId)+"|"+year+"|"+month;
+ const previousMoreHidden=more?.hidden;
+ const sameScope=list.dataset.profileScope===scope;
+ if(!append)profilePostPager?.fail();
  const oldCards=!append&&list.dataset.profileScope===scope?
   new Map([...list.querySelectorAll(".feed-post-card[data-post-id]")]
    .map(card=>[card.dataset.postId,card])):new Map();
@@ -1459,20 +1463,18 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
     more.dataset.bound="true";
     more.addEventListener("click",()=>void loadPosts(client,targetId,ownId,userId,true));
    }
-   if(!more.dataset.autoPageBound&&typeof IntersectionObserver==="function"){
-    more.dataset.autoPageBound="true";
-    const postPager=new IntersectionObserver(entries=>{
-     if(entries.some(entry=>entry.isIntersecting)&&!more.hidden&&!more.disabled&&
-      list.dataset.loading!=="true"&&document.visibilityState!=="hidden"){
-      void loadPosts(client,targetId,ownId,userId,true);
-     }
-    },{rootMargin:"0px 0px 240px 0px"});
-    postPager.observe(more);
-   }
+   if(!profilePostPager)profilePostPager=window.VATRA_POST_INTERACTIONS?.bindPostPager?.(more,{
+    rootMargin:"0px 0px 240px 0px",canLoad:()=>list.dataset.loading!=="true"&&list.isConnected,
+    load:()=>void loadPosts(client,targetId,ownId,userId,true)
+   });
+   profilePostPager?.resume();
   }
  }catch(_){
   if(ticket!==profilePostsRequest)return;
-
+  profilePostPager?.fail();
+  if(more&&(append||sameScope))more.hidden=previousMoreHidden;
+  list.querySelectorAll(".feed-post-placeholder").forEach(card=>card.remove());
+  if(list.querySelector(".feed-post-card"))window.VATRA_TOAST?.show?.(t("Не вдалося завантажити публікації. Спробуйте оновити сторінку.","Could not load posts. Try refreshing this page."),"error");
   empty.textContent=t("Не вдалося завантажити публікації. Спробуйте оновити сторінку.",
    "Could not load posts. Try refreshing this page.");
   empty.hidden=!!list.querySelector(".feed-post-card");
@@ -1480,6 +1482,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
   if(ticket===profilePostsRequest){
    list.dataset.loading="false";list.setAttribute("aria-busy","false");
    if(more)more.disabled=false;
+   profilePostPager?.sync();
   }
  }
 }

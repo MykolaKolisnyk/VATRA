@@ -613,31 +613,6 @@
   }
   return Promise.allSettled(jobs);
  }
- function bindFeedPager(button,{canLoad,load,document:doc=document,window:win=window,connection=typeof navigator!=="undefined"?navigator.connection:null,Observer=typeof IntersectionObserver==="function"?IntersectionObserver:null}){
-  let observer=null,disposed=false,suspended=false,failed=false;
-  const constrained=()=>connection?.saveData===true||["slow-2g","2g"].includes(connection?.effectiveType);
-  const allowed=()=>!disposed&&!suspended&&!failed&&!doc.hidden&&doc.visibilityState!=="hidden"&&!constrained();
-  function stop(){const current=observer;observer=null;current?.disconnect();}
-  function sync(){
-   if(!Observer||!allowed()||button.hidden){stop();return;}
-   if(observer)return;
-   const current=new Observer(entries=>{
-    if(observer!==current||!allowed()||!button.isConnected||button.hidden||button.disabled||!canLoad())return;
-    if(entries.some(entry=>entry.target===button&&entry.isIntersecting))load();
-   },{rootMargin:"0px 0px 260px 0px"});
-   observer=current;observer.observe(button);
-  }
-  const hide=()=>{suspended=true;stop();};
-  const show=()=>{suspended=false;sync();};
-  doc.addEventListener("visibilitychange",sync);
-  win.addEventListener("pagehide",hide);
-  win.addEventListener("pageshow",show);
-  connection?.addEventListener?.("change",sync);
-  return Object.freeze({
-   sync,fail(){failed=true;stop();},resume(){failed=false;sync();},
-   dispose(){if(disposed)return;disposed=true;stop();doc.removeEventListener("visibilitychange",sync);win.removeEventListener("pagehide",hide);win.removeEventListener("pageshow",show);connection?.removeEventListener?.("change",sync);}
-  });
- }
  async function loadPosts(reset=false){
   if(reset){feedRequestVersion++;feedMetadataController.abort();feedMetadataController=new AbortController();feedPager?.resume();}
   if(loading){if(reset)refreshQueued=true;return;}
@@ -1220,8 +1195,8 @@
     if(event.key==="Escape"&&accountMenu?.open)accountMenu.open=false;
    });
    more.addEventListener("click",()=>{clearMessage();void loadPosts(false);});
-   feedPager=bindFeedPager(more,{canLoad:()=>!loading,load:()=>void loadPosts(false)});
-   feedPager.sync();
+   feedPager=window.VATRA_POST_INTERACTIONS?.bindPostPager?.(more,{canLoad:()=>!loading,load:()=>void loadPosts(false)});
+   feedPager?.sync();
    describeFilter();
    for(const button of document.querySelectorAll("[data-feed-filter]")){
     button.addEventListener("click",()=>{

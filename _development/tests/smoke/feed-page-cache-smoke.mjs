@@ -181,17 +181,18 @@ console.log("VATRA Feed: chronological merge, pagination, lazy query constructio
 // Feed automatic pagination is an optional foreground enhancement, not a
 // permanent observer or a background retry loop. Manual clicks are independent.
 {
- const begin=feed.indexOf(" function bindFeedPager("),end=feed.indexOf(" async function loadPosts(",begin);
+ const shared=await readFile("assets/js/post-interactions.js","utf8");
+ const begin=shared.indexOf(" function bindPostPager("),end=shared.indexOf(" function createCommentPager(",begin);
  assert.ok(begin>=0&&end>begin);
  const makeTarget=()=>{const events=new Map();return {
   addEventListener(name,fn){events.set(name,fn);},removeEventListener(name,fn){if(events.get(name)===fn)events.delete(name);},
-  fire(name){events.get(name)?.();},events
+  fire(name,event){events.get(name)?.(event);},events
  };};
  const doc=Object.assign(makeTarget(),{hidden:false,visibilityState:"visible"});
  const win=makeTarget(),connection=Object.assign(makeTarget(),{saveData:false,effectiveType:"4g"});
  const observers=[];
  class IO{constructor(fn,options){this.fn=fn;this.options=options;observers.push(this);}observe(target){this.target=target;}disconnect(){this.stopped=true;}}
- const bind=new Function(feed.slice(begin,end)+"return bindFeedPager;")();
+ const bind=new Function(shared.slice(begin,end)+"return bindPostPager;")();
  const button={hidden:false,disabled:false,isConnected:true};
  let loads=0,busy=false;
  const pager=bind(button,{document:doc,window:win,connection,Observer:IO,canLoad:()=>!busy,load:()=>loads++});
@@ -214,8 +215,15 @@ console.log("VATRA Feed: chronological merge, pagination, lazy query constructio
  win.fire("pageshow");assert.equal(observers.length,5);
  button.hidden=true;pager.sync();assert.equal(observers[4].stopped,true);
  button.hidden=false;pager.sync();assert.equal(observers.length,6);
- pager.dispose();pager.dispose();assert.equal(observers[5].stopped,true);
+ win.fire("pagehide",{persisted:false});pager.dispose();assert.equal(observers[5].stopped,true);
  assert.equal(doc.events.size+win.events.size+connection.events.size,0);
  tick(observers[5]);assert.equal(loads,2);
 }
 console.log("VATRA feed pager: foreground lifecycle, data saver, failure pause, explicit resume and cleanup passed.");
+
+{
+ const shared=await readFile("assets/js/post-interactions.js","utf8"),profile=await readFile("assets/js/profile.js","utf8");
+ assert.ok(shared.includes("},mount,bindPostPager,articleProjection,"));
+ for(const source of [feed,profile])assert.ok(source.includes("VATRA_POST_INTERACTIONS?.bindPostPager?.(")&&!source.includes("const postPager=new IntersectionObserver"),"Both surfaces must use the same optional pager");
+ assert.ok(profile.includes("profilePostPager?.fail();")&&profile.includes("profilePostPager?.dispose();")&&profile.includes("profilePostPager?.resume();"));
+}
