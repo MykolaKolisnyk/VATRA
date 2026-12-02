@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-const guard=await readFile("assets/js/account-guard.js","utf8");
+const guard=(await readFile("assets/js/column-contract.js","utf8"))+"\n"+(await readFile("assets/js/account-guard.js","utf8"));
 function harness(allowed,blocked=false){
  const menu=[],styles=[],imports=[],calls=[],open=[],events=[],placements=[];
  function element(tag){return {tag,children:[],dataset:{},disabled:false,open:false,
@@ -130,7 +130,7 @@ console.log("VATRA startup: authentication and localization overlap across signe
  new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"},documentElement:{lang:"uk"}},URL);
  await Promise.all([w.VATRA_REGISTER_BROWSER_SESSION(c,"1"),w.VATRA_REGISTER_BROWSER_SESSION(c,"1")]);
  assert.equal(calls.length,1);
- assert.deepEqual(calls[0],["vatra_register_browser_session",{expected_session:first,browser_key:browser}]);
+ assert.deepEqual(calls[0],["register_browser-session",{expected_session:first,browser_key:browser}]);
  await w.VATRA_REGISTER_BROWSER_SESSION(c,"1");assert.equal(calls.length,1);
  sessionId=second;await w.VATRA_REGISTER_BROWSER_SESSION(c,"1");
  assert.deepEqual(calls[1][1],{expected_session:second,browser_key:browser});
@@ -142,3 +142,118 @@ console.log("VATRA startup: authentication and localization overlap across signe
  for(const requirement of ["s.id=expected_session and s.user_id=caller","coalesce(auth.jwt()->>'session_id','')<>expected_session::text","on conflict(session_id) do nothing","s.user_id=(select auth.uid())","else 'session:'||s.id::text","s.user_id=caller and s.id::text<>current_id","b.session_id::text=current_id and b.browser_key=target_key","enable row level security","on delete cascade"])assert.ok(sql.includes(requirement),requirement);
  console.log("VATRA browser sessions: repeat logins, account isolation, coalescing and safe storage fallback.");
 }
+
+{
+ const w={},requests=[];let auth;
+ const c={
+  auth:{onAuthStateChange(fn){auth=fn;return {data:{subscription:{unsubscribe(){}}}};}},
+  from(table){assert.equal(table,"account_states");return {select:()=>({eq:(key,id)=>{
+   assert.equal(key,"vatra_id");assert.equal(id,"1");
+   return {maybeSingle:()=>new Promise(resolve=>requests.push(resolve))};
+  }})};}
+ };
+ new Function("window","document","URL",guard)(w,{currentScript:{src:"https://example.com/VATRA/assets/js/account-guard.js"}},URL);
+ const first=w.VATRA_ACCOUNT_SESSION(c,1);
+ assert.strictEqual(w.VATRA_ACCOUNT_SESSION(c,"1"),first);
+ await Promise.resolve();
+ assert.equal(requests.length,1,"Concurrent account-state checks share one read");
+ requests[0]({error:Error("offline")});
+ assert.equal(await first,false);
+ const retry=w.VATRA_ACCOUNT_SESSION(c,"1");await Promise.resolve();
+ assert.equal(requests.length,2,"Transient failure cannot mark an account as checked");
+ auth("SIGNED_OUT");requests[1]({data:{state:"blocked"},error:null});
+ assert.equal(await retry,false,"Late response after sign-out must be ignored");
+ const next=w.VATRA_ACCOUNT_SESSION(c,"1");await Promise.resolve();
+ requests[2]({data:null,error:null});assert.equal(await next,true);
+ assert.equal(await w.VATRA_ACCOUNT_SESSION(c,1),true);
+ assert.equal(requests.length,3);
+}
+console.log("VATRA account guard: single-flight, transient retry, normalized account ID and stale session isolation passed.");
+
+{
+ const profile=await readFile("assets/js/profile.js","utf8");
+ const extract=(first,next)=>profile.slice(profile.indexOf("function "+first+"("),profile.indexOf("function "+next+"("));
+ function fixture(name){
+  const nodes=new Map(),observers=[],requests=[],mounts=[];
+  const q=selector=>{
+   if(!nodes.has(selector))nodes.set(selector,{
+    dataset:{},hidden:true,attributes:new Map(),listeners:new Map(),
+    getAttribute(key){return this.attributes.get(key)||null;},
+    setAttribute(key,value){this.attributes.set(key,value);},
+    removeAttribute(key){this.attributes.delete(key);},
+    addEventListener(key,fn){this.listeners.set(key,fn);},
+    removeEventListener(key,fn){if(this.listeners.get(key)===fn)this.listeners.delete(key);}
+   });
+   return nodes.get(selector);
+  };
+  class Observer{
+   constructor(fn){this.fn=fn;this.targets=[];this.disconnected=false;observers.push(this);}
+   observe(target){this.targets.push(target);}
+   disconnect(){this.disconnected=true;}
+  }
+  const window={VATRA_FEATURES:{load(key){assert.equal(key,name);return new Promise((resolve,reject)=>requests.push({resolve,reject}));}},VATRA_TOAST:{show(){}}};
+  const source=name==="profile-gallery"?extract("setupLazyProfileGallery","bindProfileStoryComposer"):extract("setupLazyProfileAlbums","bindPostComposer");
+  const fn=new Function("window","q","MutationObserver","node","t","home","location","URLSearchParams",source+"return "+(name==="profile-gallery"?"setupLazyProfileGallery":"setupLazyProfileAlbums")+";")(window,q,Observer,()=>{},x=>x,"https://example.com/VATRA/",{search:""},URLSearchParams);
+  const client={};
+  if(name==="profile-gallery")fn(client,"2","1","viewer");
+  else fn(client,"1","2","viewer",true);
+  const finish=()=>({mount(args){mounts.push(args);if(name==="albums")q("#profile-photos-section").dataset.vatraAlbumsReady="true";}});
+  return {q,observers,requests,mounts,finish};
+ }
+ for(const name of ["profile-gallery","albums"]){
+  const f=fixture(name),tab=f.q("#profile-tab-photos");
+  assert.equal(f.observers.length,1,"Only one bootstrap observer per feature");
+  assert.equal(f.observers[0].targets.length,name==="profile-gallery"?3:2);
+  assert.equal(f.requests.length,0,"Hidden feature must not load");
+  tab.setAttribute("aria-selected","true");
+  f.observers[0].fn();tab.listeners.get("click")();
+  assert.equal(f.requests.length,1,"Selection and click share one load");
+  f.requests[0].reject(Error("offline"));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.observers[0].disconnected,false,"Keep bootstrap triggers after failure");
+  assert.equal(tab.getAttribute("aria-busy"),null);
+  tab.listeners.get("click")();
+  assert.equal(f.requests.length,2,"Explicit retry remains available");
+  f.requests[1].resolve(f.finish());
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.mounts.length,1);
+  assert.equal(f.observers[0].disconnected,true);
+  assert.equal(tab.listeners.has("click"),false);
+  assert.equal(tab.getAttribute("aria-busy"),null);
+  if(name==="profile-gallery"){
+   assert.equal(f.q("#profile-tab-videos").listeners.has("click"),false);
+   assert.equal(f.q("#profile-tab-clips").listeners.has("click"),false);
+  }
+ }
+}
+console.log("VATRA profile lazy bootstrap: one observer, retry after failure and cleanup after mount passed.");
+
+{
+ const profile=await readFile("assets/js/profile.js","utf8");
+ const source=profile.slice(profile.indexOf("function setupProfilePresence("),profile.indexOf("function createAvatarGalleryLoader("));
+ const win=new EventTarget(),doc=new EventTarget(),timers=new Map(),requests=[];
+ doc.hidden=false;win.navigator={onLine:true};
+ win.VATRA_PRESENCE={load(){return new Promise(resolve=>requests.push(resolve));},format(record){return record;},appendDevice(){}};
+ const caption={textContent:"initial",hidden:true,dataset:{},removeAttribute(){}};
+ let id=0;
+ const setup=new Function("window","document","q","t","english","setInterval","clearInterval",source+"return setupProfilePresence;")(win,doc,()=>caption,x=>x,false,fn=>{timers.set(++id,fn);return id;},key=>timers.delete(key));
+ const emit=(target,type,props={})=>target.dispatchEvent(Object.assign(new Event(type),props));
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ setup({},"2","1");
+ assert.equal(timers.size,1);assert.equal(requests.length,1);
+ [...timers.values()][0]();assert.equal(requests.length,1,"Pending refresh is single-flight");
+ doc.hidden=true;emit(doc,"visibilitychange");assert.equal(timers.size,0);
+ requests[0]({online:true});await flush();assert.equal(caption.textContent,"initial");
+ doc.hidden=false;emit(doc,"visibilitychange");assert.equal(timers.size,1);assert.equal(requests.length,2);
+ win.navigator.onLine=false;emit(win,"offline");assert.equal(timers.size,0);
+ requests[1]({online:true});await flush();assert.equal(caption.textContent,"initial");
+ win.navigator.onLine=true;emit(win,"online");assert.equal(timers.size,1);assert.equal(requests.length,3);
+ emit(win,"online");assert.equal(timers.size,1);assert.equal(requests.length,3);
+ requests[2]({online:true});await flush();assert.equal(caption.dataset.online,"true");
+ emit(win,"pagehide",{persisted:true});assert.equal(timers.size,0);
+ emit(win,"pageshow",{persisted:true});assert.equal(timers.size,1);assert.equal(requests.length,4);
+ emit(win,"pagehide",{persisted:false});assert.equal(timers.size,0);
+ requests[3]({online:false,text:"late"});await flush();assert.equal(caption.dataset.online,"true");
+ emit(win,"pageshow");assert.equal(timers.size,0);
+}
+console.log("VATRA profile presence lifecycle: single-flight, hidden/offline pause, BFCache restore and unload cleanup passed.");

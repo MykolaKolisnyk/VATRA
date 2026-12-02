@@ -1,0 +1,282 @@
+{
+  "status": "read-only-source-transform-verified",
+  "note": "46 transformations, 35 unique routine bodies; not an executed migration",
+  "routines": [
+    {
+      "stage": "content",
+      "sig": "admin_private.\"can_read-report-photo\"(text,text)",
+      "ok": true,
+      "target_hash": "48c6bb70c1e706f3cb1edbaaa7f2f647"
+    },
+    {
+      "stage": "content",
+      "sig": "admin_private.read_data(text,text,text,integer)",
+      "ok": true,
+      "target_hash": "cb38395ef5fad30f9f7dc2e16ad94f9c"
+    },
+    {
+      "stage": "content",
+      "sig": "admin_private.verification_state()",
+      "ok": true,
+      "target_hash": "73c789ace62451093f35e74803ba4534"
+    },
+    {
+      "stage": "content",
+      "sig": "internal.\"award_beta-member-gift\"()",
+      "ok": true,
+      "target_hash": "7966189786c2d64720b942bc38ebba15"
+    },
+    {
+      "stage": "content",
+      "sig": "internal.\"award_welcome-gift\"()",
+      "ok": true,
+      "target_hash": "254e123ae7a312a22fc9bbc2552a0158"
+    },
+    {
+      "stage": "content",
+      "sig": "private.\"emit_member-notification\"()",
+      "ok": true,
+      "target_hash": "317346b2a53cd4f65437d7725fbba48b"
+    },
+    {
+      "stage": "content",
+      "sig": "private.\"notify_friend-declined\"()",
+      "ok": true,
+      "target_hash": "642edfcb7f76ef2f4da461243c5e4a1b"
+    },
+    {
+      "stage": "content",
+      "sig": "private.\"on_person-post-delete\"()",
+      "ok": true,
+      "target_hash": "e7eb77262426471302006664ff577b99"
+    },
+    {
+      "stage": "content",
+      "sig": "private.\"on_post-comment-delete\"()",
+      "ok": true,
+      "target_hash": "5b565af257e8e91c0b21e344c5a9d173"
+    },
+    {
+      "stage": "content",
+      "sig": "private.\"validate_comment-reply\"()",
+      "ok": true,
+      "target_hash": "934a2e48763dfcf1a2208151ac261d6c"
+    },
+    {
+      "stage": "content",
+      "sig": "public.\"album_photo-preserve-source\"()",
+      "ok": true,
+      "target_hash": "262644d628af716ad350dfdeb7a3de6c"
+    },
+    {
+      "stage": "content",
+      "sig": "public.\"avatar_comment-page\"(bigint,text,text,integer,integer)",
+      "ok": true,
+      "target_hash": "404d8f77e7368e81de21bd6bfa3b022a"
+    },
+    {
+      "stage": "content",
+      "sig": "public.\"avatar_description-preserve-source\"()",
+      "ok": true,
+      "target_hash": "59ec6d5b53fc72002a02f963530f3af1"
+    },
+    {
+      "stage": "content",
+      "sig": "public.\"comment_reply-counts\"(text,uuid,uuid[])",
+      "ok": true,
+      "target_hash": "bbce47f39320200bd39715112e556f78"
+    },
+    {
+      "stage": "content",
+      "sig": "public.\"comment_thread-page\"(text,uuid,text,integer,integer,uuid)",
+      "ok": true,
+      "target_hash": "0c4f576cb3d0cd9126ad9ef4ff4defd0"
+    },
+    {
+      "stage": "content",
+      "sig": "public.\"post_engagement-page\"(jsonb)",
+      "ok": true,
+      "target_hash": "f97ae7d76a454c9752e137ca1ce92463"
+    },
+    {
+      "stage": "content",
+      "sig": "public.\"scheduled_post-guard\"()",
+      "ok": true,
+      "target_hash": "3f2c755c356553ce1e7da1f4e99b3f5e"
+    },
+    {
+      "stage": "content",
+      "sig": "public.comment_page(text,uuid,text,integer,integer)",
+      "ok": true,
+      "target_hash": "98a6fa4317d74ff550a60380cf032acb"
+    },
+    {
+      "stage": "content",
+      "sig": "scheduler.\"publish_due-posts\"()",
+      "ok": true,
+      "target_hash": "e9383f79a3370ab265d249c756faf02e"
+    },
+    {
+      "stage": "identity",
+      "sig": "admin_private.mutate(text,text,text,text)",
+      "ok": true,
+      "target_hash": "07bb50c8409add432bf5a0999f4652f8"
+    },
+    {
+      "stage": "identity",
+      "sig": "admin_private.my_restriction()",
+      "ok": true,
+      "target_hash": "d0ef2b1fab0f71d6027de9fee178fa54"
+    },
+    {
+      "stage": "identity",
+      "sig": "admin_private.read_data(text,text,text,integer)",
+      "ok": true,
+      "target_hash": "8d23a3d509b9cb695588a84fe6f2aabe"
+    },
+    {
+      "stage": "identity",
+      "sig": "admin_private.verification_state()",
+      "ok": true,
+      "target_hash": "2ed7a74f355ba489a19a6ad42ff8228b"
+    },
+    {
+      "stage": "identity",
+      "sig": "admin_private.verification_submit(text)",
+      "ok": true,
+      "target_hash": "45124434884f0d593ae9c37d39e9917d"
+    },
+    {
+      "stage": "identity",
+      "sig": "guest_private.active_member(bigint)",
+      "ok": true,
+      "target_hash": "0adbbada531261406560f0bd51a1df49"
+    },
+    {
+      "stage": "identity",
+      "sig": "guest_private.public_name(bigint)",
+      "ok": true,
+      "target_hash": "ecef5a666e57a5d612e31d823746fa92"
+    },
+    {
+      "stage": "identity",
+      "sig": "internal.\"award_beta-member-gift\"()",
+      "ok": true,
+      "target_hash": "d539acf8867489687c97fa55bb35aee0"
+    },
+    {
+      "stage": "identity",
+      "sig": "internal.\"award_welcome-gift\"()",
+      "ok": true,
+      "target_hash": "6ab2eb60c27a22804c1bc35e446df427"
+    },
+    {
+      "stage": "identity",
+      "sig": "private.\"assign_member-id\"()",
+      "ok": true,
+      "target_hash": "a1e5c2f6379bb7d878345fb0646c3644"
+    },
+    {
+      "stage": "identity",
+      "sig": "private.\"emit_member-notification\"()",
+      "ok": true,
+      "target_hash": "f300475c22ee5e8f8fb6c8382ba95df4"
+    },
+    {
+      "stage": "identity",
+      "sig": "private.\"notify_friend-declined\"()",
+      "ok": true,
+      "target_hash": "9b8fbad24c593acea799fbac77ed10f0"
+    },
+    {
+      "stage": "identity",
+      "sig": "private.\"publish_registered-vatra-name\"()",
+      "ok": true,
+      "target_hash": "6289928711c3468877c687b2d83de05b"
+    },
+    {
+      "stage": "identity",
+      "sig": "private.\"record_deleted-account\"()",
+      "ok": true,
+      "target_hash": "589d93c773fad5250a332425b513713a"
+    },
+    {
+      "stage": "identity",
+      "sig": "private.\"stamp_profile-presence\"()",
+      "ok": true,
+      "target_hash": "bb13d74d0db68f7d2753dd25a6669f61"
+    },
+    {
+      "stage": "identity",
+      "sig": "private.\"sync_account-state\"()",
+      "ok": true,
+      "target_hash": "9407b5407ce770ba52813ff2beb80729"
+    },
+    {
+      "stage": "identity",
+      "sig": "private.\"sync_public-post-liker\"()",
+      "ok": true,
+      "target_hash": "0e02b863adaa045c53cc0e99cf57c98d"
+    },
+    {
+      "stage": "identity",
+      "sig": "public.\"avatar_comment-page\"(bigint,text,text,integer,integer)",
+      "ok": true,
+      "target_hash": "7ab48308f0676b46755cb9a60b1bd52b"
+    },
+    {
+      "stage": "identity",
+      "sig": "public.\"comment_thread-page\"(text,uuid,text,integer,integer,uuid)",
+      "ok": true,
+      "target_hash": "92e504b730d6aaed919059301957e1b5"
+    },
+    {
+      "stage": "identity",
+      "sig": "public.\"has_block-between\"(bigint)",
+      "ok": true,
+      "target_hash": "23b6201a1cfec123106157a83d90de18"
+    },
+    {
+      "stage": "identity",
+      "sig": "public.\"post_engagement-page\"(jsonb)",
+      "ok": true,
+      "target_hash": "1bba3c2eddb2ad41ad152d1ab1f889bb"
+    },
+    {
+      "stage": "identity",
+      "sig": "public.comment_page(text,uuid,text,integer,integer)",
+      "ok": true,
+      "target_hash": "83cad6b077667fdec481560657808502"
+    },
+    {
+      "stage": "identity",
+      "sig": "public.search_site(text,integer)",
+      "ok": true,
+      "target_hash": "02c1b14dd1453cd8b504617871aa50ce"
+    },
+    {
+      "stage": "identity",
+      "sig": "public.validate_vote()",
+      "ok": true,
+      "target_hash": "187172078210b0751200740141a456f1"
+    },
+    {
+      "stage": "identity",
+      "sig": "restriction_private.read_notice(text,text)",
+      "ok": true,
+      "target_hash": "1d37d127d19710aed1df218a599a4b90"
+    },
+    {
+      "stage": "identity",
+      "sig": "scheduler.\"publish_due-posts\"()",
+      "ok": true,
+      "target_hash": "824d54d699635f5fe44ef99642202e75"
+    },
+    {
+      "stage": "identity",
+      "sig": "security_private.allowed()",
+      "ok": true,
+      "target_hash": "f0cdee401a0ac00c3cc434dc8beb810d"
+    }
+  ]
+}

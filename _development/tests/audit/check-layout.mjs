@@ -1,23 +1,32 @@
 import assert from "node:assert/strict";
 import {readFile,stat,readdir} from "node:fs/promises";
 const read=path=>readFile(path,"utf8");
-const pages=["index","404","create-account","forgot","reset","verify","feed","profile","documents","terms","privacy","cookies","commerce","offline","maintenance"];
+const pages=["index","404","create-account","forgot","reset","verify","feed","profile","documents","terms","privacy","cookies","commerce","rules","verification","offline","maintenance"];
 const emailNames=["confirmation","invite","recovery","magic-link","email-change","reauthentication","password-changed","email-address-changed"];
 const authBaseCss=await read("assets/css/base.css");
 const {assetFiles}=await import("../../tools/asset-files.mjs");
-const signInCss=await read("assets/css/log-in/log-in.css");
-const createAccountCss=await read("assets/css/create-account/create-account.css");
-const recoveryCss=await read("assets/css/recovery/recovery.css");
-const verifyCss=await read("assets/css/verify/verify.css");
+// Keep the internal column contract name unprefixed throughout runtime and test code.
+const retiredColumnGlobal=["VATRA","COLUMN_CONTRACT"].join("_");
+for(const [root,extension] of [["assets/js",".js"],["_development/tests",".mjs"]]){
+ for(const file of await assetFiles(root,extension)){
+  const source=await read(root+"/"+file);
+  assert.ok(!source.includes(retiredColumnGlobal),root+"/"+file+": obsolete prefixed column contract");
+ }
+}
+
+const signInCss=await read("assets/css/log-in.css");
+const createAccountCss=await read("assets/css/create-account.css");
+const recoveryCss=await read("assets/css/recovery.css");
+const verifyCss=await read("assets/css/verify.css");
 const notFoundCss=await read("assets/css/not-found.css");
 const sharedSelectCss=await read("assets/css/form-select.css");
 const css=[authBaseCss,signInCss,createAccountCss,sharedSelectCss,recoveryCss,verifyCss,notFoundCss].join("\n");
 const legalCss=await read("assets/css/legal.css");
 const authShared=await read("assets/js/auth-core.js");
-const authSignIn=await read("assets/js/log-in/log-in.js");
-const authCreateAccount=await read("assets/js/create-account/create-account.js");
-const authRecovery=await read("assets/js/recovery/recovery.js");
-const authVerify=await read("assets/js/verify/verify.js");
+const authSignIn=await read("assets/js/log-in.js");
+const authCreateAccount=await read("assets/js/create-account.js");
+const authRecovery=await read("assets/js/recovery.js");
+const authVerify=await read("assets/js/verify.js");
 const auth=[authShared,authSignIn,authCreateAccount,authRecovery,authVerify].join("\n");
 
 assert.ok(
@@ -37,23 +46,23 @@ assert.ok(
 const accountPage=await read("create-account.html");
 assert.ok(
  accountPage.includes('data-page="create-account"')&&
- accountPage.includes("assets/css/create-account/create-account.css")&&
- accountPage.includes("assets/js/create-account/create-account.js")&&
- (await read("index.html")).includes("assets/css/log-in/log-in.css")&&
- (await read("index.html")).includes("assets/js/log-in/log-in.js")&&
- (await read("forgot.html")).includes("assets/css/recovery/recovery.css")&&
- (await read("verify.html")).includes("assets/js/verify/verify.js"),
+ accountPage.includes("assets/css/create-account.css")&&
+ accountPage.includes("assets/js/create-account.js")&&
+ (await read("index.html")).includes("assets/css/log-in.css")&&
+ (await read("index.html")).includes("assets/js/log-in.js")&&
+ (await read("forgot.html")).includes("assets/css/recovery.css")&&
+ (await read("verify.html")).includes("assets/js/verify.js"),
  "Each authentication page must load its own CSS and JavaScript after shared resources");
 
 
 const authPageModules=[
- ["index","login","log-in/log-in","log-in/log-in"],
- ["create-account","create-account","create-account/create-account","create-account/create-account"],
- ["forgot","forgot","recovery/recovery","recovery/recovery"],
- ["reset","reset","recovery/recovery","recovery/recovery"],
- ["verify","verify","verify/verify","verify/verify"]
+ ["index","login","log-in","log-in"],
+ ["create-account","create-account","create-account","create-account"],
+ ["forgot","forgot","recovery","recovery"],
+ ["reset","reset","recovery","recovery"],
+ ["verify","verify","verify","verify"]
 ];
-const authControllerNames=["log-in/log-in","create-account/create-account","recovery/recovery","verify/verify"];
+const authControllerNames=["log-in","create-account","recovery","verify"];
 for(const [name,pageId,controller,stylesheet] of authPageModules){
  const html=await read(name+".html");
  const js='src="assets/js/'+controller+'.js';
@@ -340,8 +349,8 @@ const legacyScript=await read("assets/js/not-found.js");
 assert.ok(legacyScript,"Previous locale URLs must keep their redirect");
 const oldBookmark={pathname:"/VATRA/ua/index.html",search:"",hash:"",
  replace(url){this.redirectedTo=url;}};
-new Function("document","location","localStorage",legacyScript)
- (mockDocument,oldBookmark,mockStorage);
+await new Function("document","location","localStorage","window","return "+legacyScript)
+ (mockDocument,oldBookmark,mockStorage,{VATRA_MAINTENANCE_READY:Promise.resolve(false)});
 assert.equal(memory.get("vatra-language"),"en",
  "Old /ua/ bookmark must not overwrite a previously selected English locale");
 assert.equal(oldBookmark.redirectedTo,"/VATRA/","Legacy bookmark should redirect to root");
@@ -352,7 +361,7 @@ assert.ok(legacyScript.includes('const staticPage=location.pathname.match(')&&
  "Clean profile and Friends URLs must mount their HTML in place, not navigate to a visible .html URL");
 const outdatedId={pathname:"/VATRA/id=789012",search:"",hash:"",
  replace(url){this.redirectedTo=url;}};
-new Function("document","location","localStorage",legacyScript)(mockDocument,outdatedId,mockStorage);
+await new Function("document","location","localStorage","window","return "+legacyScript)(mockDocument,outdatedId,mockStorage,{VATRA_MAINTENANCE_READY:Promise.resolve(false)});
 assert.equal(outdatedId.redirectedTo,undefined,
  "Unsupported id= URLs must not be redirected to member profiles");
 
@@ -473,6 +482,13 @@ function inspect(path,html){
  assert.deepEqual(missing,[],path+": visible text missing unique class");
  return unique.size;
 }
+const sharedLoadingClasses=["vatra-auth-loading","vatra-auth-loading-content","vatra-auth-loading-symbol","vatra-auth-loading-title","vatra-auth-loading-caption","vatra-auth-loading-track","vatra-auth-loading-indicator"];
+for(const page of ["index","create-account","forgot","reset","verify","404","clips","gifts","club","feed","friends","vatra-id","settings","marketplace","profile","communities","notifications"]){
+ const html=await read(page+".html");
+ const classes=[...html.matchAll(/\bclass="([^"]*)"/g)].flatMap(match=>match[1].split(/\s+/));
+ for(const name of sharedLoadingClasses)assert.equal(classes.filter(value=>value===name).length,1,page+": each loader part must have its own semantic class: "+name);
+ assert.ok(!classes.some(name=>/^(?:ui|vatra)-(?:feed|index|create-account|forgot|reset|account|404-route)-(?:auth-)?loading(?:-[a-z]+)?-\d+$/.test(name)),page+": redundant numbered loader alias");
+}
 let total=0;
 for(const page of pages){
  const filename=page+".html",html=await read(filename);
@@ -507,18 +523,18 @@ assert.ok(signInCss.includes(".vatra-login-hero-001{")&&
  signInCss.includes("object-fit:contain")&&
  signInCss.includes("transition:opacity .9s ease-in-out")&&
  !signInCss.includes("login-hero.webp")&&
- landing.includes("assets/js/log-in/hero.js?rev=")&&
+ landing.includes("assets/js/hero.js?rev=")&&
  signInCss.includes("aspect-ratio:1 / 1")&&
  signInCss.includes("pointer-events:none;user-select:none")&&
  !/\.(?:orbit-|intro-circle|intro-art|intro-symbol)/.test(signInCss)&&
  !/vatraOrbitClockwise|vatraIconUpright|vatraGlyphFloat/.test(css)&&
- !(await read("assets/js/log-in/log-in.js")).includes("wireOrbitTooltips")&&
+ !(await read("assets/js/log-in.js")).includes("wireOrbitTooltips")&&
  !signInCss.includes(".intro-side:before"),
  "Login hero illustration must retain its dimensions and aspect ratio at every breakpoint");
-const loginHeroSource=await read("assets/js/log-in/hero.js");
+const loginHeroSource=await read("assets/js/hero.js");
 for(const n of ["01","02","03"]){
  const path="assets/illustrations/login_hero-"+n+".webp";
- assert.ok((await stat(path)).size>0&&loginHeroSource.includes("../../illustrations/login_hero-"+n+".webp"),"All three login hero images must be available");
+ assert.ok((await stat(path)).size>0&&loginHeroSource.includes("../illustrations/login_hero-"+n+".webp"),"All three login hero images must be available");
 }
 assert.ok(loginHeroSource.includes("INTERVAL=30_000,PRELOAD=25_000")&&
  loginHeroSource.includes("Math.random()")&&loginHeroSource.includes("i!==current")&&
@@ -541,7 +557,7 @@ assert.ok(loginHeroSource.includes("INTERVAL=30_000,PRELOAD=25_000")&&
   now=end;await flush();
  };
  const stage={append(image){layers.push(image);}};
- const doc={hidden:false,currentScript:{src:"https://example.test/VATRA/assets/js/log-in/hero.js"},querySelector:()=>stage,
+ const doc={hidden:false,currentScript:{src:"https://example.test/VATRA/assets/js/hero.js"},querySelector:()=>stage,
   addEventListener:(name,fn)=>events.set(name,fn),
   createElement(){
    const classes=new Set(),img={classList:{add:name=>classes.add(name),remove:name=>classes.delete(name),contains:name=>classes.has(name)},
@@ -905,7 +921,7 @@ assert.ok(css.includes("align-items:start")&&css.includes(".signup-form-panel .t
 for(const page of pages.filter(p=>p!=="offline"&&p!=="verify")){
  const html=await read(page+".html");
  if(page==="maintenance")assert.ok(!html.includes("data-language-trigger")&&!/<(?:header|footer|button)\b/.test(html),"Maintenance display must contain no language picker, header, footer or action buttons");
- else if(!["404","feed","profile","documents","terms","privacy","cookies","commerce"].includes(page))assert.ok(html.includes('ui-language-static-flag-001')&&html.includes('ui-language-static-chevron-001'),
+ else if(!["404","feed","profile","documents","terms","privacy","cookies","commerce","rules","verification"].includes(page))assert.ok(html.includes('ui-language-static-flag-001')&&html.includes('ui-language-static-chevron-001'),
   page+": language switch must show SVG flag and chevron even before JavaScript runs");
  assert.ok(html.includes("assets/js/lang.js")&&!html.includes("assets/js/errors.js"),page+": localization runtime required, console toasts forbidden");
  assert.ok(html.includes("assets/css/base.css")&&!/assets\/(?:js|css)\/[^"\x27]+\?v=/.test(html),page+": local asset paths must be stable and unversioned");
@@ -915,7 +931,7 @@ assert.ok(lang.includes("function initLanguagePicker()")&&lang.includes("trigger
 // All public pages use the same footer structure; the full-width background
 // remains separate from the centered content. Documents have a working
 // single-row header independent of the former signup header styles.
-const footerNames=pages.filter(p=>!["404","offline","feed","profile","verify","maintenance","documents","terms","privacy","cookies","commerce"].includes(p));
+const footerNames=pages.filter(p=>!["404","offline","feed","profile","verify","maintenance","documents","terms","privacy","cookies","commerce","rules","verification"].includes(p));
 const feedFooter=await read("feed.html"),profileMarkup=await read("profile.html");
 assert.ok(!feedFooter.includes("<footer")&&!profileMarkup.includes("<footer"),
  "Signed-in VATRA must not show the guest-site footer");
@@ -925,7 +941,7 @@ for(const page of footerNames){
  assert.ok(html.includes('class="auth-footer-content ui-'+tag+'-footer-content-001"'),
   page+": missing shared centered footer container");
 }
-for(const page of ["terms","privacy","cookies","commerce"]){
+for(const page of ["terms","privacy","cookies","commerce","rules","verification"]){
  const html=await read(page+".html");
  assert.ok(html.includes('href="documents" class="vatra-document-back-001"')&&
   html.includes('class="vatra-document-kicker-001"')&&
@@ -992,7 +1008,7 @@ assert.ok(!register.includes("Особистий VATRA ID")&&
  signupTags.every((tag,i)=>uk.__pages["create-account"].nodes["n"+signupKeys[i]]?.text["0"]===tag&&
  en.__pages["create-account"].nodes["n"+signupKeys[i]]?.text["0"]===englishSignupTags[i]),
  "All seven hashtags must display in Ukrainian and translate correctly into English");
-for(const page of ["terms","privacy","cookies","commerce"]){
+for(const page of ["terms","privacy","cookies","commerce","rules","verification"]){
  const html=await read(page+".html");
  assert.ok(!html.includes("policy-tabs-shell")&&
   (html.match(/class="vatra-document-back-001"/g)||[]).length===1&&
@@ -1194,7 +1210,7 @@ assert.ok(notificationMarkup.includes('data-page="notifications"')&&
  notificationScript.includes('vatra-notification-count')&&
  notificationScript.includes('{page:0,size:3},panelLoad')&&
  notificationScript.includes('pageLoad(false)')&&
- notificationScript.includes('c.channel("vatra-notices-"+run.id)')&&
+ notificationScript.includes('c.channel("vatra-notices-"+run.id+"-"+column)')&&
  notificationScript.includes('run.client.from("member_notifications")')&&
  (await read("feed.html")).includes('data-feed-filter="all"')&&
  (await read("feed.html")).includes('ui-feed-empty-document-icon-001'),
@@ -1220,7 +1236,7 @@ assert.ok((profileMarkup.match(/data-profile-tab="/g)||[]).length===8&&
  profileMarkup.includes('id="profile-gifts-preview"')&&
  profileMarkup.includes('id="profile-tab-clips"')&&
  profileMarkup.includes('id="profile-tab-communities"')&&
- profileMarkup.includes('id="profile-report-dialog"')&&
+ (await read("assets/js/report.js")).includes('profile-report-dialog')&&
  profileMarkup.includes('id="profile-report-open"')&&
  profileMarkup.includes('id="profile-friend-button"')&&
  !profileMarkup.includes('id="profile-message-button"')&&
@@ -1306,7 +1322,7 @@ const storyViewerCss=await read("assets/css/story-viewer.css");
 for(const route of ["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"]){
  const markup=await read(route+".html");const needsStories=route==="feed"||route==="profile";
  assert.equal(markup.includes("assets/css/story-viewer.css"),needsStories,route+" story viewer stylesheet");
- for(const asset of ["story-views.js","story-view-progress.js","story-reactions.js"])assert.equal(markup.includes("assets/js/"+asset),needsStories,route+" "+asset+" route isolation");
+ for(const asset of ["story-views.js","story-view-progress.js","story-reactions.js"])assert.ok(!markup.includes("assets/js/"+asset),route+" must defer "+asset+" until opening a story");
 }
 assert.ok(storyViewerCss.includes(".ui-vatra-story-view-stage-001{")&&!sharedCss.includes(".ui-vatra-story-view-stage-001{"),"Story viewer styles belong in the route-only stylesheet");
 const memberCss=await read("assets/css/profile.css");
@@ -1460,7 +1476,7 @@ for(const page of ["feed","profile","communities","club","notifications","friend
   page+": Messenger navigation and profile contact must share the same vector geometry");
 }
 assert.ok(!iconProfileMarkup.includes('id="profile-visitor-story"')&&!profileBehavior.includes("visitorStory")&&
- profileBehavior.includes("visitorHasStory()")&&profileBehavior.includes('avatarTrigger.addEventListener("pointerenter"')&&profileBehavior.includes('photoButton.addEventListener("click",()=>openMedia("avatar"))')&&memberCss.includes("inset:-6px;box-shadow:0 0 0 1px #dbe3ef"),
+ profileBehavior.includes("visitorHasStory()")&&profileBehavior.includes('avatarTrigger.addEventListener("pointerenter"')&&profileBehavior.includes('photoButton.addEventListener("click",()=>openMedia("avatar"))')&&memberCss.includes("inset:-3px;box-shadow:0 0 0 1px #dbe3ef"),
  "Visitor stories use the full avatar target and the same continuous ring as ordinary profiles, never a separate play badge");
 const postActionSource=await read("assets/js/post-interactions.js");
 const photoActionSource=await read("assets/js/post-media.js");
@@ -1532,7 +1548,9 @@ assert.ok(
  profileScript.includes('friendMenuOpen(false)')&&
  profileScript.includes('friendMenuAction.addEventListener("click",()=>void changeFriendship())')&&
  profileScript.includes('t("Заявку надіслано","Request sent")')&&
- profileScript.includes('t("Заблокувати ","Block ")+firstName'),
+ profileScript.includes('personPhrase?.(kind,rawFirst)')&&
+ profileScript.includes('nameAction("block")||t("Заблокувати користувача","Block member")')&&
+ profileScript.includes('nameAction("unblock")||t("Розблокувати користувача","Unblock member")'),
  "Visitor actions must provide a dropdown for pending friend requests and More actions"
 );
 const avatarCommentRowScript=await read("assets/js/profile-avatar-comment-row.js");
@@ -1655,16 +1673,18 @@ assert.ok(feedMarkup.includes('data-page="feed"')&&
  !feedScript.includes("vatra-feed-story-skeleton-001")&&
  memberProfileMarkup.includes('id="profile-compose-dialog"')&&
  memberProfileMarkup.includes('id="profile-compose-form"')&&
- profileScript.includes('client.from(publishAt?"scheduled_feed_posts":"feed_posts").insert(payload)')&&
- feedScript.includes('client.from(publishAt?"scheduled_feed_posts":"feed_posts")')&&
- feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled"')&&
+ profileScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
+ profileScript.includes('client.from(table).insert(fields.payload(payload))')&&
+ feedScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
+ feedScript.includes('.insert(fields.payload(payload))')&&
+ feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled,post_origin"')&&
  feedScript.includes('query.eq("is_clip",false)')&&
  !feedScript.includes("Independent, fixed-size Supabase cursors keep the two chronological feeds merged.\");")&&
  !feedScript.includes("innerHTML")&&
  feedStyle.includes('grid-template-columns:minmax(170px,210px) minmax(0,1fr)!important')&&
  auth.includes('window.location.replace(url("feed"))'),
  "VATRA Feed must align Stories and right rail above the composer and personalized posts without fake story cards");
-assert.ok(feedStyle.includes('body.feed-page > .vatra-auth-loading[hidden]{display:none!important}')&&
+assert.ok(/body\.feed-page > \.vatra-auth-loading\[hidden\],\s*body\.feed-page \.vatra-route-skeleton\[hidden\],\s*body\.feed-page > \.vatra-auth-loading:not\(\[data-loading-error="true"\]\) \.vatra-auth-loading-content\{\s*display:none!important\s*\}/.test(feedStyle)&&
  feedStyle.includes('body.feed-page:not(.profile-page):not(.community-page) .feed-post-placeholder{')&&
  !feedStyle.includes('body.profile-page .profile-cover.is-loading-media{')&&
  feedStyle.includes('body.feed-page.vatra-shell-pending .feed-header{pointer-events:none}')&&
@@ -1674,7 +1694,7 @@ assert.ok(feedStyle.includes('body.feed-page > .vatra-auth-loading[hidden]{displ
  feedScript.includes('if(reset){posts.replaceChildren(batch);lastFeedScope=scope;}')&&
  feedScript.includes('else posts.append(batch);')&&
  feedScript.includes('const keepExisting=reset&&scope===lastFeedScope')&&
- profileScript.includes('const mediaPromise=setupProfileMedia(client,ownId,targetId,isMine,user.id,user.email,locked,preloadedMedia)')&&
+ profileScript.includes('const mediaPromise=setupProfileMedia(client,ownId,targetId,isMine,user.id,user.email,locked,preloadedMedia,metadata.gender)')&&
  profileScript.includes('const postsPromise=locked?Promise.resolve():pendingDeleteFlush.then(()=>loadPosts(client,targetId,ownId,user.id,false,focusPost))')&&
  profileScript.includes('const pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,ownId))')&&
  profileScript.includes('if(focusPost&&!locked)window.VATRA_PROFILE_CHOOSE_TAB?.("posts")')&&
@@ -1688,14 +1708,15 @@ assert.ok(feedStyle.includes('body.feed-page > .vatra-auth-loading[hidden]{displ
 assert.ok(
  profileScript.includes("async function resolveFriendships(friendships)")&&
  profileScript.includes(".order(\"created_at\",{ascending:false}).limit(4)")&&
- profileScript.includes(".eq(\"recipient_vatra_id\",targetId).order(\"created_at\",{ascending:false}).limit(3)")&&
+ profileScript.includes(".eq(fields.column(\"recipient_vatra_id\"),targetId).order(\"created_at\",{ascending:false}).limit(3)")&&
  profileScript.includes("allFriendsPending=(async()=>{")&&
  profileScript.includes("allGiftsPending=(async()=>{")&&
  profileScript.includes("window.VATRA_PROFILE_SHOW_FRIENDS=showFriends")&&
  profileScript.includes("window.VATRA_PROFILE_SHOW_GIFTS=showGifts"),
  "Profile must fetch only four friends and three gifts initially, loading full lists on demand");
 const detailsModule=profileScript;
-assert.ok(detailsModule.includes('d.id="profile-editor-address-dialog"')&&detailsModule.includes('enhanceCityInput(city)')&&detailsModule.includes('key==="address"?"only_me":"friends"')&&detailsModule.includes('key==="address"?addressText(data.value)')&&detailsModule.includes('value=parts.join("\\n");refresh();update();finish();'),"Address must use a separate dialog and preserve field privacy");
+assert.ok(detailsModule.includes('recordFields.replaceChildren();\n   const trigger=recordTrigger;recordTrigger=null;')&&detailsModule.includes('if(!recordDialog.open&&recordSnapshot)cancelRecord();')&&detailsModule.includes('if(save.disabled||recordDialog.open)return;'),"Profile record dialogs must release detached controls, ignore stale close events and prevent reopening during save");
+assert.ok(detailsModule.includes('d.id="profile-editor-address-dialog"')&&detailsModule.includes('enhanceCityInput(city)')&&detailsModule.includes('["address","military_service","political_views","worldview"].includes(key)?"only_me":"friends"')&&detailsModule.includes('key==="address"?addressText(data.value)')&&detailsModule.includes('value=parts.join("\\n");refresh();update();finish();'),"Address must use a separate dialog and preserve field privacy");
 
 const summarySource=profileScript.slice(profileScript.indexOf(" const canViewProfileField="),profileScript.indexOf(" function prepare({client,ownId,targetId,isMine})"));
 const {canViewProfileField,profileSummaryKeys}=new Function(summarySource+"return {canViewProfileField,profileSummaryKeys};")();
@@ -1714,9 +1735,58 @@ assert.deepEqual([...countryTest.countryCodes].sort(),["BG","DE","FR","GB","GE",
 assert.ok(countryTest.citiesForCountry("UA").includes("Ужгород")&&!countryTest.citiesForCountry("PL").includes("Ужгород"));
 assert.ok(countryTest.citiesForCountry("PL").includes("Warszawa")&&!countryTest.citiesForCountry("UA").includes("Warszawa"));
 assert.equal(countryTest.citiesForCountry("XX").length,0);
+{
+ let instances=0;
+ const w={VATRA_LANGUAGE:{locale:"uk"}};
+ const fakeIntl={DisplayNames:class{
+  constructor(locales){instances++;this.locale=locales[0];}
+  of(code){return this.locale+":"+code;}
+ }};
+ const {countryLabel}=new Function("window","document","Intl",countrySource+"return {countryLabel};")(w,{documentElement:{lang:"uk"}},fakeIntl);
+ assert.equal(instances,0);
+ assert.equal(countryLabel("XX"),"");assert.equal(instances,0);
+ assert.equal(countryLabel("UA"),"uk:UA");assert.equal(countryLabel("PL"),"uk:PL");
+ assert.equal(instances,1,"Reuse the region formatter for the active locale");
+ w.VATRA_LANGUAGE.locale="pl";
+ assert.equal(countryLabel("UA"),"pl:UA");assert.equal(instances,2);
+}
+{
+ const begin=profileScript.indexOf("  openEditor=()=>{");
+ const end=profileScript.indexOf("  return {locked:false};",begin);
+ assert.ok(begin>=0&&end>begin);
+ const block=profileScript.slice(begin,end);
+ assert.ok(!/\n  showGroup\("profile"\);/.test(block),"Owner editor must not render fields eagerly");
+ let renders=0;
+ const hero={hidden:false},panels={hidden:false},workspace={hidden:true};
+ const open=new Function("hero","panels","workspace","showGroup","scrollTo","back","let openEditor;"+block+"return openEditor;")(hero,panels,workspace,id=>{assert.equal(id,"profile");renders++;},()=>{},{focus(){}});
+ assert.equal(renders,0);open();assert.equal(renders,1);
+ assert.ok(hero.hidden&&panels.hidden&&!workspace.hidden);
+ const closeStart=profileScript.indexOf("  const close=async()=>{");
+ const closeEnd=profileScript.indexOf('  back.addEventListener("click",close);',closeStart);
+ assert.ok(closeStart>=0&&closeEnd>closeStart);
+ const saved=new Map([["short_bio",{value:"saved",visibility:"friends"}]]);
+ const draft=new Map([["short_bio",{value:"draft",visibility:"friends"}]]);
+ let cleared=0,approved=false;
+ const close=new Function("closeEditorMenu","save","hasChanges","window","tr","draft","saved","workspace","hero","panels","fields","scrollTo",profileScript.slice(closeStart,closeEnd)+"return close;")(()=>{},{disabled:false},()=>true,{VATRA_PROFILE_CONFIRM:async()=>approved},x=>x,draft,saved,workspace,hero,panels,{replaceChildren(){cleared++;}},()=>{});
+ await close();assert.equal(cleared,0);assert.equal(draft.get("short_bio").value,"draft");
+ approved=true;await close();assert.equal(cleared,1);
+ assert.equal(draft.get("short_bio").value,"saved");
+ assert.ok(workspace.hidden&&!hero.hidden&&!panels.hidden);
+}
+
 assert.ok(countryTest.citiesForCountry("UA").includes("Невицьке")&&countryTest.citiesForCountry("UA").includes("Середнє")&&!countryTest.citiesForCountry("PL").includes("Невицьке"),"Settlement suggestions must include villages and townships in their own country");
 const profileLanguageSource=profileScript.slice(profileScript.indexOf(" const primaryLanguageNames="),profileScript.indexOf(" const countryCities="));
-const profileLanguages=new Function(profileLanguageSource+"return {languages,languageCodes,fullLanguageName};")();
+let languageCatalogInstances=0;
+const profileLanguageApi=new Function("Intl",profileLanguageSource+"return {getLanguageCatalog,languageCodes,fullLanguageName};")({
+ DisplayNames:class extends Intl.DisplayNames{constructor(...args){super(...args);languageCatalogInstances++;}}
+});
+assert.equal(languageCatalogInstances,0,"Reading a profile must not initialize the language picker catalog");
+const catalog=profileLanguageApi.getLanguageCatalog();
+assert.equal(languageCatalogInstances,1,"The language catalog initializes on its first use");
+assert.strictEqual(profileLanguageApi.getLanguageCatalog(),catalog,"Reopening the language editor must reuse the catalog");
+assert.equal(languageCatalogInstances,1,"Reopening must not recreate Intl.DisplayNames");
+const profileLanguages={...profileLanguageApi,...catalog};
+assert.ok(profileScript.includes('const {standardLanguageNames,languageValue,languages}=getLanguageCatalog();'),"Only the language picker needs the deferred catalog");
 assert.ok(profileLanguages.languages.every(name=>!(/^[a-z]{2}$/i.test(name))),"No bare language codes in the catalog");
 for(const code of profileLanguages.languageCodes)assert.ok(profileLanguages.fullLanguageName({of:key=>key},code).length>2,"Full fallback language name: "+code);
 assert.ok(profileLanguages.languages.length>=170&&profileLanguages.languages.includes("Українська")&&!profileLanguages.languageCodes.includes("ru")&&!profileLanguages.languages.includes("Русский"),"Profile language options must use the extended catalog without Russian");
@@ -1766,7 +1836,7 @@ assert.ok(
  detailsModule.includes('paragraph.hidden=!bio') &&
  detailsModule.includes('more.hidden=!additional.length&&!hasLongPreview') &&
  !detailsModule.includes('vatra-profile-detail-audience-') &&
- detailsModule.includes('lab.htmlFor=multiChoiceKeys.has(key)?inputId+"-0":inputId') &&
+ detailsModule.includes('lab.htmlFor=inputId')&&detailsModule.includes('const singlePriorityKeys=new Set(["life_priorities","important_in_people"])')&&detailsModule.includes('if(singlePriorityKeys.has(key))legacy.disabled=true') &&
  !detailsModule.includes('lab.prepend(svg(fieldIcons[key]') &&
  memberCss.includes('body.profile-page.feed-page:not(.community-page) .profile-info{') &&
  memberCss.includes('grid-template-columns:minmax(0,38%) minmax(0,1fr)'),
@@ -1806,7 +1876,7 @@ const feedLogic=await read("assets/js/feed.js");
 const searchLogic=await read("assets/js/social-shell.js");
 // Native three-dot owner menu in Feed and profiles, never an inline archive/delete toolbar.
 assert.ok(ownerMenus.includes('function addOwnerMenu(header,')&&
- ownerMenus.includes('tr("Архівувати","Archive")')&&ownerMenus.includes('vatra_set_post_pin')&&ownerMenus.includes('comments_enabled')&&
+ ownerMenus.includes('tr("Архівувати","Archive")')&&ownerMenus.includes('set_post-pin')&&ownerMenus.includes('comments_enabled')&&
  ownerMenus.includes('tr("Видалити","Delete")')&&
  feedLogic.includes('VATRA_POST_INTERACTIONS?.addOwnerMenu(head,')&&
  profileBehavior.includes('VATRA_POST_INTERACTIONS?.addOwnerMenu(header,')&&
@@ -1860,8 +1930,14 @@ assert.ok(
 
 assert.ok(
  interactionsScript.includes('async function prefetchEngagement(client,posts)')&&
- interactionsScript.includes('client.rpc("post_engagement_page"')&&
- interactionsScript.includes('if(!snapshot&&typeof IntersectionObserver')&&
+ interactionsScript.includes('client.rpc("post_engagement-page"')&&
+ interactionsScript.includes('if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);')&&
+ interactionsScript.includes('if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateSaved);')&&
+ interactionsScript.includes('}else if(!snapshot){deferredEngagement.push(refreshSocial);}')&&
+ interactionsScript.includes('observeEngagementOnce(shell,deferredEngagement);')&&
+ interactionsScript.includes('let current=likeNeedsRefresh?null:await initialSnapshot;')&&
+ interactionsScript.includes('likeReady=false;likeNeedsRefresh=true;')&&
+ interactionsScript.includes('prefetchEngagement(client,[{kind,id:post.id}])')&&
  interactionsScript.includes('let stored=!!snapshot?.viewer_saved')&&
  interactionsScript.includes('   refresh();')&&
  feedScript.includes('prefetchEngagement(client,page)')&&
@@ -1948,7 +2024,7 @@ assert.ok(
  renamedLikerAndReports.includes("insert into public.post_like_members(")&&
  renamedLikerAndReports.includes("CREATE VIEW public.vatra_profile_reports WITH (security_invoker = true)")&&
  renamedLikerAndReports.includes("GRANT INSERT ON TABLE public.vatra_profile_reports TO authenticated;")&&
- profileScript.includes('client.from("profile_reports").insert(')&&
+ (await read("assets/js/report.js")).includes('client.from("profile_reports").insert(')&&
  !profileScript.includes('client.from("vatra_profile_reports")'),
  "Profile reports and public like membership tables must retain RLS and legacy client write support");
 
@@ -2005,14 +2081,17 @@ assert.ok(
  "Optional Redis must cache only globally public community data, fail open, and keep secrets server-side");
 
 assert.ok(
- feedScript.includes('.eq("author_vatra_id",vatraId).select("id").maybeSingle()')&&
+ feedScript.includes('.eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle()')&&
  feedScript.includes('String(data?.id)!==String(toDelete.id)')&&
  feedScript.includes('if(insertError)throw insertError;')&&
  feedScript.includes('if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}')&&
  storyEditorRuntime.includes('if(insertError){const failure=Error("Story insert failed");')&&
  storyEditorRuntime.includes('throw failure;}inserted=true;')&&
  storyEditorRuntime.includes('if(uploaded&&!inserted)')&&
- storyEditorRuntime.indexOf('if(inserted){dialog.close();reset();try{onPublished?.();}')>storyEditorRuntime.indexOf('if(uploaded&&!inserted)')&&
+ storyEditorRuntime.indexOf('if(uploaded&&!inserted)')<storyEditorRuntime.indexOf('if(!inserted)break;')&&
+ storyEditorRuntime.indexOf('if(!inserted)break;')<storyEditorRuntime.indexOf('publishedAny=true;drafts.shift();')&&
+ storyEditorRuntime.indexOf('publishedAny=true;drafts.shift();')<storyEditorRuntime.indexOf('if(!drafts.length){dialog.close();return;}')&&
+ storyEditorRuntime.includes('const published=publishedAny;reset();if(published)try{onPublished?.();}')&&
  interactionsScript.includes("committed=true;")&&
  interactionsScript.includes("if(!committed)"),
  "Feed post, story and comment mutations must confirm persistence before cleanup");
@@ -2063,6 +2142,10 @@ assert.ok(
  workerPerfScript.includes('fetch(request,{cache:"no-cache"})')&&
  workerPerfScript.includes('cache.match(request)')&&
  workerPerfScript.includes('const staticAsset=url.pathname.startsWith(ROOT+"assets/")')&&
+ workerPerfScript.includes('request.headers?.has("Authorization")')&&
+ workerPerfScript.includes('request.headers?.has("Range")')&&
+ workerPerfScript.includes('restrictedControl(response.headers.get("Cache-Control"))')&&
+ workerPerfScript.includes('if(!fingerprinted&&(url.search||')&&
  !workerPerfScript.includes('if(existing)return existing;'),
  "Optimized media batching, bounded caches and idle query throttling must remain intact");
 
@@ -2218,12 +2301,12 @@ const postInteractionFields=await read("assets/js/post-interactions.js");
 
 const commentsStyle=await read("assets/css/feed.css");
 assert.ok(
- postInteractionFields.includes('client.rpc("vatra_comment_thread_page"') &&
- postInteractionFields.includes('client.rpc("comment_reply_counts"') &&
+ postInteractionFields.includes('client.rpc("comment_thread-page"') &&
+ postInteractionFields.includes('client.rpc("comment_reply-counts"') &&
  !postInteractionFields.includes('.eq("parent_comment_id",item.id)') &&
  postInteractionFields.includes('p_parent:item.id') &&
  postInteractionFields.includes('payload.parent_comment_id=target.id') &&
- postInteractionFields.includes('client.from("post_comments").insert(payload)') &&
+ postInteractionFields.includes('window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)))') &&
  postInteractionFields.includes('form.append(ownPortrait,composer)') &&
  postInteractionFields.includes('make("div","vatra-post-comment-emoji-panel') &&
  postInteractionFields.includes('make("div","vatra-post-comment-attach-menu') &&
@@ -2309,7 +2392,7 @@ assert.ok(!memberProfileMarkup.includes('id="profile-avatar-upload-button"')&&
  profileScript.includes('bindMenu(avatarPreview,avatarButton,"avatar")')&&
  profileScript.includes('bindMenu(coverButton,coverButton,"cover")')&&
  profileScript.includes('storage.download(coverOriginal(path))')&&
- profileScript.includes('.eq("cover_path",path).select("vatra_id,cover_path")')&&
+ profileScript.includes('.eq("cover_path",path).select(fields.select("vatra_id,cover_path"))')&&
  profileScript.includes('remove([path,coverOriginal(path)])')&&
  !profileScript.includes('vatra-profile-editor-media-button-001')&&
  !profileScript.includes('vatra-profile-details-edit-001')&&
@@ -2336,14 +2419,17 @@ assert.ok(profileScript.includes('const originalPath=originalExt?')&&
  "Profile media keeps full originals separate from selected avatar and 2000x580 cover thumbnails");
 assert.ok(memberProfileMarkup.includes('id="profile-avatar-story-delete"')&&
  profileScript.includes('client.from("stories").delete()')&&
- profileScript.includes('deleteStoryButton.hidden=!hasStory||!isMine||!activeStory?.id;')&&
+ profileScript.includes('deleteStoryButton.hidden=true;')&&
+ profileScript.includes('storyMenu.hidden=storyViewerDelete.hidden=!canEdit||!activeStory.id;')&&
+ profileScript.includes('if(!canEdit||!activeStory?.id||deleteStoryButton.disabled)return;')&&
+ profileScript.includes('.eq("id",removingId).eq(fields.column("author_vatra_id"),ownId).select("id")')&&
  !profileScript.includes('remove([previous])')&&
  !sharedCss.includes('border-radius:0 14px 14px 14px'),
  "Only the owner deletes a story; previous profile photos are preserved");
 assert.ok(memberProfileMarkup.includes('id="profile-photo-footer"')&&
  memberProfileMarkup.includes('id="profile-photo-footer-more"')&&
  memberProfileMarkup.includes('id="profile-photo-tag-picker"')&&
- profileScript.includes('client.from("avatar_photo_tags")')&&
+ profileScript.includes('client.from("avatar_photo-tags")')&&
  profileScript.includes('out.toBlob(resolve,fileTypes[mime]?mime:"image/webp",.94)')&&
  memberCss.includes('.ui-profile-photo-footer-menu-001.is-open')&&
  (await read("assets/css/feed.css")).includes('body.feed-page .vatra-scroll-rail')&&
@@ -2388,8 +2474,8 @@ const photoReportMigration=await read("_development/supabase/migrations/20261121
 const photoReportNotNull=await read("_development/supabase/migrations/20261121082718_require_path_for_specific_avatar_reports.sql");
 assert.ok(memberProfileMarkup.includes('id="profile-photo-report"')&&
  profileScript.includes('window.VATRA_REPORT_PROFILE_PHOTO=path')&&
- profileScript.includes('category="specific_photo"')&&
- profileScript.includes('photo_path:photoPath')&&
+ (await read("assets/js/report.js")).includes('category:"specific_photo"')&&
+ (await read("assets/js/report.js")).includes('photo_path:target.path')&&
  !memberProfileMarkup.includes('id="profile-photo-footer-tag"')&&
  !profileScript.includes('footerTag.addEventListener("click"')&&
  memberCss.includes('object-fit:contain')&&
@@ -2417,7 +2503,7 @@ assert.ok(
  
 assert.ok(
  profileScript.includes('rows.length?await window.VATRA_FEATURES.load("avatar-comment-row"):null')&&
- avatarCommentRowScript.includes('client.from("avatar_comment_likes").insert(')&&
+ avatarCommentRowScript.includes('client.from("avatar_comment-likes").insert(')&&
  avatarCommentRowScript.includes('client.from("avatar_comments").delete()')&&
  avatarCommentRowScript.includes('.eq("id",item.id).eq("author_id",userId).select("id").maybeSingle()')&&
  avatarCommentRowScript.includes('String(item.author_vatra_id)===String(ownId)'),
@@ -2461,7 +2547,7 @@ const errorPage=await read("404.html");
 // while fetching the route document in BOTH Ukrainian and English.
 assert.ok(legacyScript.includes('classList.add("vatra-dynamic-route-pending")')&&
  errorPage.includes('id="vatra-dynamic-route-loading"')&&
- errorPage.includes('vatra-auth-loading-symbol ui-404-route-loading-symbol-001')&&
+ errorPage.includes('class="vatra-auth-loading-symbol"')&&
  !errorPage.includes('document.documentElement.style.visibility="hidden"')&&
  css.includes("html.vatra-dynamic-route-pending body > .vatra-route-loading{visibility:visible!important}")&&
  lang.includes('classList.contains("vatra-dynamic-route-pending")'),
@@ -2566,7 +2652,7 @@ assert.ok(landing.includes('class="vatra-home-link-08"')&&
 // Persistent regression: no duplicate stylesheet variants, and saved-login
 // navigation occupies the top action row rather than a trailing form row.
 const cssFiles=await assetFiles("assets/css",".css");
-assert.deepEqual(cssFiles.sort(),["base.css","clips.css","communities.css","core.css","create-account/create-account.css","external-links.css","feed.css","form-select.css","friends.css","gifts.css","guest-view.css","legal.css","log-in/log-in.css","maintenance.css","marketplace.css","not-found.css","offline.css","onboarding.css","photo-albums.css","post-composer.css","profile.css","recovery/recovery.css","settings.css","story-editor.css","story-viewer.css","vatra-player.css","verify/verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
+assert.deepEqual(cssFiles.sort(),["base.css","clips.css","communities.css","core.css","create-account.css","external-links.css","feed.css","form-select.css","friends.css","gifts.css","guest-view.css","legal.css","log-in.css","maintenance.css","marketplace.css","not-found.css","offline.css","onboarding.css","photo-albums.css","photo-editor.css","post-composer.css","profile.css","recovery.css","report.css","settings.css","story-editor.css","story-viewer.css","vatra-player.css","verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
 const javascriptFiles=await assetFiles("assets/js",".js");
 assert.ok(!javascriptFiles.includes("create-menu.js")&&!cssFiles.includes("create-menu.css"),"Create menu must be integrated into feed assets");
 for(const route of ["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"]){const markup=await read(route+".html");assert.ok(!markup.includes("assets/js/create-menu.js")&&!markup.includes("assets/css/create-menu.css"),route+" must not request deleted standalone menu assets");}
@@ -2704,13 +2790,19 @@ assert.ok(
  publicNameBrowser.includes('sessionStorage.setItem(EDGE_COOLDOWN_KEY')&&
  publicNameBrowser.includes('const caches=new WeakMap()')&&
  publicNameBrowser.includes('MISSING_TTL=15_000')&&
- publicNameBrowser.includes('state.pending.set(id,task)')&&
+ publicNameBrowser.includes('state.pending.set(id,entry)')&&publicNameBrowser.includes('state.queued.set(id,entry)')&&
  publicNameBrowser.includes('state.rows.clear()')&&
- publicNameBrowser.includes('if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;')&&
+ publicNameBrowser.includes('if(event==="INITIAL_SESSION"&&state.authViewer===undefined)')&&
+ publicNameBrowser.includes('if(event==="TOKEN_REFRESHED"&&!session)return;')&&
+ publicNameBrowser.includes('viewer===state.authViewer&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)')&&
+ publicNameBrowser.includes('clearTab(state.viewer);state.viewer=null;')&&
+ publicNameBrowser.includes('reset(state);')&&
  !publicNameBrowser.includes('const memory=new Map(),inflight=new Map()')&&
  publicNameBrowser.includes('client.from("public_profiles")')&&
  publicNameEdge.includes('client.auth.getUser(token)')&&
- publicNameEdge.includes('client.from("public_profiles")')&&
+ publicNameEdge.includes('client.from(table)')&&
+ publicNameEdge.includes('readIdentity("public_profiles", "vatra_id,display_name", "vatra_id:member_id,display_name")')&&
+ publicNameEdge.includes('readIdentity("verified_accounts", "vatra_id", "vatra_id:member_id")')&&
  publicNameEdge.includes('const TTL_SECONDS = 120')&&
  publicNameEdge.includes('if (!cache) return reply([], "disabled", 503)')&&
  !publicNameEdge.includes('SERVICE_ROLE_KEY'),
@@ -2740,8 +2832,8 @@ assert.ok(
  engagementCacheController.includes("const engagementQueryCache=new WeakMap()")&&
  engagementCacheController.includes("ENGAGEMENT_TTL_MS=3_000")&&
  engagementCacheController.includes("ENGAGEMENT_MAX_PAGES=16")&&
- engagementCacheController.includes('p_posts:requested.slice(i,i+24)')&&
- (engagementCacheController.match(/invalidateEngagement\(client\);/g)||[]).length>=4,
+ engagementCacheController.includes('requested.slice(i,i+24)')&&engagementCacheController.includes('p_posts:batch')&&
+ (engagementCacheController.match(/invalidateEngagement\(client,kind,post\.id\);/g)||[]).length>=5,
  "Viewer engagement cache must remain bounded, batched and invalidated after writes");
 await import("../smoke/engagement-cache-smoke.mjs");
 
@@ -2866,7 +2958,7 @@ assert.ok(
  feedStoryOptimization.includes("function ensureSubscriptions()")&&
  feedStoryOptimization.includes("if(subscriptionsInflight)return subscriptionsInflight;")&&
  feedStoryOptimization.includes("await feedDeadline(ensureSubscriptions());")&&
- feedStoryOptimization.includes('.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility")')&&
+ feedStoryOptimization.includes('.select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))')&&
  !feedStoryOptimization.includes('query=query.in("author_vatra_id",storyAuthors)')&&
  feedStoryOptimization.includes('if(!storyLive(story)||(id!==vatraId&&!friends.has(id)&&story.visibility!=="public"))continue;')&&
  feedStoryOptimization.includes('if(seen.has(id))continue;items.push(story);seen.add(id);')&&
@@ -2888,9 +2980,9 @@ assert.ok(individualSessionSQL.includes("s.id=target_session and s.user_id=calle
  individualSessionSQL.includes("revoke all on function public.vatra_revoke_session(uuid) from public,anon,authenticated")&&
  individualSessionSQL.includes("security invoker set search_path=''")&&
  settingsRuntime.includes('else if(typeof entry.session_id==="string"')&&
- settingsRuntime.includes('client.rpc("vatra_revoke_session",{target_session:entry.session_id})')&&
- settingsRuntime.includes('result.data!==true')&&settingsRuntime.includes('client.rpc("vatra_my_sessions")'),
- "Individual session revocation must be owner-scoped, protect the current session and tolerate an older API");
+ settingsRuntime.includes('client.rpc("revoke_browser-sessions",{target_session:entry.session_id})')&&!settingsRuntime.includes('client.rpc("revoke_session"')&&
+ settingsRuntime.includes('result.data!==true')&&settingsRuntime.includes('client.rpc("my_sessions")'),
+ "Session revocation must protect the current session and use the grouped canonical RPC");
 const settingsStyle=await read("assets/css/settings.css");
 for(const name of ["vatryk_security.webp","vatryk_security-warning.webp","vatryk_security-danger.webp","vatryk_security-password.webp","vatryk_security-device.webp","vatryk_security-success.webp"]){assert.ok(settingsRuntime.includes(name)&&(await stat("assets/vatryk/"+name)).size>0,"Security artwork must exist and have an explicit mapping: "+name);}
 assert.ok(settingsRuntime.includes('data.some(entry=>entry.current_session===false)')&&settingsRuntime.includes('if(!host.isConnected)return;')&&settingsRuntime.includes('securitySuccess(panel,')&&settingsRuntime.includes('()=>concern("danger")'),"Security guidance must be contextual and success server-confirmed");
@@ -2989,7 +3081,7 @@ assert.ok(friendshipPrivacyJs.includes('stateFor(item)==="accepted"&&online(coun
 const publicFriendSQL=await read("_development/supabase/migrations/20261119121805_public_accepted_friends_lists.sql");assert.ok(publicFriendSQL.includes("status='accepted'")&&publicFriendSQL.includes("profile_visibility<>'public'")&&friendshipPrivacyJs.includes('query.eq("status","accepted")')&&friendshipPrivacyJs.includes('targetName'),"Public friend lists expose accepted relationships, never private profiles or pending requests");
 const emojiCatalog=await read("assets/js/comment-picker.js");assert.ok(emojiCatalog.includes("export const emojiGroups=")&&!emojiCatalog.includes("stickerFile")&&!interactionsScript.includes("chooseSticker(")&&interactionsScript.includes("import(pickerURL)"),"Comments offer only the lazy-loaded emoji catalog");
 
-assert.ok(memberProfileMarkup.includes('id="profile-avatar-plus"')&&memberProfileMarkup.includes('id="profile-cover-change"')&&memberProfileMarkup.includes('id="profile-avatar-crop-dialog"')&&memberProfileMarkup.includes('id="profile-avatar-finish-dialog"')&&profileAvatarScript.includes('visibility:"friends",media_items:uploaded')&&profileScript.includes('avatar_path:next')&&profileScript.includes('const removed=await storage.remove([path,...(fullBlob?[originalPath]:[])])')&&
+assert.ok(memberProfileMarkup.includes('id="profile-avatar-plus"')&&memberProfileMarkup.includes('id="profile-cover-change"')&&memberProfileMarkup.includes('id="profile-avatar-crop-dialog"')&&memberProfileMarkup.includes('id="profile-avatar-finish-dialog"')&&memberProfileMarkup.includes('id="profile-avatar-post-audience"')&&profileAvatarScript.includes('audience.value="friends"')&&profileAvatarScript.includes('!["public","friends","only_me"].includes(visibility)')&&profileAvatarScript.includes('body:"",visibility,media_items:uploaded')&&profileScript.includes('avatar_path:next')&&profileScript.includes('const removed=await storage.remove([path,...(fullBlob?[originalPath]:[])])')&&
  profileScript.includes('storage.upload(undo.path,undo.thumbnail'),"Owner-only media controls, crop/finish workflow and actual upload/removal must remain wired");
 
 assert.ok(profileMarkup.includes('class="ui-profile-tab-row-001"')&&!profileMarkup.includes('ui-profile-status-pencil-icon-001')&&profileMarkup.includes('ui-profile-edit-profile-icon-001')&&profileMarkup.includes('class="ui-profile-name-row-001"')&&memberCss.includes('.profile-actions>.profile-edit-open')&&!memberCss.includes('.ui-profile-tab-row-001>.profile-edit-open'),"Profile editing belongs in the shared profile actions as a single styled SVG action");
@@ -3042,8 +3134,10 @@ assert.ok(profileBehavior.includes("cachedFriends.slice(0,4)")&&profileBehavior.
 assert.ok(settingsRuntime.includes("VATRA_FORM_SELECT.fillBirthdays(day,month,year)")&&settingsRuntime.includes("VATRA_FORM_SELECT.wireSelects([...dateParts,gender])")&&!settingsRuntime.includes('field(form,"birthdate"'),"VATRA ID must reuse the registration date and gender component");
 
 assert.ok(!/sticker|стікер/i.test(storyEditorRuntime)&&!/sticker/i.test(storyEditorStyles),"Retired sticker tools must not remain in stories");
+assert.ok(storyEditorStyles.includes(".ui-vatra-story-editor-footer-001{")&&!storyEditorStyles.includes(".ui-vatra-story-footer-001{")&&storyEditorRuntime.includes('e("footer","editor-footer")'),"Story editor and viewer must have distinct footer classes");
+assert.equal((storyEditorStyles.match(/\.ui-vatra-story-tools-001\{display:grid;/g)||[]).length,1,"One canonical story tool layout");
 
-assert.ok(storyEditorRuntime.includes('audience.value="friends"')&&storyEditorRuntime.includes('visibility=audience.value==="public"?"public":"friends"')&&storyEditorRuntime.includes("theme:0,visibility,media_kind"),"Story audience is explicit, defaults to friends and persists on insert");
+assert.ok(storyEditorRuntime.includes('audience.value="friends"')&&storyEditorRuntime.includes('visibility=drafts[0].visibility==="public"?"public":"friends"')&&storyEditorRuntime.includes('visibility:audience.value')&&storyEditorRuntime.includes('audience.value=drafts[index].visibility')&&storyEditorRuntime.includes("theme:0,visibility,media_kind"),"Story audience is explicit, defaults to friends and persists on insert");
 
 // Social settings own their media controls; account actions remain in VATRA ID.
 assert.ok(settingsRuntime.includes('document.body.dataset.page==="settings"')&&settingsRuntime.includes('vatra-id#home')&&!settingsRuntime.includes('const accountCard=settingsCard("VATRA ID")'));
@@ -3061,6 +3155,11 @@ assert.ok((await read("assets/css/feed.css")).includes(".profile-posts-section .
 
 assert.ok(!memberProfileMarkup.includes('id="profile-cover-viewer-original"')&&!profileCoverViewerScript.includes("coverOriginal")&&!memberCss.includes("vatra-profile-cover-viewer-original-001"),"Cover viewer must not include an original link or unused styles");
 
-assert.ok(javascriptFiles.includes("log-in/log-in.js")&&javascriptFiles.includes("log-in/hero.js")&&!javascriptFiles.includes("sign-in.js")&&!javascriptFiles.includes("login-hero.js")&&!cssFiles.includes("sign-in.css"),"Login must have one canonical section directory without legacy file copies");
-
-for(const name of ["create-account","recovery","verify"]){assert.ok(javascriptFiles.includes(name+"/"+name+".js")&&!javascriptFiles.includes(name+".js")&&cssFiles.includes(name+"/"+name+".css")&&!cssFiles.includes(name+".css"),name+": one canonical section directory without legacy copies");}
+// Canonical production assets live directly in assets/js and assets/css.
+const canonicalJs=["log-in","hero","create-account","recovery","verify","friends","community-core","communities","club","clips","clip-composer","marketplace","marketplace-editor","gifts","gift-catalog","gift-viewer","notifications","profile","profile-gallery","profile-avatar-editor","profile-cover-editor","profile-cover-viewer","profile-avatar-comment-row"];
+const canonicalCss=["log-in","create-account","recovery","verify","friends","communities","clips","marketplace","gifts","profile"];
+for(const name of canonicalJs)assert.ok(javascriptFiles.includes(name+".js"),"Missing canonical flat script: "+name);
+for(const name of canonicalCss)assert.ok(cssFiles.includes(name+".css"),"Missing canonical flat stylesheet: "+name);
+for(const name of ["sign-in.js","login-hero.js"])assert.ok(!javascriptFiles.includes(name),"Legacy script: "+name);
+assert.ok(!cssFiles.includes("sign-in.css"),"Legacy login stylesheet");
+assert.ok(javascriptFiles.every(file=>!file.includes("/"))&&cssFiles.every(file=>!file.includes("/")),"Production scripts and styles must have no nested directories");

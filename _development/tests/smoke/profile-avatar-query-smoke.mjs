@@ -27,6 +27,8 @@ const pathsStart=avatar.indexOf("const PATH_TTL_MS=15_000");
 const pathsEnd=avatar.indexOf("function safeUrl(input){",pathsStart);
 assert.ok(pathsStart>0&&pathsEnd>pathsStart,"Find real shared avatar path cache");
 const cacheEnv={Date,Map,Set,WeakMap,Promise,String,Error};
+cacheEnv.window={};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),cacheEnv);
 runInNewContext(avatar.slice(pathsStart,pathsEnd)+
  "\nglobalThis.profileAvatarCache={paths,invalidatePath};",cacheEnv);
 const cachedPaths=cacheEnv.profileAvatarCache;
@@ -75,7 +77,10 @@ const context={
   }
  }
 };
-runInNewContext(profile.slice(start,end)+
+const namesStart=profile.indexOf("async function restrictedNames(client,ids){"),namesEnd=profile.indexOf("function missingProfile(",namesStart);
+assert.ok(namesStart>=0&&namesEnd>namesStart);
+client.rpc=async(name,args)=>{assert.equal(name,"restricted_member-names");assert.deepEqual(Array.from(args.member_ids),["214"]);return {data:[{member_id:214,display_name:"Мар’яна Тестова"}],error:null};};
+runInNewContext(profile.slice(namesStart,namesEnd)+profile.slice(start,end)+
  "\nglobalThis.resolveFriends=resolveFriendships;",context);
 const short=[{requester_id:1,recipient_id:2},{requester_id:1,recipient_id:3},
  {requester_id:1,recipient_id:4}];
@@ -85,7 +90,7 @@ assert.equal(fromCalls,1,"Small friend previews must use one shared metadata bat
 assert.equal(first.length,3);
 assert.equal(first[0].avatar,"https://test.invalid/2/avatar/portrait.webp");
 assert.equal(first[2].avatar,null,"Deleted accounts must not display old portraits");
-assert.equal(first[2].name,"Акаунт видалено");
+assert.equal(first[2].name,"Користувача видалено");
 await context.resolveFriends(short);
 assert.equal(sharedCalls,2);
 assert.equal(fromCalls,1,"Full friend list must reuse recently cached avatar metadata");
@@ -101,10 +106,11 @@ assert.equal(statesCalls,5,"Account states must be loaded for every friend");
 assert.deepEqual(nameBatches.slice(2).map(ids=>ids.length),[100,100,5]);
 assert.deepEqual(stateBatches.slice(2).map(ids=>ids.length),[100,100,5]);
 assert.deepEqual(pathBatches.slice(2).map(ids=>ids.length),[100,100,5]);
-assert.equal(all[204].name,"Акаунт заблоковано");
+assert.equal(all[204].name,"Користувача заблоковано");
 assert.equal(all[204].state,"blocked");
+assert.equal(all[204].restrictedName,"Мар’яна Тестова");
 assert.equal(all[204].avatar,null,"Blocked member at the end must not expose a portrait");
-assert.equal(all[203].name,"Акаунт видалено");
+assert.equal(all[203].name,"Користувача видалено");
 assert.equal(all[203].state,"deleted");
 assert.equal(all[203].avatar,null,"Deleted member at the end must not expose a portrait");
 assert.equal(all[202].name,"Person 212");
@@ -133,6 +139,7 @@ const ownEnv={
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id)),
  window:{VATRA_AVATAR:{fromPath(...args){headerCalls.push(args);}}}
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),ownEnv);
 runInNewContext(profile.slice(ownStart,ownEnd)+
  "\nglobalThis.loadOwnerMedia=loadOwnHeaderAvatar;",ownEnv);
 const response=await ownEnv.loadOwnerMedia(ownClient,"18","owner@example.invalid");

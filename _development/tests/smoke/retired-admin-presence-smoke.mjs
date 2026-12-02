@@ -9,7 +9,12 @@ const [guard,host,settings,sql,maintenance]=await Promise.all([
 ]);
 assert.doesNotMatch(guard,/loadAdmin|vatra-admin-menu|vatra_admin_access/);
 assert.match(guard,/from\("account_states"\)/);assert.doesNotMatch(guard,/announcement/i);assert.doesNotMatch(host,/VATRA_ANNOUNCEMENT_EDGE_ENABLED/);
-assert.match(host,/rpc\("vatra_maintenance_access"\)/);
+// The current host gate is public maintenance status only; there is no owner
+// bypass on the social UI. The retained legacy RPC is not called by host.js.
+assert.doesNotMatch(host,/vatra_maintenance_access|maintenance-owner/);
+assert.match(host,/\/rest\/v1\/site_maintenance\?select=enabled&id=eq\.1/);
+assert.match(host,/location\.replace\(new URL\("maintenance\.html",root\)\.href\)/);
+assert.match(host,/data-maintenance-check/);
 for(const name of ["public.admin_console_read","public.vatra_admin_manage","public.vatra_admin_access","vatra_admin_private.console_read","vatra_admin_private.manage"])assert.ok(sql.includes("drop function "+name+"("));
 assert.ok(!/drop schema|cascade|drop table/i.test(sql));
 assert.match(sql,/as restrictive for select to authenticated/);

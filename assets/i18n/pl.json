@@ -1,4 +1,7 @@
 {
+  "Профіль верифіковано": "Profil zweryfikowany",
+  "Профіль не верифіковано": "Profil niezweryfikowany",
+  "Правила верифікації": "Zasady weryfikacji",
   "Звуки сповіщень": "Dźwięki powiadomień",
   "Звук нових сповіщень і подій дружби.": "Dźwięk nowych powiadomień i zdarzeń związanych ze znajomymi.",
   "Звуки вподобань": "Dźwięki polubień",
@@ -86,7 +89,9 @@
       "cookies",
       "maintenance",
       "commerce",
-      "documents"
+      "documents",
+      "rules",
+      "verification"
     ],
     "legal_review_complete": false,
     "shared_catalog_complete": true
@@ -1291,6 +1296,21 @@
         "og:description": "Zasady VATRA: konta, publikacje, społeczności, prawa autorskie, marketplace i bezpieczeństwo."
       },
       "nodes": {
+        "verification_rules_title": {
+          "text": {
+            "0": "Weryfikacja profilu"
+          }
+        },
+        "verification_rules_link": {
+          "text": {
+            "0": "Zasady weryfikacji"
+          }
+        },
+        "verification_rules_link_mobile": {
+          "text": {
+            "0": "Zasady weryfikacji"
+          }
+        },
         "n1": {
           "text": {
             "0": "Przejdź do treści"
@@ -1605,6 +1625,11 @@
         "docs_back_origin_001": {
           "text": {
             "0": "Wstecz"
+          }
+        },
+        "verification_document_link": {
+          "text": {
+            "0": "Zasady weryfikacji"
           }
         }
       }
@@ -2239,10 +2264,10 @@
     "documents": {
       "meta": {
         "title": "Dokumenty VATRA",
-        "description": "Ważne informacje o korzystaniu z platformy, ochronie danych osobowych i zasadach Marketplace. Wybierz dokument.",
+        "description": "Dokumenty VATRA: warunki i zasady korzystania, prywatność, weryfikacja profilu, cookies i zasady handlu.",
         "og:locale": "pl_PL",
         "og:title": "Dokumenty VATRA",
-        "og:description": "Ważne informacje o korzystaniu z platformy, ochronie danych osobowych i zasadach Marketplace. Wybierz dokument."
+        "og:description": "Dokumenty VATRA: warunki i zasady korzystania, prywatność, weryfikacja profilu, cookies i zasady handlu."
       },
       "nodes": {
         "docs_back_home_001": {
@@ -2346,6 +2371,46 @@
           }
         },
         "docs_open_04_001": {
+          "text": {
+            "0": "Zobacz dokument"
+          }
+        },
+        "docs_card_05_kicker_001": {
+          "text": {
+            "0": "05 / ZASADY"
+          }
+        },
+        "docs_card_05_title_001": {
+          "text": {
+            "0": "Zasady korzystania"
+          }
+        },
+        "docs_card_05_desc_001": {
+          "text": {
+            "0": "Zasady postępowania w VATRA, zakazane działania, ograniczenia dostępu i kontakt z pomocą."
+          }
+        },
+        "docs_open_05_001": {
+          "text": {
+            "0": "Zobacz dokument"
+          }
+        },
+        "docs_card_06_kicker_001": {
+          "text": {
+            "0": "06 / WERYFIKACJA"
+          }
+        },
+        "docs_card_06_title_001": {
+          "text": {
+            "0": "Weryfikacja profilu"
+          }
+        },
+        "docs_card_06_desc_001": {
+          "text": {
+            "0": "Znaczenie weryfikacji profilu VATRA, wymagania, złożenie i rozpatrzenie wniosku oraz cofnięcie oznaczenia."
+          }
+        },
+        "docs_open_06_001": {
           "text": {
             "0": "Zobacz dokument"
           }
@@ -2912,6 +2977,449 @@
           }
         }
       }
+    },
+    "rules": {
+      "meta": {
+        "title": "Zasady korzystania",
+        "description": "Zasady postępowania w VATRA, zakazane działania, ograniczenia dostępu i kontakt z pomocą.",
+        "og:locale": "pl_PL",
+        "og:title": "Zasady korzystania — VATRA",
+        "og:description": "Zasady postępowania w VATRA, zakazane działania, ograniczenia dostępu i kontakt z pomocą."
+      },
+      "nodes": {
+        "n1": {
+          "text": {
+            "0": "Przejdź do treści"
+          }
+        },
+        "docs_back_origin_001": {
+          "text": {
+            "0": "Wstecz"
+          }
+        },
+        "docs_back_001": {
+          "text": {
+            "0": "Wszystkie dokumenty"
+          }
+        },
+        "docs_kicker_001": {
+          "text": {
+            "0": "Zasady platformy"
+          }
+        },
+        "n19": {
+          "text": {
+            "0": "Zaktualizowano 8 listopada 2026 r."
+          }
+        },
+        "n21": {
+          "attrs": {
+            "aria-label": "Spis treści"
+          }
+        },
+        "n22": {
+          "text": {
+            "0": "Na tej stronie"
+          }
+        },
+        "n34": {
+          "text": {
+            "0": "Spis treści"
+          }
+        },
+        "n88": {
+          "text": {
+            "1": " · Twoi ludzie. Twoje historie. Twoja VATRA."
+          }
+        },
+        "n51": {
+          "text": {
+            "0": "Aby się zarejestrować, musisz podać imię, nazwisko, datę urodzenia i adres e-mail oraz utworzyć hasło. Podanie płci jest opcjonalne. Aby korzystać z VATRA, musisz mieć ",
+            "1": " oraz spełniać surowsze wymagania wiekowe, jeśli obowiązują w Twoim kraju."
+          }
+        },
+        "n52": {
+          "text": {
+            "0": "co najmniej 13 lat"
+          }
+        },
+        "n53": {
+          "text": {
+            "0": "Podawaj prawdziwe dane, dbaj o bezpieczeństwo hasła i nie udostępniaj dostępu osobom trzecim. Zabrania się podszywania pod inne osoby, korzystania z cudzych kont oraz tworzenia kont w celu obchodzenia ograniczeń."
+          }
+        },
+        "n56": {
+          "text": {
+            "0": "Podczas korzystania z VATRA zabronione są oszustwa, spam, nękanie, groźby, bezprawne ujawnianie informacji prywatnych, wykorzystywanie dzieci, nawoływanie do przemocy oraz publikowanie nielegalnych materiałów."
+          }
+        },
+        "n57": {
+          "text": {
+            "0": "Nie próbuj uzyskiwać dostępu do cudzych danych, omijać zabezpieczeń, automatycznie zbierać informacji bez pozwolenia ani przeciążać serwisu. Szanuj prawa i godność innych użytkowników."
+          }
+        },
+        "n60": {
+          "text": {
+            "0": "Odpowiadasz za teksty, zdjęcia, filmy, klipy, muzykę, ogłoszenia i inne materiały publikowane w VATRA oraz musisz mieć prawo do ich wykorzystania. Zachowujesz prawa autorskie do tworzonych przez siebie treści."
+          }
+        },
+        "n61": {
+          "text": {
+            "0": "Publikując treści w VATRA, udzielasz platformie niewyłącznej zgody na ich przechowywanie, techniczne przetwarzanie i wyświetlanie zgodnie z ustawieniami dostępu. Nie oznacza to przeniesienia własności Twoich materiałów na VATRA."
+          }
+        },
+        "n69": {
+          "text": {
+            "0": "Aby chronić konta, VATRA może wymagać potwierdzenia adresu e-mail i stosować techniczne środki ograniczające nadużycia. Żaden serwis internetowy, w tym VATRA, nie może zagwarantować całkowitego braku błędów."
+          }
+        },
+        "n70": {
+          "text": {
+            "0": "Jeśli utracisz hasło, skorzystaj z ",
+            "1": ". W razie podejrzenia naruszenia bezpieczeństwa nie udostępniaj innym kodów weryfikacyjnych ani haseł."
+          }
+        },
+        "n71": {
+          "text": {
+            "0": "odzyskiwania dostępu"
+          }
+        },
+        "n64": {
+          "text": {
+            "0": "Publikując ogłoszenia lub sprzedając towary i usługi, podawaj prawdziwe cechy i warunki, nie wprowadzaj kupujących w błąd, szanuj prawa konsumentów i przestrzegaj prawa."
+          }
+        },
+        "n65": {
+          "text": {
+            "0": "Warunki płatności, dostawy, zwrotów i odpowiedzialności stron wynikają z konkretnej umowy. ",
+            "1": " — nie wpisuj danych kart płatniczych w pola rejestracyjne."
+          }
+        },
+        "n66": {
+          "text": {
+            "0": "Formularz rejestracji w VATRA nie obsługuje płatności"
+          }
+        },
+        "n74": {
+          "text": {
+            "0": "Naruszenie zasad może skutkować ograniczeniem dostępu zgodnie z prawem i odpowiednimi procedurami. Zachowujesz przy tym swoje bezwzględnie obowiązujące prawa, w tym w zakresie ochrony danych osobowych i praw konsumentów."
+          }
+        },
+        "n75": {
+          "text": {
+            "0": "W przypadku zmiany niniejszych warunków nowa wersja zostanie opublikowana na tej stronie wraz z datą. O istotnych zmianach użytkownicy będą powiadamiani, gdy wymaga tego prawo."
+          }
+        },
+        "n78": {
+          "text": {
+            "0": "Zasady korzystania z Twoich danych opisano w ",
+            "1": ", a informacje o przechowywaniu danych przeglądarki — w "
+          }
+        },
+        "n79": {
+          "text": {
+            "0": "Polityce prywatności"
+          }
+        },
+        "n80": {
+          "text": {
+            "0": "Polityce plików cookie"
+          }
+        },
+        "n81": {
+          "text": {
+            "0": "Twórca i właściciel VATRA — ",
+            "1": ", osoba fizyczna. W sprawach dotyczących warunków i prywatności napisz na ",
+            "2": ". Nie przesyłaj haseł, kodów logowania ani dokumentów zawierających dane osobowe bez odrębnej bezpiecznej procedury."
+          }
+        },
+        "n82": {
+          "text": {
+            "0": "Микола Колісник"
+          }
+        },
+        "n17": {
+          "text": {
+            "0": "Zasady korzystania"
+          }
+        },
+        "n18": {
+          "text": {
+            "0": "Zasady postępowania w VATRA, zakazane działania, ograniczenia dostępu i kontakt z pomocą."
+          }
+        },
+        "section_1": {
+          "text": {
+            "0": "1. Twoje konto"
+          }
+        },
+        "toc_1": {
+          "text": {
+            "0": "1. Twoje konto"
+          }
+        },
+        "mobile_toc_1": {
+          "text": {
+            "0": "1. Twoje konto"
+          }
+        },
+        "section_2": {
+          "text": {
+            "0": "2. Szacunek i bezpieczeństwo"
+          }
+        },
+        "toc_2": {
+          "text": {
+            "0": "2. Szacunek i bezpieczeństwo"
+          }
+        },
+        "mobile_toc_2": {
+          "text": {
+            "0": "2. Szacunek i bezpieczeństwo"
+          }
+        },
+        "section_3": {
+          "text": {
+            "0": "3. Treści i prawa autorskie"
+          }
+        },
+        "toc_3": {
+          "text": {
+            "0": "3. Treści i prawa autorskie"
+          }
+        },
+        "mobile_toc_3": {
+          "text": {
+            "0": "3. Treści i prawa autorskie"
+          }
+        },
+        "section_4": {
+          "text": {
+            "0": "4. Bezpieczeństwo konta"
+          }
+        },
+        "toc_4": {
+          "text": {
+            "0": "4. Bezpieczeństwo konta"
+          }
+        },
+        "mobile_toc_4": {
+          "text": {
+            "0": "4. Bezpieczeństwo konta"
+          }
+        },
+        "section_5": {
+          "text": {
+            "0": "5. Biznes, towary i usługi"
+          }
+        },
+        "toc_5": {
+          "text": {
+            "0": "5. Biznes, towary i usługi"
+          }
+        },
+        "mobile_toc_5": {
+          "text": {
+            "0": "5. Biznes, towary i usługi"
+          }
+        },
+        "section_6": {
+          "text": {
+            "0": "6. Ograniczenia i odpowiedzialność"
+          }
+        },
+        "toc_6": {
+          "text": {
+            "0": "6. Ograniczenia i odpowiedzialność"
+          }
+        },
+        "mobile_toc_6": {
+          "text": {
+            "0": "6. Ograniczenia i odpowiedzialność"
+          }
+        },
+        "section_7": {
+          "text": {
+            "0": "7. Dokumenty i kontakt"
+          }
+        },
+        "toc_7": {
+          "text": {
+            "0": "7. Dokumenty i kontakt"
+          }
+        },
+        "mobile_toc_7": {
+          "text": {
+            "0": "7. Dokumenty i kontakt"
+          }
+        }
+      }
+    },
+    "verification": {
+      "meta": {
+        "title": "Weryfikacja profilu",
+        "description": "Znaczenie weryfikacji profilu VATRA, wymagania, złożenie i rozpatrzenie wniosku oraz cofnięcie oznaczenia.",
+        "og:locale": "pl_PL",
+        "og:title": "Weryfikacja profilu — VATRA",
+        "og:description": "Znaczenie weryfikacji profilu VATRA, wymagania, złożenie i rozpatrzenie wniosku oraz cofnięcie oznaczenia."
+      },
+      "nodes": {
+        "n1": {
+          "text": {
+            "0": "Przejdź do treści"
+          }
+        },
+        "docs_back_origin_001": {
+          "text": {
+            "0": "Wstecz"
+          }
+        },
+        "docs_back_001": {
+          "text": {
+            "0": "Wszystkie dokumenty"
+          }
+        },
+        "docs_kicker_001": {
+          "text": {
+            "0": "Zasady platformy"
+          }
+        },
+        "n19": {
+          "text": {
+            "0": "Zaktualizowano 8 listopada 2026 r."
+          }
+        },
+        "n21": {
+          "attrs": {
+            "aria-label": "Spis treści"
+          }
+        },
+        "n22": {
+          "text": {
+            "0": "Na tej stronie"
+          }
+        },
+        "n34": {
+          "text": {
+            "0": "Spis treści"
+          }
+        },
+        "n88": {
+          "text": {
+            "1": " · Twoi ludzie. Twoje historie. Twoja VATRA."
+          }
+        },
+        "verification_rules_meaning": {
+          "text": {
+            "0": "Znacznik weryfikacji oznacza, że administratorzy VATRA sprawdzili autentyczność profilu. Nie gwarantuje prawdziwości wszystkich wpisów, nie stanowi rekomendacji użytkownika i nie daje szczególnych uprawnień."
+          }
+        },
+        "verification_rules_eligibility": {
+          "text": {
+            "0": "Wniosek może złożyć tylko właściciel w sekcji Edycja profilu → Profil → Weryfikacja. Profil musi istnieć co najmniej 7 dni, mieć zdjęcie, być publiczny, mieć potwierdzony adres e-mail i co najmniej jeden własny publiczny wpis z ostatnich 30 dni oraz nie być aktualnie zablokowany. Liczba znajomych ani obserwujących nie jest warunkiem."
+          }
+        },
+        "verification_rules_application": {
+          "text": {
+            "0": "Opisz siebie i swoją działalność, w miarę możliwości dodaj publiczne linki do sprawdzenia. Tekst musi mieć od 10 do 1500 znaków. Nie przesyłaj haseł, kodów logowania, paszportów ani innych poufnych dokumentów. Wniosek jest dostępny administratorom do rozpatrzenia, a nie innym użytkownikom."
+          }
+        },
+        "verification_rules_review": {
+          "text": {
+            "0": "Spełnienie warunków umożliwia złożenie wniosku, ale nie gwarantuje akceptacji. Administratorzy mogą odrzucić wniosek, jeżeli informacje nie wystarczają do potwierdzenia autentyczności lub profil narusza zasady VATRA. Decyzję można sprawdzić w edycji profilu. Nie można złożyć kolejnego wniosku w trakcie rozpatrywania. Po odrzuceniu można ponowić wniosek po 7 dniach."
+          }
+        },
+        "verification_rules_revocation": {
+          "text": {
+            "0": "Administratorzy mogą cofnąć weryfikację, w szczególności w przypadku fałszywych danych, podszywania się pod inną osobę lub naruszenia zasad VATRA. Po cofnięciu właściciel może ponownie złożyć wniosek, jeśli spełnia warunki."
+          }
+        },
+        "n17": {
+          "text": {
+            "0": "Weryfikacja profilu"
+          }
+        },
+        "n18": {
+          "text": {
+            "0": "Znaczenie weryfikacji profilu VATRA, wymagania, złożenie i rozpatrzenie wniosku oraz cofnięcie oznaczenia."
+          }
+        },
+        "section_1": {
+          "text": {
+            "0": "1. Znaczenie oznaczenia"
+          }
+        },
+        "toc_1": {
+          "text": {
+            "0": "1. Znaczenie oznaczenia"
+          }
+        },
+        "mobile_toc_1": {
+          "text": {
+            "0": "1. Znaczenie oznaczenia"
+          }
+        },
+        "section_2": {
+          "text": {
+            "0": "2. Wymagania dotyczące profilu"
+          }
+        },
+        "toc_2": {
+          "text": {
+            "0": "2. Wymagania dotyczące profilu"
+          }
+        },
+        "mobile_toc_2": {
+          "text": {
+            "0": "2. Wymagania dotyczące profilu"
+          }
+        },
+        "section_3": {
+          "text": {
+            "0": "3. Składanie wniosku"
+          }
+        },
+        "toc_3": {
+          "text": {
+            "0": "3. Składanie wniosku"
+          }
+        },
+        "mobile_toc_3": {
+          "text": {
+            "0": "3. Składanie wniosku"
+          }
+        },
+        "section_4": {
+          "text": {
+            "0": "4. Rozpatrzenie wniosku"
+          }
+        },
+        "toc_4": {
+          "text": {
+            "0": "4. Rozpatrzenie wniosku"
+          }
+        },
+        "mobile_toc_4": {
+          "text": {
+            "0": "4. Rozpatrzenie wniosku"
+          }
+        },
+        "section_5": {
+          "text": {
+            "0": "5. Cofnięcie weryfikacji"
+          }
+        },
+        "toc_5": {
+          "text": {
+            "0": "5. Cofnięcie weryfikacji"
+          }
+        },
+        "mobile_toc_5": {
+          "text": {
+            "0": "5. Cofnięcie weryfikacji"
+          }
+        }
+      }
     }
   },
   "До збереженого акаунта": "Do zapisanego konta",
@@ -3463,6 +3971,8 @@
   "Видалити сповіщення": "Usuń powiadomienie",
   "Акаунт видалено": "Konto usunięte",
   "Акаунт заблоковано": "Konto zablokowane",
+  "Користувача заблоковано": "Użytkownik zablokowany",
+  "Користувача видалено": "Użytkownik usunięty",
   "Сповіщень поки немає.": "Brak powiadomień.",
   "Не вдалося завантажити сповіщення. Спробуйте ще раз.": "Nie udało się wczytać powiadomień. Spróbuj ponownie.",
   "Ваші сповіщення": "Twoje powiadomienia",
@@ -4201,8 +4711,7 @@
   "Адреса може перенаправити на інший сайт.": "Adres może przekierować do innej witryny.",
   "Посилання може завантажити виконуваний файл.": "Link może pobrać plik wykonywalny.",
   "Додати до чорного списку": "Dodaj do czarnej listy",
-  "Посилання на профіль або VATRA ID": "Link do profilu lub VATRA ID"
-,
+  "Посилання на профіль або VATRA ID": "Link do profilu lub VATRA ID",
   "Комп’ютер": "Komputer",
   "Мобільний пристрій": "Urządzenie mobilne",
   "Планшет": "Tablet",
@@ -4216,6 +4725,103 @@
   "Селище проживання": "Osada zamieszkania",
   "Рідне село": "Rodzinna wieś",
   "Рідне селище": "Rodzinna osada",
+  "Фоторедактор": "Edytor zdjęć",
+  "Поскаржитися": "Zgłoś",
+  "Фотографія": "Fotografia",
+  "Фотографія з публікації": "Fotografia z posta",
+  "Середня та додаткова освіта": "Wykształcenie średnie i dodatkowe",
+  "Вища освіта": "Wykształcenie wyższe",
+  "Додати виш": "Dodaj uczelnię",
+  "Додати навчальний заклад": "Dodaj placówkę edukacyjną",
+  "Додати місце роботи": "Dodaj miejsce pracy",
+  "Додати інформацію про службу": "Dodaj informacje o służbie",
+  "Змінити фотографію": "Zmień zdjęcie",
+  "Видалити фотографію": "Usuń zdjęcie",
+  "Зменшити": "Pomniejsz",
+  "Збільшити": "Powiększ",
+  "Текст": "Tekst",
+  "Пензель": "Pędzel",
+  "Розмиття": "Rozmycie",
+  "Корекція кольору": "Korekcja kolorów",
+  "Кадрування": "Kadrowanie",
+  "Колір": "Kolor",
+  "Оригінал": "Oryginał",
+  "Карпати": "Karpaty",
+  "Бурштин": "Bursztyn",
+  "Світанок": "Świt",
+  "Ніч": "Północ",
+  "Чорно-білий": "Czarno-biały",
+  "Попередній перегляд фільтрів зі 100% інтенсивністю": "Podgląd filtrów przy 100% intensywności",
+  "Пропорції": "Proporcje",
+  "Вільні": "Dowolne",
+  "Ширина": "Szerokość",
+  "Висота": "Wysokość",
+  "Розмір області": "Rozmiar obszaru",
+  "Положення по горизонталі": "Położenie poziome",
+  "Положення по вертикалі": "Położenie pionowe",
+  "Повернути ліворуч": "Obróć w lewo",
+  "Повернути праворуч": "Obróć w prawo",
+  "Віддзеркалити горизонтально": "Odbij poziomo",
+  "Віддзеркалити вертикально": "Odbij pionowo",
+  "Скинути кадрування": "Resetuj kadrowanie",
+  "Експозиція": "Ekspozycja",
+  "Контрастність": "Kontrast",
+  "Насиченість": "Nasycenie",
+  "Температура": "Temperatura",
+  "Віньєтка": "Winieta",
+  "Різкість": "Ostrość",
+  "Шум": "Szum",
+  "Шум: мінус — згладжування, плюс — зернистість.": "Szum: minus wygładza, plus dodaje ziarno.",
+  "Тип розмиття": "Typ rozmycia",
+  "Радіальне": "Promieniowe",
+  "Лінійне": "Liniowe",
+  "Радіус": "Promień",
+  "Центр по горизонталі": "Środek poziomy",
+  "Центр по вертикалі": "Środek pionowy",
+  "Кут": "Kąt",
+  "Товщина лінії": "Grubość linii",
+  "Непрозорість": "Krycie",
+  "Введіть текст": "Wpisz tekst",
+  "Шрифт": "Czcionka",
+  "Класика": "Klasyczna",
+  "Похилий": "Kursywa",
+  "Друкований": "Szeryfowa",
+  "Моноширинний": "Monospace",
+  "Додати текст": "Dodaj tekst",
+  "Збереження…": "Zapisywanie…",
+  "Не вдалося зберегти фото. Спробуйте ще раз.": "Nie udało się zapisać zdjęcia. Spróbuj ponownie.",
+  "Обрізка": "Kadrowanie",
+  "Полонина": "Hala",
+  "Туман": "Mgła",
+  "Захід сонця": "Zachód słońca",
+  "Океан": "Ocean",
+  "Льон": "Len",
+  "Плівка": "Film",
+  "Сепія": "Sepia",
+  "Іній": "Szron",
+  "Вишня": "Wiśnia",
+  "Срібло": "Srebro",
+  "Мед": "Miód",
+  "Гроза": "Burza",
+  "Весна": "Wiosna",
+  "М'який": "Miękki",
+  "Довільне": "Dowolne",
+  "Автопокращення": "Automatyczna poprawa",
+  "Автоматична корекція освітлення, контрасту та кольору.": "Automatyczna korekta oświetlenia, kontrastu i koloru.",
+  "Для всіх": "Dla wszystkich",
+  "Лише для себе": "Tylko dla mnie",
+  "Змінити мініатюру": "Zmień miniaturę",
+  "Вибрати": "Wybierz",
+  "Чому ви скаржитеся на цей альбом?": "Dlaczego zgłaszasz ten album?",
+  "Альбом": "Album",
+  "Додати історію": "Dodaj relację",
+  "Видалити історію": "Usuń relację",
+  "Максимум 6 історій за раз.": "Maksymalnie 6 relacji naraz.",
+  "Опублікувати повторно": "Opublikuj ponownie",
+  "Історію опубліковано.": "Relacja została opublikowana.",
+  "Не вдалося видалити історію.": "Nie udało się usunąć relacji.",
+  "Поділилася фотографією профілю": "Udostępniła zdjęcie profilowe",
+  "Поділився фотографією профілю": "Udostępnił zdjęcie profilowe",
   "Не впізнаєте сеанс?": "Nie rozpoznajesz sesji?",
   "Підозрюєте сторонній доступ?": "Podejrzewasz nieautoryzowany dostęp?",
   "Перевірте пристрої та завершіть сеанси, які вам не належать.": "Sprawdź urządzenia i zakończ sesje, które nie należą do Ciebie.",

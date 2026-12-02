@@ -84,9 +84,9 @@
   if(!ids.length)return {names,images};
   const [profile,media]=await Promise.all([
    (window.VATRA_PUBLIC_NAMES?.get(client,ids)||
-    client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",ids)),
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
    (window.VATRA_AVATAR?.paths?.(client,ids)||
-    client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",ids))
+    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids)))
   ]);
   if(!profile.error)for(const x of profile.data||[])names.set(String(x.vatra_id),x.display_name);
   if(!media.error)for(const x of media.data||[]){
@@ -118,9 +118,17 @@
   }
   return state;
  }
- function invalidateComments(client){
+ function invalidateComments(client,kind,postId){
   const state=client&&commentPageCaches.get(client);
-  if(state){state.generation++;state.entries.clear();state.pending.clear();}
+  if(!state)return;
+  if(!["person","group"].includes(kind)||!validUUID(postId)){
+   state.generation++;state.entries.clear();state.pending.clear();return;
+  }
+  const prefix=JSON.stringify([kind,postId]).slice(0,-1)+",";
+  for(const key of state.entries.keys())if(key.startsWith(prefix))state.entries.delete(key);
+  for(const [key,entry] of state.pending)if(key.startsWith(prefix)){
+   entry.invalidated=true;state.pending.delete(key);
+  }
  }
  async function commentThreadPage(client,params){
   const {p_kind,p_post_id,p_sort,p_parent,p_offset,p_limit}=params||{};
@@ -136,8 +144,8 @@
   const shared=state.pending.get(key);
   if(shared){
     try{
-     const rows=await shared;
-     if(state.generation!==generation)throw Error("Viewer changed");
+     const rows=await shared.promise;
+     if(state.generation!==generation||shared.invalidated)throw Error("Comment page invalidated");
      return {data:rows.map(row=>({...row})),error:null};
     }catch(error){return {data:null,error};}
   }
@@ -149,17 +157,17 @@
    }
    state.entries.delete(key);
   }
-  const pending=(async()=>{
-   const {data,error}=await client.rpc("vatra_comment_thread_page",params);
+  const pending={invalidated:false,promise:(async()=>{
+   const {data,error}=await client.rpc("comment_thread-page",params);
    if(error)throw error;
    if(state.generation!==generation)throw Error("Viewer changed");
    if(!Array.isArray(data))throw Error("Invalid comment page response");
    return data;
-  })();
+  })()};
   state.pending.set(key,pending);
   try{
-   const rows=await pending;
-   if(state.generation!==generation)throw Error("Viewer changed");
+   const rows=await pending.promise;
+   if(state.generation!==generation||pending.invalidated)throw Error("Comment page invalidated");
    if(state.pending.get(key)===pending){
     state.entries.delete(key);
     state.entries.set(key,{rows:rows.map(row=>({...row})),expires:Date.now()+COMMENT_PAGE_TTL_MS});
@@ -176,9 +184,20 @@
 
  const engagementQueryCache=new WeakMap(),engagementAuthBound=new WeakSet();
  const ENGAGEMENT_TTL_MS=3_000,ENGAGEMENT_MAX_PAGES=16;
- function invalidateEngagement(client){
-  if(client)engagementQueryCache.delete(client);
+ function invalidateEngagement(client,kind,postId){
+  if(!client)return;
+  const cache=engagementQueryCache.get(client);
+  if(!cache)return;
+  if(!["person","group"].includes(kind)||!validUUID(postId)){
+   engagementQueryCache.delete(client);return;
+  }
+  const target=kind+":"+postId;
+  for(const key of cache.entries.keys())if(key.split("|").includes(target))cache.entries.delete(key);
+  for(const [key,entry] of cache.pending)if(key.split("|").includes(target)){
+   entry.invalidated=true;cache.pending.delete(key);
+  }
  }
+ const copyEngagement=rows=>new Map([...rows].map(([key,row])=>[key,{...row}]));
  function bindEngagementAuth(client){
   if(engagementAuthBound.has(client))return;
   engagementAuthBound.add(client);
@@ -203,43 +222,45 @@
   const shared=cache.pending.get(key);
   if(shared){
     try{
-     const result=await shared;
-     return engagementQueryCache.get(client)===cache?new Map(result):new Map();
+     const result=await shared.promise;
+     return engagementQueryCache.get(client)===cache&&!shared.invalidated?copyEngagement(result):new Map();
     }catch(_){return new Map();}
   }
   const previous=cache.entries.get(key);
   if(previous){
    if(previous.expires>Date.now()){
-    cache.entries.delete(key);cache.entries.set(key,previous);return new Map(previous.data);
+    cache.entries.delete(key);cache.entries.set(key,previous);return copyEngagement(previous.data);
    }
    cache.entries.delete(key);
   }
-  const pending=(async()=>{
+  const pending={invalidated:false,promise:null};
+  pending.promise=(async()=>{
    const result=new Map();
    for(let i=0;i<requested.length;i+=24){
-    if(engagementQueryCache.get(client)!==cache)throw Error("Viewer changed");
-    const {data,error}=await client.rpc("post_engagement_page",{
-     p_posts:requested.slice(i,i+24)
-    });
+    if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
+    const batch=requested.slice(i,i+24),allowed=new Set(batch.map(post=>post.kind+":"+post.id));
+    const {data,error}=await client.rpc("post_engagement-page",{p_posts:batch});
     if(error)throw error;
-    for(const item of data||[]){
-     if(validUUID(item?.post_id)&&["group","person"].includes(item.post_kind))
-      result.set(item.post_kind+":"+item.post_id,item);
+    if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
+    if(!Array.isArray(data))throw Error("Invalid engagement response");
+    for(const item of data){
+     const rowKey=item?.post_kind+":"+item?.post_id;
+     if(allowed.has(rowKey))result.set(rowKey,{...item});
     }
    }
    return result;
   })();
   cache.pending.set(key,pending);
   try{
-   const result=await pending;
+   const result=await pending.promise;
 
-   if(engagementQueryCache.get(client)!==cache)return new Map();
+   if(engagementQueryCache.get(client)!==cache||pending.invalidated)return new Map();
    if(engagementQueryCache.get(client)===cache){
     cache.entries.delete(key);
-    cache.entries.set(key,{data:new Map(result),expires:Date.now()+ENGAGEMENT_TTL_MS});
+    cache.entries.set(key,{data:copyEngagement(result),expires:Date.now()+ENGAGEMENT_TTL_MS});
     while(cache.entries.size>ENGAGEMENT_MAX_PAGES)cache.entries.delete(cache.entries.keys().next().value);
    }
-   return result;
+   return copyEngagement(result);
   }catch(_){
    return new Map();
   }finally{
@@ -273,12 +294,14 @@ function appendAudience(container,level,isGroup=false){
  }
 
 
- async function openPostEditor(client,post,ownId,onChange){
+ const photoEditRefresh=new WeakMap();
+ async function openPostEditor(client,post,ownId,onChange,replacement=null){
   if(document.querySelector(".ui-vatra-post-edit-dialog-001"))return;
   const api=window.VATRA_POST_MEDIA;if(!api)return;
   const original=Array.isArray(post.media_items)?post.media_items:[],legacy=post.media_path&&post.media_kind?{media_kind:post.media_kind,media_path:post.media_path}:null;
   const existing=original.length?original:legacy?[legacy]:[];
-  let entries=existing.map(item=>({item})),busy=false,paintTicket=0,composerUI=null;
+  let entries=existing.map(item=>replacement&&item.media_kind==="image"&&item.media_path===replacement.path?{file:replacement.file}:{item}),busy=false,paintTicket=0,composerUI=null;
+  if(replacement&&!entries.some(entry=>entry.file===replacement.file))return;
   const urls=new Set(),disabledBefore=new Map();
   const dialog=make("dialog","feed-compose-dialog ui-vatra-post-edit-dialog-001"),form=make("form","ui-vatra-post-edit-form-001");
   const field=(tag,cls,suffix,label)=>{const el=make(tag,cls,label);el.id="edit-compose-"+suffix;return el;};
@@ -330,12 +353,13 @@ function appendAudience(container,level,isGroup=false){
     const mediaChanged=files.length>0||next.length!==existing.length||next.some((e,i)=>e!==existing[i]);
     const changes=mediaChanged?{body,media_items:next,media_kind:null,media_path:null}:{body};
     if(["public","friends","only_me"].includes(post.visibility)&&visibility.value!==post.visibility)changes.visibility=visibility.value;
-    let query=client.from("feed_posts").update(changes).eq("id",post.id).eq("author_vatra_id",ownId);
+    writeStarted=true;const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
+    let query=client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId);
     if(changes.visibility!==undefined)query=query.eq("visibility",post.visibility);
     if(post.body!==undefined)query=post.body===null?query.is("body",null):query.eq("body",post.body);
     if(Array.isArray(post.media_items))query=query.eq("media_items",JSON.stringify(post.media_items));
     if(post.media_path!==undefined)query=post.media_path===null?query.is("media_path",null):query.eq("media_path",post.media_path);
-    writeStarted=true;const {data,error}=await query.select("id").maybeSingle();
+    return query.select("id").maybeSingle();});
     if(error||String(data?.id)!==String(post.id)){definiteFailure=!error||!!error.code&&/^(22|23|42|P0)/.test(error.code);throw Error("Not saved");}
     saved=true;
     if(mediaChanged){const keep=new Set(next.map(e=>e.media_path));const removed=[...existing,...(legacy?[legacy]:[])].filter(e=>!keep.has(e.media_path)&&e.media_path.startsWith(String(ownId)+"/posts/"));if(removed.length)void api.removeGallery(client,removed).catch(()=>{});}
@@ -384,9 +408,9 @@ function appendAudience(container,level,isGroup=false){
     while(cursor<queue.length){
      const key=queue[cursor++],id=key.slice(prefix.length);
      try{
-      const {data,error}=await client.from("feed_posts").delete().eq("id",id).eq("author_vatra_id",owner).select("id,media_kind,media_path,media_items").maybeSingle();
+      const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").delete().eq("id",id).eq(fields.column("author_vatra_id"),owner).select("id,media_kind,media_path,media_items").maybeSingle());
       if(error){if(error.code)clearQueuedDeletion(key);continue;}
-      if(!data){const result=await client.from("feed_posts").select("id").eq("id",id).eq("author_vatra_id",owner).maybeSingle();if(result.error)continue;clearQueuedDeletion(key);if(result.data)window.VATRA_TOAST?.show?.(tr("Не вдалося видалити.","Could not delete post."),"error");continue;}
+      if(!data){const result=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select("id").eq("id",id).eq(fields.column("author_vatra_id"),owner).maybeSingle());if(result.error)continue;clearQueuedDeletion(key);if(result.data)window.VATRA_TOAST?.show?.(tr("Не вдалося видалити.","Could not delete post."),"error");continue;}
       clearQueuedDeletion(key);
       const items=[...(Array.isArray(data.media_items)?data.media_items:[]),...(data.media_path?[data]:[])].filter(item=>typeof item.media_path==="string"&&item.media_path.startsWith(owner+"/posts/"));
       media.push(...items);
@@ -424,6 +448,7 @@ function appendAudience(container,level,isGroup=false){
   if(!header)return null;
   const details=make("details","vatra-post-owner-menu ui-vatra-post-owner-menu-001");
   details.dataset.vatraPostOwnerMenu="";
+  if(typeof onChange==="function")photoEditRefresh.set(details,onChange);
   const summary=make("summary","vatra-post-owner-toggle vatra-post-owner-toggle-001");
   summary.setAttribute("aria-label",tr("Дії з публікацією","Post options"));
   summary.title=tr("Дії з публікацією","Post options");
@@ -454,8 +479,8 @@ function appendAudience(container,level,isGroup=false){
    panel.append(button);
   };
   if(client&&post&&validUUID(post.id)&&post.kind!=="group"&&String(post.author_vatra_id)===String(ownId)&&typeof onDelete==="function"){
-   const update=async changes=>{const {data,error}=await client.from("feed_posts").update(changes).eq("id",post.id).eq("author_vatra_id",ownId).select("id").maybeSingle();if(error||!data)throw Error("Not saved");onChange?.();};
-   option("pin",post.pinned_at?tr("Відкріпити","Unpin"):tr("Закріпити","Pin"),async()=>{const {data,error}=await client.rpc("vatra_set_post_pin",{p_post_id:post.id,p_pin:!post.pinned_at});if(error||data!==true)throw Error("Not pinned");onChange?.();});
+   const update=async changes=>{const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId).select("id").maybeSingle());if(error||!data)throw Error("Not saved");onChange?.();};
+   option("pin",post.pinned_at?tr("Відкріпити","Unpin"):tr("Закріпити","Pin"),async()=>{const {data,error}=await client.rpc("set_post-pin",{p_post_id:post.id,p_pin:!post.pinned_at});if(error||data!==true)throw Error("Not pinned");onChange?.();});
    option("edit",tr("Редагувати","Edit"),()=>openPostEditor(client,post,ownId,onChange));
    option("copy",tr("Скопіювати посилання","Copy link"),async()=>{await navigator.clipboard.writeText(permalink(post));});
    option("comments",post.comments_enabled===false?tr("Увімкнути коментарі","Enable comments"):tr("Вимкнути коментарі","Disable comments"),()=>update({comments_enabled:post.comments_enabled===false}));
@@ -562,10 +587,10 @@ function appendAudience(container,level,isGroup=false){
    if(!promise){
     const offset=previous.length;
     promise=(async()=>{
-     const {data:rows,error}=await client.from("post_poll_voters")
-      .select("vatra_id,display_name").eq("post_id",post.id)
-      .contains("choices",[index]).order("vatra_id",{ascending:true})
-      .range(offset,offset+votersPageSize-1);
+     const {data:rows,error}=await window.COLUMN_CONTRACT.run(client,"post_poll-voters",fields=>client.from("post_poll-voters")
+      .select(fields.select("vatra_id,display_name")).eq("post_id",post.id)
+      .contains("choices",[index]).order(fields.column("vatra_id"),{ascending:true})
+      .range(offset,offset+votersPageSize-1));
      if(error)throw error;
      const batch=rows||[];
      const all=[...previous,...batch];
@@ -653,8 +678,8 @@ function appendAudience(container,level,isGroup=false){
   const hydrate=async()=>{
    if(!userId)return;
    const [totalResponse,voteResponse]=await Promise.all([
-    client.from("post_poll_counts").select("counts,total_voters").eq("post_id",post.id).maybeSingle(),
-    client.from("post_poll_votes").select("choices").eq("post_id",post.id)
+    client.from("post_poll-counts").select("counts,total_voters").eq("post_id",post.id).maybeSingle(),
+    client.from("post_poll-votes").select("choices").eq("post_id",post.id)
      .eq("voter_id",userId).maybeSingle()
    ]);
    if(totalResponse.error||voteResponse.error)throw totalResponse.error||voteResponse.error;
@@ -669,9 +694,9 @@ function appendAudience(container,level,isGroup=false){
    busy=true;refresh();message("");
    try{
     const operation=hasVote()?
-     client.from("post_poll_votes").update({choices:selected})
+     client.from("post_poll-votes").update({choices:selected})
       .eq("post_id",post.id).eq("voter_id",userId):
-     client.from("post_poll_votes").insert({post_id:post.id,voter_id:userId,choices:selected});
+     client.from("post_poll-votes").insert({post_id:post.id,voter_id:userId,choices:selected});
     const response=await operation.select("post_id").maybeSingle();
     if(response.error||!response.data)throw response.error||Error("Vote unavailable");
     showResults=true;votersCache.clear();
@@ -686,7 +711,7 @@ function appendAudience(container,level,isGroup=false){
    if(busy||!hasVote()||!data.allow_revote||closed())return;
    busy=true;refresh();message("");
    try{
-    const r=await client.from("post_poll_votes").delete()
+    const r=await client.from("post_poll-votes").delete()
      .eq("post_id",post.id).eq("voter_id",userId).select("post_id").maybeSingle();
     if(r.error||!r.data)throw r.error||Error("Vote unavailable");
     ownVote=null;selected=[];showResults=false;votersCache.clear();await hydrate();
@@ -699,6 +724,127 @@ function appendAudience(container,level,isGroup=false){
  }
 
  const mediaPanels=new WeakMap();
+ const engagementTargets=new Map();
+ let engagementIntersection=null,engagementRemovalObserver=null;
+ const ENGAGEMENT_MOUNT_TIMEOUT=15000;
+ function markEngagementConnected(entry){
+  entry.connected=true;
+  if(entry.timer!==null){clearTimeout(entry.timer);entry.timer=null;}
+ }
+ function releaseEngagementTarget(shell){
+  const entry=engagementTargets.get(shell);
+  if(!entry)return null;
+  engagementTargets.delete(shell);
+  if(entry.timer!==null)clearTimeout(entry.timer);
+  engagementIntersection?.unobserve(shell);
+  if(!engagementTargets.size){
+   engagementIntersection?.disconnect();engagementIntersection=null;
+   engagementRemovalObserver?.disconnect();engagementRemovalObserver=null;
+  }
+  return entry;
+ }
+ function observeEngagementOnce(shell,tasks){
+  if(!tasks.length)return;
+  const run=()=>{for(const task of tasks)void task();};
+  if(typeof IntersectionObserver!=="function"){run();return;}
+  if(engagementTargets.has(shell))return;
+  if(!engagementIntersection){
+   const observer=new IntersectionObserver(entries=>{
+    if(engagementIntersection!==observer)return;
+    for(const item of entries){
+     const entry=engagementTargets.get(item.target);
+     if(!entry)continue;
+     if(item.target.isConnected)markEngagementConnected(entry);
+     else if(entry.connected){releaseEngagementTarget(item.target);continue;}
+     if(!item.isIntersecting||!item.target.isConnected)continue;
+     releaseEngagementTarget(item.target)?.run();
+    }
+   },{rootMargin:"220px"});
+   engagementIntersection=observer;
+  }
+  const entry={run,connected:shell.isConnected,timer:null};
+  engagementTargets.set(shell,entry);
+  if(!entry.connected)entry.timer=setTimeout(()=>{
+   if(engagementTargets.get(shell)!==entry)return;
+   entry.timer=null;
+   if(shell.isConnected)markEngagementConnected(entry);
+   else releaseEngagementTarget(shell);
+  },ENGAGEMENT_MOUNT_TIMEOUT);
+  engagementIntersection.observe(shell);
+  if(!engagementRemovalObserver&&typeof MutationObserver==="function"&&document.documentElement){
+   const observer=new MutationObserver(records=>{
+    if(engagementRemovalObserver!==observer)return;
+    const removed=[];
+    for(const record of records)for(const node of record.removedNodes)removed.push(node);
+    for(const [target,entry] of engagementTargets){
+     if(target.isConnected){markEngagementConnected(entry);continue;}
+     if(entry.connected||removed.some(node=>node===target||node.contains?.(target)))releaseEngagementTarget(target);
+    }
+   });
+   engagementRemovalObserver=observer;
+   observer.observe(document.documentElement,{childList:true,subtree:true});
+  }
+ }
+ function createCommentPager(panel,sentinel,canLoad,load){
+  let observer=null,active=false,epoch=0;
+  const check=()=>{
+   if(active&&panel.isConnected&&!panel.hidden&&canLoad()&&sentinel.getBoundingClientRect().top<innerHeight+350)load();
+  };
+  return {
+   start(){
+    if(active)return;
+    active=true;const version=++epoch;
+    if(typeof IntersectionObserver==="function"){
+     observer=new IntersectionObserver(items=>{
+      if(active&&version===epoch&&panel.isConnected&&!panel.hidden&&canLoad()&&items.some(item=>item.isIntersecting))load();
+     },{rootMargin:"320px 0px"});
+     observer.observe(sentinel);
+    }else document.addEventListener("scroll",check,{capture:true,passive:true});
+   },
+   stop(){
+    if(!active)return;
+    active=false;epoch++;
+    if(observer){observer.disconnect();observer=null;}
+    else document.removeEventListener("scroll",check,true);
+   }
+  };
+ }
+ async function togglePostLike({liked,count,userId,paint,persist}){
+  const previous={liked,count},next={liked:!liked,count:Math.max(0,count+(liked?-1:1))};
+  return commitOptimisticEngagement(previous,next,paint,()=>persist(liked),result=>{
+   if(result.error||(liked&&String(result.data?.liker_id)!==String(userId)))
+    throw result.error||Error("Post like was not removed");
+  });
+ }
+ async function togglePostSave({stored,postId,paint,persist}){
+  return commitOptimisticEngagement(stored,!stored,paint,()=>persist(stored),result=>{
+   if(result.error||(stored&&String(result.data?.post_id)!==String(postId)))
+    throw result.error||Error("Saved post was not removed");
+  });
+ }
+ async function commitOptimisticEngagement(previous,next,paint,persist,verify){
+  paint(next);
+  try{verify(await persist());}
+  catch(error){paint(previous);throw error;}
+  return next;
+ }
+ async function toggleCommentLike({ownLiked,count,commentId,paint,persist}){
+  const previous={liked:ownLiked,count},next={liked:!ownLiked,count:Math.max(0,count+(ownLiked?-1:1))};
+  return commitOptimisticEngagement(previous,next,paint,()=>persist(ownLiked),result=>{
+   if(result.error||(ownLiked&&String(result.data?.comment_id)!==String(commentId)))
+    throw result.error||Error("Comment like was not removed");
+  });
+ }
+ async function readCommentLikeState(client,commentId,userId){
+  const [mine,total]=await Promise.all([
+   client.from("post_comment-likes").select("comment_id").eq("comment_id",commentId).eq("liker_id",userId).maybeSingle(),
+   client.from("post_comment-likes").select("comment_id",{count:"exact",head:true}).eq("comment_id",commentId)
+  ]);
+  if(mine.error||total.error)throw mine.error||total.error;
+  if((mine.data&&String(mine.data.comment_id)!==String(commentId))||!Number.isSafeInteger(total.count)||total.count<0)
+   throw Error("Comment like state unavailable");
+  return {liked:!!mine.data,count:total.count};
+ }
  function mount(client,post,container,settings={}){
   const kind=post?.kind==="group"?"group":"person";
   if(!validUUID(post?.id)||!client||!container)return;
@@ -707,6 +853,7 @@ function appendAudience(container,level,isGroup=false){
   const snapshot=settings.engagement?.post_id===post.id&&settings.engagement?.post_kind===kind?
    settings.engagement:null;
   const initialEngagement=!snapshot&&settings.engagementPromise;
+  const deferredEngagement=[];
   const initialSnapshot=initialEngagement?Promise.resolve(initialEngagement)
    .then(map=>map?.get(kind+":"+post.id)||null).catch(()=>null):Promise.resolve(null);
   if(kind==="person"&&post.poll)mountPoll(client,post,container,userId);
@@ -738,7 +885,7 @@ function appendAudience(container,level,isGroup=false){
     optionsPanel.prepend(saved);
     saved.addEventListener("click",()=>{optionsMenu.open=false;});
    }else row.append(saved);
-   let stored=!!snapshot?.viewer_saved,saveReady=!!snapshot,savePending=null;
+   let stored=!!snapshot?.viewer_saved,saveReady=!!snapshot,savePending=null,saveNeedsRefresh=false;
    const refresh=()=>{saved.setAttribute("aria-pressed",String(stored));
     const label=stored?tr("Прибрати зі збереженого","Remove from saved"):tr("Зберегти","Save");
     saved.querySelector("span").textContent=label;
@@ -747,36 +894,34 @@ function appendAudience(container,level,isGroup=false){
     if(saveReady)return Promise.resolve(true);
     if(savePending)return savePending;
     savePending=(async()=>{
-     const current=await initialSnapshot;
+     const current=saveNeedsRefresh?null:await initialSnapshot;
      if(current){stored=!!current.viewer_saved;saveReady=true;refresh();return true;}
      if(initialEngagement&&!retry)return false;
-     const {data,error}=await client.from("post_saves").select("post_id")
-      .eq("owner_vatra_id",ownId).eq("post_kind",kind).eq("post_id",post.id).maybeSingle();
+     const {data,error}=await window.COLUMN_CONTRACT.run(client,"post_saves",fields=>client.from("post_saves").select("post_id")
+      .eq(fields.column("owner_vatra_id"),ownId).eq("post_kind",kind).eq("post_id",post.id).maybeSingle());
      if(error)throw error;
-     stored=!!data;saveReady=true;refresh();return true;
+     stored=!!data;saveReady=true;saveNeedsRefresh=false;refresh();return true;
     })().catch(()=>false).finally(()=>{savePending=null;});
     return savePending;
    };
    refresh();
 
-   if(!snapshot&&typeof IntersectionObserver==="function"&&!initialEngagement){
-    const observer=new IntersectionObserver(entries=>{
-     if(entries.some(x=>x.isIntersecting)){observer.disconnect();void hydrateSaved();}
-    },{rootMargin:"160px"});
-    observer.observe(shell);
-   }else if(!snapshot)void hydrateSaved();
+   if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateSaved);
+   else if(!snapshot)void hydrateSaved();
    saved.addEventListener("click",async()=>{
-    if(saved.disabled)return;saved.disabled=true;
+    if(saved.disabled)return;saved.disabled=true;feedback("");
     try{
-     if(!await hydrateSaved(true)&&!await hydrateSaved(true))throw Error("Save state unavailable");
-     const result=stored?await client.from("post_saves").delete()
-      .eq("owner_vatra_id",ownId).eq("post_kind",kind).eq("post_id",post.id)
-      .select("post_id").maybeSingle():
-      await client.from("post_saves").insert({owner_vatra_id:ownId,post_kind:kind,post_id:post.id});
-
-     if(result.error||(stored&&String(result.data?.post_id)!==String(post.id)))
-      throw result.error||Error("Saved post was not removed");
-     stored=!stored;refresh();invalidateEngagement(client);feedback("");
+     if(!saveReady&&!await hydrateSaved(true)&&!await hydrateSaved(true))throw Error("Save state unavailable");
+     try{
+      await togglePostSave({stored,postId:post.id,
+       paint:value=>{stored=value;refresh();},
+       persist:wasStored=>window.COLUMN_CONTRACT.run(client,"post_saves",fields=>wasStored?client.from("post_saves").delete()
+        .eq(fields.column("owner_vatra_id"),ownId).eq("post_kind",kind).eq("post_id",post.id)
+        .select("post_id").maybeSingle():
+        client.from("post_saves").insert(fields.payload({owner_vatra_id:ownId,post_kind:kind,post_id:post.id})))
+      });
+     }catch(error){saveReady=false;saveNeedsRefresh=true;throw error;}
+     finally{invalidateEngagement(client,kind,post.id);}
     }catch(_){
      saved.title=tr("Не вдалося змінити збереження.","Could not update saved post.");
      feedback(tr("Не вдалося змінити збереження. Спробуйте ще раз.",
@@ -791,7 +936,7 @@ function appendAudience(container,level,isGroup=false){
   const feedback=(message,bad=false)=>{
    status.hidden=!message;status.textContent=message;status.dataset.state=bad?"error":"ok";
   };
-  let likeReady=!!snapshot,likePending=null,liked=!!snapshot?.viewer_liked,
+  let likeReady=!!snapshot,likePending=null,likeNeedsRefresh=false,liked=!!snapshot?.viewer_liked,
    likeCount=Math.max(0,Number(snapshot?.like_count)||0);
   if(snapshot){
    count.textContent=String(likeCount);
@@ -803,7 +948,7 @@ function appendAudience(container,level,isGroup=false){
    if(likeReady)return Promise.resolve();
    if(likePending)return likePending;
    likePending=(async()=>{
-    let current=await initialSnapshot;
+    let current=likeNeedsRefresh?null:await initialSnapshot;
     if(!current&&initialEngagement&&!retry){count.textContent="";return;}
     if(!current){
      const snapshotMap=await prefetchEngagement(client,[{kind,id:post.id}]);
@@ -811,7 +956,7 @@ function appendAudience(container,level,isGroup=false){
     }
     if(!current)throw Error("Likes unavailable");
     likeCount=Math.max(0,Number(current.like_count)||0);
-    liked=!!current.viewer_liked;likeReady=true;
+    liked=!!current.viewer_liked;likeReady=true;likeNeedsRefresh=false;
     count.textContent=String(Math.max(0,likeCount));
     like.setAttribute("aria-pressed",String(liked));
     like.classList.toggle("is-liked",liked);
@@ -819,12 +964,8 @@ function appendAudience(container,level,isGroup=false){
     .finally(()=>{likePending=null;});
    return likePending;
   };
-  if(!snapshot&&typeof IntersectionObserver!=="undefined"&&!initialEngagement){
-   const observer=new IntersectionObserver(entries=>{
-    if(entries.some(x=>x.isIntersecting)){observer.disconnect();void hydrateLike();}
-   },{rootMargin:"160px"});
-   observer.observe(shell);
-  }else if(!snapshot){void hydrateLike();}
+  if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);
+  else if(!snapshot){void hydrateLike();}
   like.addEventListener("click",async()=>{
    if(like.disabled)return;
    like.disabled=true;feedback("");
@@ -832,18 +973,21 @@ function appendAudience(container,level,isGroup=false){
     if(!likeReady)await hydrateLike(true);
     if(!likeReady)await hydrateLike(true);
     if(!likeReady)throw Error("Likes unavailable");
-    const result=liked?
-     await likeFilter(client.from("post_likes").delete()).eq("liker_id",userId)
-      .select("liker_id").maybeSingle():
-     await client.from("post_likes").insert({post_kind:kind,post_id:post.id,liker_id:userId});
-    if(result.error||(liked&&String(result.data?.liker_id)!==String(userId)))
-     throw result.error||Error("Post like was not removed");
-    liked=!liked;likeCount+=liked?1:-1;
-    if(liked)window.VATRA_SOUNDS?.play?.("like");
-    like.classList.toggle("is-liked",liked);like.setAttribute("aria-pressed",String(liked));
-    count.textContent=String(Math.max(0,likeCount));
-    invalidateEngagement(client);
-
+    try{
+     await togglePostLike({liked,count:likeCount,userId,
+      paint:state=>{
+       liked=state.liked;likeCount=state.count;
+       like.classList.toggle("is-liked",liked);like.setAttribute("aria-pressed",String(liked));
+       count.textContent=String(likeCount);
+      },
+      persist:wasLiked=>wasLiked?
+       likeFilter(client.from("post_likes").delete()).eq("liker_id",userId)
+        .select("liker_id").maybeSingle():
+       client.from("post_likes").insert({post_kind:kind,post_id:post.id,liker_id:userId})
+     });
+    }catch(error){likeReady=false;likeNeedsRefresh=true;throw error;}
+    finally{invalidateEngagement(client,kind,post.id);}
+    if(liked)try{window.VATRA_SOUNDS?.play?.("like");}catch(_){}
    }catch(_){feedback(tr("Не вдалося змінити вподобання.","Could not update your like."),true);}
    finally{like.disabled=false;}
   });
@@ -1106,7 +1250,7 @@ function appendAudience(container,level,isGroup=false){
     }catch(_){}
    })();
   };
-  function renderComment(item,people,ownLikes,rootId,isReply=false,initialReplyCount=0){
+  function renderComment(item,people,ownLikes,rootId,isReply=false,initialReplyCount=0,likeKnown=true){
    const id=String(item.author_vatra_id);
    const name=people.names.get(id)||tr("Користувач VATRA","VATRA user");
    const card=make("article","vatra-post-comment ui-vatra-post-comment-001 vatra-media-comment-row-001");
@@ -1118,6 +1262,7 @@ function appendAudience(container,level,isGroup=false){
    const photo=people.images.get(id);
    if(photo){avatar.style.backgroundImage="url("+JSON.stringify(photo)+")";
     avatar.classList.add("has-photo");window.VATRA_AVATAR?.clearFallback(avatar);}
+   window.VATRA_AVATAR?.trackStory?.(client,avatar,id);
    const content=make("div","vatra-post-comment-content ui-vatra-post-comment-content-001");
    const author=make("a","vatra-post-comment-author-001",name);
    author.href=avatar.href;
@@ -1157,7 +1302,7 @@ function appendAudience(container,level,isGroup=false){
        const {data,error}=await client.from("post_comments").update({body:value})
         .eq("id",item.id).eq("author_id",userId).select("body").maybeSingle();
        if(error||!data)throw error||Error("Comment edit not confirmed");
-       item.body=data.body;body.textContent=String(data.body||"");invalidateComments(client);
+       item.body=data.body;body.textContent=String(data.body||"");invalidateComments(client,kind,post.id);
        restore();
       }catch(_){
        const note=make("span","vatra-comment-edit-error-001",
@@ -1198,7 +1343,7 @@ function appendAudience(container,level,isGroup=false){
         .eq("author_id",userId).select("id").maybeSingle();
        if(result.error||String(result.data?.id)!==String(item.id))
         throw result.error||Error("Comment not removed");
-       card.remove();invalidateComments(client);invalidateEngagement(client);
+       card.remove();invalidateComments(client,kind,post.id);invalidateEngagement(client,kind,post.id);
        if(item.media_path&&String(item.media_path).startsWith(String(ownId)+"/comments/")&&
          ["image","video"].includes(item.media_kind)){
         try{await client.storage.from(item.media_kind==="image"?"post-images":"videos")
@@ -1238,7 +1383,8 @@ function appendAudience(container,level,isGroup=false){
    likeComment.type="button";likeComment.append(glyph("thumb"));
    const heartCount=make("span","vatra-post-comment-like-count-001");
    likeComment.append(heartCount);
-   let likeCount=Number(item.likes)||0,ownLiked=ownLikes.has(item.id);
+   let likeCount=Math.max(0,Number(item.likes)||0),ownLiked=ownLikes.has(item.id),likeNeedsRefresh=!likeKnown;
+   const viewer=commentPageState(client),generation=viewer.generation;
    const renderLike=()=>{
     heartCount.textContent=likeCount?String(likeCount):"";
     likeComment.setAttribute("aria-pressed",String(ownLiked));
@@ -1246,19 +1392,25 @@ function appendAudience(container,level,isGroup=false){
      tr("Подобається","Like"));
    };
    renderLike();likeComment.addEventListener("click",async()=>{
-    if(likeComment.disabled)return;likeComment.disabled=true;
+    if(likeComment.disabled||viewer.generation!==generation)return;likeComment.disabled=true;
+    const paint=state=>{ownLiked=state.liked;likeCount=state.count;renderLike();};
     try{
-     const result=ownLiked?
-      await client.from("post_comment_likes").delete()
-       .eq("comment_id",item.id).eq("liker_id",userId)
-       .select("comment_id").maybeSingle():
-      await client.from("post_comment_likes").insert({comment_id:item.id,liker_id:userId});
-     if(result.error||(ownLiked&&String(result.data?.comment_id)!==String(item.id)))
-      throw result.error||Error("Comment like was not removed");
-     ownLiked=!ownLiked;likeCount+=ownLiked?1:-1;renderLike();
-     if(ownLiked)window.VATRA_SOUNDS?.play?.("like");
-     invalidateComments(client);
-    }catch(_){feedback(tr("Не вдалося змінити вподобання.","Could not update like."),true);}
+     if(likeNeedsRefresh){
+      const current=await readCommentLikeState(client,item.id,userId);
+      if(viewer.generation!==generation||!card.isConnected)return;
+      paint(current);likeNeedsRefresh=false;
+     }
+     try{
+      await toggleCommentLike({ownLiked,count:likeCount,commentId:item.id,paint,
+       persist:wasLiked=>wasLiked?client.from("post_comment-likes").delete()
+        .eq("comment_id",item.id).eq("liker_id",userId)
+        .select("comment_id").maybeSingle():
+        client.from("post_comment-likes").insert({comment_id:item.id,liker_id:userId})
+      });
+     }catch(error){likeNeedsRefresh=true;throw error;}
+     finally{invalidateComments(client,kind,post.id);}
+     if(ownLiked&&viewer.generation===generation)try{window.VATRA_SOUNDS?.play?.("like");}catch(_){}
+    }catch(_){if(viewer.generation===generation)feedback(tr("Не вдалося змінити вподобання.","Could not update like."),true);}
     finally{likeComment.disabled=false;}
    });
    actions.append(stamp,answer,link,likeComment);content.append(actions);
@@ -1273,39 +1425,43 @@ function appendAudience(container,level,isGroup=false){
      tr("Показати ще відповіді","Show more replies"));
     moreReplies.type="button";moreReplies.hidden=true;
     replyArea.append(expand,repliesList,moreReplies);content.append(replyArea);
-    let replyOffset=0,replyCount=Math.max(0,Number(initialReplyCount)||0),open=false,working=false;
+    let replyOffset=0,replyCount=Math.max(0,Number(initialReplyCount)||0),open=false,working=false,replyReload=false,replyHasMore=false;
     const label=()=>expand.textContent=open?tr("Згорнути відповіді","Hide replies"):
      (replyCount===1?tr("1 відповідь","1 reply"):
       String(replyCount)+" "+tr("відповідей","replies"));
     const loadReplies=async(reset=false)=>{
-     if(working)return;working=true;moreReplies.disabled=true;
-     if(reset){replyOffset=0;repliesList.replaceChildren();}
+     if(working){if(reset)replyReload=true;return;}
+     working=true;moreReplies.disabled=true;
+     const viewer=commentPageState(client),generation=viewer.generation;
+     const viewerCurrent=()=>viewer.generation===generation;
+     if(reset){replyOffset=0;replyHasMore=false;moreReplies.hidden=true;repliesList.replaceChildren();}
      try{
       const {data,error}=await commentThreadPage(client,{
        p_kind:kind,p_post_id:post.id,p_sort:commentSort,
        p_parent:item.id,p_offset:replyOffset,p_limit:replySize+1
       });
       if(error)throw error;
-      const rows=(data||[]).slice(0,replySize);
-      const people=await authorMap(client,rows);
-      const ids=rows.map(x=>x.id);
-      let mine=new Set();
-      if(ids.length){
-       const result=await client.from("post_comment_likes")
-        .select("comment_id").in("comment_id",ids).eq("liker_id",userId);
-       if(!result.error)mine=new Set((result.data||[]).map(x=>x.comment_id));
-      }
-      for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true));
-      replyOffset+=rows.length;moreReplies.hidden=(data||[]).length<=replySize;
-      repliesList.hidden=false;
-     }catch(_){feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);}
-     finally{working=false;moreReplies.disabled=false;}
+      if(!viewerCurrent()||replyReload)return;
+      const rows=(data||[]).slice(0,replySize),ids=rows.map(x=>x.id);
+      const [people,likes]=await Promise.all([
+       authorMap(client,rows),
+       ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+      ]);
+      const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
+      if(!viewerCurrent()||replyReload)return;
+      for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true,0,!likes?.error&&Array.isArray(likes?.data)));
+      replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;
+      repliesList.hidden=!open;moreReplies.hidden=!open||!replyHasMore;
+     }catch(_){if(viewerCurrent())feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);}
+     finally{
+      working=false;moreReplies.disabled=false;
+      if(replyReload){replyReload=false;if(open&&viewerCurrent())void loadReplies(true);else{replyOffset=0;replyHasMore=false;}}
+     }
     };
     const setOpen=async(value,reload=false)=>{
      open=value;label();repliesList.hidden=!open;
-     if(open&&(reload||replyOffset===0))await loadReplies(true);
-     else if(!open)moreReplies.hidden=true;
-     else moreReplies.hidden=replyOffset>=replyCount;
+     if(open&&(reload||(!working&&replyOffset===0)))await loadReplies(true);
+     else moreReplies.hidden=!open||!replyHasMore;
     };
     expand.addEventListener("click",()=>void setOpen(!open));
     moreReplies.addEventListener("click",()=>void loadReplies());
@@ -1343,7 +1499,8 @@ function appendAudience(container,level,isGroup=false){
     return;
    }
    busy=true;more.disabled=true;entries.setAttribute("aria-busy","true");
-   const token=++ticket;
+   const token=++ticket,viewer=commentPageState(client),generation=viewer.generation;
+   const viewerCurrent=()=>viewer.generation===generation;
    if(reset){canLoadMore=false;sentinel.hidden=true;}
    const previousRows=reset&&keepVisible?
     new Map([...entries.children].filter(el=>el.dataset?.commentId)
@@ -1359,34 +1516,29 @@ function appendAudience(container,level,isGroup=false){
      p_parent:null,p_offset:commentOffset,p_limit:pageSize+1
     });
     if(error)throw error;
-    if(token!==ticket)return;
+    if(token!==ticket||!viewerCurrent())return;
     const rows=(data||[]).slice(0,pageSize),ids=rows.map(x=>x.id);
 
 
-    const [people,replyResult]=await Promise.all([
+    const [people,replyResult,likes]=await Promise.all([
      authorMap(client,rows),
-     ids.length?client.rpc("comment_reply_counts",{
+     ids.length?client.rpc("comment_reply-counts",{
       p_kind:kind,p_post_id:post.id,p_parents:ids
-     }):Promise.resolve({data:[],error:null})
+     }):Promise.resolve({data:[],error:null}),
+     ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
     ]);
     const replyCounts=new Map(
      (replyResult?.error?[]:replyResult?.data||[])
       .map(item=>[item.parent_id,Math.max(0,Number(item.reply_count)||0)])
     );
-    let mine=new Set();
-    if(ids.length){
-     const result=await client.from("post_comment_likes")
-      .select("comment_id").in("comment_id",ids).eq("liker_id",userId);
-     if(!result.error)mine=new Set((result.data||[]).map(x=>x.comment_id));
-    }
-    if(token!==ticket)return;
-    if(token!==ticket)return;
+    const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
+    if(token!==ticket||!viewerCurrent())return;
     const fresh=[];
     const seen=new Set();
     for(const item of rows){
      const key=String(item.id);seen.add(key);
      fresh.push(previousRows.get(key)||
-      renderComment(item,people,mine,item.id,false,replyCounts.get(item.id)||0));
+      renderComment(item,people,mine,item.id,false,replyCounts.get(item.id)||0,!likes?.error&&Array.isArray(likes?.data)));
     }
     if(reset&&keepVisible){
 
@@ -1417,45 +1569,47 @@ function appendAudience(container,level,isGroup=false){
       new URLSearchParams(location.search).get("post")===post.id){
      let target=document.getElementById("vatra-comment-"+deepComment);
      if(!target)try{
-      const result=await client.from("post_comments")
-       .select("id,post_kind,post_id,author_vatra_id,author_id,body,media_kind,media_path,moderation_status,created_at,parent_comment_id")
-       .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle();
+      const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments")
+       .select(fields.select("id,post_kind,post_id,author_vatra_id,author_id,body,media_kind,media_path,moderation_status,created_at,parent_comment_id"))
+       .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle());
       const found=result.data;
-      if(!result.error&&found&&token===ticket&&panel.isConnected){
+      if(!result.error&&found&&token===ticket&&viewerCurrent()&&panel.isConnected){
        const people=await authorMap(client,[found]);
-       if(token===ticket){
-        const ownLike=await client.from("post_comment_likes")
+       if(token===ticket&&viewerCurrent()){
+        const ownLike=await client.from("post_comment-likes")
          .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle();
-        if(token===ticket&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
+        if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),
-          found.parent_comment_id||found.id,!!found.parent_comment_id);
+          found.parent_comment_id||found.id,!!found.parent_comment_id,0,false);
          target.classList.add("is-linked-comment");entries.prepend(target);
         }
        }
       }
      }catch(_){}
-     if(target){
+     if(target&&token===ticket&&viewerCurrent()){
       target.classList.add("is-linked-comment");
       target.scrollIntoView({block:"center",behavior:"auto"});
      }
     }
-    feedback("");
+    if(token===ticket&&viewerCurrent())feedback("");
    }catch(_){
-    if(token===ticket)feedback(tr("Не вдалося завантажити коментарі.","Could not load comments."),true);
+    if(token===ticket&&viewerCurrent())feedback(tr("Не вдалося завантажити коментарі.","Could not load comments."),true);
    }finally{
     busy=false;more.disabled=false;entries.setAttribute("aria-busy","false");
     if(pendingReset){
      const keep=pendingKeep;
      pendingReset=false;pendingKeep=false;
-     void loadComments(true,keep);
+     if(viewerCurrent())void loadComments(true,keep);
     }
    }
   }
 
 
+  const pager=createCommentPager(panel,sentinel,()=>canLoadMore&&!busy,()=>void loadComments(false));
+  const showComments=()=>{void loadComments(true,entries.children.length>0);pager.start();};
   let commentDialog=null;
   const openComments=()=>{
-   if(settings.inlineComments){panel.hidden=!panel.hidden;commentsButton.setAttribute("aria-expanded",String(!panel.hidden));if(panel.hidden)hideMenus();else void loadComments(true,entries.children.length>0);return;}
+   if(settings.inlineComments){panel.hidden=!panel.hidden;commentsButton.setAttribute("aria-expanded",String(!panel.hidden));if(panel.hidden){pager.stop();hideMenus();}else showComments();return;}
    if(commentDialog?.open)return;
    const card=container.closest(".feed-post-card")||container;
    if(!card.parentNode)return;
@@ -1488,7 +1642,7 @@ function appendAudience(container,level,isGroup=false){
     viewport?.removeEventListener("resize",reposition);
     viewport?.removeEventListener("scroll",reposition);
     composer.insertBefore(popovers,fileInput);
-    panel.hidden=true;commentsButton.setAttribute("aria-expanded","false");
+    panel.hidden=true;pager.stop();commentsButton.setAttribute("aria-expanded","false");
     if(marker.parentNode)marker.parentNode.replaceChild(card,marker);
     else if(card.isConnected)card.remove();
     dialog.remove();commentDialog=null;
@@ -1502,27 +1656,13 @@ function appendAudience(container,level,isGroup=false){
    close.addEventListener("click",dismiss);
    dialog.addEventListener("click",event=>{if(event.target===dialog)dismiss();});
    dialog.showModal();content.scrollTop=0;close.focus({preventScroll:true});
-   void loadComments(true,entries.children.length>0);
+   showComments();
   };
   commentsButton.addEventListener("click",openComments);
   if(new URLSearchParams(location.search).get("comment")&&
    new URLSearchParams(location.search).get("post")===post.id)
    queueMicrotask(openComments);
   more.addEventListener("click",()=>void loadComments(false));
-  if(typeof IntersectionObserver!=="undefined"){
-   const observer=new IntersectionObserver(items=>{
-    if(items.some(item=>item.isIntersecting)&&canLoadMore&&!busy&&!panel.hidden)
-     void loadComments(false);
-   },{rootMargin:"320px 0px"});
-   observer.observe(sentinel);
-  }else{
-   const check=()=>{
-    if(canLoadMore&&!busy&&!panel.hidden&&sentinel.getBoundingClientRect().top<innerHeight+350)
-     void loadComments(false);
-   };
-   document.addEventListener("scroll",check,{passive:true});
-   panel.addEventListener("scroll",check,{passive:true});
-  }
   async function publishComment(){
    hideMenus();
    const body=input.value.trim(),file=chosenFile;
@@ -1544,10 +1684,10 @@ function appendAudience(container,level,isGroup=false){
      uploaded={bucket,path};
      payload.media_kind=file.kind;payload.media_path=path;
     }
-    const result=await client.from("post_comments").insert(payload);
+    const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)));
     if(result.error)throw result.error;
     committed=true;
-    invalidateEngagement(client);invalidateComments(client);
+    invalidateEngagement(client,kind,post.id);invalidateComments(client,kind,post.id);
     input.value="";chosenFile=null;fileInput.value="";attachmentPreview.hidden=true;stopReply();
     updateSend();
     if(target&&rootReplies.has(target.id)){
@@ -1599,14 +1739,7 @@ function appendAudience(container,level,isGroup=false){
     commentsCount.textContent=String(Math.max(0,Number(current.comment_count)||0));
     sharesCount.textContent=String(Math.max(0,Number(current.share_count)||0));
    });
-  }else if(!snapshot&&typeof IntersectionObserver!=="undefined"){
-   const summaryObserver=new IntersectionObserver(entries=>{
-    if(entries.some(x=>x.isIntersecting)){
-     summaryObserver.disconnect();void refreshSocial();
-    }
-   },{rootMargin:"220px"});
-   summaryObserver.observe(shell);
-  }else if(!snapshot){void refreshSocial();}
+  }else if(!snapshot){deferredEngagement.push(refreshSocial);}
   const shareMenu=make("dialog","vatra-post-share-dialog ui-vatra-post-share-dialog-001");
   shareMenu.setAttribute("aria-label",tr("Поділитися публікацією","Share post"));
   const shareHead=make("div","vatra-post-share-header ui-vatra-post-share-header-001");
@@ -1691,10 +1824,10 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     const caption=shareCaption.value.trim();
     if(caption.length>shareCaption.maxLength){showShareError(tr("Текст надто довгий.","Text is too long."));repost.disabled=false;return;}
     const body=caption||tr("Поширена публікація","Shared a post");
-    const result=await client.from("feed_posts").insert({
+    const result=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").insert(fields.payload({
      author_id:userId,author_vatra_id:ownId,
      body,visibility:shareAudience.value,shared_post_kind:kind,shared_post_id:post.id
-    });
+    })));
     if(result.error)throw result.error;
    }catch(_){
     showShareError(tr("Не вдалося поділитися публікацією.","Could not share the post."));
@@ -1702,7 +1835,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    }
 
    repost.disabled=false;
-   invalidateEngagement(client);
+   invalidateEngagement(client,kind,post.id);
    if(shareMenu.open)shareMenu.close();
    shareCaption.value="";
    feedback(tr("Публікацію додано у ваш профіль.","Shared to your profile."));
@@ -1719,12 +1852,13 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    }catch(_){showShareError(tr("Не вдалося скопіювати. Скопіюйте посилання з адресного рядка.","Could not copy the link."));}
   });
   container.append(shell);
+  observeEngagementOnce(shell,deferredEngagement);
   mediaPanels.set(container,(side,description)=>{
    if(!shell.isConnected||commentDialog?.open)return null;
    const marker=make("span","ui-vatra-media-actions-origin-001");marker.hidden=true;shell.before(marker);
-   const wasHidden=panel.hidden;side.append(shell);if(description)row.after(description);row.classList.add("vatra-media-actions-unified-001");panel.hidden=false;commentsButton.setAttribute("aria-expanded","true");side.closest("dialog")?.append(popovers);void loadComments(true,entries.children.length>0);
+   const wasHidden=panel.hidden;side.append(shell);if(description)row.after(description);row.classList.add("vatra-media-actions-unified-001");panel.hidden=false;commentsButton.setAttribute("aria-expanded","true");side.closest("dialog")?.append(popovers);showComments();
    const avoidNested=e=>{if(e.target.closest(".vatra-post-comments-toggle-001")){e.preventDefault();e.stopImmediatePropagation();}};side.addEventListener("click",avoidNested,true);
-   return ()=>{description?.remove();side.removeEventListener("click",avoidNested,true);hideMenus();row.classList.remove("vatra-media-actions-unified-001");composer.insertBefore(popovers,fileInput);panel.hidden=wasHidden;commentsButton.setAttribute("aria-expanded",String(!wasHidden));if(marker.isConnected)marker.replaceWith(shell);else shell.remove();};
+   return ()=>{description?.remove();side.removeEventListener("click",avoidNested,true);hideMenus();row.classList.remove("vatra-media-actions-unified-001");composer.insertBefore(popovers,fileInput);panel.hidden=wasHidden;commentsButton.setAttribute("aria-expanded",String(!wasHidden));if(wasHidden||!marker.isConnected)pager.stop();if(marker.isConnected)marker.replaceWith(shell);else shell.remove();};
   });
   if(settings.inlineComments)openComments();
  }
@@ -1737,15 +1871,15 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   container.append(preview);
   try{
    const table=kind==="person"?"feed_posts":"community_posts";
-   const {data,error}=await client.from(table)
-    .select(kind==="group"?
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
+    .select(fields.select(kind==="group"?
      "id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at":
-     "id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip")
-    .eq("id",id).maybeSingle();
+     "id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip"))
+    .eq("id",id).maybeSingle());
    if(error||!data)throw Error("Original post unavailable");
    if(!preview.isConnected)return;
-   const member=await client.from("public_profiles").select("display_name")
-    .eq("vatra_id",data.author_vatra_id).maybeSingle();
+   const member=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select("display_name")
+    .eq(fields.column("vatra_id"),data.author_vatra_id).maybeSingle());
    const name=!member.error&&member.data?.display_name?
     member.data.display_name:tr("Користувач VATRA","VATRA user");
    const link=make("a","vatra-post-original-link-001",name);
@@ -1771,5 +1905,8 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     tr("Ця публікація недоступна.","This post is unavailable.")));
   }
  }
- window.VATRA_POST_INTERACTIONS={mount,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
+ window.VATRA_POST_INTERACTIONS={editPhoto(client,post,ownId,path,file,sourceMenu){
+  if(!client||!validUUID(post?.id)||!validId(ownId)||post.kind==="group"||String(post.author_vatra_id)!==String(ownId)||!(file instanceof File)||!file.type.startsWith("image/"))return;
+  return openPostEditor(client,post,ownId,photoEditRefresh.get(sourceMenu)||(()=>location.reload()),{path,file});
+ },mount,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
 })();

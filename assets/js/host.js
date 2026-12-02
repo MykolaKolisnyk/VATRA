@@ -10,7 +10,6 @@
     const root=new URL("/VATRA/",location.origin);
     const path=location.pathname;
     const maintenancePage=/^\/VATRA\/maintenance(?:\.html)?$/.test(path);
-    const ownerLogin=/^\/VATRA\/(?:index\.html)?$/.test(path)&&new URLSearchParams(location.search).get("maintenance-owner")==="1";
     const endpoint="https://cxrcycxrlkufozomsxcs.supabase.co";
     const key="sb_publishable_oKypZDxi8PP1oxSylfh5wQ_H6HxeM-i";
     let pending=null;
@@ -30,34 +29,43 @@
       return pending;
     }
     window.VATRA_MAINTENANCE_STATUS=getStatus;
-    if(maintenancePage||ownerLogin)return;
-    let checking=false;
-    async function owner(){
-      if(document.readyState==="loading")await new Promise(resolve=>document.addEventListener("DOMContentLoaded",resolve,{once:true}));
-      if(!window.supabase?.createClient&&!window.VATRA_ACCOUNT_CONTEXT?.client)return false;
-      let client,temporary=false;
-      try{
-        client=window.VATRA_ACCOUNT_CONTEXT?.client;
-        if(!client){temporary=true;client=window.supabase.createClient(endpoint,key,{auth:{persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,flowType:"pkce"}});}
-        const result=await Promise.race([client.rpc("vatra_maintenance_access"),new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
-        return result?.data===true&&!result.error;
-      }catch(_){return false;}finally{if(temporary)client?.auth?.stopAutoRefresh?.();}
+    if(maintenancePage)return;
+    const gate=document.createElement("style");
+    gate.textContent="html[data-maintenance-check] body{visibility:hidden!important}";
+    document.documentElement.setAttribute("data-maintenance-check","");
+    document.head.append(gate);
+    let checking=false,initial=true,redirecting=false,recheck=false;
+    function reveal(){
+      document.documentElement.removeAttribute("data-maintenance-check");
+      gate.remove();
     }
     async function check(){
-      if(checking||document.visibilityState==="hidden")return;
+      if(redirecting)return;
+      if(checking){recheck=true;return;}
+      if(!initial&&document.visibilityState==="hidden")return;
       checking=true;
       try{
-        if(await getStatus()!==true)return;
-        if(await owner())return;
-        if(await getStatus()!==true)return;
-        location.replace(new URL("maintenance.html",root).href);
-      }finally{checking=false;}
+        const enabled=await getStatus();
+        if(enabled===true){
+          redirecting=true;
+          location.replace(new URL("maintenance.html",root).href);
+          return true;
+        }
+        return false;
+      }finally{
+        checking=false;initial=false;
+        if(!redirecting)reveal();
+        if(recheck&&!redirecting){recheck=false;void check();}
+      }
     }
-    void check();
-    const timer=setInterval(check,60000);
+    window.VATRA_MAINTENANCE_READY=check();
+    const timer=setInterval(check,15000);
     document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void check();});
     window.addEventListener("pageshow",event=>{if(event.persisted)void check();});
     window.addEventListener("vatra-maintenance-changed",check);
+    window.addEventListener("storage",event=>{if(event.key==="vatra-maintenance-refresh")void check();});
+    window.addEventListener("online",check);
+    window.addEventListener("focus",check);
     window.addEventListener("pagehide",event=>{if(!event.persisted)clearInterval(timer);},{once:false});
     return;
   }

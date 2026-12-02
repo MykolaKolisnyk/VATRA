@@ -100,8 +100,8 @@ console.log("VATRA Feed cursor cache: TTL, single-flight, RLS isolation, writes 
 console.log("VATRA Feed cursor: repeated same-account SIGNED_IN preserves authorized in-flight reads.");
 
 
-// Exercise the production cursor merge and lazy query construction together.
-{
+// Exercise the production cursor merge and lazy query construction on both column contracts.
+for(const canonical of [false,true]){
  const begin=feed.indexOf(" const FEED_PAGE_TTL_MS=12_000,FEED_PAGE_MAX=16;");
  const finish=feed.indexOf(" async function loadPosts(",begin);
  assert.ok(begin>=0&&finish>begin);
@@ -112,13 +112,22 @@ console.log("VATRA Feed cursor: repeated same-account SIGNED_IN preserves author
  };
  const client={from(table){
   builders++;
-  const q={select:()=>q,in:()=>q,eq:()=>q,is:()=>q,ilike:()=>q,order:()=>q,
-   range(a,b){requests++;return Promise.resolve({data:rows[table].slice(a,b+1),error:null});}};
+  let projection="",authorFilter=null;
+  const q={select(value){projection=value;return q;},in(key){if(table==="feed_posts")authorFilter=key;return q;},eq:()=>q,is:()=>q,ilike:()=>q,order:()=>q,
+   range(a,b){requests++;
+    const mapped=projection.includes("author_vatra_id:author_member-id");
+    assert.equal(mapped? "author_member-id":"author_vatra_id",table==="feed_posts"?authorFilter:mapped?"author_member-id":"author_vatra_id");
+    if(canonical&&!mapped)return Promise.resolve({data:null,error:{code:"42703",message:"column "+table+".author_vatra_id does not exist"}});
+    assert.equal(mapped,canonical);
+    if(canonical&&table==="feed_posts"){assert.ok(projection.includes("shared_post_kind:shared_post-kind"));assert.ok(projection.includes("shared_post_id:shared_post-id"));}
+    return Promise.resolve({data:rows[table].slice(a,b+1),error:null});}};
   return q;
  }};
- const ctx={client,user:{id:"viewer"},vatraId:"10",friends:new Set(["10"]),hiddenPostAuthors:new Set(),followedClubs:new Map([["20","Club"]]),
+ const ctx={window:{},client,user:{id:"viewer"},vatraId:"10",friends:new Set(["10"]),hiddenPostAuthors:new Set(),followedClubs:new Map([["20","Club"]]),
   feedFilter:"all",searchTerm:"",locale:"uk-UA",PAGE_SIZE:12,Date:FakeDate,Map,WeakMap,Promise,String,JSON,Error,Number,Set,
   feedDeadline:x=>x,feedQueryDeadline:x=>x,sourceState:null,renderedIds:new Set(),lastFeedScope:null};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),ctx);
+ const extra=canonical?2:0;
  const code=feed.slice(begin,finish);
  // sourceState and renderedIds are defined immediately before the cache slice.
  runInNewContext(code+"\nglobalThis.api={takePage,reset(){sourceState=makeSourceState();renderedIds=new Set();},invalidate:()=>invalidateFeedPages(client)};",ctx);
@@ -126,18 +135,18 @@ console.log("VATRA Feed cursor: repeated same-account SIGNED_IN preserves author
  const first=await ctx.api.takePage();
  assert.equal(first.length,12);
  assert.deepEqual(Array.from(first,r=>r.id),["p0","g0","p1","g1","p2","g2","p3","g3","p4","g4","p5","g5"]);
- assert.equal(builders,2);assert.equal(requests,2);
+ assert.equal(builders,2+extra);assert.equal(requests,2+extra);
  const next=await ctx.api.takePage();
  assert.deepEqual(Array.from(next,r=>r.id),["p6","g6","p7","g7","p8","g8","p9","g9","p10","g10","p11","g11"]);
- assert.equal(builders,3);assert.equal(requests,3);
+ assert.equal(builders,3+extra);assert.equal(requests,3+extra);
  ctx.api.reset();
  const cached=await ctx.api.takePage();
  assert.deepEqual(Array.from(cached,r=>r.id),Array.from(first,r=>r.id));
- assert.equal(builders,3,"Cache hits must not allocate PostgREST builders");
- assert.equal(requests,3,"Cache hits must not make network requests");
+ assert.equal(builders,3+extra,"Cache hits must not allocate PostgREST builders");
+ assert.equal(requests,3+extra,"Cache hits must not make network requests");
  ctx.api.invalidate();ctx.api.reset();
  await ctx.api.takePage();
- assert.equal(builders,5);assert.equal(requests,5,"Invalidation still fetches fresh authorized rows");
+ assert.equal(builders,5+extra);assert.equal(requests,5+extra,"Invalidation still fetches fresh authorized rows");
 }
 console.log("VATRA Feed: chronological merge, pagination, lazy query construction and invalidation passed.");
 

@@ -694,7 +694,81 @@
   const loaded=()=>{if(controller.signal.aborted||!dialog.open||!image.isConnected)return;if(controls){controls.ready=true;controls.paint();}finish(image);};
   if(image.complete&&image.naturalWidth)queueMicrotask(loaded);else image.addEventListener("load",loaded,{once:true,signal:controller.signal});
  }
-function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false,direction=0){
+let photoActionGeneration=0;
+ function clearPhotoFooter(){
+  photoActionGeneration++;
+  mediaFooterActions?.querySelector(".vatra-post-media-photo-more-001")?.remove();
+  mediaFooterActions?.querySelector(".vatra-post-media-original-001")?.remove();
+  mediaFooterActions?.querySelector(".vatra-post-media-report-001")?.remove();
+  mediaFooterDelete.onclick=null;
+ }
+
+ function openPhotoReport(client,target,options={}){
+  if(!window.VATRA_FEATURES?.load)return;
+  void window.VATRA_FEATURES.load("report").then(module=>module.open(client,target,options)).catch(()=>window.VATRA_TOAST?.show?.(tr("Не вдалося надіслати скаргу. Спробуйте ще раз.","Could not submit the report. Please retry."),"error"));
+ }
+ function configurePhotoFooter(client,post,path,container,kind){
+  clearPhotoFooter();
+  const owner=String(container?.dataset.vatraMediaOwnerId||post?.author_vatra_id||"");
+  const viewer=String(container?.dataset.vatraViewerId||"");
+  const mine=validId(owner)&&owner===viewer;
+  const sourceMenu=container?.querySelector(".feed-post-header > details[data-vatra-post-owner-menu]");
+  const sourceDelete=sourceMenu?.querySelector(".vatra-post-owner-delete-001");
+  mediaFooterDownload.hidden=kind!=="image";
+  if(kind!=="image")return;
+  mediaFooterOpenPost.hidden=mediaFooterShare.hidden=true;
+  mediaFooterDelete.hidden=!mine||!sourceDelete;
+  if(mine&&sourceDelete)mediaFooterDelete.onclick=()=>sourceDelete.click();
+  if(!client||!name(path,"image",owner))return;
+  const generation=photoActionGeneration,state=signedCacheFor(client),version=state.version;
+  const current=()=>generation===photoActionGeneration&&mediaDialog?.open&&state.version===version;
+  const button=(cls,label)=>{const el=document.createElement("button");el.type="button";el.className=cls;el.textContent=label;return el;};
+  const original=button("vatra-post-media-original-001",tr("Відкрити оригінал","Open original"));
+  original.onclick=async()=>{
+   if(original.disabled||!current())return;
+   const tab=window.open("about:blank","_blank");
+   if(!tab){window.VATRA_TOAST?.show?.(tr("Не вдалося відкрити фото.","Could not open photo."),"error");return;}
+   tab.opener=null;original.disabled=true;
+   try{
+    const href=await signed(client,"image",path);
+    if(!current()){tab.close();return;}
+    tab.location.replace(href);
+   }catch(_){tab.close();window.VATRA_TOAST?.show?.(tr("Не вдалося відкрити фото.","Could not open photo."),"error");}
+   finally{original.disabled=false;}
+  };
+  if(mine){
+   const more=document.createElement("details");more.className="vatra-post-owner-menu ui-vatra-post-owner-menu-001 vatra-post-media-photo-more-001";more.dataset.vatraPostOwnerMenu="";
+   const trigger=document.createElement("summary");trigger.className="vatra-post-owner-toggle vatra-post-owner-toggle-001 ui-vatra-post-media-more-toggle-001";trigger.textContent=tr("Більше","More");
+   const panel=document.createElement("div");panel.className="vatra-post-owner-panel ui-vatra-post-owner-panel-001";
+   if(post&&post.kind!=="group"&&container?.dataset.postKind!=="group"&&window.VATRA_FEATURES&&window.VATRA_POST_INTERACTIONS?.editPhoto){
+    const edit=button("vatra-post-owner-action vatra-post-media-photo-edit-001",tr("Фоторедактор","Photo editor"));
+    edit.onclick=async()=>{
+     if(edit.disabled||!current())return;edit.disabled=true;more.open=false;
+     try{
+      const [feature,href]=await Promise.all([window.VATRA_FEATURES.load("photo-editor"),signed(client,"image",path)]);
+      if(!current())return;
+      const response=await fetch(href,{credentials:"omit",cache:"no-store"});if(!response.ok)throw Error("Unavailable");
+      const blob=await response.blob();if(!formats[blob.type]||formats[blob.type].kind!=="image"||!current())throw Error("Unavailable");
+      const file=new File([blob],path.split("/").pop(),{type:blob.type});
+      const edited=await feature.open(file,{t:tr});if(!edited||edited===file||!current())return;
+      mediaDialog.close();
+      await window.VATRA_POST_INTERACTIONS.editPhoto(client,post,viewer,path,edited,sourceMenu);
+     }catch(_){window.VATRA_TOAST?.show?.(tr("Не вдалося відкрити фото.","Could not open photo."),"error");}
+     finally{edit.disabled=false;}
+    };
+    panel.append(edit);
+   }
+   original.classList.add("vatra-post-owner-action");panel.append(original);more.append(trigger,panel);mediaFooterActions.append(more);
+  }else{
+   const target={type:"post",owner,viewer,postId:post?.id,path};
+   if(post?.kind!=="group"&&container?.dataset.postKind!=="group"&&validId(owner)&&validId(viewer)&&owner!==viewer&&!!post?.id){
+    const report=button("vatra-post-media-report-001",tr("Поскаржитися","Report"));report.onclick=()=>openPhotoReport(client,target,{active:current,previewUrl:mediaDialogContent.querySelector("img.ui-vatra-post-expanded-image-001")?.src||""});mediaFooterActions.append(report);
+   }
+   mediaFooterActions.append(original);
+  }
+  mediaFooterActions.prepend(mediaFooterDelete,mediaFooterDownload);
+ }
+ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false,direction=0,photoPath=null){
   if(!mediaDialog){
    mediaDialog=document.createElement("dialog");
    mediaDialog.id="vatra-post-media-viewer";
@@ -730,7 +804,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
    mediaFooterDownload.className="vatra-post-media-footer-download-001";
    mediaFooterDownload.textContent=document.documentElement.lang==="en"?"Download":"Завантажити";
    mediaFooterDownload.addEventListener("click",async()=>{
-    const image=mediaDialogContent.querySelector("img"),source=image?.currentSrc||image?.src;
+    const image=mediaDialogContent.querySelector("img:not(.vatra-photo-slide-outgoing-001)"),source=image?.currentSrc||image?.src;
     if(!source||mediaFooterDownload.disabled)return;
     mediaFooterDownload.disabled=true;
     try{
@@ -765,7 +839,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
    mediaFooterDelete.className="vatra-post-media-footer-delete-001";
    mediaFooterDelete.textContent=tr("Видалити","Delete");
    mediaFooterDelete.hidden=true;
-   mediaFooterDelete.addEventListener("click",()=>mediaFooterActions.querySelector(".vatra-post-owner-delete-001")?.click());
+   mediaFooterDelete.addEventListener("click",()=>{if(!mediaFooterDelete.onclick)mediaFooterActions.querySelector(".vatra-post-owner-delete-001")?.click();});
    mediaFooterActions.append(mediaFooterDownload,mediaFooterOpenPost,mediaFooterShare,mediaFooterDelete);
    footer.append(mediaCaption,mediaFooterActions);
    frame.append(close,mediaDialogContent,footer);
@@ -775,7 +849,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     const video=mediaDialogContent.querySelector("video");
     if(video){video.pause();video.removeAttribute("src");video.load();}
     clearPhotoSlide(mediaDialogContent);photoLoads.get(mediaDialogContent)?.abort();mediaDialogContent.ontouchstart=mediaDialogContent.ontouchcancel=mediaDialogContent.ontouchend=null;
-    mediaDialogContent.replaceChildren();restoreOwnerMenu?.();restoreOwnerMenu=null;restoreMediaPanel?.();restoreMediaPanel=null;mediaSide.replaceChildren();mediaFooterDelete.hidden=true;
+    clearPhotoFooter();mediaDialogContent.replaceChildren();restoreOwnerMenu?.();restoreOwnerMenu=null;restoreMediaPanel?.();restoreMediaPanel=null;mediaSide.replaceChildren();mediaFooterDelete.hidden=true;
    });
    document.body.append(mediaDialog);
   }
@@ -816,16 +890,16 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   const ownerId=container?.dataset.vatraMediaOwnerId||postCard?.dataset.vatraMediaOwnerId;
   const viewerId=container?.dataset.vatraViewerId||postCard?.dataset.vatraViewerId;
   const authorName=String(head?.querySelector(".feed-post-name")?.textContent||"").trim();
-  const label=kind==="video"?tr("Відео з публікації","Video from a post"):tr("Фото з публікації","Photo from a post");
+  const label=kind==="video"?tr("Відео з публікації","Video from a post"):tr("Фотографія з публікації","Photograph from a post");
   mediaCaption.textContent=ownerId&&viewerId&&ownerId===viewerId?label:
-   authorName?label+" "+(groupPost?authorName:authorName.split(/\s+/)[0]):label;
+   authorName?(groupPost?label+": "+authorName:(window.VATRA_LANGUAGE?.personPhrase?.(kind==="video"?"postVideo":"postPhoto",authorName)||label)):label;
   if(identity){const info=document.createElement("header");info.className="ui-vatra-post-media-author-001 vatra-media-author-unified-001";if(avatar)info.append(avatar.cloneNode(true));info.append(identity.cloneNode(true));mediaSide.append(info);}
   let description=null;
   const attachmentCount=Array.isArray(post?.media_items)&&post.media_items.length?post.media_items.length:(post?.media_path?1:0);
   if(post&&kind==="image"&&attachmentCount===1){
    const mine=!!client&&!groupPost&&ownerId&&viewerId&&ownerId===viewerId;
    description=mediaDescription({kind:"post-photo",limit:20000,onSave:async body=>{
-    const {data,error}=await client.from("feed_posts").update({body}).eq("id",post.id).eq("author_vatra_id",ownerId).select("id,body").maybeSingle();if(error||!data)throw Error("Not saved");post.body=data.body;
+    const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update({body}).eq("id",post.id).eq(fields.column("author_vatra_id"),ownerId).select("id,body").maybeSingle());if(error||!data)throw Error("Not saved");post.body=data.body;
     const visible=postCard&&!postCard.classList.contains("ui-vatra-photo-source-context-001")?postCard:[...document.querySelectorAll(".feed-post-card")].find(card=>card!==container&&card.dataset.postId===String(post.id));
     if(visible){let paragraph=visible.querySelector(".feed-post-body");if(data.body){if(!paragraph){paragraph=document.createElement("p");paragraph.className="feed-post-body vatra-feed-post-body-001";visible.querySelector(".feed-post-header")?.after(paragraph);}delete paragraph.dataset.vatraCollapsed;paragraph.textContent=data.body;linkifyHashtags(paragraph);collapsibleBody(paragraph);}else paragraph?.remove();}
     window.dispatchEvent(new Event("vatra:profile-media-changed"));return data.body;
@@ -835,17 +909,12 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   restoreMediaPanel=container?window.VATRA_POST_INTERACTIONS?.attachMediaPanel?.(container,mediaSide,description?.root):null;
   mediaSide.scrollTop=0;
   mediaSide.hidden=!restoreMediaPanel;
-  mediaFooterShare.hidden=!restoreMediaPanel;
+  mediaFooterShare.hidden=kind==="image"||!restoreMediaPanel;
+  if(kind==="image")mediaFooterOpenPost.hidden=true;
   mediaFooterActions.querySelector(".vatra-post-media-set-avatar-001")?.remove();
-  if(fromPhotos&&kind==="image"&&client&&ownerId&&ownerId===viewerId){
-   const more=document.createElement("details");more.className="vatra-post-media-set-avatar-001";
-   const trigger=document.createElement("summary");trigger.className="vatra-post-media-set-avatar-trigger-001";trigger.textContent=tr("Більше","More");
-   const action=document.createElement("button");action.type="button";action.className="vatra-post-media-set-avatar-action-001";action.textContent=tr("Зробити фотографією профілю","Make profile photo");
-   action.onclick=async()=>{try{const response=await fetch(url,{credentials:"omit"});if(!response.ok)throw Error("Unavailable");const blob=await response.blob();mediaDialog.close();await window.VATRA_USE_PHOTO_AS_AVATAR?.(blob);}catch(_){window.VATRA_TOAST?.show?.(tr("Не вдалося відкрити фото.","Could not open photo."),"error");}};
-   more.append(trigger,action);mediaFooterActions.append(more);
-  }
+  mediaFooterActions.querySelector(".vatra-post-media-original-001")?.remove();
   const sourceMenu=container?.querySelector(".feed-post-header > details[data-vatra-post-owner-menu]");
-  if(sourceMenu){
+  if(sourceMenu&&kind!=="image"){
    const marker=document.createElement("span");
    marker.className="ui-vatra-post-media-menu-origin-001";
    marker.hidden=true;
@@ -867,6 +936,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     else sourceMenu.remove();
    };
   }else mediaFooterDelete.hidden=true;
+  configurePhotoFooter(client,post,photoPath||post?.media_path,container,kind);
   if(!mediaDialog.open)mediaDialog.showModal();
  }
 
@@ -895,7 +965,8 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   return connection?.saveData===true||["slow-2g","2g","3g"].includes(connection?.effectiveType);
  }
  let mediaIntersection=null,mediaMountObserver=null;
- let mediaScanQueued=false;
+ let mediaConnection=null,mediaMargin=null,mediaScanQueued=false;
+ const mediaPolicyChanged=()=>scanMediaTargets();
  function removeMediaTarget(slot){
   const entry=pendingMedia.get(slot);
   if(!entry)return;
@@ -903,8 +974,9 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   clearTimeout(entry.timer);
   pendingMedia.delete(slot);
   if(!pendingMedia.size){
-   mediaIntersection?.disconnect();mediaIntersection=null;
+   mediaIntersection?.disconnect();mediaIntersection=null;mediaMargin=null;
    mediaMountObserver?.disconnect();mediaMountObserver=null;
+   mediaConnection?.removeEventListener?.("change",mediaPolicyChanged);mediaConnection=null;
   }
  }
  function startMediaTarget(slot){
@@ -914,6 +986,11 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   if(slot.isConnected)void entry.load();
  }
  function scanMediaTargets(){
+  const constrained=mediaConnectionConstrained(),margin=constrained?"0px":"440px 0px";
+  if(mediaIntersection&&mediaMargin!==margin){
+   mediaIntersection.disconnect();mediaIntersection=null;mediaMargin=null;
+   for(const entry of pendingMedia.values())entry.observed=false;
+  }
   for(const [slot,entry] of pendingMedia){
    if(!slot.isConnected){
     if(entry.observed)removeMediaTarget(slot);
@@ -921,14 +998,18 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     continue;
    }
    if(entry.observed)continue;
-   clearTimeout(entry.timer);
-   if((entry.priority<=2&&!mediaConnectionConstrained())||typeof IntersectionObserver!=="function"){
+   clearTimeout(entry.timer);entry.timer=null;
+   if((entry.priority<=2&&!constrained)||typeof IntersectionObserver!=="function"){
     startMediaTarget(slot);continue;
    }
-   if(!mediaIntersection)mediaIntersection=new IntersectionObserver(entries=>{
-    for(const item of entries)
-     if(item.isIntersecting||item.intersectionRatio>0)startMediaTarget(item.target);
-   },{rootMargin:mediaConnectionConstrained()?"0px":"440px 0px",threshold:0});
+   if(!mediaIntersection){
+    const observer=new IntersectionObserver(entries=>{
+     if(mediaIntersection!==observer)return;
+     for(const item of entries)
+      if(item.isIntersecting||item.intersectionRatio>0)startMediaTarget(item.target);
+    },{rootMargin:margin,threshold:0});
+    mediaIntersection=observer;mediaMargin=margin;
+   }
    entry.observed=true;mediaIntersection.observe(slot);
   }
  }
@@ -936,6 +1017,10 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
   if(pendingMedia.has(slot))return;
   const entry={priority,load,observed:false,timer:null};
   pendingMedia.set(slot,entry);
+  if(!mediaConnection&&typeof navigator!=="undefined"){
+   mediaConnection=navigator.connection||null;
+   mediaConnection?.addEventListener?.("change",mediaPolicyChanged);
+  }
   if(mediaScanQueued)return;
   mediaScanQueued=true;
   queueMicrotask(()=>{
@@ -1065,7 +1150,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     const initial=await signed(client,current.media_kind,current.media_path);
     if(!slot.isConnected)return;
     feedPhotoSession?.abort();feedPhotoSession=null;photoSourceTicket++;restoreMediaPanel?.();restoreMediaPanel=null;photoSourceCleanup?.();photoSourceCleanup=null;
-    openFullMedia(initial,current.media_kind,container,post,client,false,0);
+    openFullMedia(initial,current.media_kind,container,post,client,false,0,current.media_path);
    }catch(_){return;}
    const controller=new AbortController();
    mediaDialog.addEventListener("close",()=>{active=false;controller.abort();},{once:true});
@@ -1105,13 +1190,8 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
      counter.hidden=media.length<2;
      prev.addEventListener("click",()=>{if(index>0){index--;void render(-1);}});
      next.addEventListener("click",()=>{if(index<media.length-1){index++;void render(1);}});
-     const currentVideo=mediaDialogContent.querySelector("video");
-     if(currentVideo){currentVideo.pause();currentVideo.removeAttribute("src");currentVideo.load();}
-     const finishSlide=beginPhotoSlide(mediaDialogContent,mediaDialogContent.querySelector("img:not(.vatra-photo-slide-outgoing-001)"),item.media_kind==="image"?direction:0);
-     const ghost=mediaDialogContent.querySelector(".vatra-photo-slide-outgoing-001");
-     mediaDialogContent.replaceChildren(element,...(ghost?[ghost]:[]),prev,next,counter);
-     if(item.media_kind==="video")window.VATRA_PLAYER?.attach(element,{mode:"viewer"});
-     if(item.media_kind==="image")watchPhotoViewer(mediaDialog,mediaDialogContent,element,finishSlide);
+     openFullMedia(url,item.media_kind,container,post,client,false,direction,item.media_path);
+     mediaDialogContent.append(prev,next,counter);
     }catch(_){}
    };
    mediaDialog.addEventListener("keydown",event=>{
@@ -1157,7 +1237,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     if(!current()||!entry.container.isConnected)return;
     if(direction&&!mediaDialog?.open)return;
     const restoreNavigationFocus=direction&&mediaDialogContent.contains(document.activeElement);
-    openFullMedia(url,"image",entry.container,entry.post,client,false,direction);
+    openFullMedia(url,"image",entry.container,entry.post,client,false,direction,entry.item.media_path);
     index=next;
     if(entries.length>1)photoNavigation(mediaDialogContent,index,entries.length,step);
     if(restoreNavigationFocus||direction&&!mediaDialog.contains(document.activeElement)){
@@ -1285,7 +1365,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     frame.addEventListener("click",async()=>{
      try{
       const current=await signed(client,"image",path);
-      if(frame.isConnected){if(isFeedPhotoCard(container))await openFeedPhoto(client,container,path);else openFullMedia(current,"image",container,post,client);}
+      if(frame.isConnected){if(isFeedPhotoCard(container))await openFeedPhoto(client,container,path);else openFullMedia(current,"image",container,post,client,false,0,path);}
      }catch(_){failure(tr("Медіафайл тимчасово недоступний.","Media temporarily unavailable."));}
     });
     frame.append(image);
@@ -1387,7 +1467,7 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
    try{await verifyAuthor();}catch(_){}
    if(ticket!==photoSourceTicket){host.remove();createdDialogs.forEach(dialog=>dialog.remove());return;}
    restoreMediaPanel?.();restoreMediaPanel=null;photoSourceCleanup?.();
-   openFullMedia(src,"image",host,post,client,true,settings.direction||0);
+   openFullMedia(src,"image",host,post,client,true,settings.direction||0,item.media_path);
    if(mediaDialog?.open){
     const controller=new AbortController();
     photoSourceCleanup=()=>{controller.abort();host.remove();createdDialogs.forEach(dialog=>dialog.remove());};
@@ -1410,9 +1490,10 @@ function openFullMedia(url,kind,container,post=null,client=null,fromPhotos=false
     photoNavigation(mediaDialogContent,Math.max(0,index),items.length,step,!!settings.hasMore?.());
     if(!mediaDialog.contains(document.activeElement))mediaDialog.querySelector(".vatra-post-media-close-001")?.focus({preventScroll:true});
     mediaDialog.addEventListener("keydown",event=>{if(event.target?.closest?.("textarea,input,[contenteditable]"))return;if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();step(event.key==="ArrowLeft"?-1:1);}},{signal:controller.signal});
-    if(String(settings.ownId)===String(post.author_vatra_id)&&settings.removePhoto){mediaFooterDelete.hidden=false;mediaFooterDelete.onclick=()=>settings.removePhoto(post,item);}
+    const mine=String(settings.ownId)===String(post.author_vatra_id);
+    if(mine&&settings.removePost){mediaFooterDelete.hidden=false;mediaFooterDelete.onclick=()=>settings.removePost(post);}
    }else{host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
   }catch(_){host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
  }
- window.VATRA_POST_MEDIA={mediaDescription,beginPhotoSlide,clearPhotoSlide,watchPhotoViewer,bindPicker,bindGalleryPicker,validateGallery,upload,uploadClip,clipPathValid,uploadGallery,removeGallery,uploadStory,remove,mount,clearStory,openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory,linkifyHashtags,collapsibleBody,signed};
+ window.VATRA_POST_MEDIA={openPhotoReport,mediaDescription,beginPhotoSlide,clearPhotoSlide,watchPhotoViewer,bindPicker,bindGalleryPicker,validateGallery,upload,uploadClip,clipPathValid,uploadGallery,removeGallery,uploadStory,remove,mount,clearStory,openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory,linkifyHashtags,collapsibleBody,signed};
 })();

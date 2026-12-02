@@ -10,6 +10,8 @@ assert.ok(start>=0&&end>start,"Find the real avatar path cache");
 let now=Date.parse("2026-11-14T10:00:00Z");
 class FakeDate extends Date{static now(){return now;}}
 const env={Map,Set,WeakMap,Promise,String,Date:FakeDate};
+env.window={};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
 runInNewContext(source.slice(start,end)+
  "\nglobalThis.pathTest={paths,invalidatePath};",env);
 const {paths,invalidatePath}=env.pathTest;
@@ -48,6 +50,7 @@ function clientFixture(){
  const f=clientFixture();
  const a=paths(f.client,["1","2","3"]);
  const b=paths(f.client,["2","3"]);
+ await Promise.resolve();
  assert.equal(f.queries,1,"Overlapping requests must share one SQL query");
  assert.deepEqual(f.finish([
   {vatra_id:1,avatar_path:"1/avatar/first.webp"},
@@ -64,6 +67,7 @@ function clientFixture(){
  // Missing avatars have a shorter TTL and can appear without a reload.
  now+=5_100;
  const updated=paths(f.client,["1","3"]);
+ await Promise.resolve();
  assert.deepEqual(f.finish([{vatra_id:3,avatar_path:"3/avatar/new.webp"}]),["3"]);
  assert.equal((await updated).data.length,2);
  assert.equal(f.queries,2);
@@ -71,16 +75,19 @@ function clientFixture(){
  // Deleted or broken Storage assets must be invalidatable immediately.
  invalidatePath(f.client,"1");
  const refreshed=paths(f.client,["1"]);
+ await Promise.resolve();
  assert.deepEqual(f.finish([{vatra_id:1,avatar_path:"1/avatar/replaced.webp"}]),["1"]);
  assert.equal((await refreshed).data[0].avatar_path,"1/avatar/replaced.webp");
  now+=15_100;
  const stale=paths(f.client,["1"]);
+ await Promise.resolve();
  f.finish([]);
  assert.equal((await stale).data.length,0);
 }
 {
  const f=clientFixture();
  const old=paths(f.client,["7"]);
+ await Promise.resolve();
  assert.equal(f.queries,1);
  f.auth("TOKEN_REFRESHED");
  f.auth("SIGNED_OUT");
@@ -89,6 +96,7 @@ function clientFixture(){
  assert.ok(stale.error,"Results started before an account switch must be rejected");
  f.auth("SIGNED_IN");
  const fresh=paths(f.client,["7"]);
+ await Promise.resolve();
  assert.equal(f.queries,2);
  f.finish([{vatra_id:7,avatar_path:"7/avatar/new.webp"}]);
  assert.equal((await fresh).data[0].avatar_path,"7/avatar/new.webp");
@@ -96,9 +104,11 @@ function clientFixture(){
 {
  const f=clientFixture();
  const failed=paths(f.client,["8"]);
+ await Promise.resolve();
  f.finish([],Error("temporary PostgREST failure"));
  assert.ok((await failed).error,"Errors must be reported");
  const retried=paths(f.client,["8"]);
+ await Promise.resolve();
  assert.equal(f.queries,2,"A database failure must never be cached");
  f.finish([{vatra_id:8,avatar_path:"8/avatar/good.jpg"}]);
  assert.equal((await retried).data.length,1);
@@ -116,11 +126,31 @@ console.log("VATRA avatar-path cache: overlap, TTL, invalidation, auth isolation
 }
 {
  const f=clientFixture(),old=paths(f.client,["1"]);
+ await Promise.resolve();
  invalidatePath(f.client,"1");
  const fresh=paths(f.client,["1"]);
+ await Promise.resolve();
  assert.equal(f.queries,2,"Invalidation must detach an older pending avatar lookup");
  f.finish([{vatra_id:1,avatar_path:"1/avatar/old.webp"}]);
  assert.equal((await old).data.length,0);
  f.finish([{vatra_id:1,avatar_path:"1/avatar/new.webp"}]);
  assert.equal((await fresh).data[0].avatar_path,"1/avatar/new.webp");
 }
+
+{
+ const f=clientFixture();
+ const a=paths(f.client,[1,2]),b=paths(f.client,[3,4]),c=paths(f.client,[4,5]);
+ await Promise.resolve();
+ assert.equal(f.queries,1,"Disjoint callers in the same turn must share one query");
+ assert.deepEqual(f.finish([1,2,3,4,5].map(id=>({vatra_id:id,avatar_path:id+"/avatar/test.webp"}))),["1","2","3","4","5"]);
+ assert.ok((await Promise.all([a,b,c])).every(r=>!r.error&&r.data.length===2));
+ const queued=paths(f.client,[6]);f.auth("SIGNED_OUT");
+ assert.ok((await queued).error);assert.equal(f.queries,1,"Sign-out prevents queued SQL");
+ const old=paths(f.client,[7]);await Promise.resolve();f.auth("SIGNED_OUT");
+ assert.ok((await old).error,"Sign-out immediately settles in-flight callers");
+ f.finish([{vatra_id:7,avatar_path:"7/avatar/old.webp"}]);
+ const fresh=paths(f.client,[7]);await Promise.resolve();
+ f.finish([{vatra_id:7,avatar_path:"7/avatar/new.webp"}]);
+ assert.equal((await fresh).data[0].avatar_path,"7/avatar/new.webp");
+}
+console.log("VATRA avatar paths: same-turn batching and immediate session cancellation passed.");

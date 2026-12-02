@@ -776,7 +776,7 @@ html.vatra-dynamic-route-pending .ui-vatra-dynamic-post-001{
 
 
 .ui-vatra-service-notice-001{
- box-sizing:border-box;justify-items:center;align-content:center;
+ box-sizing:border-box;justify-items:center;align-content:center;align-content:safe center;
  width:min(540px,calc(100% - 32px));max-width:calc(100% - 32px);max-height:calc(100dvh - 32px);min-height:0;
  margin:auto;padding:30px 24px;border:1px solid #e0e7f2;overflow:auto;
  border-radius:18px;background:#fff;color:var(--ink,#293951);
