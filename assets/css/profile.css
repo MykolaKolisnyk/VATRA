@@ -3004,3 +3004,6 @@ body.profile-page .vatra-profile-verification-rules-link-001{margin-right:auto}
 body.profile-page .ui-profile-avatar-post-audience-row-001:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:320px;margin:12px auto;font:500 14px/1.5 Onest,system-ui,sans-serif}
 body.profile-page .ui-profile-avatar-post-audience-001{min-width:120px;max-width:55%;min-height:40px;border:1px solid #dbe3f0;border-radius:10px;padding:8px 12px;background:#fff;color:inherit;font:inherit}
 body.profile-page .ui-profile-avatar-post-audience-001:focus-visible{outline:2px solid #376de8;outline-offset:2px}
+
+body.profile-page .feed-post-meta-row{flex-wrap:wrap}
+body.profile-page .feed-post-origin-label{font:500 12px/16px Onest,system-ui,sans-serif;color:var(--muted,#65758b);overflow-wrap:anywhere;min-width:0}

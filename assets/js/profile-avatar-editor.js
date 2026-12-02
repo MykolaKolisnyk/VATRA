@@ -1,7 +1,7 @@
 (()=>{
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
-function mount({client,ownId,userId,q,t,status,fileAvatar,fileTypes,uploadImage,
+function mount({client,ownId,userId,authorForm=null,q,t,status,fileAvatar,fileTypes,uploadImage,
  encodeProfileCrop,clamp,canvasPoint,parentBusy}){
  const crop=q("#profile-avatar-crop-dialog"),finish=q("#profile-avatar-finish-dialog");
  const canvas=q("#profile-avatar-crop-canvas"),zoom=q("#profile-avatar-crop-zoom");
@@ -38,8 +38,8 @@ function mount({client,ownId,userId,q,t,status,fileAvatar,fileTypes,uploadImage,
  save.addEventListener("click",async()=>{if(!cropped||finishing)return;finishing=true;save.disabled=true;q("#profile-avatar-finish-back").disabled=true;const photo=cropped,wantPost=publishPost.checked,wantStory=q("#profile-avatar-publish-story").checked,visibility=audience.value;syncAudience();publishPost.disabled=true;q("#profile-avatar-publish-story").disabled=true;try{
   if(wantPost&&!["public","friends","only_me"].includes(visibility)){status(t("Оберіть аудиторію допису.","Choose the post audience."),true);return;}
   if(!await uploadImage(photo,"avatar",sourceFile))return;
-  const failures=[];if(wantPost){let uploaded=null;try{uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,ownId,[photo]);const r=await client.from("feed_posts").insert({author_id:userId,author_vatra_id:ownId,body:"",visibility,media_items:uploaded});if(r.error)throw r.error;}catch(_){if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}failures.push(t("допис","post"));}}
-  if(wantStory){let uploaded=null;try{uploaded=await window.VATRA_POST_MEDIA.uploadStory(client,ownId,photo);const r=await client.from("stories").insert({author_vatra_id:ownId,body:"",theme:0,...uploaded});if(r.error)throw r.error;}catch(_){if(uploaded)try{await window.VATRA_POST_MEDIA.remove(client,uploaded);}catch(_){}failures.push(t("історію","story"));}}
+  const failures=[];if(wantPost){let uploaded=null;try{uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,ownId,[photo]);const r=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").insert(fields.payload({author_id:userId,author_vatra_id:ownId,body:"",visibility,media_items:uploaded,post_origin:authorForm==="female"?"profile_photo_female":authorForm==="male"?"profile_photo_male":"profile_photo"})));if(r.error)throw r.error;}catch(_){if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}failures.push(t("допис","post"));}}
+  if(wantStory){let uploaded=null;try{uploaded=await window.VATRA_POST_MEDIA.uploadStory(client,ownId,photo);const r=await window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").insert(fields.payload({author_vatra_id:ownId,body:"",theme:0,...uploaded})));if(r.error)throw r.error;}catch(_){if(uploaded)try{await window.VATRA_POST_MEDIA.remove(client,uploaded);}catch(_){}failures.push(t("історію","story"));}}
   finish.close();release();window.dispatchEvent(new Event("vatra:profile-media-changed"));if(failures.length){status(t("Фото змінено, але не вдалося опублікувати: ","Photo updated, but could not publish: ")+failures.join(", "),true);}else if(wantPost||wantStory){
    try{sessionStorage.setItem("vatra-profile-photo-toast",JSON.stringify({account:ownId,text:t("Фото профілю змінено.","Profile photo updated.")}));}catch(_){}
    status(t("Фото профілю змінено.","Profile photo updated."));
