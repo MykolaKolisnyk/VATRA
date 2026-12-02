@@ -969,3 +969,30 @@ console.log("VATRA clips: two visible metadata previews, offscreen release, low-
 }
 
 console.log("VATRA media: queue pressure, priority order, hidden-tab suspension and cleanup passed.");
+
+// Inline player lifecycle: no automatic resume, preserve active fullscreen/PiP.
+{
+ const start=source.indexOf(" function createInlinePlaybackLifecycle("),end=source.indexOf(" let inlinePlayback=null;",start);
+ const create=new Function(source.slice(start,end)+"return createInlinePlaybackLifecycle;")();
+ const listeners=()=>({events:new Map(),addEventListener(n,fn){if(!this.events.has(n))this.events.set(n,new Set());this.events.get(n).add(fn);},removeEventListener(n,fn){this.events.get(n)?.delete(fn);},emit(n,e={}){for(const fn of [...(this.events.get(n)||[])])fn(e);}});
+ const doc={...listeners(),hidden:false,documentElement:{},pictureInPictureElement:null,fullscreenElement:null};
+ const win=listeners(),observers=[],mutations=[];
+ class IO{constructor(cb){this.cb=cb;this.targets=new Set();observers.push(this);}observe(v){this.targets.add(v);}unobserve(v){this.targets.delete(v);}disconnect(){this.targets.clear();}}
+ class MO{constructor(cb){this.cb=cb;mutations.push(this);}observe(){}disconnect(){}}
+ const lifecycle=create(doc,win,{Intersection:IO,Mutation:MO});
+ const video=()=>({...listeners(),paused:true,ended:false,isConnected:true,loads:0,src:"media",play(){this.paused=false;this.emit("play");},pause(){this.paused=true;this.emit("pause");},removeAttribute(n){delete this[n];},load(){this.loads++;}});
+ const a=video(),b=video();lifecycle.bind(a);lifecycle.bind(b);
+ a.play();b.play();assert.equal(observers[0].targets.size,2);
+ observers[0].cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,true);assert.equal(b.paused,false);
+ doc.pictureInPictureElement=b;doc.hidden=true;doc.emit("visibilitychange");assert.equal(b.paused,false);
+ doc.pictureInPictureElement=null;doc.emit("visibilitychange");assert.equal(b.paused,true);
+ assert.equal(doc.events.get("visibilitychange").size,0);assert.equal(win.events.get("pagehide").size,0);
+ doc.hidden=false;doc.emit("visibilitychange");assert.equal(a.paused,true);assert.equal(b.paused,true);
+ a.play();assert.equal(observers.length,2);observers[0].cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,false);
+ doc.fullscreenElement={contains:v=>v===a};observers[1].cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,false);
+ doc.fullscreenElement=null;a.isConnected=false;mutations.at(-1).cb();assert.equal(a.paused,true);assert.equal(a.loads,1);assert.equal(a.src,undefined);
+ b.play();win.emit("pagehide",{persisted:true});assert.equal(b.paused,true);assert.equal(b.loads,0);
+ b.play();win.emit("pagehide",{persisted:false});assert.equal(b.loads,1);assert.equal(win.events.get("pagehide").size,0);
+}
+
+console.log("VATRA inline media: playback visibility, PiP/fullscreen, detachment and BFCache cleanup passed.");

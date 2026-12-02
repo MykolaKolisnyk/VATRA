@@ -1319,6 +1319,71 @@ let photoActionGeneration=0;
    if(entries.length>1&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){event.preventDefault();step(event.key==="ArrowLeft"?-1:1);}
   },{signal:controller.signal});
  }
+ // Observe only playing inline videos. Fullscreen/PiP retain explicit user intent.
+ function createInlinePlaybackLifecycle(doc,win,{Intersection=win.IntersectionObserver,Mutation=win.MutationObserver}={}){
+  const active=new Set();
+  let observer=null,mountObserver=null,bound=false;
+  const presentation=video=>{
+   const full=doc.fullscreenElement||doc.webkitFullscreenElement;
+   return doc.pictureInPictureElement===video||video.webkitDisplayingFullscreen===true||
+    !!(full&&(full===video||full.contains?.(video)));
+  };
+  function unwatch(video){
+   if(!active.delete(video))return;
+   observer?.unobserve(video);
+   if(active.size)return;
+   observer?.disconnect();observer=null;mountObserver?.disconnect();mountObserver=null;
+   if(bound){
+    doc.removeEventListener("visibilitychange",visibility);
+    win.removeEventListener("pagehide",hide);
+    bound=false;
+   }
+  }
+  function pause(video,{release=false,force=false}={}){
+   if(!force&&presentation(video))return;
+   try{video.pause();}catch(_){}
+   unwatch(video);
+   if(release){try{video.removeAttribute("src");video.load();}catch(_){}}
+  }
+  function visibility(){
+   if(doc.hidden)for(const video of [...active])pause(video);
+  }
+  function hide(event){
+   for(const video of [...active])pause(video,{force:true,release:!event.persisted});
+  }
+  function watch(video){
+   if(video.paused||video.ended)return;
+   if(!video.isConnected){pause(video,{force:true,release:true});return;}
+   if(doc.hidden&&!presentation(video)){pause(video);return;}
+   if(active.has(video))return;
+   active.add(video);
+   if(!bound){
+    doc.addEventListener("visibilitychange",visibility);
+    win.addEventListener("pagehide",hide);
+    bound=true;
+   }
+   if(!observer&&typeof Intersection==="function"){
+    const current=new Intersection(entries=>{
+     if(observer!==current)return;
+     for(const entry of entries)if(active.has(entry.target)&&!entry.isIntersecting)pause(entry.target);
+    },{threshold:0});
+    observer=current;
+   }
+   observer?.observe(video);
+   if(!mountObserver&&typeof Mutation==="function"){
+    mountObserver=new Mutation(()=>{
+     for(const current of [...active])if(!current.isConnected)pause(current,{force:true,release:true});
+    });
+    mountObserver.observe(doc.documentElement,{childList:true,subtree:true});
+   }
+  }
+  function bind(video){
+   video.addEventListener("play",()=>watch(video));
+   for(const name of ["pause","ended","error"])video.addEventListener(name,()=>unwatch(video));
+  }
+  return Object.freeze({bind});
+ }
+ let inlinePlayback=null;
  async function mount(client,post,container){
   if(!container)return;
   registerFeedPhotos(client,post,container);
@@ -1365,7 +1430,7 @@ let photoActionGeneration=0;
     pending=true;play.disabled=true;
     label.textContent=tr("Завантаження відео…","Loading video…");
     try{
-     const src=await signed(client,"video",path);
+     const src=await signed(client,"video",path,3600,true);
      if(!slot.isConnected)return;
      const video=document.createElement("video");
      video.className="feed-post-media-video ui-feed-post-media-video-001";
@@ -1384,15 +1449,17 @@ let photoActionGeneration=0;
       if(expand.disabled)return;
       expand.disabled=true;
       try{
-       const current=await signed(client,"video",path);
+       const current=await signed(client,"video",path,3600,true);
        if(expand.isConnected){video.pause();openFullMedia(current,"video",container,post,client);}
       }catch(_){await recover();}
       finally{expand.disabled=false;}
      });
      slot.replaceChildren(video,expand);
      if(typeof window!=="undefined"&&window.VATRA_PLAYER?.attach(video,{mode:"inline",onExpand:()=>expand.click()}))expand.hidden=true;
+     inlinePlayback??=createInlinePlaybackLifecycle(document,window);
+     inlinePlayback.bind(video);
      video.src=src;
-     void video.play().catch(()=>{});
+     if(!document.hidden)void video.play().catch(()=>{});
     }catch(_){retry();}
    });
    slot.classList.remove("is-loading-media");
