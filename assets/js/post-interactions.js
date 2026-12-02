@@ -926,28 +926,61 @@ function appendAudience(container,level,isGroup=false){
   });
  }
  let commentMenuLifecycle=null;
- function createCommentPager(panel,sentinel,canLoad,load){
-  let observer=null,active=false,epoch=0;
+ function createCommentPager(panel,sentinel,canLoad,load,{doc=document,win=typeof window!=="undefined"?window:null,Observer=typeof IntersectionObserver==="function"?IntersectionObserver:null,Removal=win?.MutationObserver}={}){
+  let observer=null,removal=null,active=false,observing=false,suspended=false,epoch=0;
+  const allowed=()=>active&&!suspended&&!doc.hidden&&doc.visibilityState!=="hidden"&&panel.isConnected&&!panel.hidden;
   const check=()=>{
-   if(active&&panel.isConnected&&!panel.hidden&&canLoad()&&sentinel.getBoundingClientRect().top<innerHeight+350)load();
+   if(allowed()&&canLoad()&&sentinel.getBoundingClientRect().top<(win?.innerHeight??innerHeight)+350)load();
   };
+  const pause=()=>{
+   if(!observing)return;
+   observing=false;epoch++;
+   if(observer){observer.disconnect();observer=null;}
+   else doc.removeEventListener("scroll",check,true);
+  };
+  const sync=()=>{
+   if(!allowed()){pause();return;}
+   if(observing)return;
+   observing=true;const version=++epoch;
+   if(Observer){
+    observer=new Observer(items=>{
+     if(observing&&version===epoch&&allowed()&&canLoad()&&items.some(item=>item.isIntersecting))load();
+    },{rootMargin:"320px 0px"});
+    observer.observe(sentinel);
+   }else doc.addEventListener("scroll",check,{capture:true,passive:true});
+  };
+  const onHide=event=>{suspended=true;pause();if(event?.persisted===false)stop();};
+  const onShow=()=>{suspended=false;sync();};
+  function stop(){
+   if(!active)return;
+   active=false;pause();
+   removal?.disconnect();removal=null;
+   if(win){
+    doc.removeEventListener("visibilitychange",sync);
+    win.removeEventListener("pagehide",onHide);
+    win.removeEventListener("pageshow",onShow);
+   }
+  }
   return {
    start(){
-    if(active)return;
-    active=true;const version=++epoch;
-    if(typeof IntersectionObserver==="function"){
-     observer=new IntersectionObserver(items=>{
-      if(active&&version===epoch&&panel.isConnected&&!panel.hidden&&canLoad()&&items.some(item=>item.isIntersecting))load();
-     },{rootMargin:"320px 0px"});
-     observer.observe(sentinel);
-    }else document.addEventListener("scroll",check,{capture:true,passive:true});
+    if(active){sync();return;}
+    active=true;suspended=false;
+    if(win){
+     doc.addEventListener("visibilitychange",sync);
+     win.addEventListener("pagehide",onHide);
+     win.addEventListener("pageshow",onShow);
+    }
+    if(typeof Removal==="function"&&doc.documentElement){
+     const watcher=new Removal(()=>{
+      if(removal!==watcher)return;
+      if(!panel.isConnected)stop();
+      else sync();
+     });
+     removal=watcher;watcher.observe(doc.documentElement,{childList:true,subtree:true});
+    }
+    sync();
    },
-   stop(){
-    if(!active)return;
-    active=false;epoch++;
-    if(observer){observer.disconnect();observer=null;}
-    else document.removeEventListener("scroll",check,true);
-   }
+   stop
   };
  }
  async function togglePostLike({liked,count,userId,paint,persist}){

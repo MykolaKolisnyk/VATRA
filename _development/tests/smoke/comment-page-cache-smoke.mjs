@@ -246,3 +246,31 @@ console.log("VATRA replies: collapse during read and queued refresh passed.");
  }
 }
 console.log("VATRA comment pagination: lazy allocation, fallback capture, cleanup and reopen passed.");
+
+{
+ const source=full.slice(full.indexOf(" function createCommentPager("),full.indexOf(" async function togglePostLike("));
+ const listeners=()=>{const events=new Map();return {events,addEventListener(n,f){events.set(n,f);},removeEventListener(n,f){if(events.get(n)===f)events.delete(n);},fire(n,e){events.get(n)?.(e);}};};
+ const make=new Function(source+"return createCommentPager;")();
+ for(const supported of [true,false]){
+  const doc=Object.assign(listeners(),{hidden:false,documentElement:{}}),win=Object.assign(listeners(),{innerHeight:800});
+  const ios=[],mos=[];
+  class IO{constructor(fn){this.fn=fn;ios.push(this);}observe(){}disconnect(){this.stopped=true;}}
+  class MO{constructor(fn){this.fn=fn;mos.push(this);}observe(){}disconnect(){this.stopped=true;}}
+  const panel={isConnected:true,hidden:false},sentinel={getBoundingClientRect:()=>({top:100})};
+  let loads=0;
+  const pager=make(panel,sentinel,()=>true,()=>loads++,{doc,win,Observer:supported?IO:null,Removal:MO});
+  const tick=()=>supported?ios.at(-1).fn([{isIntersecting:true}]):doc.fire("scroll");
+  pager.start();tick();assert.equal(loads,1);
+  doc.hidden=true;doc.fire("visibilitychange");tick();assert.equal(loads,1);
+  if(supported)assert.equal(ios[0].stopped,true);else assert.equal(doc.events.has("scroll"),false);
+  doc.hidden=false;doc.fire("visibilitychange");tick();assert.equal(loads,2);
+  win.fire("pagehide",{persisted:true});tick();assert.equal(loads,2);
+  win.fire("pageshow",{persisted:true});tick();assert.equal(loads,3);
+  panel.isConnected=false;mos[0].fn();assert.equal(mos[0].stopped,true);assert.equal(doc.events.size+win.events.size,0);tick();assert.equal(loads,3);
+  panel.isConnected=true;pager.start();tick();assert.equal(loads,4);
+  win.fire("pagehide",{persisted:false});assert.equal(doc.events.size+win.events.size,0);
+  assert.equal(mos[1].stopped,true);tick();assert.equal(loads,4);
+ }
+}
+
+console.log("VATRA comments: foreground-only pagination, detach, BFCache and scroll fallback cleanup passed.");
