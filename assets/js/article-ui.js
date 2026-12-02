@@ -300,12 +300,13 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
  const body=make("div","ui-vatra-article-workspace-editor");
  head.append(heading,create,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
- const PAGE=30,seen=new Set();let offset=0,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0;
+ const PAGE=30,seen=new Set();let offset=0,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,retryAction=null;
  function mode(editing){create.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
  function lock(value){busy=value;create.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
  function clearEditor(){editor?.dispose();session?.dispose();editor=session=null;converted=false;body.replaceChildren();}
  async function load(reset=false){
   if(disposed||busy||editor)return;
+  retryAction=null;
   if(reset){offset=0;seen.clear();list.replaceChildren();}
   mode(false);lock(true);status.textContent=t[5];const ticket=++epoch;
   try{
@@ -335,11 +336,12 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
     list.append(entry);
    }
    offset+=rows.length;more.hidden=rows.length<PAGE;status.textContent=seen.size?"":t[3];
-  }catch(_){if(!disposed&&epoch===ticket){status.textContent=t[6];retry.hidden=false;}}
+  }catch(_){if(!disposed&&epoch===ticket){status.textContent=t[6];retryAction=()=>load(reset);retry.hidden=false;}}
   finally{if(!disposed&&epoch===ticket)lock(false);}
  }
  async function open(id=null,seed=null){
   if(disposed||busy||editor)return;
+  retryAction=null;retry.hidden=true;
   lock(true);status.textContent=t[5];const ticket=++epoch;
   try{
    session=p.create(client,{userId,owner,draftId:id});
@@ -371,7 +373,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    mode(true);status.textContent="";
    if(!mediaSupport&&window.VATRA_FEATURES?.load){const currentEditor=editor;void window.VATRA_FEATURES.load("comment-media").then(media=>{if(!disposed&&epoch===ticket&&editor===currentEditor)currentEditor.setMediaSupport(media);}).catch(()=>{});}
    if(converted)void editor.save();
-  }catch(_){if(!disposed&&epoch===ticket){clearEditor();status.textContent=t[6];mode(false);retry.hidden=false;}}
+  }catch(_){if(!disposed&&epoch===ticket){clearEditor();status.textContent=t[6];mode(false);retryAction=()=>open(id,seed);retry.hidden=false;}}
   finally{if(!disposed&&epoch===ticket)lock(false);}
  }
  back.addEventListener("click",async()=>{
@@ -384,9 +386,9 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
   }finally{if(!disposed){body.inert=false;lock(false);}}
   if(!disposed&&!editor)void load(true);
  });
- create.addEventListener("click",()=>void open());more.addEventListener("click",()=>void load());retry.addEventListener("click",()=>void load(true));
+ create.addEventListener("click",()=>void open());more.addEventListener("click",()=>void load());retry.addEventListener("click",()=>{if(!disposed&&!busy)void retryAction?.();});
  mode(false);if(draftId)void open(draftId);else if(initial)void open(null,initial);else void load(true);
- return Object.freeze({dispose(){disposed=true;epoch++;clearEditor();shell.remove();}});
+ return Object.freeze({dispose(){disposed=true;epoch++;retryAction=null;clearEditor();shell.remove();}});
 }
 const readerUnavailable={
  uk:"Стаття недоступна.",en:"Article unavailable.",pl:"Artykuł niedostępny.",de:"Artikel nicht verfügbar.",fr:"Article indisponible.",it:"Articolo non disponibile.",ka:"სტატია მიუწვდომელია.",bg:"Статията не е достъпна."
