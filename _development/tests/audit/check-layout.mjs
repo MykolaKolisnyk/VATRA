@@ -2824,6 +2824,7 @@ for(const path of ["assets/js/feed.js","assets/js/post-interactions.js",
   "Public-name lookups must use the shared cache in "+path);
 }
 await import("../smoke/public-cache-smoke.mjs");
+await import("../smoke/metadata-queue-smoke.mjs");
 
 /* Viewer-specific engagement is cached only for 3 seconds in this browser,
    never shared with Redis; all four local mutations invalidate it. */

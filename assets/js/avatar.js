@@ -120,12 +120,12 @@ async function states(client,ids,{strict=false}={}){
  return result;
 }
 const PATH_TTL_MS=15_000,PATH_MISSING_TTL_MS=5_000,PATH_CACHE_MAX=256;
-const PATH_MAX_ACTIVE=3,PATH_READ_TIMEOUT=12000,PATH_BACKOFF=15000;
+const PATH_MAX_ACTIVE=3,PATH_READ_TIMEOUT=12000,PATH_BACKOFF=15000,PATH_MAX_PENDING=1024;
 const pathLookupCaches=new WeakMap();
 function pathsFor(client){
  let state=pathLookupCaches.get(client);
  if(state)return state;
- state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0,active:0,retryAt:0};
+ state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0,active:0,retryAt:0,controllers:new Set()};
  pathLookupCaches.set(client,state);
  if(typeof client.auth?.onAuthStateChange==="function"){
   client.auth.onAuthStateChange((event,session)=>{
@@ -139,6 +139,8 @@ function pathsFor(client){
    state.queued.clear();state.retryAt=0;
    for(const entry of state.pending.values())entry.reject(Error("Session changed while loading avatar paths"));
    state.pending.clear();
+   for(const controller of state.controllers)controller.abort();
+   state.controllers.clear();
   });
  }
  return state;
@@ -173,18 +175,22 @@ function schedulePaths(client,state){
     if(batch.length===100)break;
    }
    state.active++;
+   const controller=typeof AbortController==="function"?new AbortController():null;
+   if(controller)state.controllers.add(controller);
    void (async()=>{
      try{
       const needed=batch.map(([key])=>key);
       const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_media",(fields,signal)=>{
+       if(signal?.aborted)throw Error("Avatar read cancelled");
        const query=client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),needed);
        return signal&&typeof query.abortSignal==="function"?query.abortSignal(signal):query;
-      },{timeoutMs:PATH_READ_TIMEOUT});
+      },{timeoutMs:PATH_READ_TIMEOUT,signal:controller?.signal});
       if(error)throw error;
       if(state.generation!==generation)return;
       const allowed=new Set(needed),found=new Map();
-      for(const row of data||[]){
-       const key=String(row.vatra_id);
+      if(!Array.isArray(data))throw Error("Invalid avatar path response");
+      for(const row of data){
+       const key=String(row?.vatra_id);
        if(allowed.has(key)&&typeof row.avatar_path==="string"&&row.avatar_path.startsWith(key+"/avatar/"))
         found.set(key,{vatra_id:row.vatra_id,avatar_path:row.avatar_path});
       }
@@ -205,7 +211,7 @@ function schedulePaths(client,state){
        state.pending.delete(key);waiting.reject(error);
       }
      }finally{
-      state.active--;schedulePaths(client,state);
+      state.active--;if(controller)state.controllers.delete(controller);schedulePaths(client,state);
      }
     })();
    }
@@ -228,10 +234,10 @@ async function paths(client,ids){
  if(!client)return {data:[],error:Error("Missing Supabase client")};
  const state=pathsFor(client),generation=state.generation;
  try{
-  const rows=await Promise.all(valid.map(id=>{
-   const cached=cachedPath(state,id);
-   return cached===undefined?enqueuePath(client,state,id):cached;
-  }));
+  const plan=valid.map(id=>[id,cachedPath(state,id)]);
+  const fresh=plan.filter(([id,value])=>value===undefined&&!state.pending.has(id)).length;
+  if(state.pending.size+fresh>PATH_MAX_PENDING)throw Object.assign(Error("Avatar read queue full"),{code:"VATRA_METADATA_BUSY"});
+  const rows=await Promise.all(plan.map(([id,cached])=>cached===undefined?enqueuePath(client,state,id):cached));
   if(state.generation!==generation)throw Error("Session changed while loading avatar paths");
   return {data:rows.filter(Boolean).map(row=>({...row})),error:null};
  }catch(error){return {data:[],error};}
