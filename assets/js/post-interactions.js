@@ -1454,7 +1454,7 @@ function appendAudience(container,level,isGroup=false){
      if(working){if(reset)replyReload=true;return;}
      working=true;moreReplies.disabled=true;
      const viewer=commentPageState(client),generation=viewer.generation;
-     const viewerCurrent=()=>viewer.generation===generation;
+     const viewerCurrent=()=>viewer.generation===generation&&(!commentsOnly||!commentEvents.signal.aborted);
      if(reset){replyOffset=0;replyHasMore=false;moreReplies.hidden=true;repliesList.replaceChildren();}
      try{
       const {data,error}=await commentThreadPage(client,{
@@ -1464,6 +1464,7 @@ function appendAudience(container,level,isGroup=false){
       if(error)throw error;
       if(!viewerCurrent()||replyReload)return;
       const rows=(data||[]).slice(0,replySize),ids=rows.map(x=>x.id);
+      if(!viewerCurrent())return;
       const [people,likes]=await Promise.all([
        authorMap(client,rows),
        ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
@@ -1752,7 +1753,14 @@ function appendAudience(container,level,isGroup=false){
   }
   if(commentsOnly){
    container.append(shell);openComments();
-   return ()=>{ticket++;pickerVersion++;cropVersion++;pendingReset=false;pendingKeep=false;pager.stop();hideMenus();commentEvents.abort();shell.remove();};
+   const dispose=()=>{if(commentEvents.signal.aborted)return;ticket++;pickerVersion++;cropVersion++;pendingReset=false;pendingKeep=false;pager.stop();hideMenus();commentEvents.abort();shell.remove();};
+   dispose.setVisible=visible=>{
+    if(commentEvents.signal.aborted)return;
+    panel.hidden=!visible;
+    commentsButton.setAttribute("aria-expanded",String(!!visible));
+    if(visible)pager.start();else{pager.stop();hideMenus();}
+   };
+   return dispose;
   }
   if(snapshot){
    commentsCount.textContent=String(Math.max(0,Number(snapshot.comment_count)||0));
