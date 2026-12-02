@@ -67,6 +67,22 @@ for(const engine of [chromium,firefox,webkit]){
   assert.equal(await local.count(),0);
   await page.evaluate(()=>localView.dispose());
   assert.equal(await page.evaluate(()=>requests.length),3,"URL-only cards never fetch the external site");
+  await page.evaluate(()=>{
+   const root=document.querySelector("#preview"),input=document.querySelector("#body");
+   window.VATRA_EXTERNAL_LINKS={inspect:()=>({suspicious:false})};
+   window.composerPreview=VATRA_LINK_PREVIEW.mount(root,{input,base:"https://vatra.example/feed",guarded:true,remote:true,delay:0,resolve:async url=>({requestUrl:url,title:"Real title",description:"Real description"})});
+  });
+  await input.fill("https://example.com/story");
+  await page.waitForFunction(()=>composerPreview.getSelection()?.title==="Real title");
+  await page.locator(".vatra-link-preview-remove").click();
+  assert.deepEqual(await page.evaluate(()=>composerPreview.getSelection()),{url:"https://example.com/story",dismissed:true});
+  await input.fill("https://example.com/story?utm_source=changed");
+  assert.deepEqual(await page.evaluate(()=>composerPreview.getSelection()),{url:"https://example.com/story?utm_source=changed",dismissed:true});
+  await page.evaluate(()=>composerPreview.restore({url:document.querySelector("#body").value,title:"Saved title",description:"Saved description"}));
+  assert.equal(await page.evaluate(()=>composerPreview.getSelection()?.title),"Saved title");
+  await input.fill("https://example.com/other");
+  assert.equal(await page.evaluate(()=>composerPreview.getSelection()),null);
+  await page.evaluate(()=>composerPreview.dispose());
  }finally{await browser.close();}
 }
 console.log("VATRA link preview UI: three engines, sanitized text, cache, dismiss, retry and teardown");

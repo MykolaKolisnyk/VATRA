@@ -33,7 +33,7 @@ async function setupClubSocial(client,clubId,ownId,userId){
   if(more){more.disabled=true;if(!append)more.hidden=true;}
   try{
    const {data,error}=await window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts")
-    .select(fields.select("id,author_vatra_id,body,created_at,media_kind,media_path,media_items"))
+    .select(fields.select(window.VATRA_FEATURES?.previewFields?.("id,author_vatra_id,body,created_at,media_kind,media_path,media_items")||"id,author_vatra_id,body,created_at,media_kind,media_path,media_items"))
     .eq("club_id",clubId).order("created_at",{ascending:false})
     .order("id",{ascending:false}).range(postsOffset,postsOffset+CLUB_PAGE_SIZE-1));
    if(error)throw error;
@@ -44,7 +44,7 @@ async function setupClubSocial(client,clubId,ownId,userId){
    const linkedId=new URLSearchParams(location.search).get("post");
    if(!append&&focusRequestedPost&&postPattern.test(linkedId||"")&&!rows.some(post=>post.id===linkedId)){
     const direct=await window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts")
-     .select(fields.select("id,author_vatra_id,body,created_at,media_kind,media_path,media_items"))
+     .select(fields.select(window.VATRA_FEATURES?.previewFields?.("id,author_vatra_id,body,created_at,media_kind,media_path,media_items")||"id,author_vatra_id,body,created_at,media_kind,media_path,media_items"))
      .eq("club_id",clubId).eq("id",linkedId).maybeSingle());
     if(!direct.error&&direct.data)rows.unshift(direct.data);
    }
@@ -85,7 +85,7 @@ async function setupClubSocial(client,clubId,ownId,userId){
      window.VATRA_POST_MEDIA?.linkifyHashtags(body);
      article.append(body);
      window.VATRA_POST_MEDIA?.collapsibleBody(body);
-     window.VATRA_FEATURES?.linkCard?.(article,post.body);
+     window.VATRA_FEATURES?.linkCard?.(article,post.body,location.href,post.link_preview);
     }
    if(post.media_items?.length||(post.media_kind&&post.media_path))void window.VATRA_POST_MEDIA?.mount(client,post,article);
     window.VATRA_POST_INTERACTIONS?.mount(client,{...post,kind:"group",club_id:clubId},article,{
@@ -138,13 +138,15 @@ async function setupClubSocial(client,clubId,ownId,userId){
   }catch(_){show(empty,t("Не вдалося змінити підписку.","Could not update subscription."));}
   finally{follow.disabled=false;busy=false;}
  });
+ const linkSlot=document.createElement("div");linkSlot.className="ui-vatra-link-preview-slot";input.after(linkSlot);
+ const linkView=window.VATRA_FEATURES?.bindLinkComposer?.(linkSlot,{input,client,dialog,locale:document.documentElement.lang});
  compose.addEventListener("click",()=>{
-  status.hidden=true;dialog.showModal();input.focus();
+  status.hidden=true;dialog.showModal();linkView?.refresh();input.focus();
  });
  $("#club-compose-cancel").addEventListener("click",()=>dialog.close());
  form.addEventListener("submit",async event=>{
   event.preventDefault();
-  const body=input.value.trim(),files=picker?.getFiles()||[],save=$("#club-compose-save");
+  const body=input.value.trim(),files=picker?.getFiles()||[],save=$("#club-compose-save"),linkPreview=linkView?.getSelection()||null;
   if(!isFollowing||save.disabled)return;
   if((!body&&!files.length)||body.length>20000){
    show(status,t("Додайте текст, фото або відео (до 20000 символів).",
@@ -155,6 +157,7 @@ async function setupClubSocial(client,clubId,ownId,userId){
   try{
    if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,ownId,files);
    const payload={club_id:clubId,author_vatra_id:ownId,body,media_items:uploaded||[]};
+   if(window.VATRA_FEATURES?.previewStorage?.()&&linkPreview&&body.includes(linkPreview.url))payload.link_preview=linkPreview;
    if(guestOption.checked&&!files.length&&body)payload.guest_visible=true;
    const {error}=await window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").insert(fields.payload(payload)));
    if(error)throw error;

@@ -36,7 +36,7 @@ function metadata(result,link){
  if(!title&&!description)return null;
  return {url:link.destination,domain:link.domain,title,description};
 }
-function controller({resolve,onChange,base,delay=350,timeoutMs=8000}){
+function controller({resolve,onChange,base,delay=350,timeoutMs=8000,select=candidate}){
  if(typeof resolve!=="function"||typeof onChange!=="function")throw TypeError("link preview callbacks required");
  const deadline=Number.isFinite(timeoutMs)?Math.max(10,Math.min(30000,timeoutMs)):8000;
  let timer=null,abort=null,sequence=0,current=null,dismissed=null,closed=false;
@@ -57,7 +57,7 @@ function controller({resolve,onChange,base,delay=350,timeoutMs=8000}){
  const cancel=()=>{sequence++;if(timer!==null)clearTimeout(timer);timer=null;abort?.abort();abort=null;};
  function update(body){
   if(closed)return;
-  const link=candidate(body,base);
+  const link=select(body,base);
   if(current?.destination===link?.destination)return;
   if(link&&dismissed===link.requestUrl){current=link;onChange({state:"empty"});return;}
   if(link&&current?.requestUrl===link.requestUrl&&(timer!==null||abort)){
@@ -89,6 +89,15 @@ function controller({resolve,onChange,base,delay=350,timeoutMs=8000}){
  }
  return Object.freeze({
   update,
+  restore(body,value){
+   if(closed)return;
+   cancel();current=null;dismissed=null;
+   const link=select(body,base),data=validateSelection(value,body,base);
+   if(link&&data?.dismissed===true){current=link;dismissed=link.requestUrl;onChange({state:"empty"});return;}
+   if(link&&data)remember(link,data);
+   update(body);
+   if(!link)onChange({state:"empty"});
+  },
   dismiss(){if(closed)return;dismissed=current?.requestUrl||null;cancel();onChange({state:"empty"});},
   retry(){if(closed||!current)return;const value=current.destination;cache.delete(current.requestUrl);current=null;dismissed=null;update(value);},
   reset(){if(closed)return;cancel();cache.clear();current=null;dismissed=null;onChange({state:"empty"});},
@@ -105,7 +114,7 @@ const labels={
  ka:["ბმულის გადახედვა","იტვირთება…","გადახედვა მიუწვდომელია","გადახედვის წაშლა","ხელახლა ცდა"],
  pl:["Podgląd linku","Wczytywanie…","Podgląd niedostępny","Usuń podgląd","Spróbuj ponownie"]
 };
-function mount(container,{input,resolve,base,locale,delay=350,onChange=()=>{}}){
+function mount(container,{input,resolve,base,locale,delay=350,onChange=()=>{},guarded=false,remote=true,initial=null}){
  if(!container||!input||typeof input.value!=="string"||typeof resolve!=="function")throw TypeError("link preview mount options required");
  const t=labels[locale||document.documentElement.lang]||labels.uk;
  const make=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
@@ -119,29 +128,37 @@ function mount(container,{input,resolve,base,locale,delay=350,onChange=()=>{}}){
  const remove=make("button","vatra-link-preview-remove",t[3]);remove.type="button";
  const retry=make("button","vatra-link-preview-retry",t[4]);retry.type="button";retry.hidden=true;
  body.append(domain,title,description,status);actions.append(retry,remove);card.append(body,actions);container.append(card);
- let snapshot=null,disposed=false;
- const c=controller({resolve,base,delay,onChange(event){
+ let snapshot=null,disposed=false,dismissedKey=null;
+ const select=guarded?localLink:candidate;
+ const c=controller({resolve,base,delay,select,onChange(event){
   card.hidden=event.state==="empty";
   card.dataset.state=event.state;
   snapshot=event.state==="ready"?{...event.preview}:null;
   domain.textContent=event.preview?.domain||event.link?.domain||"";
-  title.textContent=event.preview?.title||"";
-  description.textContent=event.preview?.description||"";
-  status.textContent=event.state==="loading"?t[1]:event.state==="fallback"?t[2]:"";
-  retry.hidden=event.state!=="fallback";
+  title.textContent=event.preview?.title||(guarded?event.link?.domain:"")||"";
+  description.textContent=event.preview?.description||(guarded&&event.link?new URL(event.link.requestUrl).pathname.slice(0,160):"");
+  status.textContent=event.state==="loading"&&remote?t[1]:event.state==="fallback"&&remote?t[2]:"";
+  retry.hidden=event.state!=="fallback"||!remote;
   onChange(snapshot?{...snapshot}:null,event.state);
  }});
- const update=()=>c.update(input.value);
- remove.addEventListener("click",()=>c.dismiss());
- retry.addEventListener("click",()=>c.retry());
- input.addEventListener("input",update);update();
- return Object.freeze({getPreview:()=>snapshot?{...snapshot}:null,reset(){if(!disposed)c.reset();},dispose(){if(disposed)return;disposed=true;c.dispose();snapshot=null;input.removeEventListener("input",update);card.remove();}});
+ const update=()=>{const link=select(input.value,base);if(link?.requestUrl!==dismissedKey)dismissedKey=null;c.update(input.value);};
+ const restore=value=>{if(disposed)return;const link=select(input.value,base),data=validateSelection(value,input.value,base);dismissedKey=data?.dismissed&&link?link.requestUrl:null;c.restore(input.value,data);};
+ remove.addEventListener("click",()=>{dismissedKey=select(input.value,base)?.requestUrl||null;c.dismiss();});
+ retry.addEventListener("click",()=>{dismissedKey=null;c.retry();});
+ input.addEventListener("input",update);if(initial)restore(initial);else update();
+ return Object.freeze({getPreview:()=>snapshot?{...snapshot}:null,getSelection(){const link=select(input.value,base);return link&&dismissedKey===link.requestUrl?{url:link.destination,dismissed:true}:validateSelection(snapshot,input.value,base);},refresh:update,restore,reset(){if(!disposed){dismissedKey=null;c.reset();}},dispose(){if(disposed)return;disposed=true;c.dispose();snapshot=null;dismissedKey=null;input.removeEventListener("input",update);card.remove();}});
 }
 function validatePreview(value,body,base){
  if(!value||typeof value.url!=="string"||value.url.length>4096)return null;
  const link=candidate(body,base);
  if(!link||link.destination!==value.url)return null;
  return metadata({requestUrl:link.requestUrl,title:value.title,description:value.description},link);
+}
+function validateSelection(value,body,base){
+ const link=candidate(body,base);
+ if(!value||!link||value.url!==link.destination)return null;
+ if(value.dismissed===true)return {url:link.destination,dismissed:true};
+ return validatePreview(value,body,base);
 }
 function mountPublished(container,{preview,body,base}){
  if(!container)return null;
@@ -156,7 +173,6 @@ function mountPublished(container,{preview,body,base}){
  content.append(make("span","vatra-link-preview-domain",data.domain),make("strong","vatra-link-preview-title",data.title),make("p","vatra-link-preview-description",data.description));
  card.append(content);container.append(card);return card;
 }
-// A URL-only card is not fetched metadata. No external request is made.
 function localLink(body,base){
  const link=candidate(body,base),guard=window.VATRA_EXTERNAL_LINKS;
  if(!link||typeof guard?.inspect!=="function")return null;
@@ -180,5 +196,5 @@ function attachLocal(container,{input,base}){
  input.addEventListener("input",refresh);refresh();
  return Object.freeze({refresh,reset(){card?.remove();card=null;previous=null;},dispose(){input.removeEventListener("input",refresh);card?.remove();card=null;}});
 }
-window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller,mount,validatePreview,mountPublished,localLink,renderLocal,attachLocal});
+window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller,mount,validatePreview,mountPublished,validateSelection,localLink,renderLocal,attachLocal});
 })();

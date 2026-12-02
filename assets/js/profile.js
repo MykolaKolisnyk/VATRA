@@ -1338,7 +1338,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
  try{
   const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
   let query=client.from("feed_posts")
-   .select(fields.select("id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin"))
+   .select(fields.select(window.VATRA_FEATURES?.previewFields?.("id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin")||"id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin"))
    .eq(fields.column("author_vatra_id"),targetId).eq("is_clip",false);
   if(typeof query.is==="function")query=query.is("archived_at",null);
 
@@ -1361,7 +1361,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
   const batch=document.createDocumentFragment();
   for(const post of rows){
    const fingerprint=JSON.stringify([post.id,post.body,post.visibility,post.media_kind,
-    post.media_path,post.media_items,post.pinned_at,post.comments_enabled,post.post_origin]);
+    post.media_path,post.media_items,post.pinned_at,post.comments_enabled,post.post_origin,post.link_preview]);
    const cached=oldCards.get(String(post.id));
    if(cached?._vatraPostFingerprint===fingerprint){batch.append(cached);continue;}
    const article=node("article","feed-post-card ui-profile-post-card-001");
@@ -1426,7 +1426,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);
     article.append(body);
     window.VATRA_POST_MEDIA?.collapsibleBody(body);
-    window.VATRA_FEATURES?.linkCard?.(article,post.body);
+    window.VATRA_FEATURES?.linkCard?.(article,post.body,location.href,post.link_preview);
    }
    if(post.media_items?.length||(post.media_kind&&post.media_path))void window.VATRA_POST_MEDIA?.mount(client,post,article);
    if(post.shared_post_id)void window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,article);
@@ -1916,6 +1916,7 @@ function bindPostComposer(client,user,ownId){
   const body=input.value.trim(),files=picker?.getFiles()||[];
   const poll=composerUI?.getPoll?.()||null;
   const publishAt=composerUI?.getScheduledAt?.()||null;
+  const linkPreview=composerUI?.getLinkPreview?.()||null;
   if((!body&&!files.length&&!poll)||body.length>20000||
    composerUI?.hasInvalidPoll?.()||composerUI?.hasInvalidSchedule?.()){
    status.textContent=t("Перевірте текст, опитування та дату публікації.",
@@ -1933,6 +1934,7 @@ function bindPostComposer(client,user,ownId){
     visibility:["public","friends","only_me"].includes(visibility?.value)?visibility.value:"public",
     media_items:uploaded||[],poll
    };
+   if(window.VATRA_FEATURES?.previewStorage?.()&&linkPreview&&body.includes(linkPreview.url))payload.link_preview=linkPreview;
    if(publishAt)payload.publish_at=publishAt;
    const table=publishAt?"scheduled_feed-posts":"feed_posts";
    const {error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table).insert(fields.payload(payload)));
