@@ -4838,5 +4838,8 @@
   "Обробка відео…": "Elaborazione del video…",
   "Відео · до 50 МБ, до 60 секунд": "Video · fino a 50 MB e 60 secondi",
   "Фото JPEG, PNG, WebP: до 30 МБ. Відео: до 50 МБ.": "Foto JPEG, PNG, WebP: fino a 30 MB. Video: fino a 50 MB.",
-  "Виберіть фото, яке підтримує браузер, до 6 МБ або відео до 50 МБ.": "Scegli una foto supportata dal browser fino a 6 MB o un video fino a 50 MB."
+  "Виберіть фото, яке підтримує браузер, до 6 МБ або відео до 50 МБ.": "Scegli una foto supportata dal browser fino a 6 MB o un video fino a 50 MB.",
+  "VATRA верифікувала Ваш профіль": "VATRA ha verificato il tuo profilo",
+  "Вітаємо! Ваш профіль отримав позначку верифікації.": "Congratulazioni! Il tuo profilo ha ricevuto un badge di verifica.",
+  "Позначити як прочитане": "Segna come letto"
 }
