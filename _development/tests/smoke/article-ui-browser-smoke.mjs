@@ -40,8 +40,14 @@ try{
   window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:{...ARTICLE_MODEL.fromPost("Text","only_me",true),title:"Media",cover},saveDraft:async value=>mediaDrafts.push(value),publish:async value=>{mediaPublished.push(value);return id;},uploadMedia:async file=>{uploadCalls.push(file.type);return new Promise(resolve=>{window.releaseUpload=()=>resolve({media_kind:"video",media_path:"42/posts/00000000-0000-4000-8000-000000000011.mp4"});});}});
  },id);
  assert.equal(await page.evaluate(()=>editor.read().cover.media_path),"42/posts/00000000-0000-4000-8000-000000000010.webp");
- await page.locator(".vatra-article-media-file").setInputFiles({name:"video.mp4",mimeType:"video/mp4",buffer:Buffer.from("fixture")});
+ assert.match(await page.locator(".vatra-article-media-file").getAttribute("accept"),/video\/mp4/);
+ await page.evaluate(()=>editor.setMediaSupport({MEDIA_ACCEPT:"image/jpeg,image/png,image/webp,video/*,.mov,.mkv",isVideoInput:file=>file.type==="video/quicktime"||file.type==="video/mp4"}));
+ assert.match(await page.locator(".vatra-article-media-file").getAttribute("accept"),/\.mov/);
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"video.mov",mimeType:"video/quicktime",buffer:Buffer.from("fixture")});
+ assert.equal(await page.evaluate(()=>uploadCalls.length),0,"Video cannot be used as article cover");
+ await page.locator(".vatra-article-media-file").setInputFiles({name:"video.mov",mimeType:"video/quicktime",buffer:Buffer.from("fixture")});
  await page.waitForFunction(()=>typeof releaseUpload==="function");
+ assert.deepEqual(await page.evaluate(()=>uploadCalls),["video/quicktime"]);
  assert.equal(await page.evaluate(()=>editor.canLeave()),false);
  assert.equal(await page.locator(".vatra-article-publish").isDisabled(),true);
  await page.evaluate(()=>releaseUpload());

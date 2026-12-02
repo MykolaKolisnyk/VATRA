@@ -32,7 +32,7 @@ const offlineWords={
  fr:"Pas de connexion Internet. Les modifications restent dans l’éditeur.",it:"Nessuna connessione Internet. Le modifiche restano nell’editor.",
  ka:"ინტერნეტთან კავშირი არ არის. ცვლილებები რედაქტორში რჩება.",bg:"Няма интернет връзка. Промените остават в редактора."
 };
-function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},uploadMedia,resolveMedia,discardMedia}){
+function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},uploadMedia,resolveMedia,discardMedia,mediaSupport}){
  const m=model(),t=labels(),locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang,mt=editorMediaWords[locale]||editorMediaWords.uk;
  const offline=()=>navigator.onLine===false,offlineMessage=offlineWords[locale]||offlineWords.uk;
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
@@ -52,6 +52,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const coverChoose=button("vatra-article-cover-choose",mt[1]),coverRemove=button("vatra-article-cover-remove",mt[2]);
  const coverFile=make("input","vatra-article-cover-file");coverFile.type="file";coverFile.accept="image/jpeg,image/png,image/webp";coverFile.hidden=true;coverFile.setAttribute("aria-label",mt[1]);
  const mediaFile=make("input","vatra-article-media-file");mediaFile.type="file";mediaFile.accept="image/jpeg,image/png,image/webp,video/mp4,video/webm";mediaFile.hidden=true;mediaFile.setAttribute("aria-label",mt[3]);
+ function setMediaSupport(support){if(disposed||!support||typeof support.MEDIA_ACCEPT!=="string"||typeof support.isVideoInput!=="function")return;mediaSupport=support;mediaFile.accept=support.MEDIA_ACCEPT;}
  const addMedia=button("vatra-article-add-media",mt[3]),tools=make("div","ui-vatra-article-add-tools");
  coverPanel.append(make("h2","vatra-article-cover-heading",mt[0]),coverSlot,coverChoose,coverRemove,coverFile);
  tools.append(add,addMedia,mediaFile,make("span","vatra-article-media-limit",mt[7]));
@@ -69,6 +70,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  fields.append(title,coverPanel,blocks,tools,footer);form.append(head,fields);container.replaceChildren(form);
  let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,cover=input.cover;
  const previews=new Map(),uncommittedMedia=new Map();
+ setMediaSupport(mediaSupport);
  const currentMedia=()=>[cover,...rows.map(r=>r.media)].filter(Boolean);
  function markAttempt(payload){
   for(const item of [payload.cover,...payload.blocks.filter(b=>b.type==="media").map(b=>b.media)].filter(Boolean))uncommittedMedia.delete(item.media_path);
@@ -115,7 +117,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  async function pick(file,isCover){
   if(!file||disposed||busy||published||typeof uploadMedia!=="function")return;
   if(offline()){status.textContent=offlineMessage;return;}
-  const isImage=["image/jpeg","image/png","image/webp"].includes(file.type),isVideo=["video/mp4","video/webm"].includes(file.type);
+  const isImage=["image/jpeg","image/png","image/webp"].includes(file.type),isVideo=!isImage&&(typeof mediaSupport?.isVideoInput==="function"?mediaSupport.isVideoInput(file):["video/mp4","video/webm"].includes(file.type));
   if(!file.size||(!isImage&&!isVideo)||(isCover&&!isImage)||file.size>(isImage?31457280:52428800)){status.textContent=mt[6];return;}
   const limits=galleryCount(isCover);
   if(limits.count>=12||(isVideo&&limits.videos>=4)||(!isCover&&rows.length>=m.BLOCK_LIMIT)){status.textContent=mt[7];return;}
@@ -198,7 +200,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   }catch(_){if(!disposed&&!published)status.textContent=t[18];}
   finally{busy=false;syncLeaveGuard();if(!disposed&&!published)fields.disabled=false;}
  });
- return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();uncommittedMedia.clear();form.remove();}});
+ return Object.freeze({read,save:persist,setMediaSupport,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();uncommittedMedia.clear();form.remove();}});
 }
 const mediaWords={uk:["Медіа недоступне.","Повторити"],en:["Media unavailable.","Retry"],pl:["Multimedia niedostępne.","Ponów"],de:["Medium nicht verfügbar.","Erneut versuchen"],fr:["Média indisponible.","Réessayer"],it:["Contenuto multimediale non disponibile.","Riprova"],ka:["მედია მიუწვდომელია.","ხელახლა ცდა"],bg:["Медията е недостъпна.","Опитай отново"]};
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false,resolveMedia,forgetMedia}){
@@ -344,7 +346,8 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    const data=seed?m.normalize(seed,owner):await session.load();
    if(disposed||epoch!==ticket)return;
    converted=!!seed;
-   editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,
+   const mediaSupport=window.VATRA_POST_MEDIA;
+   editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,mediaSupport,
     uploadMedia:async file=>{
      const media=await window.VATRA_FEATURES.load("comment-media");
      if(disposed||epoch!==ticket)throw Error("Article editor closed");
@@ -366,6 +369,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
     clearEditor();lock(false);mode(false);void load(true);onPublished(postId);
    }});
    mode(true);status.textContent="";
+   if(!mediaSupport&&window.VATRA_FEATURES?.load){const currentEditor=editor;void window.VATRA_FEATURES.load("comment-media").then(media=>{if(!disposed&&epoch===ticket&&editor===currentEditor)currentEditor.setMediaSupport(media);}).catch(()=>{});}
    if(converted)void editor.save();
   }catch(_){if(!disposed&&epoch===ticket){clearEditor();status.textContent=t[6];mode(false);retry.hidden=false;}}
   finally{if(!disposed&&epoch===ticket)lock(false);}
