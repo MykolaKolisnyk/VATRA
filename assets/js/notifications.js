@@ -633,6 +633,7 @@ async function friendActions(record,actions,onChange){
  }catch(_){}
 }
 function createOfficialRow(record,index,onChange){
+ const run=notificationRun,current=()=>!!run&&run===notificationRun&&!run.controller.signal.aborted;
  const article=make("article","vatra-notification-row ui-vatra-notification-row-"+index);
  if(!record.read_at)article.classList.add("is-unread");
  const mark=make("span","vatra-notification-unread ui-vatra-notification-unread-"+index);mark.setAttribute("aria-hidden","true");
@@ -645,8 +646,8 @@ function createOfficialRow(record,index,onChange){
  const copy=make("div","vatra-notice-preview-001"),message=make("span","vatra-notice-preview-text-001",officialBody(record));message.style.whiteSpace="pre-wrap";message.style.overflowWrap="anywhere";copy.append(message);
  const timestamp=make("time","vatra-notification-time vatra-notification-time-"+index,timeValue(record.created_at));timestamp.dateTime=record.created_at;body.append(sender,title,copy,timestamp);
  const actions=make("div","vatra-notification-actions ui-vatra-notification-actions-"+index);
- if(!record.read_at){const read=make("button","vatra-notification-delete vatra-notification-read-"+index);read.type="button";read.setAttribute("aria-label",t("Позначити як прочитане","Mark as read"));read.append(icon("official-read-"+index,"M5 12l4 4L19 6"));read.addEventListener("click",async()=>{if(read.disabled||del.disabled)return;read.disabled=del.disabled=true;try{if(await markRead(record.id))await onChange()}catch(_){}finally{read.disabled=del.disabled=false}});actions.append(read);}
- const del=make("button","vatra-notification-delete vatra-notification-delete-"+index);del.type="button";del.setAttribute("aria-label",t("Видалити сповіщення","Delete notification"));del.append(icon("official-delete-"+index,"M5 5l14 14M19 5 5 19"));del.addEventListener("click",async()=>{if(del.disabled)return;del.disabled=true;try{await remove(record.id);await onChange()}catch(_){}finally{del.disabled=false}});actions.append(del);
+ if(!record.read_at){const read=make("button","vatra-notification-delete vatra-notification-read-"+index);read.type="button";read.setAttribute("aria-label",t("Позначити як прочитане","Mark as read"));read.append(icon("official-read-"+index,"M5 12l4 4L19 6"));read.addEventListener("click",async()=>{if(!current()||read.disabled||del.disabled)return;read.disabled=del.disabled=true;try{if(await markRead(record.id)&&current())await onChange()}catch(_){}finally{read.disabled=del.disabled=false}});actions.append(read);}
+ const del=make("button","vatra-notification-delete vatra-notification-delete-"+index);del.type="button";del.setAttribute("aria-label",t("Видалити сповіщення","Delete notification"));del.append(icon("official-delete-"+index,"M5 5l14 14M19 5 5 19"));del.addEventListener("click",async()=>{if(!current()||del.disabled)return;del.disabled=true;try{await remove(record.id);if(current())await onChange()}catch(_){}finally{del.disabled=false}});actions.append(del);
  article.append(mark,stack,body,actions);return article;
 }
 function createRow(record,name,index,onChange,photoUrl,accountState=null,form=null,restrictedName=""){
