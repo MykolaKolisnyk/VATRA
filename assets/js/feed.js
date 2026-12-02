@@ -315,6 +315,7 @@
      optionalFeedFeature("hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
      item.append(body);
      optionalFeedFeature("post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
+     window.VATRA_FEATURES?.linkCard?.(item,post.body);
     }
    if(post.media_items?.length||(post.media_kind&&post.media_path))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    if(post.shared_post_id)optionalFeedFeature("shared preview",()=>window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,item));
@@ -337,6 +338,7 @@
     const body=node("p","feed-post-body vatra-feed-post-body-001",String(post.body));item.append(body);
     optionalFeedFeature("recovered hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
     optionalFeedFeature("recovered post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
+    window.VATRA_FEATURES?.linkCard?.(item,post.body);
    }
    if(post.media_items?.length||(post.media_kind&&post.media_path))optionalFeedFeature("recovered media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    return item;

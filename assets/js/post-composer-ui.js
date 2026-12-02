@@ -276,6 +276,18 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
  textarea.rows=4;
  textWrap.append(textarea,counter);
  edit.append(zone,mediaTools,textWrap,pollSection);
+ const linkSlot=make("div","ui-vatra-link-preview-slot");textWrap.after(linkSlot);
+ let linkView=null,linkLoading=false;
+ function syncLinkCard(){
+  if(linkView){linkView.refresh();return;}
+  if(linkLoading||!/https:\/\//i.test(textarea.value)||!window.VATRA_FEATURES?.load)return;
+  linkLoading=true;
+  void window.VATRA_FEATURES.load("link-preview").then(module=>{
+   if(!dialog.open||!linkSlot.isConnected)return;
+   linkView=module.attachLocal(linkSlot,{input:textarea,base:location.href});
+  }).catch(()=>{}).finally(()=>{linkLoading=false;});
+ }
+ textarea.addEventListener("input",syncLinkCard);
 
  const settings=make("section","vatra-post-composer-settings ui-vatra-post-composer-settings-001");
  settings.hidden=true;
@@ -543,14 +555,15 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
    t("Чернетку збережено в цьому браузері.","Draft saved in this browser."));}
   else showNotice(t("Неможливо зберегти чернетку в цьому браузері.","Could not store the draft in this browser."));
  });
- dialog.addEventListener("close",()=>{setStage("edit");showNotice("");});
+ dialog.addEventListener("close",()=>{linkView?.dispose();linkView=null;setStage("edit");showNotice("");});
  dialog.addEventListener("cancel",()=>{if(!submit.disabled)setStage("edit");});
  form.prepend(header,edit,settings,draftsPanel);
  form.append(error,notice,footer);
  setStage("edit");
  return {
-  open(){setStage("edit");edit.scrollTop=0;textarea.focus({preventScroll:true});},
+  open(){setStage("edit");syncLinkCard();edit.scrollTop=0;textarea.focus({preventScroll:true});},
   reset(){
+   linkView?.reset();
    if(selectedId){persist(read().filter(x=>x.id!==selectedId));selectedId=null;}
    pollEnabled=false;pollSection.hidden=true;optionInputs=[];pollOptions.replaceChildren();
    pollQuestion.value="";pollEnd.value="";pollMultiple.checked=false;

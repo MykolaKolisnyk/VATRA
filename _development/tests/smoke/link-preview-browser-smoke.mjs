@@ -52,6 +52,21 @@ for(const engine of [chromium,firefox,webkit]){
   assert.equal(await published.locator("img,script").count(),0);
   assert.equal(await published.locator(".vatra-link-preview-title").textContent(),"<img src=x>");
   assert.equal(await page.evaluate(()=>requests.length),3,"Published cards never refetch metadata");
+  await page.evaluate(()=>{
+   const root=document.querySelector("#preview"),input=document.querySelector("#body");
+   window.localView=VATRA_LINK_PREVIEW.attachLocal(root,{input,base:"https://vatra.example/feed"});
+  });
+  await input.fill("https://example.com/news/story?utm_source=vatra");
+  const local=page.locator("section.vatra-link-preview-local");
+  assert.equal(await local.locator(".vatra-link-preview-title").textContent(),"example.com");
+  assert.equal(await local.locator(".vatra-link-preview-description").textContent(),"/news/story");
+  assert.equal(await local.locator("a,img").count(),0);
+  await page.evaluate(()=>VATRA_LINK_PREVIEW.renderLocal(document.querySelector("#preview"),{body:"https://example.com/news/story?utm_source=vatra",base:"https://vatra.example/feed"}));
+  assert.equal(await page.locator("a.vatra-link-preview-local").getAttribute("href"),"https://example.com/news/story?utm_source=vatra");
+  await input.fill("https://example.com/reset-password/secret");
+  assert.equal(await local.count(),0);
+  await page.evaluate(()=>localView.dispose());
+  assert.equal(await page.evaluate(()=>requests.length),3,"URL-only cards never fetch the external site");
  }finally{await browser.close();}
 }
 console.log("VATRA link preview UI: three engines, sanitized text, cache, dismiss, retry and teardown");

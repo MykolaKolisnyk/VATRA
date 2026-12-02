@@ -3,12 +3,12 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 const root=new URL("../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
- "link-preview":{css:"assets/css/link-preview.css?rev=4f7fa08bd9fc6d5fef493dec85457c62b4f84d6e",js:"assets/js/link-preview.js?rev=60361c56f1812190917c32a18e42cf175e766660",key:"VATRA_LINK_PREVIEW"},
+ "link-preview":{css:"assets/css/link-preview.css?rev=fa595a93541a2857e4cd956dd37c2cfb5e5ea3dc",js:"assets/js/link-preview.js?rev=db29bc3425c418e5b65cab4ef9f8001601a6c984",key:"VATRA_LINK_PREVIEW"},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=8e30c13c9839646c169b73413fcca1c6aac63d76",key:"VATRA_REPORT"},
  "form-select":{css:"assets/css/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
  albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=73679c10b9764be5b39b3c126ec4d89f02d51d1b",key:"VATRA_ALBUMS"},
  story:{css:"assets/css/story-editor.css?rev=6fa962225a37a60b3c173718dd24ff04b1546e8f",js:"assets/js/story-editor.js?rev=1c1959021551ba57e9b7a42f5e89aad3443e24ce",key:"VATRA_STORY_EDITOR"},
- composer:{css:"assets/css/post-composer.css?rev=a1036096ca552c5ac0c7f51c0f58522441bdba94",js:"assets/js/post-composer-ui.js?rev=5bad09230ab66232ec045e8de5a6a850eeac8824",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
+ composer:{css:"assets/css/post-composer.css?rev=a1036096ca552c5ac0c7f51c0f58522441bdba94",js:"assets/js/post-composer-ui.js?rev=b3ada86f902c9c07ee2cd533f98583e188df1c79",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
  "profile-gallery":{js:"assets/js/profile-gallery.js?rev=65c4af58a9d0a5a1e375fe172ad1174d146b1c75",key:"VATRA_PROFILE_GALLERY"},
  "cover-editor":{js:"assets/js/profile-cover-editor.js?rev=2e235c801a28160a7cd594ef8a201fe1c26eebdf",key:"VATRA_PROFILE_COVER_EDITOR"},
@@ -91,5 +91,10 @@ function load(name){
  pending.set(name,task);return task;
 }
 const loadStoryViewer=()=>Promise.all(["story-views","story-progress","story-reactions"].map(load));
-window.VATRA_FEATURES=Object.freeze({load,loadStoryViewer});
+function linkCard(container,body,base=location.href){
+ if(typeof body!=="string"||!/https:\/\//i.test(body))return;
+ const slot=document.createElement("div");slot.className="ui-vatra-link-preview-slot";container.append(slot);
+ void load("link-preview").then(module=>{if(!slot.parentNode)return;if(!module.renderLocal(slot,{body,base}))slot.remove();}).catch(()=>slot.remove());
+}
+window.VATRA_FEATURES=Object.freeze({load,loadStoryViewer,linkCard});
 })();

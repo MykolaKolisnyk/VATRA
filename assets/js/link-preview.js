@@ -156,5 +156,29 @@ function mountPublished(container,{preview,body,base}){
  content.append(make("span","vatra-link-preview-domain",data.domain),make("strong","vatra-link-preview-title",data.title),make("p","vatra-link-preview-description",data.description));
  card.append(content);container.append(card);return card;
 }
-window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller,mount,validatePreview,mountPublished});
+// A URL-only card is not fetched metadata. No external request is made.
+function localLink(body,base){
+ const link=candidate(body,base),guard=window.VATRA_EXTERNAL_LINKS;
+ if(!link||typeof guard?.inspect!=="function")return null;
+ const checked=guard.inspect(link.destination,base);
+ return checked&&!checked.suspicious?link:null;
+}
+function renderLocal(container,{body,base,composer=false}){
+ if(!container)return null;
+ const link=localLink(body,base);
+ if(!link)return null;
+ const card=document.createElement(composer?"section":"a");card.className="ui-vatra-link-preview vatra-link-preview-local"+(composer?"":" vatra-link-preview-published");
+ if(!composer){card.href=link.destination;card.target="_blank";card.rel="noopener noreferrer nofollow ugc";}
+ const content=document.createElement("div");content.className="ui-vatra-link-preview-body";
+ const domain=document.createElement("strong");domain.className="vatra-link-preview-title";domain.textContent=link.domain;
+ const address=document.createElement("p");address.className="vatra-link-preview-description";address.textContent=new URL(link.requestUrl).pathname.slice(0,160);
+ content.append(domain,address);card.append(content);container.append(card);return card;
+}
+function attachLocal(container,{input,base}){
+ let card=null,previous=null;
+ const refresh=()=>{const value=input.value;if(value===previous)return;previous=value;card?.remove();card=renderLocal(container,{body:value,base,composer:true});};
+ input.addEventListener("input",refresh);refresh();
+ return Object.freeze({refresh,reset(){card?.remove();card=null;previous=null;},dispose(){input.removeEventListener("input",refresh);card?.remove();card=null;}});
+}
+window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller,mount,validatePreview,mountPublished,localLink,renderLocal,attachLocal});
 })();

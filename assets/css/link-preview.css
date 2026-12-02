@@ -14,3 +14,7 @@
 .vatra-link-preview-published:hover{border-color:#93aee4}
 .vatra-link-preview-published:focus-visible{outline:2px solid #7298dc;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.vatra-link-preview-published{transition:none}}
+
+.ui-vatra-link-preview-slot:empty{display:none}
+.ui-vatra-link-preview-slot{margin:8px 0;min-width:0}
+.vatra-link-preview-local .vatra-link-preview-description{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}

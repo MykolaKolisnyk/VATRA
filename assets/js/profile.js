@@ -1426,6 +1426,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);
     article.append(body);
     window.VATRA_POST_MEDIA?.collapsibleBody(body);
+    window.VATRA_FEATURES?.linkCard?.(article,post.body);
    }
    if(post.media_items?.length||(post.media_kind&&post.media_path))void window.VATRA_POST_MEDIA?.mount(client,post,article);
    if(post.shared_post_id)void window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,article);
