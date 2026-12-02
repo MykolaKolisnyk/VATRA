@@ -109,6 +109,34 @@ for(const failure of ["before","after"]){
  assert.equal(rows.get(stableId).title,"Recovered");
  recovery.dispose();
 }
+for(const operation of ["insert","update"]){
+ for(const failure of ["before","after"]){
+  const recovery=create(client,{userId:uid,owner:"42"});
+  if(operation==="update")await recovery.saveDraft(value("Before retry"));
+  if(operation==="insert")insertFailure=failure;else updateFailure=failure;
+  const payload=value("Same payload on retry");
+  await assert.rejects(recovery.saveDraft(payload),/Network interrupted|Response lost/);
+  const stableId=recovery.getId(),start=calls.length;
+  assert.equal(await recovery.saveDraft(payload),stableId);
+  const retryCalls=calls.slice(start);
+  assert.equal(retryCalls.filter(c=>c.op==="insert"||c.op==="update").length,failure==="after"?0:1,"Only an uncommitted request needs a new write");
+  assert.equal(rows.get(stableId).revision,operation==="insert"?0:1);
+  assert.equal(rows.get(stableId).title,payload.title);
+  recovery.dispose();
+ }
+}
+{
+ const recovery=create(client,{userId:uid,owner:"42"});
+ const stableId=await recovery.saveDraft(value("Earlier draft"));
+ updateFailure="after";
+ const payload=value("Publish after uncertain save");
+ await assert.rejects(recovery.saveDraft(payload),/Response lost/);
+ const start=calls.length;
+ assert.equal(await recovery.publish(payload),stableId);
+ assert.equal(calls.slice(start).filter(c=>c.op==="update"||c.op==="insert").length,0);
+ assert.equal(receipts.get(stableId),1,"Publish uses the already confirmed revision");
+ recovery.dispose();
+}
 const uncertain=create(client,{userId:uid,owner:"42"});
 insertFailure="after";await assert.rejects(uncertain.saveDraft(value("Initial")),/Response lost/);
 const uncertainId=uncertain.getId();
