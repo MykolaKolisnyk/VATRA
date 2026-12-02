@@ -764,14 +764,22 @@
  const storyRail=q(".feed-stories"),storyTrack=q(".feed-stories-track"),storiesNext=q("#feed-stories-next");
  function updateStoryArrow(){
   if(!storyTrack||!storiesNext)return;
-  storiesNext.hidden=storyRail?.hidden||storyTrack.scrollWidth-storyTrack.clientWidth-storyTrack.scrollLeft<8;
+  const hidden=!!storyRail?.hidden||storyTrack.scrollWidth-storyTrack.clientWidth-storyTrack.scrollLeft<8;
+  if(storiesNext.hidden!==hidden)storiesNext.hidden=hidden;
  }
  if(storyTrack&&storiesNext){
   storiesNext.addEventListener("click",()=>storyTrack.scrollBy({
    left:Math.max(120,storyTrack.clientWidth*.72),behavior:"smooth"
   }));
-  storyTrack.addEventListener("scroll",updateStoryArrow,{passive:true});
-  window.addEventListener("resize",updateStoryArrow,{passive:true});
+  let arrowFrame=null;
+  const queueArrowUpdate=()=>{
+   if(arrowFrame!==null)return;
+   arrowFrame=requestAnimationFrame(()=>{arrowFrame=null;updateStoryArrow();});
+  };
+  storyTrack.addEventListener("scroll",queueArrowUpdate,{passive:true});
+  window.addEventListener("resize",queueArrowUpdate,{passive:true});
+  window.addEventListener("pagehide",()=>{if(arrowFrame!==null){cancelAnimationFrame(arrowFrame);arrowFrame=null;}});
+  window.addEventListener("pageshow",event=>{if(event.persisted)queueArrowUpdate();});
  }
  let storyPreviewObserver=null,storyLoadGeneration=0,storySequence=[],viewSequence=[],viewIndex=-1;
  let storyRingExpirations=new Map(),storyRingTimer=null;

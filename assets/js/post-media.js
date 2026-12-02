@@ -361,9 +361,13 @@
   while(signedURLs.size>256)signedURLs.delete(signedURLs.keys().next().value);
  };
  let firstImages=0;
- const SIGN_LIMIT=4,SIGN_TIMEOUT=12000;
+ const SIGN_LIMIT=4,SIGN_TIMEOUT=12000,SIGN_QUEUE_LIMIT=512;
  function scheduleSigning(state,version,task,priority=false){
   return new Promise((resolve,reject)=>{
+   if(state.version!==version){reject(Error("Session changed while signing media"));return;}
+   if(state.active>=SIGN_LIMIT&&state.queue.length>=(priority?SIGN_QUEUE_LIMIT:SIGN_QUEUE_LIMIT-32)){
+    reject(Object.assign(Error("Media signing queue is full"),{code:"VATRA_MEDIA_QUEUE_FULL"}));return;
+   }
    const start=()=>{
     if(state.version!==version){reject(Error("Session changed while signing media"));return;}
     state.active++;
@@ -375,7 +379,12 @@
     });
    };
    start.cancel=()=>reject(Error("Session changed while signing media"));
-   if(state.active<SIGN_LIMIT)start();else if(priority)state.queue.unshift(start);else state.queue.push(start);
+   start.priority=priority;
+   if(state.active<SIGN_LIMIT)start();
+   else if(priority){
+    const position=state.queue.findIndex(job=>!job.priority);
+    state.queue.splice(position<0?state.queue.length:position,0,start);
+   }else state.queue.push(start);
   });
  }
 
@@ -973,7 +982,14 @@ let photoActionGeneration=0;
   return connection?.saveData===true||["slow-2g","2g","3g"].includes(connection?.effectiveType);
  }
  let mediaIntersection=null,mediaMountObserver=null;
- let mediaConnection=null,mediaMargin=null,mediaScanQueued=false;
+ let mediaConnection=null,mediaMargin=null,mediaScanQueued=false,mediaVisibilityBound=false;
+ const mediaDocumentHidden=()=>typeof document!=="undefined"&&document.hidden===true;
+ const mediaVisibilityChanged=()=>{
+  if(mediaDocumentHidden()){
+   mediaIntersection?.disconnect();mediaIntersection=null;mediaMargin=null;
+   for(const entry of pendingMedia.values())entry.observed=false;
+  }else scanMediaTargets();
+ };
  const mediaPolicyChanged=()=>scanMediaTargets();
  function removeMediaTarget(slot){
   const entry=pendingMedia.get(slot);
@@ -985,15 +1001,17 @@ let photoActionGeneration=0;
    mediaIntersection?.disconnect();mediaIntersection=null;mediaMargin=null;
    mediaMountObserver?.disconnect();mediaMountObserver=null;
    mediaConnection?.removeEventListener?.("change",mediaPolicyChanged);mediaConnection=null;
+   if(mediaVisibilityBound){document.removeEventListener?.("visibilitychange",mediaVisibilityChanged);mediaVisibilityBound=false;}
   }
  }
  function startMediaTarget(slot){
   const entry=pendingMedia.get(slot);
-  if(!entry)return;
+  if(!entry||mediaDocumentHidden())return;
   removeMediaTarget(slot);
   if(slot.isConnected)void entry.load();
  }
  function scanMediaTargets(){
+  const hidden=mediaDocumentHidden();
   const constrained=mediaConnectionConstrained(),margin=constrained?"0px":"440px 0px";
   if(mediaIntersection&&mediaMargin!==margin){
    mediaIntersection.disconnect();mediaIntersection=null;mediaMargin=null;
@@ -1001,12 +1019,14 @@ let photoActionGeneration=0;
   }
   for(const [slot,entry] of pendingMedia){
    if(!slot.isConnected){
-    if(entry.observed)removeMediaTarget(slot);
+    if(entry.observed||entry.mounted)removeMediaTarget(slot);
     else if(entry.timer===null)entry.timer=setTimeout(()=>removeMediaTarget(slot),15000);
     continue;
    }
+   entry.mounted=true;
    if(entry.observed)continue;
    clearTimeout(entry.timer);entry.timer=null;
+   if(hidden)continue;
    if((entry.priority<=2&&!constrained)||typeof IntersectionObserver!=="function"){
     startMediaTarget(slot);continue;
    }
@@ -1023,8 +1043,12 @@ let photoActionGeneration=0;
  }
  function watchMediaTarget(slot,priority,load){
   if(pendingMedia.has(slot))return;
-  const entry={priority,load,observed:false,timer:null};
+  const entry={priority,load,observed:false,mounted:false,timer:null};
   pendingMedia.set(slot,entry);
+  if(!mediaVisibilityBound&&typeof document!=="undefined"&&typeof document.addEventListener==="function"){
+   document.addEventListener("visibilitychange",mediaVisibilityChanged);
+   mediaVisibilityBound=true;
+  }
   if(!mediaConnection&&typeof navigator!=="undefined"){
    mediaConnection=navigator.connection||null;
    mediaConnection?.addEventListener?.("change",mediaPolicyChanged);
@@ -1036,9 +1060,12 @@ let photoActionGeneration=0;
    scanMediaTargets();
    if(!pendingMedia.size)return;
    if(!mediaMountObserver&&typeof MutationObserver==="function"){
-    mediaMountObserver=new MutationObserver(records=>{
-     if(records.some(record=>record.removedNodes.length)||
-        [...pendingMedia.values()].some(value=>!value.observed))scanMediaTargets();
+    mediaMountObserver=new MutationObserver(()=>{
+     for(const [target,entry] of pendingMedia){
+      if((entry.mounted&&!target.isConnected)||(!entry.mounted&&target.isConnected)){
+       scanMediaTargets();return;
+      }
+     }
     });
     mediaMountObserver.observe(document.documentElement,{childList:true,subtree:true});
    }

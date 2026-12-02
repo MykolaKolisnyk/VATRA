@@ -935,3 +935,37 @@ console.log("VATRA album signing: queued old-session requests are rejected befor
  assert.ok(code.includes('signed(client,"video",item.media_path,900,true)'));
 }
 console.log("VATRA clips: two visible metadata previews, offscreen release, low-data policy, hidden tab and stale-result suppression passed.");
+
+// Backpressure preserves four slots and FIFO order for explicit priority.
+{
+ const begin=source.indexOf(" const SIGN_LIMIT="),end=source.indexOf(" async function preSignGallery",begin);
+ const timers=new Map();let serial=0;
+ const schedule=new Function("setTimeout","clearTimeout",source.slice(begin,end)+"return scheduleSigning;")(fn=>{timers.set(++serial,fn);return serial;},id=>timers.delete(id));
+ const state={version:0,active:0,queue:[]},started=[],resolves=[];
+ const make=(label,priority=false)=>schedule(state,0,()=>{started.push(label);return new Promise(r=>resolves.push(r));},priority);
+ const jobs=Array.from({length:484},(_,i)=>make(i));
+ await assert.rejects(make("overflow"),{code:"VATRA_MEDIA_QUEUE_FULL"});
+ const first=make("priority1",true),second=make("priority2",true);
+ await Promise.resolve();assert.equal(started.length,4);assert.equal(state.queue.length,482);
+ resolves[0]();for(let i=0;i<12;i++)await Promise.resolve();assert.equal(started[4],"priority1");
+ resolves[1]();for(let i=0;i<12;i++)await Promise.resolve();assert.equal(started[5],"priority2");
+ const all=Promise.allSettled([...jobs,first,second]);state.version++;
+ for(const queued of state.queue.splice(0))queued.cancel();resolves.forEach(r=>r());await all;
+ for(let i=0;i<12;i++)await Promise.resolve();assert.equal(state.active,0);assert.equal(timers.size,0);
+}
+{
+ const begin=source.indexOf(" const pendingMedia=new Map();"),end=source.indexOf(" function mountArticleCover(",begin);
+ const listeners=new Map(),micro=[],observers=[],mounts=[],loaded=[],timers=new Map();let serial=0;
+ const doc={hidden:true,documentElement:{},addEventListener(n,fn){listeners.set(n,fn);},removeEventListener(n){listeners.delete(n);}};
+ class IO{constructor(cb){this.cb=cb;this.targets=new Set();observers.push(this);}observe(t){this.targets.add(t);}unobserve(t){this.targets.delete(t);}disconnect(){this.targets.clear();}}
+ class MO{constructor(cb){this.cb=cb;mounts.push(this);}observe(){}disconnect(){}}
+ const watch=new Function("document","navigator","IntersectionObserver","MutationObserver","queueMicrotask","setTimeout","clearTimeout",source.slice(begin,end)+"return watchMediaTarget;")(doc,{},IO,MO,fn=>micro.push(fn),fn=>{timers.set(++serial,fn);return serial;},id=>timers.delete(id));
+ const a={isConnected:true},b={isConnected:true};
+ watch(a,1,()=>loaded.push("a"));watch(b,3,()=>loaded.push("b"));micro.shift()();
+ assert.equal(loaded.length,0);assert.equal(observers.length,0);
+ doc.hidden=false;listeners.get("visibilitychange")();assert.deepEqual(loaded,["a"]);assert.ok(observers[0].targets.has(b));
+ doc.hidden=true;listeners.get("visibilitychange")();observers[0].cb([{target:b,isIntersecting:true}]);assert.deepEqual(loaded,["a"]);
+ b.isConnected=false;mounts[0].cb([{removedNodes:[b]}]);assert.equal(listeners.size,0);
+}
+
+console.log("VATRA media: queue pressure, priority order, hidden-tab suspension and cleanup passed.");

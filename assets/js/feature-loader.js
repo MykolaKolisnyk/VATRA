@@ -15,7 +15,7 @@ const features=Object.freeze({
  "column-contract":{js:"assets/js/column-contract.js?rev=1a2e227eadc993809be1169d0b978df33814c15e",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
  "comment-avatars":{js:"assets/js/avatar.js?rev=5acae01f41e60cc75add691a67b8ead8be01de81",key:"VATRA_AVATAR",requires:["column-contract"]},
  "comment-names":{js:"assets/js/public-name-cache.js?rev=c388363843ef21363a81a78a1f254cd909d61e22",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},
- "comment-media":{js:"assets/js/post-media.js?rev=50dc66040e93e965c95508fae4cb347e89e75cb2",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
+ "comment-media":{js:"assets/js/post-media.js?rev=d36194a91575a4db4b96007542d2c5b1a0f39508",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
  "comment-badges":{js:"assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec",key:"VATRA_VERIFIED",requires:["column-contract"]},
  "article-comments":{css:"assets/css/feed.css?rev=0537a524f3edc88449b3fdc3d4b0a01c80cbbaeb",js:"assets/js/post-interactions.js?rev=024fe2840a50fdb3d5c21b8206c089b443bac725",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=8e30c13c9839646c169b73413fcca1c6aac63d76",key:"VATRA_REPORT"},
