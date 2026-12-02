@@ -50,7 +50,7 @@ reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 do $$
-declare draft uuid; pub uuid; n integer;
+declare draft uuid; pub uuid; fake uuid; n integer;
 begin
  insert into public.article_drafts default values returning id into draft;
  if not exists(select 1 from public.article_drafts where id=draft and title='' and blocks='[]'::jsonb) then raise exception 'Empty draft unavailable';end if;
@@ -87,6 +87,34 @@ begin
   raise exception 'Oversize draft accepted';
  exception when check_violation then null;end;
  if (select revision from public.article_drafts where id=draft)<>1 then raise exception 'Draft revision not advanced';end if;
+ begin
+  update public.article_drafts set id=gen_random_uuid() where id=draft;
+  raise exception 'Draft identity changed directly';
+ exception when insufficient_privilege then null;end;
+ begin
+  update public.article_drafts set revision=0 where id=draft;
+  raise exception 'Draft revision changed directly';
+ exception when insufficient_privilege then null;end;
+ begin
+  update public.article_drafts set updated_at=now() where id=draft;
+  raise exception 'Draft timestamp changed directly';
+ exception when insufficient_privilege then null;end;
+ insert into public.feed_posts(author_id,"author_member-id",body,visibility,comments_enabled)
+ values(auth.uid(),1,'Unrelated post','friends',false) returning id into fake;
+ begin
+  insert into public.articles(post_id,title,blocks,draft_revision)
+   values(fake,'Forged receipt','[{"type":"paragraph","text":"Unrelated post"}]'::jsonb,1);
+  raise exception 'Receipt without matching draft accepted';
+ exception when insufficient_privilege then null;end;
+ delete from public.feed_posts where id=fake;
+ begin
+  insert into public.feed_posts(id,author_id,"author_member-id",body,visibility,comments_enabled)
+   values(draft,auth.uid(),1,'Different text','public',false);
+  insert into public.articles(post_id,title,blocks,draft_revision)
+   values(draft,'Private draft','[{"type":"paragraph","text":"Private text"}]'::jsonb,1);
+  raise exception 'Draft audience changed during direct article insert';
+ exception when insufficient_privilege then null;end;
+ if exists(select 1 from public.feed_posts where id=draft) then raise exception 'Rejected receipt left a post';end if;
  begin
   perform public."publish_article-draft"(draft);
   raise exception 'Missing revision published';
