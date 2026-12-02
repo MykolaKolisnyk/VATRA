@@ -10,9 +10,9 @@ grant usage on schema auth,public,admin_private to authenticated;
 grant usage on schema auth,public to anon,service_role;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 create table auth.users(id uuid primary key,email_confirmed_at timestamptz,deleted_at timestamptz,banned_until timestamptz);
-create table public.accounts(user_id uuid primary key references auth.users(id),vatra_id bigint unique not null);
-create table public.account_states(vatra_id bigint primary key,state text not null,blocked_until timestamptz,changed_at timestamptz not null default now());
-create table admin_private.account_restrictions(vatra_id bigint primary key,reason text not null,description text not null,blocked_at timestamptz not null,blocked_until timestamptz not null);
+create table public.accounts(user_id uuid primary key references auth.users(id),member_id bigint unique not null);
+create table public.account_states(member_id bigint primary key,state text not null,blocked_until timestamptz,changed_at timestamptz not null default now());
+create table admin_private.account_restrictions(member_id bigint primary key,reason text not null,description text not null,blocked_at timestamptz not null,blocked_until timestamptz not null);
 create table admin_private.admin_audit(id bigint generated always as identity primary key,actor uuid not null,action text not null,target text not null,reason text not null,after_data jsonb);
 create function admin_private.require_staff() returns text language sql stable as $$ select case when auth.uid()='00000000-0000-4000-8000-000000000001'::uuid then 'owner' else 'member' end $$;
 insert into auth.users values
@@ -21,7 +21,7 @@ insert into auth.users values
  ('00000000-0000-4000-8000-000000000003',now(),null,'2099-12-01T00:00:00Z'),
  ('00000000-0000-4000-8000-000000000004',now(),null,null);
 insert into public.accounts select id,row_number() over(order by id) from auth.users;
-insert into public.account_states(vatra_id,state,blocked_until) values(2,'blocked','2099-12-01T00:00:00Z'),(3,'blocked','2099-12-01T00:00:00Z');
+insert into public.account_states(member_id,state,blocked_until) values(2,'blocked','2099-12-01T00:00:00Z'),(3,'blocked','2099-12-01T00:00:00Z');
 insert into admin_private.account_restrictions values(2,'test','test','2026-11-30T00:00:00Z','2099-12-01T00:00:00Z'),(3,'test','test','2026-11-30T00:00:00Z','2099-12-01T00:00:00Z');
 
 create schema extensions;

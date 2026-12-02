@@ -4,7 +4,7 @@ begin;
 create table admin_private.restriction_appeals (
  id uuid primary key default gen_random_uuid(),
  user_id uuid not null references auth.users(id) on delete cascade,
- vatra_id bigint not null,
+ member_id bigint not null,
  blocked_at timestamptz not null,
  blocked_until timestamptz not null,
  statement text not null check(char_length(btrim(statement)) between 20 and 3000),
@@ -28,10 +28,10 @@ returns jsonb language plpgsql security definer set search_path='' as $fn$
 declare r record; ticket admin_private.restriction_appeals%rowtype;
 begin
  if p_verified_user_id is null or p_verified_blocked_at is null then return jsonb_build_object('ok',false); end if;
- select a.vatra_id,b.blocked_at,b.blocked_until into r
+ select a.member_id,b.blocked_at,b.blocked_until into r
  from public.accounts a join auth.users u on u.id=a.user_id
- join public.account_states s on s.vatra_id=a.vatra_id
- join admin_private.account_restrictions b on b.vatra_id=a.vatra_id
+ join public.account_states s on s.member_id=a.member_id
+ join admin_private.account_restrictions b on b.member_id=a.member_id
  where a.user_id=p_verified_user_id and u.email_confirmed_at is not null and u.deleted_at is null
  and s.state='blocked' and b.blocked_at=p_verified_blocked_at and b.blocked_until>clock_timestamp() and s.blocked_until=b.blocked_until
  and u.banned_until=b.blocked_until
@@ -39,8 +39,8 @@ begin
  if not found then return jsonb_build_object('ok',false); end if;
  if p_statement is not null then
   if char_length(btrim(p_statement)) not between 20 and 3000 then return jsonb_build_object('ok',false); end if;
-  insert into admin_private.restriction_appeals(user_id,vatra_id,blocked_at,blocked_until,statement)
-  values(p_verified_user_id,r.vatra_id,r.blocked_at,r.blocked_until,btrim(p_statement))
+  insert into admin_private.restriction_appeals(user_id,member_id,blocked_at,blocked_until,statement)
+  values(p_verified_user_id,r.member_id,r.blocked_at,r.blocked_until,btrim(p_statement))
   on conflict(user_id,blocked_at) do nothing;
  end if;
  select * into ticket from admin_private.restriction_appeals where user_id=p_verified_user_id and blocked_at=r.blocked_at;
@@ -65,7 +65,7 @@ returns jsonb language plpgsql security definer set search_path='' as $fn$
 begin
  if admin_private.require_staff() is distinct from 'owner' then raise exception 'Access denied' using errcode='42501'; end if;
  return coalesce((select jsonb_agg(to_jsonb(q) order by q.created_at desc,q.id) from
- (select id,vatra_id,blocked_at,blocked_until,statement,status,response,created_at,reviewed_at
+ (select id,member_id,blocked_at,blocked_until,statement,status,response,created_at,reviewed_at
  from admin_private.restriction_appeals order by created_at desc,id limit 25 offset greatest(coalesce(p_offset,0),0)) q),'[]'::jsonb);
 end;
 $fn$;
@@ -79,7 +79,7 @@ begin
  where id=p_id and status='pending' returning * into t;
  if not found then return jsonb_build_object('ok',false); end if;
  insert into admin_private.admin_audit(actor,action,target,reason,after_data)
- values(auth.uid(),'restriction_appeal_review',t.vatra_id::text,'Appeal review',jsonb_build_object('appeal_id',t.id,'status',t.status));
+ values(auth.uid(),'restriction_appeal_review',t.member_id::text,'Appeal review',jsonb_build_object('appeal_id',t.id,'status',t.status));
  return jsonb_build_object('ok',true,'id',t.id,'status',t.status);
 end;
 $fn$;

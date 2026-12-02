@@ -53,6 +53,6 @@ end $$;
 reset role;
 do $$ begin
  if exists(select 1 from admin_private.restriction_capabilities) then raise exception 'revoked token retained';end if;
- if (select state from public.account_states where vatra_id=2) is distinct from 'blocked' then raise exception 'proof lifted ban';end if;
+ if (select state from public.account_states where member_id=2) is distinct from 'blocked' then raise exception 'proof lifted ban';end if;
 end $$;
 rollback;

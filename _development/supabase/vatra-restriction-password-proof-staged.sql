@@ -29,9 +29,9 @@ begin
  where restriction_password_budget.window_at<=current_time_at-interval '1 minute' or restriction_password_budget.attempts<30
  returning attempts into budget;
  if not found then return jsonb_build_object('ok',false);end if;
- select u.id,u.encrypted_password,a.vatra_id,b.blocked_at,b.blocked_until,b.reason,b.description into r
- from auth.users u join public.accounts a on a.user_id=u.id join public.account_states s on s.vatra_id=a.vatra_id
- join admin_private.account_restrictions b on b.vatra_id=a.vatra_id
+ select u.id,u.encrypted_password,a.member_id,b.blocked_at,b.blocked_until,b.reason,b.description into r
+ from auth.users u join public.accounts a on a.user_id=u.id join public.account_states s on s.member_id=a.member_id
+ join admin_private.account_restrictions b on b.member_id=a.member_id
  where u.email=p_email and u.email_confirmed_at is not null and u.deleted_at is null
  and not coalesce(u.is_sso_user,false) and not coalesce(u.is_anonymous,false)
  and not exists(select 1 from auth.mfa_factors m where m.user_id=u.id and m.status::text='verified')
@@ -68,7 +68,7 @@ begin
  if p_token is null or p_token !~ '^[0-9a-f]{64}$' or (p_statement is not null and char_length(btrim(p_statement)) not between 20 and 3000) then return jsonb_build_object('ok',false);end if;
  select c.user_id,c.blocked_at into r from admin_private.restriction_capabilities c
  join auth.users u on u.id=c.user_id join public.accounts a on a.user_id=u.id
- join public.account_states s on s.vatra_id=a.vatra_id join admin_private.account_restrictions b on b.vatra_id=a.vatra_id
+ join public.account_states s on s.member_id=a.member_id join admin_private.account_restrictions b on b.member_id=a.member_id
  where c.token_digest=extensions.digest(p_token,'sha256')
  and c.password_version=extensions.digest(u.encrypted_password,'sha256')
  and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_sso_user,false) and not coalesce(u.is_anonymous,false)

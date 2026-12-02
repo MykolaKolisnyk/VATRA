@@ -40,7 +40,7 @@ end $$;
 reset role;
 do $$ begin
  if (select count(*) from admin_private.admin_audit where action='restriction_appeal_review')<>1 then raise exception 'audit missing or duplicated';end if;
- if (select state from public.account_states where vatra_id=2) is distinct from 'blocked' then raise exception 'review unexpectedly changed restriction';end if;
+ if (select state from public.account_states where member_id=2) is distinct from 'blocked' then raise exception 'review unexpectedly changed restriction';end if;
 end $$;
 set local role service_role;
 do $$ declare r jsonb; begin
@@ -48,7 +48,7 @@ do $$ declare r jsonb; begin
  if r->'ticket'->>'response' is distinct from 'Рішення переглянуто.' then raise exception 'response not visible to owner';end if;
 end $$;
 reset role;
-update admin_private.account_restrictions set blocked_at='2026-12-01T00:00:00Z' where vatra_id=2;
+update admin_private.account_restrictions set blocked_at='2026-12-01T00:00:00Z' where member_id=2;
 set local role service_role;
 do $$ declare r jsonb; begin
  r:=public.restriction_appeal_owner('00000000-0000-4000-8000-000000000002','2026-11-30T00:00:00Z');
