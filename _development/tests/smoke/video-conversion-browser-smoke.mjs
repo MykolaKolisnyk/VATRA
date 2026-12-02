@@ -101,10 +101,11 @@ try{
  const page=await browser.newPage();
  await page.goto("http://127.0.0.1:"+server.address().port+"/");
  assert.equal(engineRequests,0,"Conversion engine must not be fetched on page load");
- const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true]];
- for(const [ext,v,a,mode,highRate=false] of cases){
-  const input=join(temp,"input."+ext),out=join(temp,"output-"+ext+".mp4");
-  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=96x64:rate="+(highRate?90:12),"-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100","-t","1","-c:v",v,"-c:a",a,"-threads","1",...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),input],{timeout:30000});
+ const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true]];
+ for(const [ext,v,a,mode,highRate=false,portrait=false] of cases){
+  const variant=ext+(highRate?"-high-rate":portrait?"-silent-portrait":"");
+  const input=join(temp,"input-"+variant+"."+ext),out=join(temp,"output-"+variant+".mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size="+(portrait?"64x96":"96x64")+":rate="+(highRate?90:12),...(a?["-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100"]:[]),"-t","1","-c:v",v,...(a?["-c:a",a]:["-an"]),"-threads","1",...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),input],{timeout:30000});
   const bytes=Array.from(await readFile(input));
   const result=await page.evaluate(async ({bytes,ext})=>await new Promise((resolve,reject)=>{
    const worker=new Worker("/worker.js",{type:"module"});
@@ -119,7 +120,14 @@ try{
   const info=JSON.parse(execFileSync("ffprobe",["-v","error","-show_streams","-show_format","-of","json",out],{encoding:"utf8"}));
   assert.equal(info.streams.find(x=>x.codec_type==="video")?.codec_name,"h264");
   assert.equal(info.streams.find(x=>x.codec_type==="video")?.pix_fmt,"yuv420p");
-  assert.equal(info.streams.find(x=>x.codec_type==="audio")?.codec_name,"aac");
+  if(a)assert.equal(info.streams.find(x=>x.codec_type==="audio")?.codec_name,"aac");
+  else assert.equal(info.streams.some(x=>x.codec_type==="audio"),false,"Silent input must not gain an audio track");
+  if(portrait){
+   const video=info.streams.find(x=>x.codec_type==="video");
+   assert.equal(video.width,64,"Portrait width must be preserved");
+   assert.equal(video.height,96,"Portrait height must be preserved");
+   assert.equal(video.sample_aspect_ratio,"1:1");
+  }
   if(highRate){
    const video=info.streams.find(x=>x.codec_type==="video"),audio=info.streams.find(x=>x.codec_type==="audio");
    const [numerator,denominator]=video.avg_frame_rate.split("/").map(Number);
@@ -135,7 +143,7 @@ try{
    const before=packetHashes(input),after=packetHashes(out);
    for(const index of [0,1])assert.deepEqual(after.filter(p=>p.stream_index===index).map(p=>p.data_hash),before.filter(p=>p.stream_index===index).map(p=>p.data_hash),"Remux preserves encoded packet bytes");
   }
-  console.log(ext+" -> H.264/AAC verified ("+mode+")");
+  console.log(variant+" -> "+(a?"H.264/AAC":"H.264 without audio")+" verified ("+mode+")");
  }
  assert.ok(engineRequests>0);
  const invalid=await page.evaluate(()=>new Promise((resolve,reject)=>{
