@@ -220,7 +220,7 @@
  async function makeImagePreview(file){
 
   if(!file||file.size<256*1024)return null;
-  let image=null,release=()=>{};
+  let image=null,canvas=null,release=()=>{};
   try{
    if(typeof createImageBitmap==="function"){
     try{
@@ -249,9 +249,9 @@
    if(!width||!height)return null;
 
 
+   canvas=document.createElement("canvas");
    for(const [longEdge,quality] of [[960,0.75],[768,0.66],[640,0.58],[480,0.5]]){
     const scale=Math.min(1,longEdge/Math.max(width,height));
-    const canvas=document.createElement("canvas");
     canvas.width=Math.max(1,Math.round(width*scale));
     canvas.height=Math.max(1,Math.round(height*scale));
     const context=canvas.getContext("2d");
@@ -265,7 +265,9 @@
    }
    return null;
   }catch(_){return null;}
-  finally{release();}
+  finally{
+   try{if(canvas){canvas.width=0;canvas.height=0;}}finally{release();}
+  }
  }
  async function upload(client,id,file){
   const format=formatFor(file);

@@ -5,26 +5,28 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const source=readFileSync(new URL("../../../assets/js/post-media.js",import.meta.url),"utf8");
-function setup({small=false,decodeFails=false,noFallback=false,previewUploadFails=false}={}){
- const uploads=[],attempts=[],releases=[];
+function setup({small=false,decodeFails=false,noFallback=false,previewUploadFails=false,encodeFails=false,contextUnavailable=false}={}){
+ const uploads=[],attempts=[],releases=[],canvases=[];
  let count=0,bitmapClosed=0;
  const document={
   documentElement:{lang:"uk"},
   createElement(tag){
    assert.equal(tag,"canvas");
-   return {
+   const canvas={
     width:0,height:0,
     getContext(type){
      assert.equal(type,"2d");
-     return {drawImage:()=>{}};
+     return contextUnavailable?null:{drawImage:()=>{}};
     },
     toBlob(resolve,type,quality){
      assert.equal(type,"image/webp");
      attempts.push({width:this.width,height:this.height,quality});
+     if(encodeFails)throw Error("Encoder unavailable");
      const bytes=this.width>=900?500000:Math.max(20000,Math.round(this.width*140));
      resolve(new Blob([new Uint8Array(bytes)],{type}));
     }
    };
+   canvases.push(canvas);return canvas;
   }
  };
  class FallbackImage{
@@ -50,7 +52,7 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
  }})}};
  return {
   upload:file=>context.window.VATRA_POST_MEDIA.upload(client,"1",file),
-  uploads,attempts,releases,closed:()=>bitmapClosed
+  uploads,attempts,releases,canvases,closed:()=>bitmapClosed
  };
 }
 {
@@ -65,6 +67,9 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
  assert.ok(case1.uploads[1].size<400*1024);
  assert.equal(case1.attempts.length,2,"Retry a smaller dimension when 960px is too big");
  assert.equal(case1.closed(),1,"Close decoded image bitmap");
+ assert.equal(case1.canvases.length,1,"Reuse one canvas for adaptive size retries");
+ assert.equal(case1.canvases[0].width,0,"Release canvas backing store after success");
+ assert.equal(case1.canvases[0].height,0);
 }
 {
  const small=setup({small:true});
@@ -92,5 +97,16 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
  assert.match(post.media_path,/\.png$/);
  assert.equal(post.preview_path,undefined);
  assert.equal(unavailable.uploads.length,1);
+}
+for(const options of [{encodeFails:true},{contextUnavailable:true}]){
+ const failed=setup(options);
+ const post=await failed.upload({type:"image/png",size:3_000_000});
+ assert.equal(post.preview_path,undefined,"A preview failure must leave the original usable");
+ assert.equal(failed.uploads.length,1);
+ assert.equal(failed.canvases.length,1);
+ assert.equal(failed.canvases[0].width,0);
+ assert.equal(failed.canvases[0].height,0);
+ assert.equal(failed.closed(),1,"Release the decoded bitmap even when encoding is unavailable");
+ assert.equal(failed.attempts.length,options.encodeFails?4:0);
 }
 console.log("VATRA adaptive WebP media preview checks: OK");
