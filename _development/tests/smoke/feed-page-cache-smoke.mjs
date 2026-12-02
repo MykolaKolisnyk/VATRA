@@ -245,3 +245,28 @@ console.log("VATRA feed pager: foreground lifecycle, data saver, failure pause, 
  assert.ok(feed.includes("if(epoch!==metadataEpoch||metadataInvalidated)return;")&&feed.includes("if(valid===null)return;"));
 }
 console.log("VATRA feed: bounded metadata mirrors and avatar deadlines passed.");
+
+{
+ const start=feed.indexOf(" async function fillSource("),end=feed.indexOf(" function scheduleFeedMetadata(",start);
+ const code=feed.slice(start,end);
+ let reads=0,pattern=null;
+ const pageSize=12;
+ const rows=Array.from({length:pageSize},()=>({id:"same",author_vatra_id:"9",created_at:"2026-12-01",body:""}));
+ const client={from(){const q={select:()=>q,in:()=>q,eq:()=>q,is:()=>q,ilike(k,v){pattern=v;return q;},order:()=>q,range(){reads++;return Promise.resolve({data:rows,error:null});}};return q;}};
+ const window={COLUMN_CONTRACT:{run:(c,t,fn)=>fn({select:x=>x,column:x=>x})}};
+ const read=async(c,k,fn)=>fn();
+ const api=new Function("client","window","readFeedPage","feedQueryDeadline","PAGE_SIZE","friends","vatraId","hiddenPostAuthors","followedClubs","personFields","clubFields","previewProjection","locale","comparePosts",code+
+ "return {reset(term,filter){searchTerm=term;feedFilter=filter;sourceState={person:{kind:'person',offset:0,done:false,queue:[]},group:{kind:'group',offset:0,done:true,queue:[]}};renderedIds=new Set();},takePage,getState:()=>sourceState};var searchTerm,feedFilter,sourceState,renderedIds;")
+ (client,window,read,x=>x,pageSize,new Set(["9"]),"9",new Set(),new Map(),"id","id",x=>x,"uk-UA",()=>0);
+ api.reset("","all");
+ const first=await api.takePage({deferCommit:true});
+ assert.equal(first.page.length,1);assert.ok(reads<=6);assert.equal(first.budgetExhausted,true);assert.equal(first.commit(),true);
+ const offset=api.getState().person.offset;
+ const next=await api.takePage({deferCommit:true});
+ assert.equal(next.page.length,0);assert.ok(reads<=12);assert.equal(next.commit(),true);assert.ok(api.getState().person.offset>=offset);
+ api.reset("100%_\\","all");const count=reads;
+ const empty=await api.takePage({deferCommit:true});assert.equal(empty.page.length,0);assert.equal(reads-count,6);assert.equal(empty.budgetExhausted,true);
+ assert.equal(pattern,"%100\\%\\_\\\\%");
+}
+
+console.log("VATRA feed: duplicate and sparse source budgets, cursor continuity and literal search wildcard escaping passed.");

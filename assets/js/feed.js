@@ -551,9 +551,8 @@
    t("Додайте друзів або підпишіться на спільноту. Тут будуть ваші публікації та їхні дописи.",
     "Add friends or follow a community to see their posts alongside yours.");
  };
- async function fillSource(source,isCurrent=()=>true){
-  let attempts=0;
-  while(isCurrent()&&!source.done&&!source.queue.length&&attempts++<12){
+ async function fillSource(source,isCurrent=()=>true,budget={reads:6}){
+  while(isCurrent()&&!source.done&&!source.queue.length&&budget.reads>0){
    const isPerson=source.kind==="person";
    const personIds=isPerson?[...friends].filter(id=>(feedFilter!=="friends"||id!==vatraId)&&!hiddenPostAuthors.has(id)):[];
    if(isPerson&&!personIds.length&&!searchTerm){source.done=true;return;}
@@ -562,6 +561,7 @@
    const sourceKey=JSON.stringify([source.kind,feedFilter,searchTerm,source.offset,
     [...personIds].sort(),[...clubIds].sort()]);
    const table=isPerson?"feed_posts":"community_posts";
+   budget.reads--;
    const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline((window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,table,(fields,includeArticle=true)=>{
     let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))):fields.select(previewProjection(clubFields)));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
@@ -571,7 +571,7 @@
     if(!isPerson&&!searchTerm&&typeof query.in==="function")
      query=query.in("club_id",clubIds);
     if(searchTerm&&typeof query.ilike==="function")
-     query=query.ilike("body","%"+searchTerm.replace(/[\%_]/g,"\\$&")+"%");
+     query=query.ilike("body","%"+searchTerm.replace(/[\\%_]/g,"\\$&")+"%");
     return query.order("created_at",{ascending:false})
      .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1);
    })));
@@ -592,19 +592,22 @@
  async function takePage({deferCommit=false,isCurrent=()=>true}={}){
   const base=sourceState;
   const working={person:{...base.person,queue:[...base.person.queue]},group:{...base.group,queue:[...base.group.queue]}};
-  const result=[],newIds=new Set();
-  for(let index=0;index<PAGE_SIZE&&isCurrent();index++){
+  const result=[],newIds=new Set(),budget={reads:6};
+  let examined=0;
+  while(result.length<PAGE_SIZE&&examined<PAGE_SIZE*4&&isCurrent()){
    const sources=[working.person,working.group].filter(source=>!source.done&&!source.queue.length);
-   if(sources.length===2)await Promise.all(sources.map(source=>fillSource(source,isCurrent)));
-   else if(sources.length===1)await fillSource(sources[0],isCurrent);
+   if(sources.length===2)await Promise.all(sources.map(source=>fillSource(source,isCurrent,budget)));
+   else if(sources.length===1)await fillSource(sources[0],isCurrent,budget);
    if(!isCurrent())break;
+   // A source with unknown next row cannot be skipped: preserve merge order.
+   if([working.person,working.group].some(source=>!source.done&&!source.queue.length))break;
    const p=working.person.queue[0],g=working.group.queue[0];
    if(!p&&!g)break;
    const chosen=!p?working.group:!g?working.person:
     comparePosts(p,g)<=0?working.person:working.group;
-   const next=chosen.queue.shift();
+   const next=chosen.queue.shift();examined++;
    const key=next.kind+":"+next.id;
-   if(renderedIds.has(key)||newIds.has(key)){index--;continue;}
+   if(renderedIds.has(key)||newIds.has(key))continue;
    newIds.add(key);result.push(next);
   }
   const commit=()=>{
@@ -612,7 +615,7 @@
    sourceState=working;for(const key of newIds)renderedIds.add(key);
    return true;
   };
-  if(deferCommit)return {page:result,commit};
+  if(deferCommit)return {page:result,commit,budgetExhausted:budget.reads===0||examined>=PAGE_SIZE*4};
   commit();return result;
  }
  function scheduleFeedMetadata(cards,page,{signal,isCurrent,update,scheduler}){
@@ -657,7 +660,7 @@
    if(version!==feedRequestVersion)return;
    stage="posts";
    if(!sourceState)sourceState=makeSourceState();
-   const {page,commit}=await takePage({deferCommit:true,isCurrent:()=>version===feedRequestVersion});
+   const {page,commit,budgetExhausted}=await takePage({deferCommit:true,isCurrent:()=>version===feedRequestVersion});
    if(version!==feedRequestVersion)return;
    const requested=reset?new URLSearchParams(location.search).get("post"):null;
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
@@ -717,7 +720,6 @@
    else posts.append(batch);
    commit();
    for(const item of page)renderedIds.add(item.kind+":"+item.id);
-   feedPager?.resume();
    void metadata.then(()=>scheduleFeedMetadata(metadataCards,page,{
     signal:metadataSignal,isCurrent:()=>version===feedRequestVersion,
     scheduler:window.VATRA_SCHEDULER,
@@ -729,6 +731,8 @@
    }));
    const outstanding=[sourceState.person,sourceState.group].some(x=>x.queue.length||!x.done);
    more.hidden=!outstanding;
+   // A sparse/duplicate-only page must not create an automatic request loop.
+   if(outstanding&&(!page.length||budgetExhausted))feedPager?.fail();else feedPager?.resume();
    displayEmpty();
    if(requested){
     const target=[...posts.querySelectorAll("[data-post-id]")].find(el=>el.dataset.postId===requested);
