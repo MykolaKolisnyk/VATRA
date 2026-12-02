@@ -3615,3 +3615,6 @@ body.feed-page .profile-friend-portrait.vatra-avatar-story-ring{outline-width:2p
 .article-preview-card:focus-visible{outline:2px solid var(--vatra-action-primary,#2861d8);outline-offset:2px}
 .article-preview-title{display:block;font-size:18px;line-height:1.35;font-weight:700}
 .article-preview-excerpt{margin:6px 0 0;line-height:1.5;font-size:14px;color:inherit;opacity:.8}
+
+body.feed-page .feed-post-meta-row{flex-wrap:wrap}
+body.feed-page .feed-post-origin-label{font:500 12px/16px Onest,system-ui,sans-serif;color:var(--muted,#65758b);overflow-wrap:anywhere;min-width:0}

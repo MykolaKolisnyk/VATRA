@@ -1324,7 +1324,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
  try{
   const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
   let query=client.from("feed_posts")
-   .select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,"id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled")||fields.select("id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled"))
+   .select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,"id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin")||fields.select("id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin"))
    .eq(fields.column("author_vatra_id"),targetId).eq("is_clip",false);
   if(typeof query.is==="function")query=query.is("archived_at",null);
 
@@ -1347,7 +1347,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
   const batch=document.createDocumentFragment();
   for(const post of rows){
    const fingerprint=JSON.stringify([post.id,post.body,post.visibility,post.media_kind,
-    post.media_path,post.media_items,post.pinned_at,post.comments_enabled,post.article?.title]);
+    post.media_path,post.media_items,post.pinned_at,post.comments_enabled,post.post_origin,post.article?.title]);
    const cached=oldCards.get(String(post.id));
    if(cached?._vatraPostFingerprint===fingerprint){batch.append(cached);continue;}
    const article=node("article","feed-post-card ui-profile-post-card-001");
@@ -1363,6 +1363,8 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
    stamp.dateTime=post.created_at;
    const meta=node("div","feed-post-meta-row ui-profile-post-meta-row-001");
    meta.append(stamp);window.VATRA_POST_INTERACTIONS?.appendAudience(meta,post.visibility,false);
+   const originLabel=post.post_origin==="profile_photo_female"?t("Поділилася фотографією профілю","Shared a profile photo"):post.post_origin==="profile_photo_male"?t("Поділився фотографією профілю","Shared a profile photo"):post.post_origin==="profile_photo"?t("Фото профілю","Profile photo"):"";
+   if(originLabel)meta.append(node("span","feed-post-origin-label ui-profile-post-origin-label-001","· "+originLabel));
    identity.append(name,meta);
    const avatar=node("a","feed-avatar feed-post-avatar vatra-profile-post-avatar-001 feed-post-profile-avatar",
     q("#profile-avatar").textContent||"V");
@@ -2636,7 +2638,7 @@ function createAvatarGalleryLoader(read,now=Date.now){
  };
  return {get,invalidate};
 }
-async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,locked=false,preloadedMedia=null){
+async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,locked=false,preloadedMedia=null,authorForm=null){
  const cover=q("#profile-cover-image"),coverPhoto=q("#profile-cover-photo"),systemCover=q("#profile-cover-system"),avatar=q("#profile-avatar");
  const fileAvatar=q("#profile-avatar-file"),fileCover=q("#profile-cover-file");
  const avatarWrap=q("#profile-avatar-wrap"),avatarTrigger=q("#profile-avatar-trigger");
@@ -3871,7 +3873,7 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
   try{
    if(!avatarEditor){
     const feature=await window.VATRA_FEATURES.load("avatar-editor");
-    avatarEditor=feature.mount({client,ownId,userId,q,t,status,fileAvatar,fileTypes,uploadImage,
+    avatarEditor=feature.mount({client,ownId,userId,authorForm,q,t,status,fileAvatar,fileTypes,uploadImage,
      encodeProfileCrop,clamp,canvasPoint,
      parentBusy:()=>uploading||coverFeaturePending||coverEditor?.busy()||coverDialog.open});
    }
@@ -4119,7 +4121,7 @@ async function start(){
   }
 
 
-  const mediaPromise=setupProfileMedia(client,ownId,targetId,isMine,user.id,user.email,locked,preloadedMedia);
+  const mediaPromise=setupProfileMedia(client,ownId,targetId,isMine,user.id,user.email,locked,preloadedMedia,metadata.gender);
   const requestedAction=new URLSearchParams(location.search);
   const sharedPhoto=requestedAction.get("photo")==="avatar";
 

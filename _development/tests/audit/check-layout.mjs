@@ -1675,7 +1675,7 @@ assert.ok(feedMarkup.includes('data-page="feed"')&&
  feedScript.includes('VATRA_COMPOSER_UI.publishNewPost(client,')&&
  (await read("assets/js/post-composer-ui.js")).includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
  (await read("assets/js/post-composer-ui.js")).includes('COLUMN_CONTRACT.run(client,table,fields=>client.from(table).insert(fields.payload(payload)))')&&
- feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled"')&&
+ feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled,post_origin"')&&
  feedScript.includes('query.eq("is_clip",false)')&&
  !feedScript.includes("Independent, fixed-size Supabase cursors keep the two chronological feeds merged.\");")&&
  !feedScript.includes("innerHTML")&&
@@ -1692,7 +1692,7 @@ assert.ok(/body\.feed-page > \.vatra-auth-loading\[hidden\],\s*body\.feed-page \
  feedScript.includes('if(reset){posts.replaceChildren(batch);lastFeedScope=scope;}')&&
  feedScript.includes('else posts.append(batch);')&&
  feedScript.includes('const keepExisting=reset&&scope===lastFeedScope')&&
- profileScript.includes('const mediaPromise=setupProfileMedia(client,ownId,targetId,isMine,user.id,user.email,locked,preloadedMedia)')&&
+ profileScript.includes('const mediaPromise=setupProfileMedia(client,ownId,targetId,isMine,user.id,user.email,locked,preloadedMedia,metadata.gender)')&&
  profileScript.includes('const postsPromise=locked?Promise.resolve():pendingDeleteFlush.then(()=>loadPosts(client,targetId,ownId,user.id,false,focusPost))')&&
  profileScript.includes('const pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,ownId))')&&
  profileScript.includes('if(focusPost&&!locked)window.VATRA_PROFILE_CHOOSE_TAB?.("posts")')&&
