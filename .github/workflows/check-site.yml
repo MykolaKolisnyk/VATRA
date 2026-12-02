@@ -137,6 +137,10 @@ jobs:
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           node _development/tests/smoke/video-conversion-browser-smoke.mjs
+      - name: Check staged external link preview lifecycle
+        run: node _development/tests/smoke/link-preview-smoke.mjs
+      - name: Check staged external link preview UI in Chromium Firefox WebKit
+        run: node _development/tests/smoke/link-preview-browser-smoke.mjs
       - name: Check external link dialog in Chromium Firefox WebKit
         run: node _development/tests/smoke/external-links-browser-smoke.mjs
       - name: Check VATRA Player controls in Chromium Firefox WebKit

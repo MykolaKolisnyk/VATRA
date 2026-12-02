@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import {chromium,firefox,webkit} from "playwright";
+for(const engine of [chromium,firefox,webkit]){
+ const browser=await engine.launch({headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:360,height:780}});
+  await page.setContent('<html lang="uk"><body><textarea id="body"></textarea><main id="preview"></main></body></html>');
+  await page.addScriptTag({path:"assets/js/link-preview.js"});
+  await page.addStyleTag({path:"assets/css/link-preview.css"});
+  await page.evaluate(()=>{
+   window.requests=[];window.changes=[];
+   window.mountPreview=VATRA_LINK_PREVIEW.mount(document.querySelector("#preview"),{
+    input:document.querySelector("#body"),base:"https://vatra.example/feed",delay:0,
+    resolve:async url=>{requests.push(url);return url.includes("fallback")?null:{requestUrl:url,title:"<img src=x onerror=alert(1)>",description:"Example description"};},
+    onChange:(value,state)=>changes.push({value,state})
+   });
+  });
+  const input=page.locator("#body"),card=page.locator(".ui-vatra-link-preview");
+  assert.equal(await card.isVisible(),false);
+  await input.fill("https://example.com/article?utm_source=one");
+  await page.waitForFunction(()=>document.querySelector(".ui-vatra-link-preview").dataset.state==="ready");
+  assert.equal(await page.locator(".vatra-link-preview-title").textContent(),"<img src=x onerror=alert(1)>");
+  assert.equal(await card.locator("img,script").count(),0);
+  assert.equal(await page.evaluate(()=>requests.length),1);
+  await input.fill("https://example.com/article?utm_source=two");
+  await page.waitForFunction(()=>mountPreview.getPreview()?.url.endsWith("two"));
+  assert.equal(await page.evaluate(()=>requests.length),1);
+  await page.locator(".vatra-link-preview-remove").click();
+  assert.equal(await card.isVisible(),false);
+  assert.equal(await input.inputValue(),"https://example.com/article?utm_source=two");
+  assert.equal(await page.evaluate(()=>mountPreview.getPreview()),null);
+  await input.fill("https://example.com/fallback");
+  await page.waitForFunction(()=>document.querySelector(".ui-vatra-link-preview").dataset.state==="fallback");
+  await page.locator(".vatra-link-preview-retry").click();
+  await page.waitForFunction(()=>requests.length===3);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.evaluate(()=>mountPreview.dispose());
+  assert.equal(await card.count(),0);
+  await input.fill("https://example.com/after-dispose");
+  assert.equal(await page.evaluate(()=>requests.length),3);
+  await page.evaluate(()=>{
+   const root=document.querySelector("#preview"),base="https://vatra.example/feed",body="https://example.com/article?utm_source=two";
+   const preview={url:body,title:"<img src=x>",description:"Stored description",image:"https://example.com/pixel"};
+   window.VATRA_EXTERNAL_LINKS={inspect:()=>({suspicious:true})};
+   if(VATRA_LINK_PREVIEW.mountPublished(root,{preview,body,base}))throw Error("Suspicious preview rendered");
+   window.VATRA_EXTERNAL_LINKS={inspect:()=>({suspicious:false})};
+   VATRA_LINK_PREVIEW.mountPublished(root,{preview,body,base});
+  });
+  const published=page.locator("a.vatra-link-preview-published");
+  assert.equal(await published.count(),1);
+  assert.equal(await published.getAttribute("href"),"https://example.com/article?utm_source=two");
+  assert.equal(await published.locator("img,script").count(),0);
+  assert.equal(await published.locator(".vatra-link-preview-title").textContent(),"<img src=x>");
+  assert.equal(await page.evaluate(()=>requests.length),3,"Published cards never refetch metadata");
+ }finally{await browser.close();}
+}
+console.log("VATRA link preview UI: three engines, sanitized text, cache, dismiss, retry and teardown");
