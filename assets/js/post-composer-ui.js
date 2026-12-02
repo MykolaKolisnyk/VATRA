@@ -546,13 +546,18 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
   }catch(_){showNotice(articleText[1]);}
   finally{converting=false;form.inert=false;sync();}
  });
- draftSave.addEventListener("click",()=>{
+ draftSave.addEventListener("click",async()=>{
+  if(draftSave.disabled)return;
   const body=textarea.value.trim();
   if(!body&&!getPoll()){showNotice(t("Напишіть текст для збереження чернетки.","Write some text to save as a draft."));return;}
   if(body.length>textarea.maxLength){showNotice(t("Текст надто довгий.","Text is too long."));return;}
+  const draftId=selectedId;
+  draftSave.disabled=true;
+  let preview=null;try{preview=await linkView?.settleSelection()||null;}finally{draftSave.disabled=false;}
+  if(!dialog.open||textarea.value.trim()!==body||selectedId!==draftId||view!=="compose")return;
   const drafts=read(),now=Date.now(),id=selectedId||String(now);
   const others=drafts.filter(x=>x.id!==id);
-  const worked=persist([{id,body,visibility:select?.value||"public",poll:getPoll(),scheduled_at:getScheduledAt(),link_preview:linkView?.getSelection()||null,at:now},...others]);
+  const worked=persist([{id,body,visibility:select?.value||"public",poll:getPoll(),scheduled_at:getScheduledAt(),link_preview:preview,at:now},...others]);
   if(worked){selectedId=id;showNotice(picker?.files?.length?
    t("Текст збережено. Доданий файл потрібно вибрати знову при публікації.",
     "Text saved. You must reselect your file when publishing."):
@@ -575,7 +580,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
    scheduleToggle.value="now";scheduleInput.value="";scheduleToggle.dispatchEvent(new Event("change"));
    setStage("edit");
   },
-  getPoll,getScheduledAt,getLinkPreview:()=>linkView?.getSelection()||null,restoreLinkPreview:value=>linkView?.restore(value),hasInvalidPoll:()=>pollEnabled&&!getPoll(),
+  getPoll,getScheduledAt,getLinkPreview:()=>linkView?.getSelection()||null,settleLinkPreview:()=>linkView?.settleSelection()||Promise.resolve(null),restoreLinkPreview:value=>linkView?.restore(value),hasInvalidPoll:()=>pollEnabled&&!getPoll(),
   hasInvalidSchedule:()=>(scheduleToggle.value==="scheduled")&&!getScheduledAt(),
   step(){return stage;},setStage,sync
  };

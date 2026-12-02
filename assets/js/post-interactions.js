@@ -369,11 +369,11 @@ function appendAudience(container,level,isGroup=false){
   dialog.addEventListener("close",()=>{paintTicket++;release();dialog.remove();},{once:true});
   form.onsubmit=async event=>{
    event.preventDefault();if(busy)return;const body=input.value.trim();
-   const linkPreview=composerUI?.getLinkPreview?.()||null;
    if(body.length>input.maxLength){setError(tr("Текст надто довгий.","Text is too long."));return;}
    if(!body&&!entries.length&&!post.poll&&!post.shared_post_id){setError(tr("Додайте текст, фото або відео.","Add text, photos or videos."));return;}
    setBusy(true);setError("");let uploaded=[],saved=false,writeStarted=false,definiteFailure=false;
    try{
+    const linkPreview=await composerUI?.settleLinkPreview?.()||null;
     const files=entries.filter(e=>e.file).map(e=>e.file);if(files.length)uploaded=await api.uploadGallery(client,ownId,files);
     let index=0;const next=entries.map(e=>e.item||uploaded[index++]);
     const mediaChanged=files.length>0||next.length!==existing.length||next.some((e,i)=>e!==existing[i]);

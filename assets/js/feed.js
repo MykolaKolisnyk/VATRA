@@ -975,7 +975,7 @@
    }
    submit.disabled=true;showError("");
    try{
-    await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:vatraId,body,visibility:visibility?.value,files,poll,publishAt,linkPreview:composerUI?.getLinkPreview?.()||null});
+    await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:vatraId,body,visibility:visibility?.value,files,poll,publishAt,linkPreview:await composerUI?.settleLinkPreview?.()||null});
    }catch(ex){
     showError(ex?.message||t("Не вдалося опублікувати допис.","Could not publish post."));
     submit.disabled=false;return;

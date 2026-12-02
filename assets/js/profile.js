@@ -1927,7 +1927,7 @@ function bindPostComposer(client,user,ownId){
   clearStatus();
   let postSaved=false;
   try{
-   await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:ownId,body,visibility:visibility?.value,files,poll,publishAt,linkPreview:composerUI?.getLinkPreview?.()||null});
+   await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:ownId,body,visibility:visibility?.value,files,poll,publishAt,linkPreview:await composerUI?.settleLinkPreview?.()||null});
    postSaved=true;
    input.value="";picker?.reset();composerUI?.reset();
    dialog.close();

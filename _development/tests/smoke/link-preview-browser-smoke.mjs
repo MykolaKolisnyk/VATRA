@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import {chromium,firefox,webkit} from "playwright";
 for(const engine of [chromium,firefox,webkit]){
  const browser=await engine.launch({headless:true});
@@ -122,6 +123,37 @@ for(const engine of [chromium,firefox,webkit]){
    assert.ok(image.size<=10924);assert.equal(image.width,48);assert.equal(image.height,32);
   }
   assert.equal(await page.evaluate(()=>VATRA_LINK_PREVIEW.thumbnail("https://example.com/track.png")),null);
+  const previewSource=await readFile("assets/js/link-preview.js","utf8");
+  let releaseScript,requested;
+  const requestedScript=new Promise(resolve=>{requested=resolve;});
+  const scriptGate=new Promise(resolve=>{releaseScript=resolve;});
+  await page.route("https://vatra.example/**",async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path.endsWith("/link-preview.js")){requested();await scriptGate;return route.fulfill({contentType:"application/javascript",body:previewSource});}
+   if(path.endsWith("/link-preview.css"))return route.fulfill({contentType:"text/css",body:""});
+   return route.fulfill({contentType:"text/html",body:'<!doctype html><html><body><dialog id="d"><textarea id="body"></textarea><main id="preview"></main></dialog></body></html>'});
+  });
+  await page.goto("https://vatra.example/feed");
+  await page.evaluate(()=>{window.VATRA_EXTERNAL_LINKS={inspect:()=>({suspicious:false})};});
+  await page.addScriptTag({path:"assets/js/feature-loader.js"});
+  await page.evaluate(()=>{
+   const dialog=document.querySelector("#d"),input=document.querySelector("#body");
+   dialog.showModal();input.value="https://example.com/draft";
+   window.draftBinding=VATRA_FEATURES.bindLinkComposer(document.querySelector("#preview"),{input,dialog,locale:"uk"});
+   draftBinding.restore({url:input.value,title:"Stored title",description:"Stored description"});
+   window.firstSelection=draftBinding.settleSelection();
+  });
+  await Promise.race([requestedScript,new Promise((_,reject)=>setTimeout(()=>reject(Error("Preview script not requested")),5000))]);
+  releaseScript();
+  const retained=await page.evaluate(async()=>{
+   const first=await firstSelection,dialog=document.querySelector("#d"),input=document.querySelector("#body");
+   dialog.close();dialog.showModal();draftBinding.refresh();
+   const second=await draftBinding.settleSelection();
+   input.value="https://example.com/new";input.dispatchEvent(new Event("input"));
+   const changed=await draftBinding.settleSelection();draftBinding.dispose();
+   return {first,second,changed};
+  });
+  assert.equal(retained.first?.title,"Stored title");assert.equal(retained.second?.title,"Stored title");assert.equal(retained.changed,null);
  }finally{await browser.close();}
 }
 console.log("VATRA link preview UI: three engines, sanitized text, cache, dismiss, retry and teardown");

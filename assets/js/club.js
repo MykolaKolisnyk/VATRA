@@ -146,7 +146,7 @@ async function setupClubSocial(client,clubId,ownId,userId){
  $("#club-compose-cancel").addEventListener("click",()=>dialog.close());
  form.addEventListener("submit",async event=>{
   event.preventDefault();
-  const body=input.value.trim(),files=picker?.getFiles()||[],save=$("#club-compose-save"),linkPreview=linkView?.getSelection()||null;
+  const body=input.value.trim(),files=picker?.getFiles()||[],save=$("#club-compose-save");
   if(!isFollowing||save.disabled)return;
   if((!body&&!files.length)||body.length>20000){
    show(status,t("Додайте текст, фото або відео (до 20000 символів).",
@@ -155,6 +155,7 @@ async function setupClubSocial(client,clubId,ownId,userId){
   save.disabled=true;status.hidden=true;
   let uploaded=null;
   try{
+   const linkPreview=await linkView?.settleSelection()||null;
    if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,ownId,files);
    const payload={club_id:clubId,author_vatra_id:ownId,body,media_items:uploaded||[]};
    if(window.VATRA_FEATURES?.previewStorage?.()&&linkPreview&&body.includes(linkPreview.url))payload.link_preview=linkPreview;
