@@ -247,7 +247,7 @@ console.log("VATRA feed pager: foreground lifecycle, data saver, failure pause, 
 console.log("VATRA feed: bounded metadata mirrors and avatar deadlines passed.");
 
 {
- const start=feed.indexOf(" async function fillSource("),end=feed.indexOf(" function scheduleFeedMetadata(",start);
+ const start=feed.indexOf(" function withFeedReadSignal("),end=feed.indexOf(" function scheduleFeedMetadata(",start);
  const code=feed.slice(start,end);
  let reads=0,pattern=null;
  const pageSize=12;
@@ -270,3 +270,24 @@ console.log("VATRA feed: bounded metadata mirrors and avatar deadlines passed.")
 }
 
 console.log("VATRA feed: duplicate and sparse source budgets, cursor continuity and literal search wildcard escaping passed.");
+
+{
+ const start=feed.indexOf(" function withFeedReadSignal("),end=feed.indexOf(" async function fillSource(",start);
+ const {boundedFeedRead,withFeedReadSignal}=new Function("AbortController",feed.slice(start,end)+"return {boundedFeedRead,withFeedReadSignal};")(AbortController);
+ const timers=new Map();let seq=0,child,started=0;
+ const options={startTimer(fn,ms){assert.equal(ms,15000);timers.set(++seq,fn);return seq;},stopTimer(id){timers.delete(id);}};
+ const parent=new AbortController();
+ const pending=boundedFeedRead(signal=>{started++;child=signal;return new Promise(()=>{});},{...options,signal:parent.signal});
+ await Promise.resolve();parent.abort();await assert.rejects(pending,{code:"VATRA_FEED_CANCELLED"});
+ assert.equal(child.aborted,true);assert.equal(timers.size,0);
+ await assert.rejects(boundedFeedRead(()=>{started++;},{...options,signal:parent.signal}),{code:"VATRA_FEED_CANCELLED"});
+ assert.equal(started,1);
+ const hung=boundedFeedRead(signal=>{child=signal;return new Promise(()=>{});},options);
+ await Promise.resolve();[...timers.values()][0]();await assert.rejects(hung,{code:"VATRA_FEED_TIMEOUT"});
+ assert.equal(child.aborted,true);assert.equal(timers.size,0);
+ assert.equal(await boundedFeedRead(()=>42,options),42);assert.equal(timers.size,0);
+ const query={abortSignal(signal){assert.equal(signal,child);return 7;}};
+ assert.equal(withFeedReadSignal(query,child),7);assert.equal(withFeedReadSignal(5,child),5);
+}
+
+console.log("VATRA feed: read cancellation propagates to transport, deadline and listener/timer cleanup passed.");

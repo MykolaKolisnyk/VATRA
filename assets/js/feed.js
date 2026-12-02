@@ -551,7 +551,29 @@
    t("Додайте друзів або підпишіться на спільноту. Тут будуть ваші публікації та їхні дописи.",
     "Add friends or follow a community to see their posts alongside yours.");
  };
- async function fillSource(source,isCurrent=()=>true,budget={reads:6}){
+ function withFeedReadSignal(query,signal){
+  return signal&&typeof query?.abortSignal==="function"?query.abortSignal(signal):query;
+ }
+ function boundedFeedRead(operation,{signal,startTimer,stopTimer,timeoutMs=15000}={}){
+  const cancelled=()=>Object.assign(Error("Feed read cancelled"),{code:"VATRA_FEED_CANCELLED"});
+  if(signal?.aborted)return Promise.reject(cancelled());
+  if(typeof AbortController!=="function"||(!startTimer&&typeof setTimeout!=="function")||(!stopTimer&&typeof clearTimeout!=="function"))
+   return feedQueryDeadline(operation(signal),timeoutMs);
+  const controller=new AbortController();
+  const start=startTimer||setTimeout,stop=stopTimer||clearTimeout;
+  let timer,onAbort;
+  const deadline=new Promise((_,reject)=>{
+   onAbort=()=>{reject(cancelled());controller.abort();};
+   signal?.addEventListener("abort",onAbort,{once:true});
+   timer=start(()=>{reject(Object.assign(Error("Feed request timed out"),{code:"VATRA_FEED_TIMEOUT"}));controller.abort();},timeoutMs);
+  });
+  const run=Promise.resolve().then(()=>{
+   if(controller.signal.aborted)throw cancelled();
+   return operation(controller.signal);
+  });
+  return Promise.race([deadline,run]).finally(()=>{stop(timer);signal?.removeEventListener("abort",onAbort);});
+ }
+ async function fillSource(source,isCurrent=()=>true,budget={reads:6},signal){
   while(isCurrent()&&!source.done&&!source.queue.length&&budget.reads>0){
    const isPerson=source.kind==="person";
    const personIds=isPerson?[...friends].filter(id=>(feedFilter!=="friends"||id!==vatraId)&&!hiddenPostAuthors.has(id)):[];
@@ -562,7 +584,8 @@
     [...personIds].sort(),[...clubIds].sort()]);
    const table=isPerson?"feed_posts":"community_posts";
    budget.reads--;
-   const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline((window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,table,(fields,includeArticle=true)=>{
+   const {data,error}=await readFeedPage(client,sourceKey,()=>boundedFeedRead(readSignal=>(window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,table,(fields,includeArticle=true)=>{
+    if(readSignal?.aborted)throw Error("Feed read cancelled");
     let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))):fields.select(previewProjection(clubFields)));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
      query=query.in(fields.column("author_vatra_id"),personIds);
@@ -572,9 +595,9 @@
      query=query.in("club_id",clubIds);
     if(searchTerm&&typeof query.ilike==="function")
      query=query.ilike("body","%"+searchTerm.replace(/[\\%_]/g,"\\$&")+"%");
-    return query.order("created_at",{ascending:false})
-     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1);
-   })));
+    return withFeedReadSignal(query.order("created_at",{ascending:false})
+     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1),readSignal);
+   }),{signal}));
    if(!isCurrent())return;
    if(error)throw error;
    const raw=data||[];
@@ -589,15 +612,15 @@
    source.queue.push(...rows);
   }
  }
- async function takePage({deferCommit=false,isCurrent=()=>true}={}){
+ async function takePage({deferCommit=false,isCurrent=()=>true,signal}={}){
   const base=sourceState;
   const working={person:{...base.person,queue:[...base.person.queue]},group:{...base.group,queue:[...base.group.queue]}};
   const result=[],newIds=new Set(),budget={reads:6};
   let examined=0;
   while(result.length<PAGE_SIZE&&examined<PAGE_SIZE*4&&isCurrent()){
    const sources=[working.person,working.group].filter(source=>!source.done&&!source.queue.length);
-   if(sources.length===2)await Promise.all(sources.map(source=>fillSource(source,isCurrent,budget)));
-   else if(sources.length===1)await fillSource(sources[0],isCurrent,budget);
+   if(sources.length===2)await Promise.all(sources.map(source=>fillSource(source,isCurrent,budget,signal)));
+   else if(sources.length===1)await fillSource(sources[0],isCurrent,budget,signal);
    if(!isCurrent())break;
    // A source with unknown next row cannot be skipped: preserve merge order.
    if([working.person,working.group].some(source=>!source.done&&!source.queue.length))break;
@@ -660,14 +683,14 @@
    if(version!==feedRequestVersion)return;
    stage="posts";
    if(!sourceState)sourceState=makeSourceState();
-   const {page,commit,budgetExhausted}=await takePage({deferCommit:true,isCurrent:()=>version===feedRequestVersion});
+   const {page,commit,budgetExhausted}=await takePage({deferCommit:true,isCurrent:()=>version===feedRequestVersion,signal:metadataSignal});
    if(version!==feedRequestVersion)return;
    const requested=reset?new URLSearchParams(location.search).get("post"):null;
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     (window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))).eq("id",requested).maybeSingle()),
-     window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(previewProjection(clubFields))).eq("id",requested).maybeSingle())
+     boundedFeedRead(readSignal=>(window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))).eq("id",requested).maybeSingle(),readSignal);}),{signal:metadataSignal}),
+     boundedFeedRead(readSignal=>window.COLUMN_CONTRACT.run(client,"community_posts",fields=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("community_posts").select(fields.select(previewProjection(clubFields))).eq("id",requested).maybeSingle(),readSignal);},{signal:readSignal}),{signal:metadataSignal})
     ]);
     if(version!==feedRequestVersion)return;
     const person=found[0].status==="fulfilled"&&!found[0].value.error?found[0].value.data:null;
@@ -682,7 +705,7 @@
    stage="author-visibility";
    const authorIds=[...new Set(page.map(post=>String(post.author_vatra_id)).filter(validId))];
    if(authorIds.length){
-    const {data,error}=await feedQueryDeadline(window.COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),authorIds)));
+    const {data,error}=await boundedFeedRead(readSignal=>window.COLUMN_CONTRACT.run(client,"account_states",fields=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),authorIds),readSignal);},{signal:readSignal}),{signal:metadataSignal});
     if(error)throw error;
     if(version!==feedRequestVersion)return;
     const restricted=new Set((data||[]).filter(row=>row.state==="deleted"||(row.state==="blocked"&&(!row.blocked_until||Date.parse(row.blocked_until)>Date.now()))).map(row=>String(row.vatra_id)));
