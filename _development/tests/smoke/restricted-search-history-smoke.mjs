@@ -9,8 +9,10 @@ const fixture={
  profile_media:[{vatra_id:1,avatar_path:"PRIVATE"},{vatra_id:3,avatar_path:"3/avatar/photo.webp"}]
 };
 const run=async (failure=false)=>{
- const client={rpc:async(name,args)=>{assert.equal(name,"restricted_member_names");assert.deepEqual(args.member_ids,["1"]);return {data:[{member_id:1,display_name:"Мар’яна Тестова"},{member_id:2,display_name:"FORBIDDEN"}],error:null};},from:table=>({select:()=>({in:async()=>({data:fixture[table],error:failure?Error("Unavailable"):null})})})};
- const lookup=new Function("client","validId",source.slice(start,end)+"\nreturn recentPeople;")(client,id=>/^[1-9][0-9]*$/.test(id));
+ const client={rpc:async(name,args)=>{assert.equal(name,"restricted_member-names");assert.deepEqual(args.member_ids,["1"]);return {data:[{member_id:1,display_name:"Мар’яна Тестова"},{member_id:2,display_name:"FORBIDDEN"}],error:null};},from:table=>({select:()=>({in:async()=>({data:fixture[table],error:failure?Error("Unavailable"):null})})})};
+ const window={};
+ new Function("window",readFileSync("assets/js/column-contract.js","utf8"))(window);
+ const lookup=new Function("client","validId","window",source.slice(start,end)+"\nreturn recentPeople;")(client,id=>/^[1-9][0-9]*$/.test(id),window);
  return lookup(["1","2","3","4"]);
 };
 const rows=await run();

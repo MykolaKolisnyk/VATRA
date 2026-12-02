@@ -1,0 +1,47 @@
+name: Verify consolidated VATRA column migrations
+on:
+  pull_request:
+    paths:
+      - '_development/supabase/column-catalog-ci/**'
+      - '_development/supabase/*column-batch-candidate.sql'
+      - '_development/supabase/full-column-batch-rollback.sql'
+      - '_development/supabase/final-alias-retirement-*.sql'
+      - '_development/docs/final-alias-retirement-manifest.json'
+      - '_development/tests/smoke/full-column-catalog-*.mjs'
+      - '_development/docs/*column-batch-manifest.json'
+      - '_development/docs/bulk-column-source-preflight.json'
+      - 'assets/js/column-contract.js'
+      - '.github/workflows/full-column-catalog.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-catalog-password
+          POSTGRES_DB: vatra_full_column_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d vatra_full_column_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --no-save --no-package-lock pg@8.16.3
+      - name: Run all three migrations and real PostgREST checks against one disposable catalog
+        env:
+          DATABASE_URL: postgresql://postgres:synthetic-catalog-password@localhost:5432/vatra_full_column_ci
+        run: node _development/tests/smoke/full-column-catalog-smoke.mjs

@@ -91,7 +91,7 @@ console.log("VATRA notification previews: single-flight, reuse and stale viewer 
  assert.equal(route.href({kind:"comment_like",target_kind:"post_comment",target_id:id}),null);
  const albums=await readFile("assets/js/photo-albums.js","utf8");
  assert.ok(albums.includes('.eq("photo_id",photo.id).eq("id",linked).maybeSingle()'));
- assert.ok(profile.includes('if(exact)query=query.eq("id",requestedStory)'));
+ assert.ok(profile.includes('profileStories.find(item=>String(item.id)===requestedStory)')&&profile.includes('.eq(fields.column("author_vatra_id"),targetId).eq("id",requestedStory).gt("expires_at",new Date().toISOString()).limit(1)')&&profile.includes('result.data?.find(item=>String(item.id)===requestedStory&&storyLive(item))'),"Story notification opens only the exact authorized, unexpired story");
 }
 console.log("VATRA content preferences: lazy read, independent toggles, session isolation, feed exclusion and exact notification routes passed.");
 
@@ -100,7 +100,8 @@ console.log("VATRA content preferences: lazy read, independent toggles, session 
  assert.ok(start>=0&&end>start);
  const calls=[],requests=[];
  const client={from(table){let fields,id;return {select(value){fields=value;return this;},eq(key,value){assert.equal(key,"id");id=value;return this;},maybeSingle(){calls.push([table,fields,id]);const request=deferred();requests.push(request);return request.promise;}};}};
- const run={client},ctx={notificationRun:run};
+ const run={client},ctx={notificationRun:run,window:{}};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),ctx);
  runInNewContext(notices.slice(start,end)+"\nglobalThis.read=noticeContent;",ctx);
  const read=(fields="id,body",id="post-1",table="feed_posts",viewer=run)=>ctx.read(viewer,table,fields,id);
  const first=read(),second=read(),otherProjection=read("id"),otherPost=read("id,body","post-2"),otherTable=read("id,body","post-1","community_posts");

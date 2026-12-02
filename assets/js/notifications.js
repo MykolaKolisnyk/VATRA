@@ -165,11 +165,11 @@ async function authorNames(rows){
  if(ids.length)try{
   const results=await Promise.allSettled([
    (window.VATRA_PUBLIC_NAMES?.get(client,ids)||
-    client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",ids)),
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
    (window.VATRA_AVATAR?.paths?.(client,ids)||
-    client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",ids)),
+    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids))),
    window.VATRA_AVATAR?.states(client,ids)||Promise.resolve(new Map()),
-   Promise.resolve().then(()=>client.from("profile_presence").select("vatra_id,form").in("vatra_id",ids))
+   Promise.resolve().then(()=>window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>client.from("profile_presence").select(fields.select("vatra_id,form")).in(fields.column("vatra_id"),ids)))
   ]);
   if(results[2].status==="fulfilled")for(const [id,state] of results[2].value)states.set(id,state);
   if(results[3].status==="fulfilled"&&!results[3].value.error)
@@ -207,10 +207,15 @@ async function unreadCount(){
  if(refreshBusy){refreshQueued=true;return;}
  refreshBusy=true;
  try{
-  const {count,error}=await applyDisplayFilter(run.client.from("member_notifications")
-   .select("id",{count:"exact",head:true}).eq("recipient_vatra_id",run.id).is("read_at",null),run.id);
+  let recipientColumn;
+  const {count,error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>{
+   recipientColumn=fields.column("recipient_vatra_id");
+   return applyDisplayFilter(run.client.from("member_notifications")
+    .select("id",{count:"exact",head:true}).eq(recipientColumn,run.id).is("read_at",null),run.id);
+  },{signal:run.controller.signal});
   if(error)throw error;
-  if(run!==notificationRun)return; 
+  if(run!==notificationRun)return;
+  run.subscribe?.(recipientColumn);
   const n=Number(count||0);
   badge.hidden=n===0;badge.textContent=n>99?"99+":String(n);
   bell.setAttribute("aria-label",n?format("Сповіщення: {count} непрочитаних","Notifications: {count} unread",{count:n}):
@@ -226,16 +231,16 @@ async function unreadCount(){
 async function fetchRows({page,size,filter="all",sort="new"}){
  const run=notificationRun;
  if(!run)return {rows:[],hasNext:false};
- let query=run.client.from("member_notifications").select(
-  "id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at")
-  .eq("recipient_vatra_id",run.id);
- query=applyDisplayFilter(query,run.id);
- if(filter==="unread")query=query.is("read_at",null);
- if(filter==="read")query=query.not("read_at","is",null);
- const oldest=sort==="old";
- const start=page*size;
- const {data,error}=await query.order("created_at",{ascending:oldest})
-  .order("id",{ascending:oldest}).range(start,start+size);
+ const {data,error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>{
+  let query=run.client.from("member_notifications").select(fields.select(
+   "id,actor_vatra_id,kind,target_kind,target_id,context_id,avatar_owner_vatra_id,event_key,read_at,created_at"))
+   .eq(fields.column("recipient_vatra_id"),run.id);
+  query=applyDisplayFilter(query,run.id);
+  if(filter==="unread")query=query.is("read_at",null);
+  if(filter==="read")query=query.not("read_at","is",null);
+  const oldest=sort==="old",start=page*size;
+  return query.order("created_at",{ascending:oldest}).order("id",{ascending:oldest}).range(start,start+size);
+ },{signal:run.controller.signal});
  if(error)throw error;
  const entries=data||[];
  return {rows:entries.slice(0,size),hasNext:entries.length>size};
@@ -244,8 +249,8 @@ async function markRead(id){
  const run=notificationRun;
  if(!run)return false;
  try{
-  const {error}=await run.client.from("member_notifications").update({read_at:new Date().toISOString()})
-   .eq("recipient_vatra_id",run.id).eq("id",id).is("read_at",null);
+  const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications").update({read_at:new Date().toISOString()})
+   .eq(fields.column("recipient_vatra_id"),run.id).eq("id",id).is("read_at",null),{signal:run.controller.signal});
   if(error)throw error;
   if(run!==notificationRun)return false;
   void unreadCount();return true;
@@ -254,8 +259,8 @@ async function markRead(id){
 async function remove(id){
  const run=notificationRun;
  if(!run)throw Error("Notification session unavailable");
- const {error}=await run.client.from("member_notifications").delete()
-  .eq("recipient_vatra_id",run.id).eq("id",id);
+ const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications").delete()
+  .eq(fields.column("recipient_vatra_id"),run.id).eq("id",id),{signal:run.controller.signal});
  if(error)throw error;
  if(run===notificationRun)void unreadCount();
 }
@@ -305,7 +310,7 @@ async function noticeContent(run,table,fields,id){
  if(!request){
   request=Promise.resolve().then(async()=>{
    if(run!==notificationRun)throw Error("Notification viewer changed");
-   const result=await run.client.from(table).select(fields).eq("id",id).maybeSingle();
+   const result=await window.COLUMN_CONTRACT.run(run.client,table,contract=>run.client.from(table).select(contract.select(fields)).eq("id",id).maybeSingle());
    if(run!==notificationRun||result.error||!result.data)throw Error("Notification content unavailable");
    return result.data;
   }).finally(()=>{if(pending.get(key)===request)pending.delete(key);});
@@ -354,7 +359,7 @@ async function enrichInteraction(record,body,link){
     if(name&&run===notificationRun)link.textContent+=t(" користувача "," of ")+name;
    }
   }else if(["album_comment","album_photo_like"].includes(kind)){
-   if(kind==="album_comment")content=await read("photo_album_comments","id,body,album_id,photo_id",record.target_id);
+   if(kind==="album_comment")content=await read("photo_album-comments","id,body,album_id,photo_id",record.target_id);
    const photo=await read("album_photos","id,album_id,owner_vatra_id,media_path,caption,archived_at",content?.photo_id||record.target_id);
    if(photo.archived_at||!validId(photo.owner_vatra_id)||!exactNoticeUUID(photo.album_id))return;
    if(content&&content.album_id!==photo.album_id)return;
@@ -622,9 +627,9 @@ async function panelLoad(){
 
   const unread=rows.filter(row=>!row.read_at).map(row=>row.id);
   if(unread.length)try{
-   const {error}=await run.client.from("member_notifications")
+   const {error}=await window.COLUMN_CONTRACT.run(run.client,"member_notifications",fields=>run.client.from("member_notifications")
     .update({read_at:new Date().toISOString()})
-    .eq("recipient_vatra_id",run.id).in("id",unread).is("read_at",null);
+    .eq(fields.column("recipient_vatra_id"),run.id).in("id",unread).is("read_at",null),{signal:run.controller.signal});
    if(error)throw error;
    if(!open||run!==notificationRun)return;
    for(const node of list.querySelectorAll(".is-unread"))node.classList.remove("is-unread");
@@ -765,7 +770,7 @@ async function querySite(viewer,phrase,signal){
  const result=emptySiteSearch();
  for(const key of Object.keys(result))result[key]=Array.isArray(data[key])?data[key].slice(0,20):[];
  try{
-  const query=viewer.rpc("search_restricted_members",{search_term:phrase,result_limit:20});
+  const query=viewer.rpc("search_restricted-members",{search_term:phrase,result_limit:20});
   const restricted=await (typeof query.abortSignal==="function"?query.abortSignal(signal):query);
   if(signal.aborted)return {result:emptySiteSearch(),cacheable:false};
   if(!restricted.error&&Array.isArray(restricted.data)){
@@ -828,7 +833,7 @@ async function restrictedNames(viewer,ids){
  for(let i=0;i<requested.length;i+=100){
   const batch=requested.slice(i,i+100),allowed=new Set(batch);
   try{
-   const {data,error}=await viewer.rpc("restricted_member_names",{member_ids:batch});
+   const {data,error}=await viewer.rpc("restricted_member-names",{member_ids:batch});
    if(!error&&Array.isArray(data))for(const row of data){
     const id=String(row.member_id),name=String(row.display_name||"").trim();
     if(allowed.has(id)&&name)names.set(id,name.slice(0,100));
@@ -842,9 +847,9 @@ async function recentPeople(ids){
  const requested=[...new Set((ids||[]).map(String).filter(validId))].slice(0,20);
  if(!viewer||!requested.length)return [];
  const [states,profiles,media]=await Promise.all([
-  viewer.from("account_states").select("vatra_id,state,blocked_until").in("vatra_id",requested),
-  viewer.from("public_profiles").select("vatra_id,display_name").in("vatra_id",requested),
-  viewer.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",requested)
+  window.COLUMN_CONTRACT.run(viewer,"account_states",fields=>viewer.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),requested)),
+  window.COLUMN_CONTRACT.run(viewer,"public_profiles",fields=>viewer.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),requested)),
+  window.COLUMN_CONTRACT.run(viewer,"profile_media",fields=>viewer.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),requested))
  ]);
  if(client!==viewer||states.error||profiles.error||media.error)throw Error("Recent profiles unavailable");
  const restricted=new Map((states.data||[]).filter(r=>r.state==="deleted"||(r.state==="blocked"&&(!r.blocked_until||Date.parse(r.blocked_until)>Date.now()))).map(r=>[String(r.vatra_id),r.state]));
@@ -932,20 +937,29 @@ function start(c,id){
  },{passive:true,signal:run.controller.signal});
  window.addEventListener("pagehide",event=>{if(event.persisted)pause();else stop();},{signal:run.controller.signal});
  if(!document.hidden)run.timer=setInterval(poll,60000);
- try{
-  if(typeof c.channel==="function")
-   liveChannel=c.channel("vatra-notices-"+run.id)
+ let liveColumn=null,subscriptionVersion=0;
+ run.subscribe=column=>{
+  if(notificationRun!==run||!["recipient_vatra_id","recipient_member-id"].includes(column)||typeof c.channel!=="function"||(liveChannel&&liveColumn===column))return;
+  const version=++subscriptionVersion;
+  if(liveChannel)try{c.removeChannel?.(liveChannel);}catch(_){}
+  liveChannel=null;subscribed=false;liveColumn=column;
+  try{
+   liveChannel=c.channel("vatra-notices-"+run.id+"-"+column)
     .on("postgres_changes",{event:"INSERT",schema:"public",table:"member_notifications",
-     filter:"recipient_vatra_id=eq."+run.id},payload=>{
-       if(notificationRun!==run)return;
+     filter:column+"=eq."+run.id},payload=>{
+       if(notificationRun!==run||version!==subscriptionVersion)return;
+       const row=payload?.new;
+       if(String(row?.[column])!==run.id)return;
        refresh(true);
-       if(!document.hidden&&!hiddenNotificationKinds(run.id).includes(String(payload?.new?.kind||""))){
-        window.VATRA_SOUNDS?.play?.(["friend_request","friend_accepted","friend_declined"].includes(payload?.new?.kind)?"newFollower":"notification");
-        incomingToast(payload?.new);
+       if(!document.hidden&&!hiddenNotificationKinds(run.id).includes(String(row?.kind||""))){
+        window.VATRA_SOUNDS?.play?.(["friend_request","friend_accepted","friend_declined"].includes(row?.kind)?"newFollower":"notification");
+        incomingToast({...row,actor_vatra_id:row.actor_vatra_id??row["actor_member-id"]});
        }
       })
-    .subscribe(status=>{if(notificationRun===run)subscribed=status==="SUBSCRIBED";});
- }catch(_){subscribed=false;}
+    .subscribe(status=>{if(notificationRun===run&&version===subscriptionVersion)subscribed=status==="SUBSCRIBED";});
+  }catch(_){subscribed=false;liveChannel=null;}
+ };
+ run.subscribe(window.COLUMN_CONTRACT?.preferredColumn?.("member_notifications","recipient_vatra_id")||"recipient_vatra_id");
 
  try{
   run.authSubscription=c.auth?.onAuthStateChange?.(event=>{
@@ -1045,8 +1059,7 @@ async function pageBoot(){
    location.replace(root.href);return;
   }
   const user=data.user;
-  const {data:account,error:accountError}=await clientRef.from("accounts")
-   .select("vatra_id").eq("user_id",user.id).maybeSingle();
+  const {data:account,error:accountError}=await window.COLUMN_CONTRACT.run(clientRef,"accounts",fields=>clientRef.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle());
   if(accountError||!validId(account?.vatra_id))throw Error("Missing member ID");
   const id=String(account.vatra_id);
   window.VATRA_PUBLIC_NAMES?.bindViewer?.(clientRef,user.id);

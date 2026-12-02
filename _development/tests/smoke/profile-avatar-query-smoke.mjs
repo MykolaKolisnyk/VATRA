@@ -27,6 +27,8 @@ const pathsStart=avatar.indexOf("const PATH_TTL_MS=15_000");
 const pathsEnd=avatar.indexOf("function safeUrl(input){",pathsStart);
 assert.ok(pathsStart>0&&pathsEnd>pathsStart,"Find real shared avatar path cache");
 const cacheEnv={Date,Map,Set,WeakMap,Promise,String,Error};
+cacheEnv.window={};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),cacheEnv);
 runInNewContext(avatar.slice(pathsStart,pathsEnd)+
  "\nglobalThis.profileAvatarCache={paths,invalidatePath};",cacheEnv);
 const cachedPaths=cacheEnv.profileAvatarCache;
@@ -77,7 +79,7 @@ const context={
 };
 const namesStart=profile.indexOf("async function restrictedNames(client,ids){"),namesEnd=profile.indexOf("function missingProfile(",namesStart);
 assert.ok(namesStart>=0&&namesEnd>namesStart);
-client.rpc=async(name,args)=>{assert.equal(name,"restricted_member_names");assert.deepEqual(Array.from(args.member_ids),["214"]);return {data:[{member_id:214,display_name:"Мар’яна Тестова"}],error:null};};
+client.rpc=async(name,args)=>{assert.equal(name,"restricted_member-names");assert.deepEqual(Array.from(args.member_ids),["214"]);return {data:[{member_id:214,display_name:"Мар’яна Тестова"}],error:null};};
 runInNewContext(profile.slice(namesStart,namesEnd)+profile.slice(start,end)+
  "\nglobalThis.resolveFriends=resolveFriendships;",context);
 const short=[{requester_id:1,recipient_id:2},{requester_id:1,recipient_id:3},
@@ -137,6 +139,7 @@ const ownEnv={
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id)),
  window:{VATRA_AVATAR:{fromPath(...args){headerCalls.push(args);}}}
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),ownEnv);
 runInNewContext(profile.slice(ownStart,ownEnd)+
  "\nglobalThis.loadOwnerMedia=loadOwnHeaderAvatar;",ownEnv);
 const response=await ownEnv.loadOwnerMedia(ownClient,"18","owner@example.invalid");

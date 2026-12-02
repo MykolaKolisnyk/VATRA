@@ -18,25 +18,26 @@
     <link rel="stylesheet" href="assets/css/base.css?rev=de1e95aed53ea48ab541fadf8ff9f83ab2e4c402">
     <link rel="stylesheet" href="assets/css/guest-view.css?rev=2cf4e899ec24b55aafd2c6c41ad8abf5d4645e3a">
     <link rel="stylesheet" href="assets/css/feed.css?rev=094d9c221af9c897b403c6c597642c68918e9c6c">
-    <link rel="stylesheet" href="assets/css/story-viewer.css?rev=89b9392a1a698ec1544563cd95c014e128578d7a">
+    <link rel="stylesheet" href="assets/css/story-viewer.css?rev=42c9fab0cc40fdb6092845f2ce668f7b583a622c">
     <link rel="stylesheet" href="assets/css/vatra-player.css?rev=6d2ceb40c665f32c1d852ebf73cb7ffafdc6e434">
-    <link rel="stylesheet" href="assets/css/profile.css?rev=fab9d64c6ffbd40f5266180337475767a32982ca">
+    <link rel="stylesheet" href="assets/css/profile.css?rev=30006405aebe77adeb8fca78ddc14ba0b6c0fb06">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
-    <script defer src="assets/js/avatar.js?rev=c8c09ab37b5d1722dcfc87e831065bf03eff534d"></script>
-  <script defer src="assets/js/public-name-cache.js?rev=80a851a28918a5edc5ffb9ea565a3b37e64a8857"></script>
+    <script defer src="assets/js/column-contract.js?rev=83afd6a5d42f6dfead1ff52fed20adf34bac29c3" data-column-schema="canonical"></script>
+    <script defer src="assets/js/avatar.js?rev=422e9e36a95aac1b1939ba3454837fb477adf5c7"></script>
+  <script defer src="assets/js/public-name-cache.js?rev=4fe29730bced51e7fc1756dacb85a4eec14278d7"></script>
     <script defer src="assets/js/vatra-player.js?rev=bdde6b099b7447f198151a42f9f1fd3d820eef02"></script>
-    <script defer src="assets/js/post-media.js?rev=e745f9d94678e6336b11e666f97b070c50c0fcc4"></script>
-    <script defer src="assets/js/verified.js?rev=04d860dd9a23783235f59eb93061775b39001c23"></script>
-    <script defer src="assets/js/post-interactions.js?rev=4a23a9531d404bc45a67c4ea01a19831a5e4a69d"></script>
-    <script defer src="assets/js/presence.js?rev=e44355b6b588fcd41ceee951091b11d6da56f62b"></script>
-    <script defer src="assets/js/notifications.js?rev=92a5b4de85706f24f5fa3c79098c26c84d02e86e"></script>
+    <script defer src="assets/js/post-media.js?rev=86945eee48118b61b158c07d42a647431154d84d"></script>
+    <script defer src="assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec"></script>
+    <script defer src="assets/js/post-interactions.js?rev=3053e55dc9bd450f20348aeac4a3ce72e10937bf"></script>
+<script defer src="assets/js/presence.js?rev=2182117301fd0ffde270e0fbf2392b9459b00640"></script>
+    <script defer src="assets/js/notifications.js?rev=04b863f07ab454e6974ebe2e65dafed48e191492"></script>
     <script defer src="assets/js/gift-catalog.js?rev=3a4f84bd30f882272cdaa8436e9b4258137d81ee"></script>
     <script defer src="assets/js/guest-view.js?rev=b60284bde18bf3fc0ecff2849633046e7f47ded0"></script>
-    <script defer src="assets/js/feature-loader.js?rev=ac9c52db7b72dec885c78645e39646850af3424a"></script>
-    <script defer src="assets/js/profile.js?rev=d7c32e751b6ecbbf5ac2d84dd344df95f1b43200"></script>
+    <script defer src="assets/js/feature-loader.js?rev=85070dbdbff1cf4f1e163c156f615db5211a7ad3"></script>
+    <script defer src="assets/js/profile.js?rev=236274243e174830de5d8f60a06428b7e242075e"></script>
     <script defer src="assets/js/network.js?rev=c6b83c02d2eae06216298018ae0d513bd8b5ae10"></script>
-    <script defer src="assets/js/social-shell.js?rev=e39cc13b084b24302b3f67cc4aca427288fdf32d"></script>
+    <script defer src="assets/js/social-shell.js?rev=2874eae1ba5c4cd609e2afed6e9ef6be4e7772cd"></script>
     <script defer src="assets/js/scroll-rail.js?rev=b647db54473fdaf6e4a5fafbe4d9e921f3fa1962"></script>
     <meta name="application-name" content="VATRA">
     <meta name="apple-mobile-web-app-title" content="VATRA">
@@ -471,6 +472,7 @@
              <div class="ui-vatra-story-progress-001" hidden><progress class="vatra-story-progress-track-001" max="1" value="0" aria-label="Перебіг історії"></progress><button class="vatra-story-progress-pause-001" type="button" aria-pressed="false" aria-label="Призупинити історію"><svg class="ui-vatra-story-progress-pause-icon-001" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="ui-profile-story-viewer-progress-pause-path-001" d="M9 5v14M15 5v14"/></svg><svg class="ui-vatra-story-progress-play-001" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path class="ui-profile-story-viewer-progress-play-path-001" d="m8 5 12 7-12 7Z"/></svg></button></div>
          <div class="ui-vatra-story-view-stage-001"><div id="profile-story-viewer-media" class="profile-story-viewer-media ui-profile-story-viewer-media-001" hidden></div><p id="profile-story-viewer-text" class="profile-story-viewer-text vatra-profile-story-viewer-text-001"></p></div>
              <div class="ui-vatra-story-footer-001"><details class="ui-vatra-story-views-001" hidden><summary class="vatra-story-views-toggle-001">Перегляди</summary><div class="ui-vatra-story-views-panel-001"><p class="vatra-story-views-status-001" data-story-views-status aria-live="polite"></p><ul class="ui-vatra-story-views-list-001"></ul><button class="vatra-story-views-more-001" type="button" hidden>Показати ще</button></div></details><details class="ui-vatra-story-reactions-001" hidden><summary class="vatra-story-reactions-toggle-001">Реакції</summary><div class="ui-vatra-story-reactions-panel-001"><div class="ui-vatra-story-reaction-buttons-001" data-story-reaction-buttons></div><ul class="ui-vatra-story-reaction-list-001" hidden></ul><p class="vatra-story-reaction-status-001" data-story-reaction-status aria-live="polite"></p><button class="vatra-story-reaction-retry-001" data-story-reaction-retry type="button" hidden>Повторити</button><button class="vatra-story-reaction-more-001" data-story-reaction-more type="button" hidden>Показати ще</button></div></details></div>
+          <div id="profile-story-navigation" class="ui-vatra-story-view-navigation-001" hidden><button id="profile-story-prev" class="vatra-story-view-nav-001 vatra-profile-story-prev-001" type="button" aria-label="Попередня історія" data-shell-aria-uk="Попередня історія" data-shell-aria-en="Previous story"><svg class="ui-profile-story-prev-icon-001" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ui-profile-story-prev-path-001" d="m15 5-7 7 7 7"/></svg></button><span id="profile-story-position" class="vatra-story-view-position-001" aria-live="polite"></span><button id="profile-story-next" class="vatra-story-view-nav-001 vatra-profile-story-next-001" type="button" aria-label="Наступна історія" data-shell-aria-uk="Наступна історія" data-shell-aria-en="Next story"><svg class="ui-profile-story-next-icon-001" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ui-profile-story-next-path-001" d="m9 5 7 7-7 7"/></svg></button></div>
           </div>
         </dialog>
 
@@ -509,7 +511,8 @@
   <h2 id="profile-avatar-finish-title" class="vatra-profile-avatar-finish-title-001" data-social-uk="Завершити" data-social-en="Finish">Завершити</h2>
   <img id="profile-avatar-finish-preview" class="ui-profile-avatar-finish-preview-001" alt="">
   <p class="vatra-profile-avatar-finish-copy-001" data-social-uk="Опублікуйте нове фото у дописі й історії — зберете більше вподобань і переглядів." data-social-en="Publish your new photo in a post and story to get more likes and views.">Опублікуйте нове фото у дописі й історії — зберете більше вподобань і переглядів.</p>
-  <label class="ui-profile-avatar-publish-post-label-001"><input id="profile-avatar-publish-post" class="ui-profile-avatar-publish-post-001" type="checkbox"><span class="vatra-profile-avatar-publish-post-copy-001" data-social-uk="Опублікувати у дописі (для друзів)" data-social-en="Publish in a post (friends)">Опублікувати у дописі (для друзів)</span></label>
+  <label class="ui-profile-avatar-publish-post-label-001"><input id="profile-avatar-publish-post" class="ui-profile-avatar-publish-post-001" type="checkbox"><span class="vatra-profile-avatar-publish-post-copy-001" data-social-uk="Опублікувати у дописі" data-social-en="Publish in a post">Опублікувати у дописі</span></label>
+  <label id="profile-avatar-post-audience-row" class="ui-profile-avatar-post-audience-row-001" hidden><span class="ui-profile-avatar-audience-label-001" data-social-uk="Хто може бачити" data-social-en="Who can see this">Хто може бачити</span><select id="profile-avatar-post-audience" class="ui-profile-avatar-post-audience-001" disabled><option class="ui-profile-avatar-audience-option-public-001" value="public" data-social-uk="Публічно" data-social-en="Public">Публічно</option><option class="ui-profile-avatar-audience-option-friends-001" value="friends" data-social-uk="Друзі" data-social-en="Friends" selected>Друзі</option><option class="ui-profile-avatar-audience-option-only-me-001" value="only_me" data-social-uk="Лише я" data-social-en="Only me">Лише я</option></select></label>
   <label class="ui-profile-avatar-publish-story-label-001"><input id="profile-avatar-publish-story" class="ui-profile-avatar-publish-story-001" type="checkbox"><span class="vatra-profile-avatar-publish-story-copy-001" data-social-uk="Опублікувати в історії" data-social-en="Publish in a story">Опублікувати в історії</span></label>
   <div class="ui-profile-avatar-finish-actions-001"><button id="profile-avatar-finish-back" class="vatra-profile-avatar-finish-back-001" type="button" data-social-uk="Назад" data-social-en="Back">Назад</button><button id="profile-avatar-finish-save" class="vatra-profile-avatar-finish-save-001" type="button" data-social-uk="Зберегти" data-social-en="Save">Зберегти</button></div>
 </dialog>

@@ -2,7 +2,7 @@
 -- Uses the canonical member columns and existing security_private schema.
 -- Apply only after isolated SQL and current-base integration tests pass.
 begin;
-create function security_private.restricted_member_names(member_ids bigint[])
+create function security_private."restricted_member-names"(member_ids bigint[])
 returns table(member_id bigint,display_name text)
 language sql stable security definer set search_path='' as $fn$
  select p.member_id,p.display_name
@@ -20,16 +20,16 @@ language sql stable security definer set search_path='' as $fn$
       or (b."blocked_member-id"=a.member_id and b."blocker_member-id"=p.member_id)
     where a.user_id=auth.uid())
 $fn$;
-revoke all on function security_private.restricted_member_names(bigint[]) from public,anon,authenticated;
-grant execute on function security_private.restricted_member_names(bigint[]) to authenticated;
-create function public.restricted_member_names(member_ids bigint[])
+revoke all on function security_private."restricted_member-names"(bigint[]) from public,anon,authenticated;
+grant execute on function security_private."restricted_member-names"(bigint[]) to authenticated;
+create function public."restricted_member-names"(member_ids bigint[])
 returns table(member_id bigint,display_name text)
 language sql stable security invoker set search_path='' as $fn$
- select * from security_private.restricted_member_names(member_ids)
+ select * from security_private."restricted_member-names"(member_ids)
 $fn$;
-revoke all on function public.restricted_member_names(bigint[]) from public,anon,authenticated;
-grant execute on function public.restricted_member_names(bigint[]) to authenticated;
-create function security_private.search_restricted_members(search_term text, result_limit integer default 20)
+revoke all on function public."restricted_member-names"(bigint[]) from public,anon,authenticated;
+grant execute on function public."restricted_member-names"(bigint[]) to authenticated;
+create function security_private."search_restricted-members"(search_term text, result_limit integer default 20)
 returns table(member_id bigint,display_name text)
 language sql stable security definer set search_path='' as $fn$
  with q as (
@@ -53,14 +53,14 @@ language sql stable security definer set search_path='' as $fn$
     where a.user_id=auth.uid())
  order by p.display_name,p.member_id limit greatest(1,least(coalesce(result_limit,20),20))
 $fn$;
-revoke all on function security_private.search_restricted_members(text,integer) from public,anon,authenticated;
-grant execute on function security_private.search_restricted_members(text,integer) to authenticated;
-create function public.search_restricted_members(search_term text,result_limit integer default 20)
+revoke all on function security_private."search_restricted-members"(text,integer) from public,anon,authenticated;
+grant execute on function security_private."search_restricted-members"(text,integer) to authenticated;
+create function public."search_restricted-members"(search_term text,result_limit integer default 20)
 returns table(member_id bigint,display_name text)
 language sql stable security invoker set search_path='' as $fn$
- select * from security_private.search_restricted_members(search_term,result_limit)
+ select * from security_private."search_restricted-members"(search_term,result_limit)
 $fn$;
-revoke all on function public.search_restricted_members(text,integer) from public,anon,authenticated;
-grant execute on function public.search_restricted_members(text,integer) to authenticated;
+revoke all on function public."search_restricted-members"(text,integer) from public,anon,authenticated;
+grant execute on function public."search_restricted-members"(text,integer) to authenticated;
 notify pgrst,'reload schema';
 commit;

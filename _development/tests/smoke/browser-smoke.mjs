@@ -177,6 +177,7 @@ try{
     submit:(form,label,fn)=>{const b=btn(label,"vatra-section-submit-001",()=>void fn());form.append(b);}})};
   });
   await accountDesign.addScriptTag({url:base+"assets/js/form-select.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/column-contract.js"});
   await accountDesign.addScriptTag({url:base+"assets/js/settings.js"});
   await accountDesign.addScriptTag({url:base+"assets/js/toast.js"});
   await accountDesign.evaluate(()=>{window.__copiedId=null;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async value=>{window.__copiedId=value;}}});});
@@ -3070,6 +3071,10 @@ try{
  await feedContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:`
   window.__feedTestPosts=[];window.__feedTestCounter=0;
+  const columnAliases={"author_member-id":"author_vatra_id","shared_post-kind":"shared_post_kind","shared_post-id":"shared_post_id","member_id":"vatra_id","parent_comment-id":"parent_comment_id"};
+  const fixtureColumn=key=>columnAliases[key]||key;
+  const fixtureRow=row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[fixtureColumn(key),value]));
+  window.__feedLastInsertKeys=[];
    window.__feedMockDenyDelete=false;window.__feedMockMediaRemovals=0;
    window.__vatraAvatarRemovedPaths=[];window.__vatraAvatarRestoredPaths=[];
    window.__vatraAvatarDownloadedPaths=[];
@@ -3161,7 +3166,7 @@ try{
     }})}:
     table==="verified_accounts"?
     {select:()=>({in:async(_key,ids)=>({data:ids.filter(id=>String(id)==="654321").map(vatra_id=>({vatra_id})),error:null})})}:
-    table==="photo_album_summaries"?
+    table==="photo_album-summaries"?
     {select:()=>({eq(_field,id){this.owner=String(id);return this;},order(){return this;},async limit(){return {data:[{id:"11111111-1111-4111-8111-111111111111",title:"Album fixture",description:"",visibility:"public",comments_mode:"all",show_in_photos:false,created_at:"2026-11-20T00:00:00Z",photo_count:2,cover_path:this.owner+"/albums/11111111-1111-4111-8111-111111111111/latest.jpg",is_personal:false}],error:null};}})}:
     table==="profile_media"?
     {select:()=>({
@@ -3187,6 +3192,14 @@ try{
       eq(){this.singleAuthor=true;return this;},
       gt(){return this;},order(){return this;},
       limit:async function(){
+       if(this.singleAuthor&&new URLSearchParams(location.search).has("story-sequence-test")){
+        window.__profileStoryReads=(window.__profileStoryReads||0)+1;
+        return {data:[
+         {id:"00000000-0000-4000-8000-000000000012",body:"Second story",theme:1,expires_at:"2099-12-31T23:59:59Z",created_at:"2026-11-30T06:00:00Z",visibility:"friends"},
+         {id:"00000000-0000-4000-8000-000000000013",body:"Expired story",theme:0,expires_at:"2000-01-01T00:00:00Z",created_at:"1999-12-31T00:00:00Z"},
+         {id:"00000000-0000-4000-8000-000000000011",body:"First story",theme:2,expires_at:"2099-12-31T23:59:59Z",created_at:"2026-11-30T05:00:00Z",visibility:"friends"}
+        ],error:null};
+       }
        return {data:window.__feedMockStory&&(this.singleAuthor||window.__feedMockStory.id==="00000000-0000-4000-8000-000000000002")?[window.__feedMockStory]:[],error:null};
       }
     }),
@@ -3202,7 +3215,7 @@ try{
       if(batch.attempts===2)return {error:{message:"Mock story insert failure"}};
       batch.saved.push(item.media_path);
      }
-     window.__feedMockStory={...item,id:"00000000-0000-4000-8000-000000000002",
+     window.__feedMockStory={...fixtureRow(item),id:"00000000-0000-4000-8000-000000000002",
       expires_at:"2099-12-31T23:59:59Z"};
      return {error:null};
     }}:
@@ -3237,7 +3250,8 @@ try{
         (!this.before||new Date(p.created_at)<new Date(this.before))
        ).slice(a,b+1),error:null};
       }}),
-     insert:async(data)=>{window.__feedTestPosts.unshift({...data,
+     insert:async(data)=>{if(table==="feed_posts")window.__feedLastInsertKeys=Object.keys(data);
+      window.__feedTestPosts.unshift({...fixtureRow(data),
       id:"feed-mock-"+(++window.__feedTestCounter),created_at:new Date().toISOString()});return {error:null};},
      update:changes=>({
       filters:[],
@@ -3246,9 +3260,9 @@ try{
       select(){return this;},
       async maybeSingle(){
        const post=table==="feed_posts"&&window.__feedTestPosts.find(row=>this.filters.every(([column,value])=>{
-        const actual=row[column];return value===null?actual===null:typeof actual==="object"?JSON.stringify(actual)===value:String(actual)===String(value);
+        const actual=row[fixtureColumn(column)];return value===null?actual===null:typeof actual==="object"?JSON.stringify(actual)===value:String(actual)===String(value);
        }));
-       if(post)Object.assign(post,changes);
+       if(post)Object.assign(post,fixtureRow(changes));
        return {data:post?{id:post.id}:null,error:null};
       }
      }),
@@ -3259,7 +3273,7 @@ try{
        async maybeSingle(){
         if(window.__feedMockDenyDelete)return {data:null,error:null};
         const deleted=window.__feedTestPosts.find(post=>
-         this.filters.every(([column,value])=>String(post[column])===value));
+         this.filters.every(([column,value])=>String(post[fixtureColumn(column)])===value));
         if(deleted)window.__feedTestPosts=window.__feedTestPosts.filter(p=>p!==deleted);
         return {data:deleted?{id:deleted.id}:null,error:null};
        },
@@ -4131,6 +4145,8 @@ try{
   assert.equal((await feedProbe.locator(".feed-post-body").textContent()).trim(),
    "VATRA Feed publishing smoke test",
    "Feed composer must save to the real feed_posts repository");
+  assert.equal(await feedProbe.evaluate(()=>window.__feedLastInsertKeys.includes("author_member-id")&&!window.__feedLastInsertKeys.includes("author_vatra_id")),true,
+   "Published Feed must write the canonical author column without falling back");
   // The feed storage mock uses non-UUID IDs for deletion tests, so mount a
   // realistic UUID post separately to cover inline comments and icon actions.
   await feedProbe.evaluate(()=>{
@@ -4141,7 +4157,7 @@ try{
     get(_target,key){
      if(key==="then")return resolve=>Promise.resolve({data:[],error:null,count:0}).then(resolve);
      return (...args)=>{
-      if(key==="eq"&&args[0]==="parent_comment_id")window.__vatraSmokeParentCountQueries++;
+      if(key==="eq"&&["parent_comment_id","parent_comment-id"].includes(args[0]))window.__vatraSmokeParentCountQueries++;
       if(key==="insert"&&args[0]?.media_path?.includes("/comments/sticker-"))window.__vatraSmokeStickerInsert=args[0];
       return query;
      };
@@ -4158,11 +4174,11 @@ try{
     from:()=>query,
     storage:{from:bucket=>({upload:async(path,file)=>{window.__vatraSmokeStickerUpload={bucket,path,type:file.type,size:file.size};return {error:null};},remove:async()=>({error:null})})},
     rpc:async(name,args)=>{
-     if(name==="post_engagement_page")return {data:args.p_posts.map(item=>({
+     if(name==="post_engagement-page")return {data:args.p_posts.map(item=>({
       post_kind:item.kind,post_id:item.id,like_count:0,comment_count:0,
       share_count:0,viewer_liked:false,viewer_saved:false
      })),error:null};
-     if(name==="comment_reply_counts"){
+     if(name==="comment_reply-counts"){
       window.__vatraSmokeReplyBatches.push(args.p_parents);
       return {data:[{parent_id:rootA,reply_count:2},{parent_id:rootB,reply_count:1}],error:null};
      }
@@ -4306,7 +4322,7 @@ try{
    el.remove();return result;
   });
   assert.deepEqual(batchedPostStats,{
-   rpcCalls:1,rpcName:"post_engagement_page",postCount:2,records:2,rowQueries:0,
+   rpcCalls:1,rpcName:"post_engagement-page",postCount:2,records:2,rowQueries:0,
    likes:"9",comments:"3",shares:"2",liked:"true",saved:"true"
   },"Two posts must hydrate from one RPC without per-post network queries");
   // Reaction integrity: an RLS no-op must not toggle local like/bookmark
@@ -4329,34 +4345,34 @@ try{
       async maybeSingle(){
        if(operation==="select"){
         state.reads.push(table);
-        return {data:table==="post_saves"&&state.saved?{post_id:postId}:table==="post_comment_likes"&&state.commentLiked?{comment_id:commentId}:null,error:null};
+        return {data:table==="post_saves"&&state.saved?{post_id:postId}:table==="post_comment-likes"&&state.commentLiked?{comment_id:commentId}:null,error:null};
        }
        state.deleted.push(table);
        if(!state.allow)return {data:null,error:null};
        if(table==="post_likes")state.liked=false;
        if(table==="post_saves")state.saved=false;
-       if(table==="post_comment_likes")state.commentLiked=false;
+       if(table==="post_comment-likes")state.commentLiked=false;
        return {data:table==="post_likes"?{liker_id:userId}:
         table==="post_saves"?{post_id:postId}:
-        table==="post_comment_likes"?{comment_id:commentId}:null,error:null};
+        table==="post_comment-likes"?{comment_id:commentId}:null,error:null};
       },
       then(resolve,reject){
-       if(countOnly&&table==="post_comment_likes"){
+       if(countOnly&&table==="post_comment-likes"){
         state.reads.push("comment_like_count");
         return Promise.resolve({data:null,error:null,count:state.commentLiked?1:0}).then(resolve,reject);
        }
-       return Promise.resolve({data:table==="post_comment_likes"&&operation==="select"&&state.commentLiked?
+       return Promise.resolve({data:table==="post_comment-likes"&&operation==="select"&&state.commentLiked?
         [{comment_id:commentId}]:[],error:null,count:0}).then(resolve,reject);
       }
      };
     },
     async rpc(name){
-     if(name==="post_engagement_page"){
+     if(name==="post_engagement-page"){
       state.reads.push(name);
       return {data:[{post_id:postId,post_kind:"person",like_count:state.liked?1:0,comment_count:1,share_count:0,viewer_liked:state.liked,viewer_saved:state.saved}],error:null};
      }
-     if(name==="comment_reply_counts")return {data:[],error:null};
-     if(name==="vatra_comment_thread_page")return {data:[{
+     if(name==="comment_reply-counts")return {data:[],error:null};
+     if(name==="comment_thread-page")return {data:[{
       id:commentId,author_vatra_id:"654321",body:"Reaction RLS smoke",
       created_at:"2026-11-14T12:00:00Z",moderation_status:"visible",
       likes:1,parent_comment_id:null
@@ -4400,7 +4416,7 @@ try{
   await commentHeart.waitFor({state:"visible"});
   assert.equal(await commentHeart.getAttribute("aria-pressed"),"true");
   await commentHeart.click();
-  await feedProbe.waitForFunction(()=>window.__vatraReactionTest.deleted.includes("post_comment_likes")&&
+  await feedProbe.waitForFunction(()=>window.__vatraReactionTest.deleted.includes("post_comment-likes")&&
    !document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001").disabled);
   assert.equal(await commentHeart.getAttribute("aria-pressed"),"true",
    "Silent zero-row comment unlike must preserve the heart");
@@ -4412,7 +4428,7 @@ try{
    const button=document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001");
    return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
   });
-  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_comment_likes")&&window.__vatraReactionTest.reads.includes("comment_like_count")),"Failed comment unlike must reconcile viewer state and count before retry");
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_comment-likes")&&window.__vatraReactionTest.reads.includes("comment_like_count")),"Failed comment unlike must reconcile viewer state and count before retry");
   await feedProbe.locator(".vatra-post-comment-dialog .vatra-post-comment-dialog-close-001").click();
   await reactLike.click();
   await feedProbe.waitForFunction(()=>{
@@ -4424,11 +4440,11 @@ try{
    const button=document.querySelector("#vatra-reaction-integrity-test .vatra-post-save-001");
    return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
   });
-  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement_page")),"Retry after ambiguous like failure must read authoritative engagement");
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement-page")),"Retry after ambiguous like failure must read authoritative engagement");
   assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_saves")),"Retry after ambiguous save failure must read authoritative bookmark");
   assert.deepEqual(await feedProbe.evaluate(()=>window.__vatraReactionTest.deleted),[
-   "post_likes","post_saves","post_comment_likes",
-   "post_comment_likes","post_likes","post_saves"
+   "post_likes","post_saves","post_comment-likes",
+   "post_comment-likes","post_likes","post_saves"
   ],"All three reaction DELETE operations must confirm their affected rows");
   await feedProbe.locator(reactHost).evaluate(el=>el.remove());
   console.log("VATRA reactions: RLS no-op and confirmed unlike/unsave preserved across Feed");
@@ -4823,6 +4839,41 @@ try{
   assert.equal(await feedProbe.locator(".ui-vatra-story-photo-zoom-range-001").inputValue(),"100");
   await feedProbe.locator(".vatra-story-photo-reset-001").click();
   assert.equal(await feedProbe.locator(".vatra-story-photo-cover-001").getAttribute("aria-pressed"),"true");
+  await feedProbe.locator(".vatra-story-tool-text-001").click();
+  await feedProbe.locator(".vatra-story-add-text-001").click();
+  const inlineStoryText=feedProbe.locator(".ui-vatra-story-inline-text-001");
+  assert.equal(await inlineStoryText.isVisible(),true,"New text opens directly on the canvas");
+  await inlineStoryText.fill("First");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"First","Canvas text updates the same layer as the side panel");
+  await inlineStoryText.press("Escape");
+  assert.equal(await inlineStoryText.isVisible(),false);
+  await feedProbe.locator(".vatra-story-edit-inline-001").click();
+  assert.equal(await inlineStoryText.inputValue(),"First");
+  await inlineStoryText.press("Escape");
+  await feedProbe.locator(".vatra-story-add-text-001").click();
+  await feedProbe.locator(".ui-vatra-story-text-001").fill("Second");
+  assert.equal(await feedProbe.locator(".vatra-story-text-layer-001").count(),2);
+  await feedProbe.locator(".vatra-story-text-layer-001").first().click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"First");
+  await feedProbe.locator(".ui-vatra-story-text-width-range-001").evaluate(el=>{el.value="200";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.equal(await feedProbe.locator(".vatra-story-text-width-value-001").textContent(),"200");
+  await feedProbe.locator(".vatra-story-text-layer-001").nth(1).click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"Second");
+  await feedProbe.locator(".vatra-story-delete-text-001").click();
+  await feedProbe.locator(".vatra-story-text-layer-001").first().click();
+  await feedProbe.locator(".vatra-story-delete-text-001").click();
+  await feedProbe.locator(".vatra-story-tool-brush-001").click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-brush-preview-001").count(),1);
+  await feedProbe.locator(".vatra-story-tool-adjust-001").click();
+  const beforeNoise=await storyCanvas.evaluate(el=>el.toDataURL());
+  await feedProbe.locator(".ui-vatra-story-noise-range-001").evaluate(el=>{el.value="75";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.notEqual(await storyCanvas.evaluate(el=>el.toDataURL()),beforeNoise,"Noise must change the actual canvas");
+  await feedProbe.locator(".vatra-story-undo-001").click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-noise-range-001").inputValue(),"0");
+  assert.equal(await storyCanvas.evaluate(el=>el.toDataURL()),beforeNoise);
+  await feedProbe.locator(".ui-vatra-story-sharpness-range-001").evaluate(el=>{el.value="50";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.equal(await feedProbe.locator(".vatra-story-sharpness-value-001").textContent(),"50");
+  await feedProbe.locator(".vatra-story-reset-adjust-001").click();
   await feedProbe.locator(".vatra-story-tool-filters-001").click();
   assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),20,"Every filter has a local visual preview");
   await feedProbe.locator(".vatra-story-filter-001").nth(1).click();
@@ -4872,6 +4923,30 @@ try{
   await feedProbe.waitForFunction(()=>!document.querySelector("#feed-story-dialog").open);
   assert.deepEqual(await feedProbe.evaluate(()=>({attempts:window.__feedStoryBatchTest.attempts,saved:window.__feedStoryBatchTest.saved.length,unique:new Set(window.__feedStoryBatchTest.saved).size})),{attempts:3,saved:2,unique:2},"Retry publishes the failed draft once, not the entire batch again");
   await feedProbe.evaluate(()=>{delete window.__feedStoryBatchTest;});
+  await feedProbe.evaluate(()=>{
+   window.__storyStopMount=document.createElement("dialog");document.body.append(window.__storyStopMount);
+   window.__storyStopTrigger=document.createElement("button");document.body.append(window.__storyStopTrigger);
+   window.__storyStopInserts=0;window.__storyStopRemoved=[];window.__storyStopRelease=null;
+   window.__storyStopMedia=window.VATRA_POST_MEDIA;
+   window.VATRA_POST_MEDIA={...window.__storyStopMedia,remove:async(client,attachment)=>{window.__storyStopRemoved.push(attachment.media_path);return {error:null};},uploadStory:()=>new Promise(resolve=>{window.__storyStopRelease=()=>resolve({media_kind:"video",media_path:"42/story-media/test.mp4"});})};
+   VATRA_STORY_EDITOR.mount({dialog:window.__storyStopMount,trigger:window.__storyStopTrigger,client:{from(){return {async insert(){window.__storyStopInserts++;return {error:null};}};}},id:"42",prefix:"cancel-probe"});
+   window.__storyStopTrigger.click();
+  });
+  const stopProbe=feedProbe.locator("#cancel-probe-form");
+  try{
+   await stopProbe.locator('input[type="file"]').setInputFiles([{name:"first.mp4",mimeType:"video/mp4",buffer:Buffer.from("first")},{name:"second.mp4",mimeType:"video/mp4",buffer:Buffer.from("second")}]);
+   await feedProbe.waitForFunction(()=>document.querySelectorAll("#cancel-probe-form .vatra-story-draft-item-001").length===2&&!document.querySelector("#cancel-probe-save").disabled);
+   await stopProbe.locator("#cancel-probe-save").evaluate(el=>el.click());
+   await feedProbe.waitForFunction(()=>typeof window.__storyStopRelease==="function");
+   assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),true);
+   await stopProbe.locator(".vatra-story-stop-publish-001").evaluate(el=>el.click());
+   await feedProbe.evaluate(()=>window.__storyStopRelease());
+   await feedProbe.waitForFunction(()=>!document.querySelector("#cancel-probe-save").disabled);
+   assert.equal(await feedProbe.evaluate(()=>window.__storyStopInserts),0,"Cancelling during upload must prevent story insertion");
+   assert.deepEqual(await feedProbe.evaluate(()=>window.__storyStopRemoved),["42/story-media/test.mp4"],"Cancelled upload is cleaned up");
+   assert.equal(await stopProbe.locator(".vatra-story-draft-item-001").count(),2,"Unpublished stories remain available");
+   assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),false);
+  }finally{await feedProbe.evaluate(()=>{window.__storyStopMount.close();window.__storyStopMount.remove();window.__storyStopTrigger.remove();window.VATRA_POST_MEDIA=window.__storyStopMedia;});}
   await openStoryComposer();
   assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"friends","New stories must reset to private friends-only visibility");
   assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false",
@@ -5479,6 +5554,10 @@ try{
   await profilePage.locator("#profile-story-viewer .vatra-story-progress-pause-001").click();
   assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-progress-pause-001").getAttribute("aria-pressed"),"true");
   const viewerStage=await profilePage.locator("#profile-story-viewer .ui-vatra-story-view-stage-001").boundingBox();
+  const viewerHeader=await profilePage.locator("#profile-story-viewer .ui-vatra-story-view-header-001").boundingBox();
+  assert.ok(viewerHeader.y>=viewerStage.y&&viewerHeader.y+viewerHeader.height<=viewerStage.y+viewerStage.height,"Viewer identity must be over the story card");
+  assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-view-avatar-001").count(),1);
+
   assert.ok(Math.abs(viewerStage.width/viewerStage.height-9/16)<.02,"Story viewer has a vertical 9:16 stage");
   const fullStory=await profilePage.locator("#profile-story-viewer").boundingBox();
   const storyViewport=profilePage.viewportSize();
@@ -6317,6 +6396,27 @@ try{
   assert.equal(templateResponse.status(),200,"Internal profile template must remain fetchable");
   assert.ok((await templateResponse.text()).includes('id="profile-app"'),
    "Router must load the genuine profile document");
+  if(language==="uk"){
+   await profilePage.goto(base+"id789012?story-sequence-test=1",{waitUntil:"domcontentloaded"});
+   await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
+   await profilePage.waitForFunction(()=>document.querySelector("#profile-avatar-wrap")?.classList.contains("has-active-story"));
+   await profilePage.locator("#profile-avatar-trigger").click();
+   await profilePage.locator("#profile-avatar-story").click();
+   await profilePage.locator("#profile-story-viewer").waitFor({state:"visible"});
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"First story");
+   assert.equal(await profilePage.locator("#profile-story-position").textContent(),"1 / 2");
+   assert.equal(await profilePage.locator("#profile-story-prev").isDisabled(),true);
+   assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-progress-segment-001").count(),1);
+   const reads=await profilePage.evaluate(()=>window.__profileStoryReads);
+   await profilePage.locator("#profile-story-next").click();
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"Second story");
+   assert.equal(await profilePage.locator("#profile-story-position").textContent(),"2 / 2");
+   assert.equal(await profilePage.locator("#profile-story-next").isDisabled(),true);
+   await profilePage.locator("#profile-story-prev").click();
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"First story");
+   assert.equal(await profilePage.evaluate(()=>window.__profileStoryReads),reads,"Profile navigation must reuse its authorized story snapshot");
+   await profilePage.locator("#profile-story-viewer-close").click();
+  }
   const profileResponse=await profilePage.goto(base+"id789012",{waitUntil:"domcontentloaded"});
   assert.equal(profileResponse?.status(),404,"Direct /idN navigation uses GitHub Pages fallback");
   await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});

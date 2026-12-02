@@ -3000,3 +3000,7 @@ body.profile-page .vatra-profile-verification-rules-link-001:focus-visible{outli
 body.profile-page .ui-profile-verification-footer-001{align-items:center;flex-wrap:wrap}
 body.profile-page .vatra-profile-verification-rules-link-001{margin-right:auto}
 @media(max-width:600px){body.profile-page .vatra-profile-verification-rules-link-001{margin-right:0;flex:1 0 100%}body.profile-page .ui-profile-verification-footer-001{gap:8px}}
+
+body.profile-page .ui-profile-avatar-post-audience-row-001:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:320px;margin:12px auto;font:500 14px/1.5 Onest,system-ui,sans-serif}
+body.profile-page .ui-profile-avatar-post-audience-001{min-width:120px;max-width:55%;min-height:40px;border:1px solid #dbe3f0;border-radius:10px;padding:8px 12px;background:#fff;color:inherit;font:inherit}
+body.profile-page .ui-profile-avatar-post-audience-001:focus-visible{outline:2px solid #376de8;outline-offset:2px}
