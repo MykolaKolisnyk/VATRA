@@ -1877,15 +1877,17 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   container.append(preview);
   try{
    const table=kind==="person"?"feed_posts":"community_posts";
+   const columns=kind==="group"?
+    "id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at":
+    "id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip";
    const {data,error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
-    .select(fields.select(kind==="group"?
-     "id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at":
-     "id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip"))
+    .select(fields.select(window.VATRA_FEATURES?.previewFields?.(columns)||columns))
     .eq("id",id).maybeSingle());
    if(error||!data)throw Error("Original post unavailable");
    if(!preview.isConnected)return;
    const member=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select("display_name")
     .eq(fields.column("vatra_id"),data.author_vatra_id).maybeSingle());
+   if(!preview.isConnected)return;
    const name=!member.error&&member.data?.display_name?
     member.data.display_name:tr("Користувач VATRA","VATRA user");
    const link=make("a","vatra-post-original-link-001",name);
@@ -1894,6 +1896,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    if(!member.error&&member.data?.display_name)void window.VATRA_VERIFIED?.attach(client,link,data.author_vatra_id);
    if(kind==="group"&&data.club_id){
     const group=await client.from("communities").select("name").eq("club_id",data.club_id).maybeSingle();
+    if(!preview.isConnected)return;
     const groupLink=make("a","vatra-post-original-community-001",
      group.data?.name||tr("Спільнота VATRA","VATRA community"));
     groupLink.href=new URL("club"+data.club_id,relativeRoot()).href;
@@ -1903,6 +1906,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     const body=make("p","feed-post-body vatra-post-share-preview-body-001",data.body);
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);preview.append(body);
     window.VATRA_POST_MEDIA?.collapsibleBody(body);
+    window.VATRA_FEATURES?.linkCard?.(preview,data.body,location.href,data.link_preview);
    }
    if(data.is_clip){const clip=make("a","vatra-post-original-link-001",tr("Відкрити кліп","Open clip"));clip.href=permalink({...data,kind:"person"});preview.append(clip);}
    else if(data.media_items?.length||(data.media_kind&&data.media_path))void window.VATRA_POST_MEDIA?.mount(client,data,preview);
