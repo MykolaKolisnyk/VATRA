@@ -156,13 +156,23 @@ create trigger "article_drafts-revision" before insert or update on public.artic
 create index "article_drafts-owner-updated-idx" on public.article_drafts(user_id,updated_at desc,id);
 alter table public.article_drafts enable row level security;
 revoke all on public.article_drafts from public,anon,authenticated;
-grant select,insert,update,delete on public.article_drafts to authenticated;
+grant select,insert,delete on public.article_drafts to authenticated;
+grant update(title,blocks,cover,visibility,comments_enabled) on public.article_drafts to authenticated;
 create policy "article_drafts-own" on public.article_drafts for all to authenticated
  using(user_id=(select auth.uid())) with check(user_id=(select auth.uid()) and exists(
   select 1 from public.accounts a where a.user_id=article_drafts.user_id and public."article_media-items"(article_drafts.blocks,article_drafts.cover,a.member_id) is not null
  ));
 create policy "article_drafts-active" on public.article_drafts as restrictive for all to authenticated
  using((select security_private.allowed())) with check((select security_private.allowed()));
+
+create policy "articles_draft-receipt" on public.articles as restrictive for insert to authenticated with check (
+ draft_revision is null or exists(
+  select 1 from public.article_drafts d join public.feed_posts p on p.id=d.id
+  where d.id=articles.post_id and d.user_id=(select auth.uid()) and d.revision=articles.draft_revision
+   and btrim(d.title)=articles.title and d.blocks=articles.blocks and d.cover is not distinct from articles.cover
+   and p.author_id=d.user_id and p.visibility=d.visibility and p.comments_enabled=d.comments_enabled
+ )
+);
 
 create function public."publish_article-draft"(p_id uuid,p_revision bigint default null)
 returns uuid language plpgsql security invoker set search_path='' as $$
