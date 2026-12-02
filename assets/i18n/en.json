@@ -4688,5 +4688,8 @@
   "Доступ на них остаточно припиниться після спливу чинних токенів.": "Their current access tokens remain valid until expiry.",
   "Сеанс завершено": "Session revoked",
   "Доступ остаточно припиниться після спливу чинного токена.": "Access ends when the existing token expires.",
-  "Пароль змінено": "Password changed"
+  "Пароль змінено": "Password changed",
+  "VATRA верифікувала Ваш профіль": "VATRA has verified your profile",
+  "Вітаємо! Ваш профіль отримав позначку верифікації.": "Congratulations! Your profile has received a verification badge.",
+  "Позначити як прочитане": "Mark as read"
 }
