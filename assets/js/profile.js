@@ -1336,9 +1336,9 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
  }
  if(more)more.disabled=true;
  try{
-  const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
+  const {data,error}=await (window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>{
   let query=client.from("feed_posts")
-   .select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,"id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin")||fields.select("id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin"))
+   .select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,"id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin",includeArticle)||fields.select("id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,pinned_at,comments_enabled,post_origin"))
    .eq(fields.column("author_vatra_id"),targetId).eq("is_clip",false);
   if(typeof query.is==="function")query=query.is("archived_at",null);
 
@@ -1361,7 +1361,7 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
   const batch=document.createDocumentFragment();
   for(const post of rows){
    const fingerprint=JSON.stringify([post.id,post.body,post.visibility,post.media_kind,
-    post.media_path,post.media_items,post.pinned_at,post.comments_enabled,post.post_origin,post.article?.title]);
+    post.media_path,post.media_items,post.pinned_at,post.comments_enabled,post.post_origin,post.article?.title,post.articleUnavailable]);
    const cached=oldCards.get(String(post.id));
    if(cached?._vatraPostFingerprint===fingerprint){batch.append(cached);continue;}
    const article=node("article","feed-post-card ui-profile-post-card-001");

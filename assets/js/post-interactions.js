@@ -64,7 +64,16 @@
   const path=location.pathname;
   return path.startsWith("/VATRA/")?new URL("/VATRA/",location.origin):new URL("/",location.origin);
  };
- const articleProjection=(fields,projection)=>fields.select(projection)+",article:articles(title)";
+ const articleProjection=(fields,projection,includeArticle=true)=>fields.select(projection)+(includeArticle?",article:articles(title)":"");
+ async function articleRead(client,table,operation){
+  const run=includeArticle=>window.COLUMN_CONTRACT.run(client,table,fields=>operation(fields,includeArticle));
+  const result=await run(true);
+  if(table!=="feed_posts"||result?.error?.code!=="PGRST200"||!/^Could not find a relationship between 'feed_posts' and 'articles' in the schema cache\.?$/i.test(String(result.error.message||"")))return result;
+  const fallback=await run(false);
+  if(!fallback||fallback.error||fallback.data==null)return fallback;
+  const mark=row=>({...row,articleUnavailable:true});
+  return {...fallback,data:Array.isArray(fallback.data)?fallback.data.map(mark):mark(fallback.data)};
+ }
  const articleTitle=post=>{
   const title=post?.article?.title;
   return post?.kind!=="group"&&validUUID(post?.id)&&typeof title==="string"&&title.trim()&&Array.from(title).length<=200?title.trim():"";
@@ -312,7 +321,7 @@ function appendAudience(container,level,isGroup=false){
 
  const photoEditRefresh=new WeakMap();
  async function openPostEditor(client,post,ownId,onChange,replacement=null){
-  if(document.querySelector(".ui-vatra-post-edit-dialog-001"))return;
+  if(post?.articleUnavailable||articleTitle(post)||document.querySelector(".ui-vatra-post-edit-dialog-001"))return;
   const api=window.VATRA_POST_MEDIA;if(!api)return;
   const original=Array.isArray(post.media_items)?post.media_items:[],legacy=post.media_path&&post.media_kind?{media_kind:post.media_kind,media_path:post.media_path}:null;
   const existing=original.length?original:legacy?[legacy]:[];
@@ -461,7 +470,7 @@ function appendAudience(container,level,isGroup=false){
  window.addEventListener?.("pagehide",()=>{void finalizePendingPostDeletes();});
  let ownerMenuListenersBound=false;
  function addOwnerMenu(header,{source="feed",onArchive=null,onDelete,client,post,ownId,onChange}={}){
-  if(!header)return null;
+  if(!header||post?.articleUnavailable)return null;
   const details=make("details","vatra-post-owner-menu ui-vatra-post-owner-menu-001");
   details.dataset.vatraPostOwnerMenu="";
   if(typeof onChange==="function")photoEditRefresh.set(details,onChange);
@@ -1906,9 +1915,9 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   container.append(preview);
   try{
    const table=kind==="person"?"feed_posts":"community_posts";
-   const {data,error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
+   const {data,error}=await articleRead(client,table,(fields,includeArticle)=>client.from(table)
 .select(kind==="group"?fields.select("id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at"):
-     articleProjection(fields,"id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip"))
+     articleProjection(fields,"id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip",includeArticle))
     .eq("id",id).maybeSingle());
    if(error||!data)throw Error("Original post unavailable");
    if(!preview.isConnected)return;
@@ -1943,5 +1952,5 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
  window.VATRA_POST_INTERACTIONS={editPhoto(client,post,ownId,path,file,sourceMenu){
   if(!client||!validUUID(post?.id)||!validId(ownId)||post.kind==="group"||String(post.author_vatra_id)!==String(ownId)||!(file instanceof File)||!file.type.startsWith("image/"))return;
   return openPostEditor(client,post,ownId,photoEditRefresh.get(sourceMenu)||(()=>location.reload()),{path,file});
- },mount,articleProjection,appendArticlePreview,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
+ },mount,articleProjection,articleRead,appendArticlePreview,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
 })();

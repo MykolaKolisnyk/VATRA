@@ -165,10 +165,33 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const validUUID=value=>/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(String(value||""));
  const validId=value=>/^[1-9]\d{0,18}$/.test(String(value||""));
  const coverCalls=[],window={VATRA_POST_MEDIA:{mountArticleCover:(...args)=>coverCalls.push(args)}};
- const preview=runInNewContext(source.slice(start,end)+"\n({articleProjection,articleTitle,appendArticlePreview,permalink});",{make,location,URL,validUUID,validId,window});
+ const preview=runInNewContext(source.slice(start,end)+"\n({articleProjection,articleRead,articleTitle,appendArticlePreview,permalink});",{make,location,URL,validUUID,validId,window});
  const fields={select:projection=>projection.replace("author_vatra_id","author_vatra_id:author_member-id")};
  assert.equal(preview.articleProjection(fields,"id,author_vatra_id,body"),"id,author_vatra_id:author_member-id,body,article:articles(title)");
  assert.ok(!preview.articleProjection(fields,"id,body").includes("blocks"),"Feed must not download full article content");
+ assert.equal(preview.articleProjection(fields,"id,body",false),"id,body");
+ const queries=[];
+ const missing={code:"PGRST200",message:"Could not find a relationship between 'feed_posts' and 'articles' in the schema cache"};
+ let firstError=missing,plainResult={data:[{id:post,body:"Normal post"}],error:null};
+ window.COLUMN_CONTRACT={run:async(client,table,operation)=>operation(fields)};
+ const read=table=>preview.articleRead({},table,async(f,includeArticle)=>{
+  queries.push(preview.articleProjection(f,"id,body",includeArticle));
+  return includeArticle&&firstError?{data:null,error:firstError}:plainResult;
+ });
+ const recovered=await read("feed_posts");
+ assert.equal(recovered.data[0].body,"Normal post");assert.equal(recovered.data[0].articleUnavailable,true);
+ assert.equal(plainResult.data[0].articleUnavailable,undefined);
+ assert.deepEqual(queries,["id,body,article:articles(title)","id,body"]);
+ for(const error of [{code:"42501",message:"Permission denied"},{code:"PGRST200",message:"Could not find a relationship between 'feed_posts' and 'other' in the schema cache"},{code:"NETWORK",message:"offline"}]){
+  queries.length=0;firstError=error;assert.equal((await read("feed_posts")).error,error);assert.equal(queries.length,1);
+ }
+ firstError=missing;queries.length=0;assert.equal((await read("community_posts")).error,missing);assert.equal(queries.length,1);
+ firstError=missing;plainResult={data:{id:post},error:null};assert.equal((await read("feed_posts")).data.articleUnavailable,true);
+ plainResult={data:null,error:{code:"42501"}};assert.equal((await read("feed_posts")).error.code,"42501");
+ firstError=null;plainResult={data:[{id:post,article:{title:"Article"}}],error:null};queries.length=0;
+ assert.equal((await read("feed_posts")).data[0].article.title,"Article");assert.equal(queries.length,1,"Recovered schema must be used on next read");
+ assert.ok(source.includes("if(!header||post?.articleUnavailable)return null;"),"Unknown article metadata disables owner actions");
+ assert.ok(source.includes("if(post?.articleUnavailable||articleTitle(post)||document.querySelector"),"Article excerpt cannot be edited through fallback");
  const article={id:post,kind:"person",article:{title:"<img src=x onerror=alert(1)>"},body:"ї".repeat(300)};
  const container=make("div","");
  assert.equal(preview.appendArticlePreview(container,article),true);

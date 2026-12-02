@@ -537,8 +537,8 @@
    const sourceKey=JSON.stringify([source.kind,feedFilter,searchTerm,source.offset,
     [...personIds].sort(),[...clubIds].sort()]);
    const table=isPerson?"feed_posts":"community_posts";
-   const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline(window.COLUMN_CONTRACT.run(client,table,fields=>{
-    let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields)||fields.select(personFields)):fields.select(clubFields));
+   const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline((window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,table,(fields,includeArticle=true)=>{
+    let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields,includeArticle)||fields.select(personFields)):fields.select(clubFields));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
      query=query.in(fields.column("author_vatra_id"),personIds);
     }
@@ -625,7 +625,7 @@
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields)||fields.select(personFields)).eq("id",requested).maybeSingle()),
+     (window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields,includeArticle)||fields.select(personFields)).eq("id",requested).maybeSingle()),
      window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(clubFields)).eq("id",requested).maybeSingle())
     ]);
     if(version!==feedRequestVersion)return;

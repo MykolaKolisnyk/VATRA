@@ -740,7 +740,7 @@ let photoActionGeneration=0;
    const more=document.createElement("details");more.className="vatra-post-owner-menu ui-vatra-post-owner-menu-001 vatra-post-media-photo-more-001";more.dataset.vatraPostOwnerMenu="";
    const trigger=document.createElement("summary");trigger.className="vatra-post-owner-toggle vatra-post-owner-toggle-001 ui-vatra-post-media-more-toggle-001";trigger.textContent=tr("Більше","More");
    const panel=document.createElement("div");panel.className="vatra-post-owner-panel ui-vatra-post-owner-panel-001";
-   if(post&&post.kind!=="group"&&container?.dataset.postKind!=="group"&&window.VATRA_FEATURES&&window.VATRA_POST_INTERACTIONS?.editPhoto){
+   if(post&&!post.articleUnavailable&&!post.article?.title&&post.kind!=="group"&&container?.dataset.postKind!=="group"&&window.VATRA_FEATURES&&window.VATRA_POST_INTERACTIONS?.editPhoto){
     const edit=button("vatra-post-owner-action vatra-post-media-photo-edit-001",tr("Фоторедактор","Photo editor"));
     edit.onclick=async()=>{
      if(edit.disabled||!current())return;edit.disabled=true;more.open=false;
