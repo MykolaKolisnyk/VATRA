@@ -35,6 +35,27 @@ try{
  assert.equal(await page.evaluate(()=>published[0].visibility),"friends");
  assert.equal(await page.evaluate(()=>published[0].comments_enabled),false);
  await page.evaluate(id=>{
+  editor.dispose();window.mediaDrafts=[];window.mediaPublished=[];window.uploadCalls=[];window.releaseUpload=null;
+  const cover={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"};
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:{...ARTICLE_MODEL.fromPost("Text","only_me",true),title:"Media",cover},saveDraft:async value=>mediaDrafts.push(value),publish:async value=>{mediaPublished.push(value);return id;},uploadMedia:async file=>{uploadCalls.push(file.type);return new Promise(resolve=>{window.releaseUpload=()=>resolve({media_kind:"video",media_path:"42/posts/00000000-0000-4000-8000-000000000011.mp4"});});}});
+ },id);
+ assert.equal(await page.evaluate(()=>editor.read().cover.media_path),"42/posts/00000000-0000-4000-8000-000000000010.webp");
+ await page.locator(".vatra-article-media-file").setInputFiles({name:"video.mp4",mimeType:"video/mp4",buffer:Buffer.from("fixture")});
+ await page.waitForFunction(()=>typeof releaseUpload==="function");
+ assert.equal(await page.evaluate(()=>editor.canLeave()),false);
+ assert.equal(await page.locator(".vatra-article-publish").isDisabled(),true);
+ await page.evaluate(()=>releaseUpload());
+ await page.locator(".vatra-article-block-caption").fill("Video caption");
+ await page.locator(".vatra-article-block-up").last().click();
+ assert.equal(await page.evaluate(()=>editor.read().blocks[0].caption),"Video caption");
+ await page.locator(".vatra-article-cover-remove").click();
+ assert.equal(await page.evaluate(()=>editor.read().cover),null);
+ assert.equal(await page.evaluate(()=>editor.save()),true);
+ assert.equal(await page.evaluate(()=>mediaDrafts.at(-1).blocks[0].media.media_kind),"video");
+ await page.locator(".vatra-article-publish").click();
+ await page.waitForFunction(()=>mediaPublished.length===1);
+ assert.equal(await page.evaluate(()=>mediaPublished[0].blocks[0].caption),"Video caption");
+ await page.evaluate(id=>{
   editor.dispose();window.unsavedFailure=false;
   window.leaveBlocked=()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true}));
   window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async()=>{if(unsavedFailure)throw Error("Offline");},publish:async()=>id});

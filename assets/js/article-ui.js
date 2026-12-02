@@ -16,11 +16,21 @@ const make=(tag,cls,content)=>{const el=document.createElement(tag);el.className
 const button=(cls,label)=>{const b=make("button",cls,label);b.type="button";return b;};
 const types=["paragraph","heading","quote","list"];
 const model=()=>{if(!window.ARTICLE_MODEL)throw Error("Article model unavailable");return window.ARTICLE_MODEL;};
-function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{}}){
- const m=model(),t=labels();
+const editorMediaWords={
+ uk:["Обкладинка","Вибрати обкладинку","Прибрати обкладинку","Додати фото або відео","Підпис до медіа","Завантаження файлу…","Не вдалося додати файл.","До 12 файлів, з них до 4 відео."],
+ en:["Cover","Choose cover","Remove cover","Add photo or video","Media caption","Uploading file…","Could not add file.","Up to 12 files, including 4 videos."],
+ pl:["Okładka","Wybierz okładkę","Usuń okładkę","Dodaj zdjęcie lub film","Podpis multimediów","Przesyłanie pliku…","Nie udało się dodać pliku.","Do 12 plików, w tym 4 filmy."],
+ de:["Titelbild","Titelbild auswählen","Titelbild entfernen","Foto oder Video hinzufügen","Medienbeschreibung","Datei wird hochgeladen…","Datei konnte nicht hinzugefügt werden.","Bis zu 12 Dateien, davon 4 Videos."],
+ fr:["Couverture","Choisir une couverture","Retirer la couverture","Ajouter une photo ou vidéo","Légende du média","Téléversement…","Impossible d’ajouter le fichier.","Jusqu’à 12 fichiers, dont 4 vidéos."],
+ it:["Copertina","Scegli copertina","Rimuovi copertina","Aggiungi foto o video","Didascalia","Caricamento file…","Impossibile aggiungere il file.","Fino a 12 file, di cui 4 video."],
+ ka:["ყდა","ყდის არჩევა","ყდის წაშლა","ფოტოს ან ვიდეოს დამატება","მედიის წარწერა","ფაილი იტვირთება…","ფაილის დამატება ვერ მოხერხდა.","12-მდე ფაილი, მათ შორის 4 ვიდეო."],
+ bg:["Корица","Избери корица","Премахни корицата","Добави снимка или видео","Описание на медията","Качване на файл…","Файлът не можа да бъде добавен.","До 12 файла, от които 4 видеоклипа."]
+};
+function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},uploadMedia,resolveMedia}){
+ const m=model(),t=labels(),mt=editorMediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||editorMediaWords.uk;
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
  const input=m.normalize(initial||m.fromPost("","only_me",true),owner);
- if(input.cover||input.blocks.some(b=>!types.includes(b.type)))throw Error("Article media editor unavailable");
+
  const form=make("form","vatra-article-editor");
  const head=make("header","ui-vatra-article-editor-head");
  head.append(make("h1","vatra-article-editor-heading",t[0]));
@@ -30,6 +40,15 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const title=make("input","vatra-article-editor-title");title.placeholder=t[1];title.setAttribute("aria-label",t[1]);title.maxLength=m.TITLE_LIMIT*2;title.value=input.title;
  const blocks=make("div","ui-vatra-article-editor-blocks");
  const add=button("vatra-article-add-block","+ "+t[6]);
+ const coverPanel=make("section","ui-vatra-article-editor-cover");
+ const coverSlot=make("div","ui-vatra-article-cover-preview");
+ const coverChoose=button("vatra-article-cover-choose",mt[1]),coverRemove=button("vatra-article-cover-remove",mt[2]);
+ const coverFile=make("input","vatra-article-cover-file");coverFile.type="file";coverFile.accept="image/jpeg,image/png,image/webp";coverFile.hidden=true;coverFile.setAttribute("aria-label",mt[1]);
+ const mediaFile=make("input","vatra-article-media-file");mediaFile.type="file";mediaFile.accept="image/jpeg,image/png,image/webp,video/mp4,video/webm";mediaFile.hidden=true;mediaFile.setAttribute("aria-label",mt[3]);
+ const addMedia=button("vatra-article-add-media",mt[3]),tools=make("div","ui-vatra-article-add-tools");
+ coverPanel.append(make("h2","vatra-article-cover-heading",mt[0]),coverSlot,coverChoose,coverRemove,coverFile);
+ tools.append(add,addMedia,mediaFile,make("span","vatra-article-media-limit",mt[7]));
+ coverChoose.hidden=addMedia.hidden=typeof uploadMedia!=="function";
  const footer=make("footer","ui-vatra-article-editor-footer");
  const audienceLabel=make("label","ui-vatra-article-audience-label",t[10]);
  const audience=make("select","vatra-article-audience");
@@ -40,18 +59,65 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const draft=button("vatra-article-save-draft",t[15]),submit=button("vatra-article-publish",t[16]);submit.type="submit";
  const counter=make("output","vatra-article-counter");
  footer.append(audienceLabel,commentLabel,counter,draft,submit);
- fields.append(title,blocks,add,footer);form.append(head,fields);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false;
+ fields.append(title,coverPanel,blocks,tools,footer);form.append(head,fields);container.replaceChildren(form);
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false,cover=input.cover;
+ const previews=new Map();
+ function clearPreview(slot){
+  previews.get(slot)?.();previews.delete(slot);slot.replaceChildren();
+ }
+ function preview(slot,item,alt=""){
+  clearPreview(slot);if(!item)return;
+  let active=true,element=null;
+  previews.set(slot,()=>{active=false;if(element){if(element.tagName==="VIDEO"){element.pause();element.removeAttribute("src");element.load();}else element.removeAttribute("src");}});
+  const error=()=>{if(active&&!disposed){slot.replaceChildren(make("span","vatra-article-media-status",mediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]?.[0]||mediaWords.uk[0]));}};
+  if(typeof resolveMedia!=="function"){slot.append(make("span","vatra-article-media-status",item.media_path.split("/").pop()));return;}
+  Promise.resolve().then(()=>resolveMedia(item,true)).then(value=>{
+   if(!active||disposed)return;const url=new URL(value);if(url.protocol!=="https:")throw Error("Invalid media URL");
+   element=make(item.media_kind==="image"?"img":"video","vatra-article-reader-media");
+   if(item.media_kind==="image"){element.alt=alt;element.loading="lazy";element.decoding="async";}else{element.controls=true;element.playsInline=true;element.preload="none";}
+   element.addEventListener("error",error,{once:true});slot.replaceChildren(element);element.src=url.href;
+  }).catch(error);
+ }
+ function paintCover(){coverRemove.hidden=!cover;coverSlot.hidden=!cover;preview(coverSlot,cover,mt[0]);}
  const needsProtection=()=>!disposed&&!published&&(busy||((revision>0||attemptedSave)&&revision!==savedRevision));
  const beforeLeave=event=>{if(needsProtection()){event.preventDefault();event.returnValue="";}};
  function syncLeaveGuard(){const needed=needsProtection();if(needed===leaveGuard)return;leaveGuard=needed;if(needed)window.addEventListener("beforeunload",beforeLeave);else window.removeEventListener("beforeunload",beforeLeave);}
  const count=value=>{let n=0;for(const _ of value)n++;return n;};
  const updateCounter=()=>{counter.value=total+" / "+m.ARTICLE_LIMIT;};
- const read=()=>m.normalize({title:title.value,blocks:rows.map(r=>({type:r.kind.value,text:r.text.value})),cover:null,visibility:audience.value,comments_enabled:comments.checked},owner);
+ const read=()=>m.normalize({title:title.value,blocks:rows.map(r=>r.media?{type:"media",media:r.media,caption:r.text.value}:{type:r.kind.value,text:r.text.value}),cover,visibility:audience.value,comments_enabled:comments.checked},owner);
+ const galleryCount=(withoutCover=false)=>{
+  const items=new Map();
+  for(const item of [withoutCover?null:cover,...rows.map(r=>r.media)].filter(Boolean))items.set(item.media_path,item);
+  return {count:items.size,videos:[...items.values()].filter(item=>item.media_kind==="video").length};
+ };
+ async function pick(file,isCover){
+  if(!file||disposed||busy||published||typeof uploadMedia!=="function")return;
+  const isImage=["image/jpeg","image/png","image/webp"].includes(file.type),isVideo=["video/mp4","video/webm"].includes(file.type);
+  if(!file.size||(!isImage&&!isVideo)||(isCover&&!isImage)||file.size>(isImage?31457280:52428800)){status.textContent=mt[6];return;}
+  const limits=galleryCount(isCover);
+  if(limits.count>=12||(isVideo&&limits.videos>=4)||(!isCover&&rows.length>=m.BLOCK_LIMIT)){status.textContent=mt[7];return;}
+  try{read();}catch(_){status.textContent=t[19];return;}
+  busy=true;fields.disabled=true;syncLeaveGuard();clearTimeout(timer);status.textContent=mt[5];
+  try{
+   if(pending)await pending;if(disposed)return;
+   const uploaded=await uploadMedia(file);if(disposed)return;
+   const current=read(),block={type:"media",media:uploaded,caption:""};
+   const checked=m.normalize({...current,cover:isCover?uploaded:current.cover,blocks:isCover?current.blocks:[...current.blocks,block]},owner);
+   if(isCover){cover=checked.cover;paintCover();}else insert(checked.blocks.at(-1),true);
+   refresh();changed();
+  }catch(_){if(!disposed)status.textContent=mt[6];}
+  finally{busy=false;if(!disposed&&!published){fields.disabled=false;syncLeaveGuard();refresh();if(revision!==savedRevision&&revision>0){clearTimeout(timer);timer=setTimeout(()=>void persist(),1000);}}}
+ }
+ coverChoose.addEventListener("click",()=>coverFile.click());addMedia.addEventListener("click",()=>mediaFile.click());
+ coverFile.addEventListener("change",()=>{const file=coverFile.files?.[0];coverFile.value="";void pick(file,true);});
+ mediaFile.addEventListener("change",()=>{const file=mediaFile.files?.[0];mediaFile.value="";void pick(file,false);});
+ coverRemove.addEventListener("click",()=>{if(busy||!cover)return;cover=null;paintCover();refresh();changed();});
  function refresh(){
   updateCounter();
-  rows.forEach((r,i)=>{r.up.disabled=i===0;r.down.disabled=i===rows.length-1;r.remove.disabled=rows.length===1;});
+  rows.forEach((r,i)=>{r.up.disabled=i===0;r.down.disabled=i===rows.length-1;r.remove.disabled=rows.length===1&&!r.media;});
   add.disabled=rows.length>=m.BLOCK_LIMIT;
+  addMedia.disabled=rows.length>=m.BLOCK_LIMIT||galleryCount().count>=12;
+  coverChoose.disabled=galleryCount(true).count>=12;
  }
  function changed(){
   if(disposed||published)return;
@@ -62,19 +128,20 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   const row=make("section","ui-vatra-article-block");
   const toolbar=make("div","ui-vatra-article-block-tools");
   const kind=make("select","vatra-article-block-kind");kind.setAttribute("aria-label",t[6]);
-  types.forEach((key,i)=>{const opt=make("option","vatra-article-block-option",t[i+2]);opt.value=key;kind.append(opt);});kind.value=block.type;
+  const isMedia=block.type==="media",slot=isMedia?make("div","ui-vatra-article-editor-media-preview"):null;
+  if(isMedia){const opt=make("option","vatra-article-block-option",mt[3]);opt.value="media";kind.append(opt);kind.disabled=true;}else types.forEach((key,i)=>{const opt=make("option","vatra-article-block-option",t[i+2]);opt.value=key;kind.append(opt);});kind.value=block.type;
   const up=button("vatra-article-block-up","↑"),down=button("vatra-article-block-down","↓"),remove=button("vatra-article-block-remove","×");
   up.setAttribute("aria-label",t[7]);down.setAttribute("aria-label",t[8]);remove.setAttribute("aria-label",t[9]);
-  const text=make("textarea","vatra-article-block-text");text.rows=4;text.value=block.text;text.setAttribute("aria-label",t[types.indexOf(block.type)+2]);text.maxLength=m.ARTICLE_LIMIT*2;
-  toolbar.append(kind,up,down,remove);row.append(toolbar,text);blocks.append(row);
-  const item={row,kind,text,up,down,remove,length:count(text.value)};rows.push(item);total+=item.length;
+  const text=make("textarea",isMedia?"vatra-article-block-caption":"vatra-article-block-text");text.rows=isMedia?2:4;text.value=isMedia?block.caption:block.text;text.setAttribute("aria-label",isMedia?mt[4]:t[types.indexOf(block.type)+2]);text.maxLength=(isMedia?m.TITLE_LIMIT:m.ARTICLE_LIMIT)*2;
+  toolbar.append(kind,up,down,remove);row.append(toolbar);if(slot){row.append(slot);preview(slot,block.media,block.caption);}row.append(text);blocks.append(row);
+  const item={row,kind,text,up,down,remove,media:isMedia?block.media:null,slot,length:count(text.value)};rows.push(item);total+=item.length;
   const move=delta=>{const i=rows.indexOf(item),j=i+delta;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]];if(delta<0)rows[i].row.before(row);else rows[i].row.after(row);refresh();changed();(delta<0?up:down).focus();};
   up.addEventListener("click",()=>move(-1));down.addEventListener("click",()=>move(1));
-  remove.addEventListener("click",()=>{if(rows.length===1)return;const i=rows.indexOf(item);rows.splice(i,1);total-=item.length;row.remove();refresh();changed();rows[Math.min(i,rows.length-1)].text.focus();});
-  kind.addEventListener("change",()=>{text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{const length=count(text.value);total+=length-item.length;item.length=length;updateCounter();changed();});
+  remove.addEventListener("click",()=>{if(busy)return;const i=rows.indexOf(item);if(rows.length===1&&!item.media)return;rows.splice(i,1);total-=item.length;if(item.slot)clearPreview(item.slot);row.remove();if(!rows.length)insert({type:"paragraph",text:""});refresh();changed();rows[Math.min(i,rows.length-1)].text.focus();});
+  if(!isMedia)kind.addEventListener("change",()=>{text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{const length=count(text.value);total+=length-item.length;item.length=length;updateCounter();changed();});
   if(focus)text.focus();
  }
- (input.blocks.length?input.blocks:[{type:"paragraph",text:""}]).forEach(b=>insert(b));refresh();
+ (input.blocks.length?input.blocks:[{type:"paragraph",text:""}]).forEach(b=>insert(b));paintCover();refresh();
  title.addEventListener("input",changed);audience.addEventListener("change",changed);comments.addEventListener("change",changed);
  add.addEventListener("click",()=>{if(rows.length<m.BLOCK_LIMIT){insert({type:"paragraph",text:""},true);refresh();changed();}});
  async function persist(){
@@ -104,7 +171,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   }catch(_){if(!disposed&&!published)status.textContent=t[18];}
   finally{busy=false;syncLeaveGuard();if(!disposed&&!published)fields.disabled=false;}
  });
- return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;syncLeaveGuard();clearTimeout(timer);form.remove();}});
+ return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();form.remove();}});
 }
 const mediaWords={uk:["Медіа недоступне.","Повторити"],en:["Media unavailable.","Retry"],pl:["Multimedia niedostępne.","Ponów"],de:["Medium nicht verfügbar.","Erneut versuchen"],fr:["Média indisponible.","Réessayer"],it:["Contenuto multimediale non disponibile.","Riprova"],ka:["მედია მიუწვდომელია.","ხელახლა ცდა"],bg:["Медията е недостъпна.","Опитай отново"]};
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false,resolveMedia}){
@@ -242,7 +309,17 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    const data=seed?m.normalize(seed,owner):await session.load();
    if(disposed||epoch!==ticket)return;
    converted=!!seed;
-   editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,onPublished:postId=>{
+   editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,
+    uploadMedia:async file=>{
+     const media=await window.VATRA_FEATURES.load("comment-media");
+     if(disposed||epoch!==ticket)throw Error("Article editor closed");
+     return media.upload(client,String(owner),file);
+    },
+    resolveMedia:async (item,small)=>{
+     const media=await window.VATRA_FEATURES.load("comment-media");
+     if(disposed||epoch!==ticket)throw Error("Article editor closed");
+     return media.signed(client,item.media_kind,small&&item.preview_path?item.preview_path:item.media_path,900);
+    },onPublished:postId=>{
     if(disposed)return;
     clearEditor();lock(false);mode(false);void load(true);onPublished(postId);
    }});
