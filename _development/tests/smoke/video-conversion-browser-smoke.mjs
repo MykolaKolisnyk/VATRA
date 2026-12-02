@@ -56,6 +56,23 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  console.log("VATRA video: bounded engine download, integrity and redirect denial passed.");
 }
 
+{
+ const start=source.indexOf("function compatibleStreams("),end=source.indexOf("function boundedOutput(",start);
+ assert.ok(start>=0&&end>start);
+ const context={TextDecoder};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.compatible=compatibleStreams;",context);
+ const metadata=new TextEncoder().encode(JSON.stringify({streams:[{codec_type:"video",codec_name:"h264",profile:"Main",pix_fmt:"yuv420p",width:96,height:64,level:31,sample_aspect_ratio:"1:1",avg_frame_rate:"12/1",bit_rate:"100000"}],format:{duration:"1"}}));
+ let reads=0,resets=0,unlinks=0;
+ const mock=(size,bytes)=>({setLogger(){},setTimeout(){},ffprobe(){return 0;},reset(){resets++;},FS:{stat(){return {size};},readFile(){reads++;return bytes;},unlink(){unlinks++;}}});
+ for(const size of [0,-1,1048577,NaN,Infinity,1.5])assert.equal(context.compatible(mock(size,metadata)),false);
+ assert.equal(reads,0,"Invalid probe sizes must not copy or parse metadata");
+ assert.equal(context.compatible(mock(metadata.length+1,metadata)),false);
+ assert.equal(context.compatible(mock(2,new Uint8Array([255,255]))),false);
+ assert.equal(context.compatible(mock(metadata.length,metadata)),true);
+ assert.equal(reads,3);assert.equal(resets,9);assert.equal(unlinks,9);
+ console.log("VATRA video: bounded probe metadata, malformed UTF-8 and fallback cleanup verified.");
+}
+
 const files=new Map();
 for(const [name,type] of [["ffmpeg-core.js","text/javascript"],["ffmpeg-core.wasm","application/wasm"]]){
  const bytes=await readFile("node_modules/@ffmpeg/core/dist/esm/"+name);

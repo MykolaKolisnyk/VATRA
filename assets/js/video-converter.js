@@ -34,7 +34,11 @@ function compatibleStreams(core){
   core.setTimeout(5000);
   const result=core.ffprobe("-v","error","-protocol_whitelist","file,pipe","-i","input.bin","-show_streams","-show_format","-of","json","-o","probe.json");
   if(probeError||(result!==0&&result!==-1))return false;
-  const info=JSON.parse(new TextDecoder().decode(core.FS.readFile("probe.json")));
+  const size=core.FS.stat("probe.json").size;
+  if(!Number.isSafeInteger(size)||size<1||size>1048576)return false;
+  const probe=core.FS.readFile("probe.json");
+  if(probe.byteLength!==size)return false;
+  const info=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(probe));
   const streams=info.streams||[],v=streams.find(s=>s.codec_type==="video"),a=streams.find(s=>s.codec_type==="audio");
   const rate=String(v?.avg_frame_rate||"").split("/").map(Number),fps=rate[0]/rate[1];
   const duration=Number(info.format?.duration),bitrate=Number(v?.bit_rate);
