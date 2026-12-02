@@ -39,7 +39,7 @@ function instance(){
  const c=instance();
  let requests=0;
  const client={rpc:async(name,args)=>{
-  assert.equal(name,"post_engagement_page");
+  assert.equal(name,"post_engagement-page");
   assert.equal(args.p_posts.length,1);
   requests++;
   return {data:[{post_kind:"person",post_id:uuid,like_count:2,
@@ -275,7 +275,7 @@ console.log("VATRA optimistic saved posts: immediate state, affected-row checks 
  let total=4,mine={comment_id:uuid},failure=null;
  const calls=[];
  const client={from(table){
-  assert.equal(table,"post_comment_likes");
+  assert.equal(table,"post_comment-likes");
   const q={select(column,options){calls.push([column,options]);return q;},eq(key,value){calls.push([key,value]);return q;},
    maybeSingle:async()=>({data:mine,error:failure}),
    then(resolve,reject){return Promise.resolve({count:total,error:null}).then(resolve,reject);}};

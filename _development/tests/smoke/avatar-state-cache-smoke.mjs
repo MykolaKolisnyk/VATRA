@@ -9,6 +9,8 @@ assert.ok(start>=0&&end>start,"Find the state cache module");
 let now=Date.parse("2026-11-13T19:00:00Z");
 class FakeDate extends Date { static now(){return now;} }
 const env={Map,Set,WeakMap,Promise,String,Date:FakeDate};
+env.window={};
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
 runInNewContext(src.slice(start,end)+"\nglobalThis.stateTest=states;",env);
 const states=env.stateTest;
 {
@@ -87,4 +89,9 @@ console.log("VATRA account-state cache: batch dedupe, negative TTL, expiry, bloc
  const client={from:()=>({select:()=>({in:async(_,ids)=>({data:ids.map(id=>({vatra_id:id,state:"deleted"})),error:null})})})};
  const results=await Promise.all(Array.from({length:4},(_,i)=>states(client,Array.from({length:100},(_,j)=>String(i*100+j+1)))));
  assert.ok(results.every(result=>result.size===100),"Cache pressure must not discard account state results needed by concurrent callers");
+}
+
+{
+ const client={from:()=>({select:()=>({in:async()=>({data:[{vatra_id:42,state:"blocked",blocked_until:null}],error:null})})})};
+ assert.equal((await states(client,["42"])).get("42"),"blocked","Indefinite block must retain its blocked avatar");
 }

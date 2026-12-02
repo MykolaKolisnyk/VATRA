@@ -89,7 +89,9 @@
       "cookies",
       "maintenance",
       "commerce",
-      "documents"
+      "documents",
+      "rules",
+      "verification"
     ],
     "legal_review_complete": false,
     "shared_catalog_complete": true
@@ -1294,14 +1296,21 @@
         "og:description": "VATRA-Regeln für Konten, Beiträge, Communitys, Urheberrecht, Marktplatz und Sicherheit."
       },
       "nodes": {
-        "verification_rules_title": {"text":{"0":"Profilverifizierung"}},
-        "verification_rules_meaning": {"text":{"0":"Das Verifizierungsabzeichen bedeutet, dass die VATRA-Administration die Echtheit des Profils geprüft hat. Es garantiert nicht die Richtigkeit aller Beiträge, stellt keine Empfehlung dar und gewährt keine besonderen Rechte."}},
-        "verification_rules_eligibility": {"text":{"0":"Nur der Profilinhaber kann unter Profil bearbeiten → Profil → Verifizierung einen Antrag stellen. Das Profil muss mindestens 7 Tage alt und öffentlich sein, ein Profilfoto, eine bestätigte E-Mail-Adresse und mindestens einen eigenen öffentlichen Beitrag in den letzten 30 Tagen haben und darf nicht aktuell gesperrt sein. Die Zahl der Freunde oder Follower ist keine Voraussetzung."}},
-        "verification_rules_application": {"text":{"0":"Beschreiben Sie sich und Ihre Tätigkeit und fügen Sie nach Möglichkeit öffentliche Links zur Prüfung hinzu. Der Text muss 10 bis 1500 Zeichen umfassen. Senden Sie keine Passwörter, Anmeldecodes, Reisepässe oder sonstigen vertraulichen Dokumente. Der Antrag steht der Administration zur Prüfung zur Verfügung, nicht anderen Mitgliedern."}},
-        "verification_rules_review": {"text":{"0":"Die Erfüllung der Voraussetzungen ermöglicht einen Antrag, garantiert aber keine Genehmigung. Die Administration kann den Antrag ablehnen, wenn die Angaben zur Bestätigung der Echtheit nicht ausreichen oder das Profil gegen die VATRA-Regeln verstößt. Die Entscheidung ist unter Profil bearbeiten einsehbar. Solange ein Antrag geprüft wird, ist kein weiterer möglich. Nach einer Ablehnung ist ein neuer Antrag nach 7 Tagen möglich."}},
-        "verification_rules_revocation": {"text":{"0":"Die Administration kann die Verifizierung widerrufen, insbesondere bei falschen Angaben, Identitätsmissbrauch oder Verstößen gegen die VATRA-Regeln. Nach einem Widerruf kann der Inhaber bei Erfüllung der Voraussetzungen erneut einen Antrag stellen."}},
-        "verification_rules_link": {"text":{"0":"Verifizierungsregeln"}},
-        "verification_rules_link_mobile": {"text":{"0":"Verifizierungsregeln"}},
+        "verification_rules_title": {
+          "text": {
+            "0": "Profilverifizierung"
+          }
+        },
+        "verification_rules_link": {
+          "text": {
+            "0": "Verifizierungsregeln"
+          }
+        },
+        "verification_rules_link_mobile": {
+          "text": {
+            "0": "Verifizierungsregeln"
+          }
+        },
         "n1": {
           "text": {
             "0": "Zum Inhalt springen"
@@ -1616,6 +1625,11 @@
         "docs_back_origin_001": {
           "text": {
             "0": "Zurück"
+          }
+        },
+        "verification_document_link": {
+          "text": {
+            "0": "Verifizierungsregeln"
           }
         }
       }
@@ -2250,10 +2264,10 @@
     "documents": {
       "meta": {
         "title": "VATRA-Dokumente",
-        "description": "Wichtige Informationen zur Nutzung der Plattform, zum Schutz personenbezogener Daten und zu den Marketplace-Regeln. Wähle ein Dokument.",
+        "description": "VATRA-Dokumente: Nutzungsbedingungen und -regeln, Datenschutz, Profilverifizierung, Cookies und Marktplatzregeln.",
         "og:locale": "de_DE",
         "og:title": "VATRA-Dokumente",
-        "og:description": "Wichtige Informationen zur Nutzung der Plattform, zum Schutz personenbezogener Daten und zu den Marketplace-Regeln. Wähle ein Dokument."
+        "og:description": "VATRA-Dokumente: Nutzungsbedingungen und -regeln, Datenschutz, Profilverifizierung, Cookies und Marktplatzregeln."
       },
       "nodes": {
         "docs_back_home_001": {
@@ -2357,6 +2371,46 @@
           }
         },
         "docs_open_04_001": {
+          "text": {
+            "0": "Dokument ansehen"
+          }
+        },
+        "docs_card_05_kicker_001": {
+          "text": {
+            "0": "05 / REGELN"
+          }
+        },
+        "docs_card_05_title_001": {
+          "text": {
+            "0": "Nutzungsregeln"
+          }
+        },
+        "docs_card_05_desc_001": {
+          "text": {
+            "0": "Verhaltensregeln auf VATRA, verbotene Handlungen, Zugangsbeschränkungen und Kontakt zum Support."
+          }
+        },
+        "docs_open_05_001": {
+          "text": {
+            "0": "Dokument ansehen"
+          }
+        },
+        "docs_card_06_kicker_001": {
+          "text": {
+            "0": "06 / VERIFIZIERUNG"
+          }
+        },
+        "docs_card_06_title_001": {
+          "text": {
+            "0": "Profilverifizierung"
+          }
+        },
+        "docs_card_06_desc_001": {
+          "text": {
+            "0": "Bedeutung der VATRA-Profilverifizierung, Anforderungen, Antragstellung, Prüfung und Entzug des Abzeichens."
+          }
+        },
+        "docs_open_06_001": {
           "text": {
             "0": "Dokument ansehen"
           }
@@ -2920,6 +2974,449 @@
         "docs_back_origin_001": {
           "text": {
             "0": "Zurück"
+          }
+        }
+      }
+    },
+    "rules": {
+      "meta": {
+        "title": "Nutzungsregeln",
+        "description": "Verhaltensregeln auf VATRA, verbotene Handlungen, Zugangsbeschränkungen und Kontakt zum Support.",
+        "og:locale": "de_DE",
+        "og:title": "Nutzungsregeln — VATRA",
+        "og:description": "Verhaltensregeln auf VATRA, verbotene Handlungen, Zugangsbeschränkungen und Kontakt zum Support."
+      },
+      "nodes": {
+        "n1": {
+          "text": {
+            "0": "Zum Inhalt springen"
+          }
+        },
+        "docs_back_origin_001": {
+          "text": {
+            "0": "Zurück"
+          }
+        },
+        "docs_back_001": {
+          "text": {
+            "0": "Alle Dokumente"
+          }
+        },
+        "docs_kicker_001": {
+          "text": {
+            "0": "Plattformregeln"
+          }
+        },
+        "n19": {
+          "text": {
+            "0": "Aktualisiert am 8. November 2026"
+          }
+        },
+        "n21": {
+          "attrs": {
+            "aria-label": "Inhaltsverzeichnis"
+          }
+        },
+        "n22": {
+          "text": {
+            "0": "Auf dieser Seite"
+          }
+        },
+        "n34": {
+          "text": {
+            "0": "Inhaltsverzeichnis"
+          }
+        },
+        "n88": {
+          "text": {
+            "1": " · Deine Menschen. Deine Geschichten. Deine VATRA."
+          }
+        },
+        "n51": {
+          "text": {
+            "0": "Für die Registrierung müssen Sie Vor- und Nachnamen, Geburtsdatum und E-Mail-Adresse angeben und ein Passwort erstellen. Die Angabe des Geschlechts ist freiwillig. Um VATRA zu nutzen, müssen Sie ",
+            "1": " und gegebenenfalls strengere Altersanforderungen in Ihrem Land erfüllen."
+          }
+        },
+        "n52": {
+          "text": {
+            "0": "mindestens 13 Jahre alt sein"
+          }
+        },
+        "n53": {
+          "text": {
+            "0": "Geben Sie wahrheitsgemäße Angaben an, schützen Sie Ihr Passwort und geben Sie den Zugang nicht an Dritte weiter. Es ist verboten, sich als andere Personen auszugeben, fremde Konten zu nutzen oder Konten zur Umgehung von Einschränkungen zu erstellen."
+          }
+        },
+        "n56": {
+          "text": {
+            "0": "Betrug, Spam, Belästigung, Drohungen, die rechtswidrige Offenlegung privater Informationen, Ausbeutung von Kindern, Aufstachelung zur Gewalt und die Veröffentlichung illegaler Inhalte sind auf VATRA verboten."
+          }
+        },
+        "n57": {
+          "text": {
+            "0": "Versuchen Sie nicht, auf fremde Daten zuzugreifen, Sicherheitsmaßnahmen zu umgehen, Informationen ohne Erlaubnis automatisiert zu sammeln oder den Dienst zu überlasten. Respektieren Sie die Rechte und die Würde anderer Nutzer."
+          }
+        },
+        "n60": {
+          "text": {
+            "0": "Sie sind für Texte, Fotos, Videos, Clips, Musik, Anzeigen und andere Inhalte verantwortlich, die Sie auf VATRA veröffentlichen, und müssen zu deren Nutzung berechtigt sein. Die Urheberrechte an Ihren eigenen Inhalten bleiben bei Ihnen."
+          }
+        },
+        "n61": {
+          "text": {
+            "0": "Indem Sie Inhalte auf VATRA veröffentlichen, räumen Sie der Plattform ein nicht ausschließliches Recht ein, diese entsprechend Ihren Sichtbarkeitseinstellungen zu speichern, technisch zu verarbeiten und anzuzeigen. Dadurch wird das Eigentum an Ihren Inhalten nicht auf VATRA übertragen."
+          }
+        },
+        "n69": {
+          "text": {
+            "0": "Zum Schutz von Konten kann VATRA eine E-Mail-Bestätigung verlangen und technische Maßnahmen gegen Missbrauch einsetzen. Kein Internetdienst, auch VATRA nicht, kann vollständige Fehlerfreiheit garantieren."
+          }
+        },
+        "n70": {
+          "text": {
+            "0": "Wenn Sie Ihr Passwort verloren haben, nutzen Sie die ",
+            "1": ". Wenn Sie eine Kompromittierung vermuten, geben Sie Bestätigungscodes oder Passwörter niemals an andere weiter."
+          }
+        },
+        "n71": {
+          "text": {
+            "0": "Passwortwiederherstellung"
+          }
+        },
+        "n64": {
+          "text": {
+            "0": "Wenn Sie Anzeigen veröffentlichen oder Waren und Dienstleistungen verkaufen, machen Sie wahrheitsgemäße Angaben zu Eigenschaften und Bedingungen, täuschen Sie Käufer nicht, achten Sie Verbraucherrechte und halten Sie geltendes Recht ein."
+          }
+        },
+        "n65": {
+          "text": {
+            "0": "Zahlungs-, Liefer- und Erstattungsbedingungen sowie die Haftung der Parteien richten sich nach der jeweiligen Vereinbarung. ",
+            "1": " – geben Sie keine Zahlungskartendaten in Registrierungsfelder ein."
+          }
+        },
+        "n66": {
+          "text": {
+            "0": "Das VATRA-Registrierungsformular nimmt keine Zahlungen entgegen"
+          }
+        },
+        "n74": {
+          "text": {
+            "0": "Verstöße gegen die Regeln können im Einklang mit dem Gesetz und den geltenden Verfahren zu Zugangsbeschränkungen führen. Ihre zwingenden Rechte, insbesondere zum Schutz personenbezogener Daten und von Verbrauchern, bleiben unberührt."
+          }
+        },
+        "n75": {
+          "text": {
+            "0": "Wenn diese Bedingungen geändert werden, erscheint die neue Fassung mit Datum auf dieser Seite. Über wesentliche Änderungen werden Nutzer informiert, soweit dies gesetzlich vorgeschrieben ist."
+          }
+        },
+        "n78": {
+          "text": {
+            "0": "Die Regeln zur Verwendung Ihrer Daten finden Sie in der ",
+            "1": ", Informationen zur Browser-Speicherung in der "
+          }
+        },
+        "n79": {
+          "text": {
+            "0": "Datenschutzerklärung"
+          }
+        },
+        "n80": {
+          "text": {
+            "0": "Cookie-Richtlinie"
+          }
+        },
+        "n81": {
+          "text": {
+            "0": "Entwickler und Eigentümer von VATRA ist ",
+            "1": ", eine natürliche Person. Bei Fragen zu den Nutzungsbedingungen und zum Datenschutz schreiben Sie an ",
+            "2": ". Senden Sie Passwörter, Anmeldecodes oder Dokumente mit personenbezogenen Daten nur im Rahmen eines gesonderten sicheren Verfahrens."
+          }
+        },
+        "n82": {
+          "text": {
+            "0": "Микола Колісник"
+          }
+        },
+        "n17": {
+          "text": {
+            "0": "Nutzungsregeln"
+          }
+        },
+        "n18": {
+          "text": {
+            "0": "Verhaltensregeln auf VATRA, verbotene Handlungen, Zugangsbeschränkungen und Kontakt zum Support."
+          }
+        },
+        "section_1": {
+          "text": {
+            "0": "1. Ihr Konto"
+          }
+        },
+        "toc_1": {
+          "text": {
+            "0": "1. Ihr Konto"
+          }
+        },
+        "mobile_toc_1": {
+          "text": {
+            "0": "1. Ihr Konto"
+          }
+        },
+        "section_2": {
+          "text": {
+            "0": "2. Respekt und Sicherheit"
+          }
+        },
+        "toc_2": {
+          "text": {
+            "0": "2. Respekt und Sicherheit"
+          }
+        },
+        "mobile_toc_2": {
+          "text": {
+            "0": "2. Respekt und Sicherheit"
+          }
+        },
+        "section_3": {
+          "text": {
+            "0": "3. Inhalte und Urheberrecht"
+          }
+        },
+        "toc_3": {
+          "text": {
+            "0": "3. Inhalte und Urheberrecht"
+          }
+        },
+        "mobile_toc_3": {
+          "text": {
+            "0": "3. Inhalte und Urheberrecht"
+          }
+        },
+        "section_4": {
+          "text": {
+            "0": "4. Kontosicherheit"
+          }
+        },
+        "toc_4": {
+          "text": {
+            "0": "4. Kontosicherheit"
+          }
+        },
+        "mobile_toc_4": {
+          "text": {
+            "0": "4. Kontosicherheit"
+          }
+        },
+        "section_5": {
+          "text": {
+            "0": "5. Unternehmen, Waren und Dienstleistungen"
+          }
+        },
+        "toc_5": {
+          "text": {
+            "0": "5. Unternehmen, Waren und Dienstleistungen"
+          }
+        },
+        "mobile_toc_5": {
+          "text": {
+            "0": "5. Unternehmen, Waren und Dienstleistungen"
+          }
+        },
+        "section_6": {
+          "text": {
+            "0": "6. Beschränkungen und Haftung"
+          }
+        },
+        "toc_6": {
+          "text": {
+            "0": "6. Beschränkungen und Haftung"
+          }
+        },
+        "mobile_toc_6": {
+          "text": {
+            "0": "6. Beschränkungen und Haftung"
+          }
+        },
+        "section_7": {
+          "text": {
+            "0": "7. Dokumente und Kontakt"
+          }
+        },
+        "toc_7": {
+          "text": {
+            "0": "7. Dokumente und Kontakt"
+          }
+        },
+        "mobile_toc_7": {
+          "text": {
+            "0": "7. Dokumente und Kontakt"
+          }
+        }
+      }
+    },
+    "verification": {
+      "meta": {
+        "title": "Profilverifizierung",
+        "description": "Bedeutung der VATRA-Profilverifizierung, Anforderungen, Antragstellung, Prüfung und Entzug des Abzeichens.",
+        "og:locale": "de_DE",
+        "og:title": "Profilverifizierung — VATRA",
+        "og:description": "Bedeutung der VATRA-Profilverifizierung, Anforderungen, Antragstellung, Prüfung und Entzug des Abzeichens."
+      },
+      "nodes": {
+        "n1": {
+          "text": {
+            "0": "Zum Inhalt springen"
+          }
+        },
+        "docs_back_origin_001": {
+          "text": {
+            "0": "Zurück"
+          }
+        },
+        "docs_back_001": {
+          "text": {
+            "0": "Alle Dokumente"
+          }
+        },
+        "docs_kicker_001": {
+          "text": {
+            "0": "Plattformregeln"
+          }
+        },
+        "n19": {
+          "text": {
+            "0": "Aktualisiert am 8. November 2026"
+          }
+        },
+        "n21": {
+          "attrs": {
+            "aria-label": "Inhaltsverzeichnis"
+          }
+        },
+        "n22": {
+          "text": {
+            "0": "Auf dieser Seite"
+          }
+        },
+        "n34": {
+          "text": {
+            "0": "Inhaltsverzeichnis"
+          }
+        },
+        "n88": {
+          "text": {
+            "1": " · Deine Menschen. Deine Geschichten. Deine VATRA."
+          }
+        },
+        "verification_rules_meaning": {
+          "text": {
+            "0": "Das Verifizierungsabzeichen bedeutet, dass die VATRA-Administration die Echtheit des Profils geprüft hat. Es garantiert nicht die Richtigkeit aller Beiträge, stellt keine Empfehlung dar und gewährt keine besonderen Rechte."
+          }
+        },
+        "verification_rules_eligibility": {
+          "text": {
+            "0": "Nur der Profilinhaber kann unter Profil bearbeiten → Profil → Verifizierung einen Antrag stellen. Das Profil muss mindestens 7 Tage alt und öffentlich sein, ein Profilfoto, eine bestätigte E-Mail-Adresse und mindestens einen eigenen öffentlichen Beitrag in den letzten 30 Tagen haben und darf nicht aktuell gesperrt sein. Die Zahl der Freunde oder Follower ist keine Voraussetzung."
+          }
+        },
+        "verification_rules_application": {
+          "text": {
+            "0": "Beschreiben Sie sich und Ihre Tätigkeit und fügen Sie nach Möglichkeit öffentliche Links zur Prüfung hinzu. Der Text muss 10 bis 1500 Zeichen umfassen. Senden Sie keine Passwörter, Anmeldecodes, Reisepässe oder sonstigen vertraulichen Dokumente. Der Antrag steht der Administration zur Prüfung zur Verfügung, nicht anderen Mitgliedern."
+          }
+        },
+        "verification_rules_review": {
+          "text": {
+            "0": "Die Erfüllung der Voraussetzungen ermöglicht einen Antrag, garantiert aber keine Genehmigung. Die Administration kann den Antrag ablehnen, wenn die Angaben zur Bestätigung der Echtheit nicht ausreichen oder das Profil gegen die VATRA-Regeln verstößt. Die Entscheidung ist unter Profil bearbeiten einsehbar. Solange ein Antrag geprüft wird, ist kein weiterer möglich. Nach einer Ablehnung ist ein neuer Antrag nach 7 Tagen möglich."
+          }
+        },
+        "verification_rules_revocation": {
+          "text": {
+            "0": "Die Administration kann die Verifizierung widerrufen, insbesondere bei falschen Angaben, Identitätsmissbrauch oder Verstößen gegen die VATRA-Regeln. Nach einem Widerruf kann der Inhaber bei Erfüllung der Voraussetzungen erneut einen Antrag stellen."
+          }
+        },
+        "n17": {
+          "text": {
+            "0": "Profilverifizierung"
+          }
+        },
+        "n18": {
+          "text": {
+            "0": "Bedeutung der VATRA-Profilverifizierung, Anforderungen, Antragstellung, Prüfung und Entzug des Abzeichens."
+          }
+        },
+        "section_1": {
+          "text": {
+            "0": "1. Bedeutung des Abzeichens"
+          }
+        },
+        "toc_1": {
+          "text": {
+            "0": "1. Bedeutung des Abzeichens"
+          }
+        },
+        "mobile_toc_1": {
+          "text": {
+            "0": "1. Bedeutung des Abzeichens"
+          }
+        },
+        "section_2": {
+          "text": {
+            "0": "2. Profilanforderungen"
+          }
+        },
+        "toc_2": {
+          "text": {
+            "0": "2. Profilanforderungen"
+          }
+        },
+        "mobile_toc_2": {
+          "text": {
+            "0": "2. Profilanforderungen"
+          }
+        },
+        "section_3": {
+          "text": {
+            "0": "3. Antragstellung"
+          }
+        },
+        "toc_3": {
+          "text": {
+            "0": "3. Antragstellung"
+          }
+        },
+        "mobile_toc_3": {
+          "text": {
+            "0": "3. Antragstellung"
+          }
+        },
+        "section_4": {
+          "text": {
+            "0": "4. Antragsprüfung"
+          }
+        },
+        "toc_4": {
+          "text": {
+            "0": "4. Antragsprüfung"
+          }
+        },
+        "mobile_toc_4": {
+          "text": {
+            "0": "4. Antragsprüfung"
+          }
+        },
+        "section_5": {
+          "text": {
+            "0": "5. Entzug der Verifizierung"
+          }
+        },
+        "toc_5": {
+          "text": {
+            "0": "5. Entzug der Verifizierung"
+          }
+        },
+        "mobile_toc_5": {
+          "text": {
+            "0": "5. Entzug der Verifizierung"
           }
         }
       }
@@ -4323,6 +4820,18 @@
   "Опублікувати повторно": "Erneut veröffentlichen",
   "Історію опубліковано.": "Story veröffentlicht.",
   "Не вдалося видалити історію.": "Story konnte nicht gelöscht werden.",
+  "Поділилася фотографією профілю": "Hat ein Profilfoto geteilt",
+  "Поділився фотографією профілю": "Hat ein Profilfoto geteilt",
+  "Не впізнаєте сеанс?": "Erkennen Sie eine Sitzung nicht?",
+  "Підозрюєте сторонній доступ?": "Vermuten Sie unbefugten Zugriff?",
+  "Перевірте пристрої та завершіть сеанси, які вам не належать.": "Prüfen Sie die Geräte und beenden Sie fremde Sitzungen.",
+  "Якщо хтось міг отримати доступ до акаунта, змініть пароль та завершіть інші сеанси.": "Wenn jemand Zugriff auf Ihr Konto erlangt haben könnte, ändern Sie Ihr Passwort und beenden Sie andere Sitzungen.",
+  "Інші активні сеанси": "Andere aktive Sitzungen",
+  "Перевірте, чи впізнаєте всі пристрої.": "Prüfen Sie, ob Sie alle Geräte erkennen.",
+  "Інші сеанси завершено": "Andere Sitzungen beendet",
+  "Доступ на них остаточно припиниться після спливу чинних токенів.": "Ihre aktuellen Zugriffstoken bleiben bis zum Ablauf gültig.",
+  "Доступ остаточно припиниться після спливу чинного токена.": "Der Zugriff endet mit Ablauf des aktuellen Tokens.",
+  "Пароль змінено": "Passwort geändert",
   "Оскарження блокування акаунта": "Einspruch gegen die Kontosperre",
   "Опишіть, чому Ви вважаєте блокування помилковим.": "Erklären Sie, warum Sie die Sperre für ungerechtfertigt halten.",
   "Опишіть свою ситуацію": "Beschreiben Sie Ihre Situation",

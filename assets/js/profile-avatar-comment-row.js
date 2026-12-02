@@ -52,9 +52,9 @@ function create(item,{client,ownId,userId,locale,names,images,ownCommentLikes,no
      reaction.disabled=true;
      try{
       const result=reacted?
-       await client.from("avatar_comment_likes").delete()
+       await client.from("avatar_comment-likes").delete()
         .eq("comment_id",item.id).eq("liker_id",userId):
-       await client.from("avatar_comment_likes").insert({comment_id:item.id,liker_id:userId});
+       await client.from("avatar_comment-likes").insert({comment_id:item.id,liker_id:userId});
       if(result.error)throw result.error;
       clearCommentCache();
       reacted=!reacted;countValue+=reacted?1:-1;paint();

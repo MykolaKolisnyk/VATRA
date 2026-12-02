@@ -11,6 +11,7 @@ function section(start,end){
  return code.slice(i,j);
 }
 const unread=section("function hiddenNotificationKinds(id){","async function fetchRows");
+const unreadGrammar=section("const unreadForms=","const relativeFormatters=");
 const lifecycle=section("function stop(){","async function pageLoad(append=false){");
 const render=section("async function renderRows(","function positionPanel(){");
 assert.ok(render.includes("return rows;"),"The panel must receive the displayed rows");
@@ -20,7 +21,7 @@ const format=(uk,_english,values)=>uk.replace(/\{(name|count|page|id)\}/g,
  (_,key)=>String(values[key]??""));
 const countCalls=[],removedChannels=[],timers=new Map(),cleared=[];
 const listeners=[],guardStarts=[],guardEnds=[];
-let timerId=0;
+let timerId=0,activeLocale="uk";
 const preferences=new Map();
 const bell={attrs:new Map(),setAttribute(k,v){this.attrs.set(k,v);}};
 const badge={hidden:true,textContent:""};
@@ -31,11 +32,11 @@ function clientFor(label){
   label,state,
   from(table){
    assert.equal(table,"member_notifications");
-   return {select(){return {eq(_key,id){return {is(){return new Promise(resolve=>
-    countCalls.push({label,id,resolve}));}};}};}};
+   return {select(){return {eq(key,id){return {is(){return new Promise(resolve=>
+    countCalls.push({label,id,key,resolve}));}};}};}};
   },
   channel(name){
-   const channel={name,on(_event,_config,handler){this.handler=handler;return this;},
+   const channel={name,on(_event,config,handler){this.config=config;this.handler=handler;return this;},
     subscribe(callback){callback("SUBSCRIBED");return this;}};
    state.channel=channel;return channel;
   },
@@ -47,7 +48,7 @@ function clientFor(label){
  };
 }
 const context={
- URL,Date,Promise,AbortController,Map,Set,
+ URL,Date,Promise,AbortController,Map,Set,Intl,language:()=>activeLocale,
  localStorage:{getItem:key=>preferences.get(key)||null},
  window:{addEventListener(name,fn,opts){listeners.push({name,fn,opts});},VATRA_ACCOUNT_SESSION(client,id){guardStarts.push([client.label,id]);},VATRA_ACCOUNT_END(client,id){guardEnds.push([client.label,id]);}},
  document:{hidden:false,addEventListener(name,fn,opts){listeners.push({name,fn,opts});}},
@@ -57,6 +58,7 @@ const context={
  t:(uk)=>uk,
  format
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),context);
 runInNewContext(`
 let client=null,ownId=null,bell=globalThis.testBell,badge=globalThis.testBadge;
 let panel=globalThis.testPanel,panelItems=null;
@@ -65,9 +67,10 @@ let notificationRun=null,panelLoadPending=null,panelLoadQueued=false;
 let sectionPage=0,sectionLoading=false,sectionQueued=false,sectionScope=null;
 const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id));
 const notificationTemplates={post_like:[],friend_request:[]};
+${unreadGrammar}
 ${unread}
 ${lifecycle}
-globalThis.notices={start,stop,unreadCount,applyDisplayFilter,run:()=>notificationRun};
+globalThis.notices={start,stop,unreadCount,applyDisplayFilter,unreadLabel,run:()=>notificationRun};
 `,Object.assign(context,{testBell:bell,testBadge:badge,testPanel:panel}));
 const notices=context.notices;
 const filters=[];
@@ -108,6 +111,22 @@ countCalls[2].resolve({count:3,error:null});
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(badge.textContent,"3");
 assert.equal(badge.hidden,false);
+assert.equal(bell.attrs.get("aria-label"),"3 непрочитані сповіщення");
+for(const [locale,one,few] of [
+ ["uk","1 непрочитане сповіщення","3 непрочитані сповіщення"],
+ ["en","1 unread notification","3 unread notifications"],
+ ["pl","1 nieprzeczytane powiadomienie","3 nieprzeczytane powiadomienia"],
+ ["de","1 ungelesene Benachrichtigung","3 ungelesene Benachrichtigungen"],
+ ["fr","1 notification non lue","3 notifications non lues"],
+ ["it","1 notifica non letta","3 notifiche non lette"],
+ ["ka","1 წაუკითხავი შეტყობინება","3 წაუკითხავი შეტყობინება"],
+ ["bg","1 непрочетено известие","3 непрочетени известия"]
+]){
+ activeLocale=locale;
+ assert.equal(notices.unreadLabel(1),one,locale+" singular badge label");
+ assert.equal(notices.unreadLabel(3),few,locale+" plural badge label");
+}
+activeLocale="uk";
 notices.start(second,"13");
 assert.equal(countCalls.length,3,"Starting the same viewer twice must be a no-op");
 assert.equal(guardStarts.length,2,"Same session must not recheck owner access");
@@ -125,6 +144,21 @@ assert.equal(notices.run(),null,"Sign-out must discard the viewer");
 assert.equal(badge.hidden,true);
 assert.equal(removedChannels.length,2);
 assert.equal(cleared.length,4);
+const third=clientFor("C"),priorRemoved=removedChannels.length,priorCleared=cleared.length;
+notices.start(third,"14");
+assert.equal(third.state.channel.config.filter,"recipient_vatra_id=eq.14");
+const oldChannel=third.state.channel;
+countCalls.at(-1).resolve({error:{code:"42703",message:"column recipient_vatra_id does not exist"}});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(countCalls.at(-1).key,"recipient_member-id");
+countCalls.at(-1).resolve({count:1,error:null});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(third.state.channel.config.filter,"recipient_member-id=eq.14");
+assert.equal(removedChannels.length,priorRemoved+1);
+assert.equal(removedChannels.at(-1).channel,oldChannel);
+notices.stop();
+assert.equal(removedChannels.length,priorRemoved+2);
+assert.equal(cleared.length,priorCleared+1);
 assert.equal(timers.size,0);
 
 const shown=Array.from({length:7},(_,i)=>({
@@ -153,20 +187,21 @@ const panelClient={from(table){
  }};
 }};
 const panelContext={
- Promise,Array,Date,Map,Set,
+ Promise,Array,Date,Map,Set,AbortController,window:{},
  make(_tag,_cls){return {append(){},setAttribute(){},classList:{remove(){}}};},
  createRow(record){return {id:record.id,classList:{remove(){}}};},
  fetchRows:async opts=>{
   queries.push(opts);
   return {rows:shown.slice(0,opts.size).map(row=>({...row})),hasNext:shown.length>opts.size};
  },
- authorNames:async()=>({names:new Map([["14","Member"]]),avatars:new Map(),states:new Map(),forms:new Map()}),
+ authorNames:async()=>({names:new Map([["14","Member"]]),avatars:new Map(),states:new Map(),forms:new Map(),blockedNames:new Map()}),
  t:(uk)=>uk,format,
  pick:()=>status,
  unreadCount:async()=>{},
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),panelContext);
 runInNewContext(`
-let notificationRun={id:"13",client:globalThis.mockClient};
+let notificationRun={id:"13",client:globalThis.mockClient,controller:new AbortController()};
 let panel={hidden:false},open=true,panelItems=globalThis.mockList;
 let panelLoadPending=null,panelLoadQueued=false;
 const make=globalThis.make,createRow=globalThis.createRow,fetchRows=globalThis.fetchRows;
@@ -252,6 +287,7 @@ console.log("VATRA notifications: in-flight coalescing, session teardown, no sta
  assert.equal(formatterCreations,6,"Reuse one formatter per supported locale");
  locale="uk";assert.equal(time(stamp(300000)),"5 хвилин тому");
  locale="en";assert.equal(time(stamp(7200000)),"2 hours ago");
+ for(const [age,expected] of [[60000,"1 minute ago"],[3600000,"1 hour ago"],[86400000,"1 day ago"],[2592000000,"1 month ago"],[31536000000,"1 year ago"]])assert.equal(time(stamp(age)),expected);
  assert.equal(time("invalid"),"");
  console.log("VATRA notification timestamps: six additional locales and UK/EN compatibility passed.");
 }
@@ -274,7 +310,7 @@ console.log("VATRA notifications: in-flight coalescing, session teardown, no sta
  assert.equal(play("like"),false);assert.equal(play("newFollower"),true);
  now+=400;env.document.hidden=true;assert.equal(play("notification"),false);
  assert.equal(played.length,3);
- assert.ok(code.includes('!hiddenNotificationKinds(run.id).includes(String(payload?.new?.kind||""))'));
+ assert.ok(code.includes('!hiddenNotificationKinds(run.id).includes(String(row?.kind||""))'));
  const settings=await readFile("assets/js/settings.js","utf8");
  assert.ok(settings.includes('key="vatra:sound:"+ownId+":"+kind')&&settings.includes('localStorage.setItem(key,control.checked?"on":"off")'));
  console.log("VATRA sound preferences: actual playback gating, independent categories, account isolation and hidden realtime notifications passed.");

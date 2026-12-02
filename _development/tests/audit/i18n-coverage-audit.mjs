@@ -3,6 +3,57 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
+
+// Exercise the actual shared name formatter without initializing browser or network code.
+const nameRuntime=await readFile("assets/js/lang.js","utf8");
+const nameSource=nameRuntime.slice(nameRuntime.indexOf("  const nameForms="),nameRuntime.indexOf("  window.VATRA_LANGUAGE = {"));
+assert.ok(nameSource.includes("function nameCase")&&nameSource.includes("function personLabel"));
+const names=Function("const current='uk';"+nameSource+";return {nameCase,personLabel,personPhrase};")();
+for(const [name,kind,expected] of [
+ ["Микола","genitive","Миколи"],["Микола","accusative","Миколу"],["Микола","dative","Миколі"],
+ ["Мар’яна","genitive","Мар’яни"],["Мар'яна","accusative","Мар'яну"],["Маряна","accusative","Маряну"],
+ ["Андрій","genitive","Андрія"],["Ілля","genitive","Іллі"],["ОЛЬГА","dative","ОЛЬЗІ"],
+ ["Марія","genitive","Марії"],["Любов","accusative","Любов"],["Петро","genitive","Петра"]
+])assert.equal(names.nameCase(name,kind),expected);
+assert.equal(names.nameCase("Микола Колісник","genitive"),"Миколи");
+assert.equal(names.nameCase("Мар’яна","accusative","en"),"Мар’яна");
+assert.equal(names.personLabel("Alex","genitive"),"користувача «Alex»");
+assert.equal(names.personLabel("12345","accusative"),"");
+const phraseCases=[
+ ["uk","Микола","profilePhoto","Фотографія профілю Миколи"],["uk","Мар’яна","block","Заблокувати Мар’яну"],
+ ["en","Anna","profilePhoto","Profile photo of Anna"],["pl","Anna","block","Zablokuj Annę"],["pl","Jan","photo","Zdjęcie Jana"],["pl","ANNA","unblock","Odblokuj ANNĘ"],
+ ["de","Anna","block","Anna blockieren"],["de","Anna","postPhoto","Foto aus einem Beitrag von Anna"],
+ ["fr","Anna","photo","Photo d’Anna"],["fr","Marie","profilePhoto","Photo de profil de Marie"],
+ ["it","Anna","profilePhoto","Foto del profilo di Anna"],["ka","გიორგი","profilePhoto","გიორგის პროფილის ფოტო"],["ka","მარიამი","block","მარიამის დაბლოკვა"],
+ ["bg","Иван","profilePhoto","Профилна снимка на Иван"],["bg","Мария","block","Блокиране на Мария"]
+];
+for(const [locale,name,kind,expected] of phraseCases)assert.equal(names.personPhrase(kind,name,locale),expected);
+assert.equal(names.personLabel("Alex","dative","pl"),"osobie „Alex”");
+assert.equal(names.personPhrase("block","Unknown","pl"),"Zablokuj osobę „Unknown”");
+assert.equal(names.nameCase("Микола","genitive","de"),"Микола");
+assert.equal(names.personPhrase("photo","12345","fr"),"");
+const eventSource=await readFile("assets/js/notifications.js","utf8");
+const events=Function("window","language","format",eventSource.slice(eventSource.indexOf("const notificationTemplates={"),eventSource.indexOf("async function authorNames("))+";return {messageFor,localizedEvents,notificationTemplates};");
+for(const locale of ["pl","de","fr","it","ka","bg"]){
+ const api=events({VATRA_LANGUAGE:names},()=>locale,(uk,en,values)=>uk.replace("{name}",values.name));
+ assert.deepEqual(Object.keys(api.localizedEvents[locale]),Object.keys(api.notificationTemplates));
+ for(const kind of Object.keys(api.notificationTemplates)){
+  const message=api.messageFor(kind,locale==="ka"?"გიორგი":"Anna","unknown");
+  assert.ok(message&&!message.includes("{name}"),locale+" "+kind);
+ }
+}
+assert.equal(events({VATRA_LANGUAGE:names},()=>"pl",()=>{}).messageFor("post_like","Anna","unknown"),"Polubienie Twojego posta od Anny");
+assert.equal(events({VATRA_LANGUAGE:names},()=>"pl",()=>{}).messageFor("post_share","Anna","unknown"),"Udostępnienie Twojego posta przez Annę");
+assert.equal(events({VATRA_LANGUAGE:names},()=>"ka",()=>{}).messageFor("member_story","გიორგი","unknown"),"გიორგის ახალი ისტორია");
+const unread=Function("language",eventSource.slice(eventSource.indexOf("const unreadForms="),eventSource.indexOf("const relativeFormatters="))+";return unreadLabel;")(()=>"uk");
+for(const [locale,n,expected] of [
+ ["uk",1,"1 непрочитане сповіщення"],["uk",2,"2 непрочитані сповіщення"],["uk",5,"5 непрочитаних сповіщень"],["uk",21,"21 непрочитане сповіщення"],
+ ["pl",1,"1 nieprzeczytane powiadomienie"],["pl",22,"22 nieprzeczytane powiadomienia"],["pl",12,"12 nieprzeczytanych powiadomień"],
+ ["en",1,"1 unread notification"],["de",2,"2 ungelesene Benachrichtigungen"],["fr",2,"2 notifications non lues"],["it",1,"1 notifica non letta"],["ka",5,"5 წაუკითხავი შეტყობინება"],["bg",2,"2 непрочетени известия"]
+])assert.equal(unread(n,locale),expected);
+
+
+
 const read=async code=>JSON.parse(await readFile("assets/i18n/"+code+".json","utf8"));
 const uk=await read("uk");
 const en=await read("en");
@@ -45,7 +96,7 @@ const pendingLegalReaderKeys=new Set();
 const retiredBindingsByPage={};
 assert.ok(uk.__pages.commerce&&en.__pages.commerce,"Published commerce page requires both active locales");
 const activePages=["index","404","feed","profile","offline","verify",
- "create-account","forgot","reset","terms","privacy","cookies","maintenance","commerce","documents"];
+ "create-account","forgot","reset","terms","privacy","cookies","maintenance","commerce","documents","rules","verification"];
 const dynamicKeys=Object.keys(en).filter(key=>key!=="__pages");
 // Account sign-in, validation, recovery, connection, post and session status
 // messages must be localized as one coherent release batch across all six languages.
@@ -380,7 +431,7 @@ assert.ok(notificationRuntime.includes("window.VATRA_LANGUAGE?.translate?.(uk)")
  notificationRuntime.includes("const feminineEvents={")&&
  notificationRuntime.includes("const neutralEvents={")&&
  notificationRuntime.includes("format(text,en,{name:first})")&&
- notificationRuntime.includes('format("Сповіщення: {count} непрочитаних"')&&
+ notificationRuntime.includes("unreadLabel(n)")&&notificationRuntime.includes("new Intl.PluralRules(code)")&&
  notificationRuntime.includes('format("Користувач VATRA ID {id}"')&&
  notificationRuntime.includes('format("Сторінка {page}"')&&
  notificationRuntime.includes("const timeValue=date=>{")&&
@@ -510,7 +561,7 @@ for(const code of codes){
  assert.equal(status.legal_review_complete,false,
   code+": legal translations require expert review before launch");
  assert.deepEqual(Object.keys(dictionary.__pages).sort(),[...activePages].sort(),
-  code+": all 15 published page catalogs must be complete");
+  code+": all 17 published page catalogs must be complete");
  let texts=0,unchanged=0;
  for(const page of activePages){
   const source=uk.__pages[page];
