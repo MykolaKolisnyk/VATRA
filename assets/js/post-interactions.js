@@ -762,8 +762,24 @@ function appendAudience(container,level,isGroup=false){
 
  const mediaPanels=new WeakMap();
  const engagementTargets=new Map();
- let engagementIntersection=null,engagementRemovalObserver=null;
+ let engagementIntersection=null,engagementRemovalObserver=null,engagementListening=false,engagementSuspended=false;
  const ENGAGEMENT_MOUNT_TIMEOUT=15000;
+ const engagementHidden=()=>engagementSuspended||document.hidden||document.visibilityState==="hidden";
+ function stopEngagementIntersection(){
+  const observer=engagementIntersection;engagementIntersection=null;observer?.disconnect();
+ }
+ function stopEngagementLifecycle(){
+  stopEngagementIntersection();
+  engagementRemovalObserver?.disconnect();engagementRemovalObserver=null;
+  if(engagementListening){
+   document.removeEventListener?.("visibilitychange",syncEngagementVisibility);
+   if(typeof window!=="undefined"){
+    window.removeEventListener?.("pagehide",hideEngagementPage);
+    window.removeEventListener?.("pageshow",showEngagementPage);
+   }
+   engagementListening=false;
+  }
+ }
  function markEngagementConnected(entry){
   entry.connected=true;
   if(entry.timer!==null){clearTimeout(entry.timer);entry.timer=null;}
@@ -774,31 +790,39 @@ function appendAudience(container,level,isGroup=false){
   engagementTargets.delete(shell);
   if(entry.timer!==null)clearTimeout(entry.timer);
   engagementIntersection?.unobserve(shell);
-  if(!engagementTargets.size){
-   engagementIntersection?.disconnect();engagementIntersection=null;
-   engagementRemovalObserver?.disconnect();engagementRemovalObserver=null;
-  }
+  if(!engagementTargets.size)stopEngagementLifecycle();
   return entry;
  }
+ function syncEngagementVisibility(){
+  if(engagementHidden()||!engagementTargets.size){stopEngagementIntersection();return;}
+  if(engagementIntersection)return;
+  const observer=new IntersectionObserver(entries=>{
+   if(engagementIntersection!==observer||engagementHidden())return;
+   for(const item of entries){
+    const entry=engagementTargets.get(item.target);
+    if(!entry)continue;
+    if(item.target.isConnected)markEngagementConnected(entry);
+    else if(entry.connected){releaseEngagementTarget(item.target);continue;}
+    if(item.isIntersecting&&item.target.isConnected)releaseEngagementTarget(item.target)?.run();
+   }
+  },{rootMargin:"220px"});
+  engagementIntersection=observer;
+  for(const [target,entry] of engagementTargets){
+   if(target.isConnected)markEngagementConnected(entry);
+   else if(entry.connected){releaseEngagementTarget(target);continue;}
+   observer.observe(target);
+  }
+ }
+ function hideEngagementPage(event){
+  engagementSuspended=true;stopEngagementIntersection();
+  if(!event.persisted){for(const target of engagementTargets.keys())releaseEngagementTarget(target);}
+ }
+ function showEngagementPage(){engagementSuspended=false;syncEngagementVisibility();}
  function observeEngagementOnce(shell,tasks){
   if(!tasks.length)return;
   const run=()=>{for(const task of tasks)void task();};
   if(typeof IntersectionObserver!=="function"){run();return;}
   if(engagementTargets.has(shell))return;
-  if(!engagementIntersection){
-   const observer=new IntersectionObserver(entries=>{
-    if(engagementIntersection!==observer)return;
-    for(const item of entries){
-     const entry=engagementTargets.get(item.target);
-     if(!entry)continue;
-     if(item.target.isConnected)markEngagementConnected(entry);
-     else if(entry.connected){releaseEngagementTarget(item.target);continue;}
-     if(!item.isIntersecting||!item.target.isConnected)continue;
-     releaseEngagementTarget(item.target)?.run();
-    }
-   },{rootMargin:"220px"});
-   engagementIntersection=observer;
-  }
   const entry={run,connected:shell.isConnected,timer:null};
   engagementTargets.set(shell,entry);
   if(!entry.connected)entry.timer=setTimeout(()=>{
@@ -807,14 +831,23 @@ function appendAudience(container,level,isGroup=false){
    if(shell.isConnected)markEngagementConnected(entry);
    else releaseEngagementTarget(shell);
   },ENGAGEMENT_MOUNT_TIMEOUT);
-  engagementIntersection.observe(shell);
+  if(!engagementListening){
+   engagementListening=true;engagementSuspended=false;
+   document.addEventListener?.("visibilitychange",syncEngagementVisibility);
+   if(typeof window!=="undefined"){
+    window.addEventListener?.("pagehide",hideEngagementPage);
+    window.addEventListener?.("pageshow",showEngagementPage);
+   }
+  }
+  if(engagementIntersection&&!engagementHidden())engagementIntersection.observe(shell);
+  else syncEngagementVisibility();
   if(!engagementRemovalObserver&&typeof MutationObserver==="function"&&document.documentElement){
    const observer=new MutationObserver(records=>{
     if(engagementRemovalObserver!==observer)return;
     const removed=[];
     for(const record of records)for(const node of record.removedNodes)removed.push(node);
     for(const [target,entry] of engagementTargets){
-     if(target.isConnected){markEngagementConnected(entry);continue;}
+     if(target.isConnected){if(!entry.connected)markEngagementConnected(entry);continue;}
      if(entry.connected||removed.some(node=>node===target||node.contains?.(target)))releaseEngagementTarget(target);
     }
    });

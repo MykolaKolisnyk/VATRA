@@ -366,3 +366,24 @@ console.log("VATRA comments: lazy per-post construction and explicit activation 
 }
 
 console.log("VATRA shared previews: deferred reads, once-only load, removed targets and original identity guard passed.");
+
+{
+ const source=full.slice(full.indexOf(" const engagementTargets=new Map();"),full.indexOf(" function bindPostPager("));
+ const listeners=()=>{const events=new Map();return {events,addEventListener(n,f){events.set(n,f);},removeEventListener(n,f){if(events.get(n)===f)events.delete(n);},fire(n,e){events.get(n)?.(e);}};};
+ const doc=Object.assign(listeners(),{hidden:false,documentElement:{}}),win=listeners(),observers=[],removals=[];
+ class IO{constructor(cb){this.cb=cb;this.targets=new Set();observers.push(this);}observe(t){this.targets.add(t);}unobserve(t){this.targets.delete(t);}disconnect(){this.targets.clear();this.stopped=true;}}
+ class MO{constructor(cb){this.cb=cb;removals.push(this);}observe(){}disconnect(){this.stopped=true;}}
+ const watch=new Function("IntersectionObserver","MutationObserver","document","window",source+"return observeEngagementOnce;")(IO,MO,doc,win);
+ let calls=0;const a={isConnected:true},b={isConnected:true},c={isConnected:true};
+ watch(a,[()=>calls++]);doc.hidden=true;doc.fire("visibilitychange");assert.equal(observers[0].stopped,true);
+ watch(b,[()=>calls++]);assert.equal(observers.length,1);observers[0].cb([{target:a,isIntersecting:true}]);assert.equal(calls,0);
+ doc.hidden=false;doc.fire("visibilitychange");assert.equal(observers.length,2);assert.equal(observers[1].targets.size,2);
+ win.fire("pagehide",{persisted:true});assert.equal(observers[1].stopped,true);
+ win.fire("pageshow",{persisted:true});assert.equal(observers.length,3);
+ observers[2].cb([{target:a,isIntersecting:true}]);assert.equal(calls,1);
+ watch(c,[()=>calls++]);b.isConnected=false;removals[0].cb([{removedNodes:[b]}]);assert.equal(observers[2].targets.has(b),false);
+ win.fire("pagehide",{persisted:false});assert.equal(doc.events.size+win.events.size,0);assert.equal(removals[0].stopped,true);
+ observers[2].cb([{target:c,isIntersecting:true}]);assert.equal(calls,1);
+}
+
+console.log("VATRA engagement: hidden page suspension, BFCache restoration and lifecycle cleanup passed.");
