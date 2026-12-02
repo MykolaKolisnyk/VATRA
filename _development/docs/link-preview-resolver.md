@@ -50,3 +50,7 @@ This package extends the earlier PNG-only prototype. On the server, a separate e
 ## Optional image timeout
 
 A completed text preview is returned when optional image processing runs out of the resolver's internal deadline. A cancelled caller still receives no result. Image-enabled text-only cache entries expire after 60 seconds, rather than suppressing a later successful image for ten minutes. Tests use injected DNS and transport, not live publisher requests.
+
+## Release catalog preflight and community privilege parity
+
+Run `_development/supabase/link-preview-release-preflight.sql` before the staged migration; all checks must pass. The 2026-12-02 read-only catalog review found that community posts use the member-ID author column and authenticated accounts have SELECT/INSERT but no direct UPDATE privilege. The fixture now models that restriction and verifies owner-scoped insert and denied direct update. It does not grant new production permissions or implement community post editing. Personal/scheduled post update paths remain separate. The fixture is a simplified authorization model, not proof of the complete production policy behavior. A real backup, isolated REST/RLS tests and a fresh catalog preflight remain required.
