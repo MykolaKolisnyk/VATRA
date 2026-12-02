@@ -5,11 +5,11 @@ const root=new URL("../../",document.currentScript?.src||location.href);
 const features=Object.freeze({
  "article-model":{js:"assets/js/article-model.js?rev=6647d28c0e3c8ca78991f61634adffbd96cb222f",key:"ARTICLE_MODEL"},
  "article-persistence":{js:"assets/js/article-persistence.js?rev=efeca5a2cbac741442c355dcdeed75c05473398e",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
- article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=b8b5c7daa613392baa502dd5a7c1939929bdd78a",key:"ARTICLE_UI",requires:["article-persistence"]},
+ article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=bb4b639334c1a0e061ca82f9817c6b9c3e3845d9",key:"ARTICLE_UI",requires:["article-persistence"]},
  "column-contract":{js:"assets/js/column-contract.js?rev=83afd6a5d42f6dfead1ff52fed20adf34bac29c3",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
  "comment-avatars":{js:"assets/js/avatar.js?rev=422e9e36a95aac1b1939ba3454837fb477adf5c7",key:"VATRA_AVATAR",requires:["column-contract"]},
  "comment-names":{js:"assets/js/public-name-cache.js?rev=4fe29730bced51e7fc1756dacb85a4eec14278d7",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},
- "comment-media":{js:"assets/js/post-media.js?rev=82a218ce62cf1c83471b5eb7d74000bce1dc3ddb",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
+ "comment-media":{js:"assets/js/post-media.js?rev=a8884a1f566c44c69a47902ad8c14e4491e8e27c",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
  "comment-badges":{js:"assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec",key:"VATRA_VERIFIED",requires:["column-contract"]},
  "article-comments":{css:"assets/css/feed.css?rev=0537a524f3edc88449b3fdc3d4b0a01c80cbbaeb",js:"assets/js/post-interactions.js?rev=d273a46802bd7b4f79fd5d4b61cc4cae3a4062b7",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=8e30c13c9839646c169b73413fcca1c6aac63d76",key:"VATRA_REPORT"},
