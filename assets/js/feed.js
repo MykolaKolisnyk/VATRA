@@ -384,6 +384,7 @@
   section.append(list);searchGroups.append(section);
  };
  async function loadGlobalResults(){
+  if(typeof metadataInvalidated!=="undefined"&&metadataInvalidated)return;
   const phrase=searchTerm.trim();
   if(globalSearchPending&&globalSearchPhrase===phrase)return globalSearchPending;
   const ticket=++globalSearchTicket;
@@ -397,29 +398,31 @@
   searchHeading.textContent=t("Пошук у VATRA","Search VATRA")+": "+phrase;
   const escaped=phrase.replace(/[\\%_]/g,character=>String.fromCharCode(92)+character);
   const exact=phrase.match(/^(?:(?:vatra *)?id *#? *)?([1-9][0-9]{0,18})$/i);
-  const abortable=query=>typeof query.abortSignal==="function"?query.abortSignal(controller.signal):query;
+  const read=operation=>boundedFeedRead(operation,{signal:controller.signal,timeoutMs:12000});
+  const profileRead=build=>read(signal=>window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>{
+   if(signal?.aborted)throw Error("Search read cancelled");
+   return withFeedReadSignal(build(fields),signal);
+  },{signal}));
   const queries=[
-   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>{
+   profileRead(fields=>{
     const memberQuery=client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"));
-    return abortable((exact?memberQuery.eq(fields.column("vatra_id"),exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8));
-   },{signal:controller.signal}),
-   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>abortable(client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"))
-    .ilike("status_text","%"+escaped+"%").limit(8)),{signal:controller.signal}),
-   client.from("communities").select("club_id,name,description").ilike("name","%"+escaped+"%").limit(8),
-   client.from("communities").select("club_id,name,description").ilike("description","%"+escaped+"%").limit(8)
+    return (exact?memberQuery.eq(fields.column("vatra_id"),exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8);
+   }),
+   profileRead(fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"))
+    .ilike("status_text","%"+escaped+"%").limit(8)),
+   read(signal=>withFeedReadSignal(client.from("communities").select("club_id,name,description").ilike("name","%"+escaped+"%").limit(8),signal)),
+   read(signal=>withFeedReadSignal(client.from("communities").select("club_id,name,description").ilike("description","%"+escaped+"%").limit(8),signal))
   ];
-  if(typeof client.rpc==="function")queries.push(client.rpc("search_restricted-members",{search_term:phrase,result_limit:8}));
-  const [membersByName,membersByStatus,clubsByName,clubsByDescription,restrictedMembers]=await Promise.allSettled(
-   queries.map(query=>typeof query.abortSignal==="function"?
-    query.abortSignal(controller.signal):query));
+  if(typeof client.rpc==="function")queries.push(read(signal=>withFeedReadSignal(client.rpc("search_restricted-members",{search_term:phrase,result_limit:8}),signal)));
+  const [membersByName,membersByStatus,clubsByName,clubsByDescription,restrictedMembers]=await Promise.allSettled(queries);
   if(controller.signal.aborted||ticket!==globalSearchTicket||!globalResults.isConnected)return;
-  const successful=r=>r.status==="fulfilled"&&!r.value.error?r.value.data||[]:[];
-  const restricted=restrictedMembers?successful(restrictedMembers).filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p.member_id))&&typeof p.display_name==="string"&&p.display_name.trim()).map(p=>({vatra_id:String(p.member_id),display_name:p.display_name.slice(0,100),state:"blocked"})):[];
+  const successful=r=>r?.status==="fulfilled"&&!r.value?.error&&Array.isArray(r.value?.data)?r.value.data.slice(0,8):[];
+  const restricted=restrictedMembers?successful(restrictedMembers).filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p?.member_id))&&typeof p.display_name==="string"&&p.display_name.trim()).map(p=>({vatra_id:String(p.member_id),display_name:p.display_name.slice(0,100),state:"blocked"})):[];
   const people=[...new Map([...successful(membersByName),...successful(membersByStatus),...restricted]
-   .map(p=>[String(p.vatra_id),p])).values()].sort((a,b)=>Number(b.state==="blocked")-Number(a.state==="blocked")).slice(0,8);
+   .filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p?.vatra_id))).map(p=>[String(p.vatra_id),p])).values()].sort((a,b)=>Number(b.state==="blocked")-Number(a.state==="blocked")).slice(0,8);
   const clubs=[...new Map([...successful(clubsByName),...successful(clubsByDescription)]
-   .map(p=>[String(p.club_id),p])).values()].slice(0,8);
-  await loadAvatars(people.map(p=>p.vatra_id));
+   .filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p?.club_id))).map(p=>[String(p.club_id),p])).values()].slice(0,8);
+  await boundedFeedRead(()=>loadAvatars(people.map(p=>p.vatra_id)),{signal:controller.signal,timeoutMs:4000}).catch(()=>{});
   if(controller.signal.aborted||ticket!==globalSearchTicket||!globalResults.isConnected)return;
   searchGroups.replaceChildren();
   drawGlobalGroup(t("Люди","People"),people,person=>{
@@ -433,7 +436,7 @@
    const resultName=node("strong","vatra-global-search-name-001",avatarStates.get(id)?memberName(id):person.display_name||t("Користувач VATRA","VATRA user"));
    info.append(resultName);
    if(!avatarStates.get(id))void window.VATRA_VERIFIED?.attach(client,resultName,id);
-   info.append(node("small","vatra-global-search-description-001","VATRA ID "+id+(person.status_text?" · "+person.status_text.slice(0,100):"")));
+   info.append(node("small","vatra-global-search-description-001","VATRA ID "+id+(typeof person.status_text==="string"&&person.status_text?" · "+person.status_text.slice(0,100):"")));
    link.append(avatar,info);return link;
   });
   drawGlobalGroup(t("Спільноти","Communities"),clubs,club=>{
@@ -451,7 +454,7 @@
    symbol.append(path);icon.append(symbol);
    const info=node("span","vatra-global-search-info ui-vatra-global-search-club-info-001");
    info.append(node("strong","vatra-global-search-club-name-001",club.name));
-   if(club.description)info.append(node("small","vatra-global-search-club-description-001",club.description.slice(0,100)));
+   if(typeof club.description==="string"&&club.description)info.append(node("small","vatra-global-search-club-description-001",club.description.slice(0,100)));
    link.append(icon,info);return link;
   });
   if(!people.length&&!clubs.length)globalResults.hidden=true;
