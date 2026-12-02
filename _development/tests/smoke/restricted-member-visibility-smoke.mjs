@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 const mk=(tag,cls,value)=>({tag,cls,value,children:[],attrs:{},append(...a){this.children.push(...a)},setAttribute(k,v){this.attrs[k]=v}});
-const ctx={blockedNames:new Map(),root:new URL("https://example.invalid/"),firstName:s=>s.split(" ")[0],memberUrl:id=>"https://example.invalid/id"+id,make:mk,node:mk,t:x=>x,counterpart:()=> "42",accountStates:new Map([["42","blocked"]]),names:new Map([["42","SECRET NAME"]]),window:{VATRA_AVATAR:{fallback(el,state){el.state=state}}}};
+const ctx={officialKind:()=>false,blockedNames:new Map(),root:new URL("https://example.invalid/"),firstName:s=>s.split(" ")[0],memberUrl:id=>"https://example.invalid/id"+id,make:mk,node:mk,t:x=>x,counterpart:()=> "42",accountStates:new Map([["42","blocked"]]),names:new Map([["42","SECRET NAME"]]),window:{VATRA_AVATAR:{fallback(el,state){el.state=state}}}};
 function check(source,start,end,invoke){
  const a=source.indexOf(start),b=source.indexOf(end,a+start.length);
  if(a<0||b<=a)throw Error("Missing renderer "+start);

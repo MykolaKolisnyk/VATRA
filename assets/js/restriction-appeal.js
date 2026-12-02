@@ -1,0 +1,93 @@
+(()=>{
+"use strict";
+const tr=(uk,en)=>window.VATRA_LANGUAGE?.locale==="en"?en:(window.VATRA_LANGUAGE?.translate?.(uk)||uk);
+const words=()=>({
+ heading:tr("Оскарження блокування акаунта","Appeal account restriction"),
+ description:tr("Опишіть, чому Ви вважаєте блокування помилковим.","Explain why you believe the restriction is incorrect."),
+ label:tr("Опишіть свою ситуацію","Describe your situation"),
+ placeholder:tr("Чому Ви вважаєте блокування помилковим?","Why do you believe the restriction is incorrect?"),
+ attachment:tr("Додати скриншот або доказ","Add a screenshot or evidence"),
+ attachmentError:tr("Додайте до 3 зображень JPEG, PNG або WEBP, кожне до 5 МБ.","Add up to 3 JPEG, PNG or WEBP images, each up to 5 MB."),
+ submit:tr("Надіслати звернення","Submit appeal"),
+ back:tr("Назад","Back"),
+ loading:tr("Завантаження…","Loading…"),
+ sending:tr("Надсилання…","Sending…"),
+ invalid:tr("Введіть від 20 до 3000 символів.","Enter 20–3000 characters."),
+ failure:tr("Не вдалося виконати дію. Спробуйте ще раз.","Unable to complete the action. Please try again."),
+ retry:tr("Повторити спробу","Try again"),
+ pending:tr("Звернення на розгляді","Appeal under review"),
+ resolved:tr("Звернення розглянуто","Appeal reviewed"),
+ rejected:tr("Оскарження відхилено","Appeal declined"),
+ reply:tr("Відповідь адміністрації","Administration response"),
+ refresh:tr("Оновити статус","Refresh status"),
+ statement:tr("Ваше звернення","Your appeal")
+});
+const validStatement=s=>typeof s==="string"&&[...s.trim()].length>=20&&[...s.trim()].length<=3000;
+const validFiles=files=>Array.isArray(files)&&files.length<=3&&files.every(f=>f&&["image/jpeg","image/png","image/webp"].includes(f.type)&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=5*1024*1024);
+const normalizeTicket=t=>{
+ if(!t||typeof t.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(t.id)||!["pending","resolved","rejected"].includes(t.status)||!validStatement(t.statement))return null;
+ if(t.status==="pending"?t.response!=null:typeof t.response!=="string"||!t.response.trim()||Array.from(t.response.trim()).length>3000)return null;
+ return {id:t.id,status:t.status,statement:t.statement,response:t.response??null};
+};
+function mount(container,api,{onBack=()=>{}}={}){
+ if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
+ const w=words(),doc=container.ownerDocument;
+ let disposed=false,busy=false,version=0,draft="",files=[];
+ const root=doc.createElement("section");root.className="ui-vatra-restriction-appeal-001";
+ root.setAttribute("aria-labelledby","vatra-restriction-appeal-heading");
+ const make=(tag,cls,value)=>{const el=doc.createElement(tag);el.className=cls;if(value!==undefined)el.textContent=value;return el};
+ const heading=make("h2","vatra-restriction-appeal-heading-001",w.heading);heading.id="vatra-restriction-appeal-heading";
+ const body=make("div","ui-vatra-restriction-appeal-body-001");
+ const status=make("p","vatra-restriction-appeal-status-001","");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+ const back=make("button","vatra-restriction-appeal-back-001",w.back);back.type="button";
+ const destroy=()=>{disposed=true;version++;files=[];draft="";root.remove()};
+ back.addEventListener("click",()=>{destroy();onBack()});
+ root.append(heading,body,status,back);container.replaceChildren(root);
+ function button(label,action){const b=make("button","vatra-service-notice-action-001",label);b.type="button";b.addEventListener("click",action);return b}
+ function render(ticket){
+  body.replaceChildren();status.textContent="";
+  if(ticket){
+   const state=make("h3","vatra-restriction-appeal-state-001",w[ticket.status]);
+   const copy=make("p","vatra-restriction-appeal-statement-001",ticket.statement);
+   body.append(state,make("h4","vatra-restriction-appeal-label-001",w.statement),copy);
+   if(typeof ticket.response==="string"&&ticket.response.trim())body.append(make("h4","vatra-restriction-appeal-label-001",w.reply),make("p","vatra-restriction-appeal-response-001",ticket.response));
+   body.append(button(w.refresh,load));return;
+  }
+  const form=make("form","ui-vatra-restriction-appeal-form-001");
+  const label=make("label","vatra-restriction-appeal-label-001",w.label);
+  const input=make("textarea","vatra-restriction-appeal-input-001");input.id="vatra-appeal-statement";label.htmlFor=input.id;
+  input.required=true;input.rows=5;input.maxLength=6000;input.placeholder=w.placeholder;input.value=draft;
+  input.addEventListener("input",()=>{draft=input.value;status.textContent=""});
+  form.append(make("p","vatra-restriction-appeal-description-001",w.description),label,input);
+  let fileInput=null;
+  if(api.attachments===true){
+   const fileLabel=make("label","vatra-restriction-appeal-attachment-001",w.attachment);
+   fileInput=make("input","vatra-restriction-appeal-file-001");fileInput.type="file";fileInput.multiple=true;fileInput.accept="image/jpeg,image/png,image/webp";fileInput.id="vatra-appeal-files";fileLabel.htmlFor=fileInput.id;
+   const names=make("p","vatra-restriction-appeal-filenames-001","");
+   fileInput.addEventListener("change",()=>{const chosen=Array.from(fileInput.files||[]);if(!validFiles(chosen)){fileInput.value="";files=[];names.textContent="";status.textContent=w.attachmentError;return}files=chosen;names.textContent=files.map(f=>f.name).join(", ");status.textContent=""});
+   form.append(fileLabel,fileInput,names);
+  }
+  const submit=make("button","vatra-service-notice-action-001",w.submit);submit.type="submit";form.append(submit);body.append(form);
+  form.addEventListener("submit",async event=>{
+   event.preventDefault();if(busy||disposed)return;
+   if(!validStatement(input.value)){status.textContent=w.invalid;input.focus();return}
+   busy=true;const request=++version;submit.disabled=true;input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;
+   try{const result=await api.submit({statement:input.value.trim(),files:files.slice()});if(disposed||request!==version)return;
+    const ticket=normalizeTicket(result?.ticket);if(result?.ok!==true||!ticket)throw Error("Rejected");
+    files=[];draft="";render(ticket);
+   }catch(_){if(!disposed&&request===version)status.textContent=w.failure}
+   finally{if(request===version){busy=false;submit.disabled=false;input.disabled=false;if(fileInput)fileInput.disabled=false}}
+  });
+ }
+ async function load(){
+  if(disposed||busy)return;busy=true;const request=++version;body.replaceChildren();status.textContent=w.loading;
+  try{const result=await api.read();if(disposed||request!==version)return;
+   if(result?.ok!==true||!(result.ticket===null||normalizeTicket(result.ticket)))throw Error("Invalid gateway result");
+   render(result.ticket===null?null:normalizeTicket(result.ticket));
+  }catch(_){if(!disposed&&request===version){status.textContent=w.failure;body.append(button(w.retry,load))}}
+  finally{if(request===version)busy=false}
+ }
+ void load();return Object.freeze({destroy});
+}
+window.VATRA_RESTRICTION_APPEAL=Object.freeze({mount,validStatement,validFiles,normalizeTicket});
+})();

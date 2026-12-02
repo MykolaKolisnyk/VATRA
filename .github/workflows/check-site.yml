@@ -1,7 +1,7 @@
 name: Verify VATRA pages
 on:
   push:
-    branches: [main]
+    branches: [main, 'integration/vatra-release-20261202']
   pull_request:
 
 concurrency:
@@ -55,6 +55,8 @@ jobs:
         run: node _development/tests/smoke/shared-social-cache-smoke.mjs
       - name: Check notification request deduplication and session teardown
         run: node _development/tests/smoke/notification-lifecycle-smoke.mjs
+      - name: Verify official VATRA notification rendering
+        run: node _development/tests/smoke/official-notification-smoke.mjs
       - name: Verify restricted member avatar-only display
         run: node _development/tests/smoke/restricted-member-visibility-smoke.mjs
       - name: Verify restricted profile search history
@@ -65,6 +67,12 @@ jobs:
         run: node _development/tests/smoke/toast-ux-smoke.mjs
       - name: Check service notice lifecycle and accessible overflow
         run: node _development/tests/smoke/service-notice-lifecycle-smoke.mjs
+      - name: Verify dedicated restriction appeal validation
+        run: node _development/tests/smoke/restriction-appeal-smoke.mjs
+      - name: Verify restricted login without email code
+        run: node _development/tests/smoke/restriction-password-login-smoke.mjs
+      - name: Verify restriction gateway without live credentials
+        run: node _development/tests/smoke/restriction-gateway-smoke.mjs
       - name: Check retired administration console and presence privacy
         run: node _development/tests/smoke/retired-admin-presence-smoke.mjs
       - name: Check comment thread viewer cache
@@ -129,7 +137,7 @@ jobs:
         run: go run _development/tests/audit/email-template-audit.go
       - name: Install Playwright browsers for cross-engine UI checks
         run: |
-          npm install --no-save --no-package-lock playwright@1.64.1
+          npm install --no-save --no-package-lock playwright@1.64.1 @ffmpeg/core@0.12.10
           npx playwright install --with-deps chromium firefox webkit
       - name: Verify VATRA photo editor rendering and export
         run: node _development/tests/smoke/photo-editor-browser-smoke.mjs
@@ -139,6 +147,10 @@ jobs:
         run: node _development/tests/smoke/article-persistence-smoke.mjs
       - name: Verify staged article editor and reader in Chromium
         run: node _development/tests/smoke/article-ui-browser-smoke.mjs
+      - name: Verify real video transcoding in an isolated browser
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          node _development/tests/smoke/video-conversion-browser-smoke.mjs
       - name: Check staged external link preview lifecycle
         run: node _development/tests/smoke/link-preview-smoke.mjs
       - name: Check staged external link preview UI in Chromium Firefox WebKit
@@ -371,6 +383,50 @@ jobs:
               await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
               console.log(name+" passed");
             }
+          } finally { await db.end(); }
+          NODE
+      - name: Verify restriction appeals on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          import {readFile} from "node:fs/promises";
+          const admin=new pg.Client({connectionString:process.env.DATABASE_URL});
+          await admin.connect();
+          try { await admin.query("CREATE DATABASE restriction_appeal_ci"); } finally { await admin.end(); }
+          const db=new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/restriction_appeal_ci"});
+          await db.connect();
+          try {
+            for(const name of ["vatra-restriction-appeals-ci-fixture","vatra-restriction-appeals-staged","vatra-restriction-appeals-isolated-test","vatra-restriction-password-proof-staged","vatra-restriction-password-proof-isolated-test"]){
+              await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
+              console.log("VATRA restriction appeals: "+name+" passed");
+            }
+            const postflight=await db.query(await readFile("_development/supabase/restriction-appeals-release-postflight.sql","utf8"));
+            if(!postflight.rows.length||postflight.rows.some(row=>row.ok!==true))throw Error("Postflight failed: "+JSON.stringify(postflight.rows.filter(row=>row.ok!==true)));
+            console.log("VATRA restriction appeals: "+postflight.rows.length+" postflight metadata checks passed");
+          } finally { await db.end(); }
+          NODE
+      - name: Verify official VATRA notifications on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          import {readFile} from "node:fs/promises";
+          const admin=new pg.Client({connectionString:process.env.DATABASE_URL});
+          await admin.connect();
+          try { await admin.query("CREATE DATABASE official_notice_ci"); } finally { await admin.end(); }
+          const db=new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/official_notice_ci"});
+          await db.connect();
+          try {
+            for(const name of ["vatra-official-notifications-ci-fixture","vatra-official-notifications-staged","vatra-official-notifications-isolated-test"]){
+              await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
+              console.log("VATRA official notifications: "+name+" passed");
+            }
+            const postflight=await db.query(await readFile("_development/supabase/official-notifications-release-postflight.sql","utf8"));
+            if(!postflight.rows.length||postflight.rows.some(row=>row.ok!==true))throw Error("Postflight failed: "+JSON.stringify(postflight.rows.filter(row=>row.ok!==true)));
+            console.log("VATRA official notifications: "+postflight.rows.length+" postflight metadata checks passed");
           } finally { await db.end(); }
           NODE
       - name: Verify poll RLS and scheduled publishing on disposable PostgreSQL
