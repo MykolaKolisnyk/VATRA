@@ -118,30 +118,30 @@ declare photo jsonb:='{"media_kind":"image","media_path":"1/posts/00000000-0000-
  video jsonb:='{"media_kind":"video","media_path":"1/posts/00000000-0000-4000-8000-000000000012.mp4"}';
  foreign_media jsonb:='{"media_kind":"image","media_path":"2/posts/00000000-0000-4000-8000-000000000013.webp"}';
  missing jsonb:='{"media_kind":"image","media_path":"1/posts/00000000-0000-4000-8000-000000000099.webp"}';
- blocks jsonb; draft uuid; published uuid; n bigint;
+ payload jsonb; draft uuid; published uuid; n bigint;
 begin
- blocks:=jsonb_build_array(jsonb_build_object('type','media','media',photo,'caption','Photo'),jsonb_build_object('type','media','media',video,'caption','Video'));
- if public."article_media-items"(blocks,photo,1)<>jsonb_build_array(photo,video) then raise exception 'Cover order or deduplication failed';end if;
- if public."article_media-items"(blocks,foreign_media,1) is not null then raise exception 'Foreign cover accepted';end if;
- if public."article_media-items"(blocks,photo||'{"preview_path":"https://example.invalid/preview.webp"}'::jsonb,1) is not null then raise exception 'External preview accepted';end if;
- if public."article_media-items"(blocks,video,1) is not null then raise exception 'Video cover accepted';end if;
- if public."article_media-items"(blocks,photo-'preview_path',1) is not null then raise exception 'Conflicting duplicate accepted';end if;
+ payload:=jsonb_build_array(jsonb_build_object('type','media','media',photo,'caption','Photo'),jsonb_build_object('type','media','media',video,'caption','Video'));
+ if public."article_media-items"(payload,photo,1)<>jsonb_build_array(photo,video) then raise exception 'Cover order or deduplication failed';end if;
+ if public."article_media-items"(payload,foreign_media,1) is not null then raise exception 'Foreign cover accepted';end if;
+ if public."article_media-items"(payload,photo||'{"preview_path":"https://example.invalid/preview.webp"}'::jsonb,1) is not null then raise exception 'External preview accepted';end if;
+ if public."article_media-items"(payload,video,1) is not null then raise exception 'Video cover accepted';end if;
+ if public."article_media-items"(payload,photo-'preview_path',1) is not null then raise exception 'Conflicting duplicate accepted';end if;
  select count(*) into n from public.feed_posts;
  begin
-  perform public."publish-article"('Missing file',blocks,'public',true,missing);
+  perform public."publish-article"('Missing file',payload,'public',true,missing);
   raise exception 'Missing storage object accepted';
  exception when invalid_parameter_value then null;end;
  if (select count(*) from public.feed_posts)<>n then raise exception 'Partial media publication';end if;
  begin
-  insert into public.article_drafts(title,blocks,cover) values('Foreign cover',blocks,foreign_media);
+  insert into public.article_drafts(title,blocks,cover) values('Foreign cover',payload,foreign_media);
   raise exception 'Foreign draft media accepted';
  exception when insufficient_privilege then null;end;
- insert into public.article_drafts(title,blocks,cover,visibility) values('Media article',blocks,photo,'only_me') returning id into draft;
+ insert into public.article_drafts(title,blocks,cover,visibility) values('Media article',payload,photo,'only_me') returning id into draft;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
  if exists(select 1 from public.article_drafts where id=draft) then raise exception 'Foreign media draft readable';end if;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
  published:=public."publish_article-draft"(draft,0);
- if not exists(select 1 from public.articles a join public.feed_posts p on p.id=a.post_id where a.post_id=published and a.cover=photo and a.blocks=blocks and p.media_items=jsonb_build_array(photo,video)) then raise exception 'Media publication lost content';end if;
+ if not exists(select 1 from public.articles a join public.feed_posts p on p.id=a.post_id where a.post_id=published and a.cover=photo and a.blocks=payload and p.media_items=jsonb_build_array(photo,video)) then raise exception 'Media publication lost content';end if;
  if exists(select 1 from public.article_drafts where id=draft) then raise exception 'Media draft retained';end if;
  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
  if exists(select 1 from public.articles where post_id=published) then raise exception 'Private media article readable';end if;
