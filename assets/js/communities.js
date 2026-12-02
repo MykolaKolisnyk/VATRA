@@ -61,6 +61,18 @@ function createDirectoryReader({now=()=>Date.now(),startTimer=setTimeout,stopTim
  }
  return Object.freeze({read,seed,cancel,clear});
 }
+// Bound bootstrap reads independently so an optional membership/preview request
+// cannot keep the directory loading forever. Only idempotent reads use this.
+async function boundedDirectoryRead(operation,{startTimer=setTimeout,stopTimer=clearTimeout}={}){
+ const controller=new AbortController();let timer;
+ const deadline=new Promise((_,reject)=>{timer=startTimer(()=>{
+  reject(Object.assign(Error("Community bootstrap read timed out"),{code:"VATRA_DIRECTORY_TIMEOUT"}));
+  controller.abort();
+ },12000);});
+ try{return await Promise.race([deadline,Promise.resolve().then(()=>operation(controller.signal))]);}
+ finally{stopTimer(timer);}
+}
+const withDirectorySignal=(query,signal)=>typeof query.abortSignal==="function"?query.abortSignal(signal):query;
 window.VATRA_COMMUNITY_CORE?.start(async (client,ownId,userId,{root,locale,t,$,idPattern,postPattern,clubURL,node,status})=>{
 async function openDirectory(client,ownId,userId){
  const categories=[["music","Музика","Music"],["sport","Спорт","Sports"],["travel","Подорожі","Travel"],["technology","Технології","Technology"],["education","Освіта","Education"],["art","Мистецтво","Art"],["gaming","Відеоігри","Video games"],["business","Бізнес","Business"],["news","Новини та ЗМІ","News and media"],["cooking","Їжа та кулінарія","Food and cooking"],["transport","Автомобілі та транспорт","Cars and transport"],["cinema","Кіно та серіали","Movies and TV"],["animals","Тварини","Animals"],["photography","Фото та відео","Photography and video"],["regions","Міста та регіони","Cities and regions"],["fashion","Мода та стиль","Fashion and style"],["charity","Благодійність","Charity"],["science","Наука","Science"],["nature","Природа та екологія","Nature and environment"],["books","Книги та література","Books and literature"],["health","Здоров’я","Health"],["fitness","Фітнес","Fitness"],["family","Сім’я та діти","Family and children"],["home","Дім та сад","Home and garden"],["culture","Культура","Culture"],["history","Історія","History"],["humor","Гумор та меми","Humor and memes"],["shopping","Покупки","Shopping"],["finance","Фінанси","Finance"],["crafts","Хобі та рукоділля","Hobbies and crafts"],["beauty","Краса та догляд","Beauty and care"],["career","Робота та кар’єра","Jobs and careers"],["events","Події та розваги","Events and entertainment"],["psychology","Психологія","Psychology"],["politics","Політика та суспільство","Politics and society"],["military","Військова справа","Military affairs"],["spirituality","Релігія та духовність","Religion and spirituality"],["ai","Штучний інтелект","Artificial intelligence"],["social","Знайомства та спілкування","Meeting people and socializing"],["other","Інше","Other"]];
@@ -122,13 +134,13 @@ async function openDirectory(client,ownId,userId){
 
   const PUBLIC_DIRECTORY_CACHE_ENABLED=window.VATRA_COMMUNITY_EDGE_ENABLED===true;
   const membershipTask=Promise.allSettled([
-   Promise.resolve().then(()=>ownId?window.COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id").eq(fields.column("member_vatra_id"),ownId)):{data:[]}),
-   Promise.resolve().then(()=>client.from("communities").select("club_id").eq("owner_id",userId))
+   boundedDirectoryRead(signal=>ownId?window.COLUMN_CONTRACT.run(client,"community_follows",fields=>withDirectorySignal(client.from("community_follows").select("club_id").eq(fields.column("member_vatra_id"),ownId),signal),{signal}):{data:[]}),
+   boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities").select("club_id").eq("owner_id",userId),signal))
   ]);
   let data=null;
   if(!term&&PUBLIC_DIRECTORY_CACHE_ENABLED&&client.functions?.invoke){
    try{
-    const response=await client.functions.invoke("public-community-directory",{method:"GET"});
+    const response=await boundedDirectoryRead(signal=>client.functions.invoke("public-community-directory",{method:"GET",signal}));
     if(!response.error&&Array.isArray(response.data?.data)&&response.data.data.every(club=>categoryNames.has(club.category)))data=response.data.data;
    }catch(_){}
   }
@@ -144,7 +156,7 @@ async function openDirectory(client,ownId,userId){
   if(results[0].status==="fulfilled"&&!results[0].value.error)following=new Set((results[0].value.data||[]).map(x=>String(x.club_id)));else filterError=true;
   if(results[1].status==="fulfilled"&&!results[1].value.error)owned=new Set((results[1].value.data||[]).map(x=>String(x.club_id)));else filterError=true;
   const missing=[...new Set([...owned,...following])].filter(id=>!knownClubs.has(id)).slice(0,6);
-  if(missing.length){try{const r=await client.from("communities").select("club_id,name,description,created_at,category").in("club_id",missing).limit(6);if(!r.error)for(const club of r.data||[])knownClubs.set(String(club.club_id),club);}catch(_){}}
+  if(missing.length){try{const r=await boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities").select("club_id,name,description,created_at,category").in("club_id",missing).limit(6),signal));if(!r.error)for(const club of r.data||[])knownClubs.set(String(club.club_id),club);}catch(_){}}
   const input=$("#community-directory-search");
   if(input){input.value=term;input.placeholder=t("Пошук спільнот","Search communities");input.setAttribute("aria-label",input.placeholder);}
   const topics=$("#community-topics"),banner=$("#community-discovery-banner"),memberships=$("#community-memberships-preview");

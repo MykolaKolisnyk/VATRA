@@ -45,10 +45,11 @@ assert.ok(src.indexOf("const membershipTask=Promise.allSettled(")<src.indexOf("i
 {
  const env={window:{}};
  runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
- const read=src.match(/ownId\?(window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\)):\{data:\[\]\}/)?.[1];
+ const read=src.match(/boundedDirectoryRead\(signal=>ownId\?([^\n]+):\{data:\[\]\}\),/)?.[1];
  const change=src.match(/const result=await (window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\));if\(result\.error\)/)?.[1];
  assert.ok(read&&change,"Directory must use the same column contract for list, subscribe and unsubscribe");
- runInNewContext("globalThis.read=(client,ownId)=>"+read+";globalThis.change=(client,number,ownId,wasFollowing)=>"+change+";",env);
+ env.withDirectorySignal=(query,signal)=>typeof query.abortSignal==="function"?query.abortSignal(signal):query;
+ runInNewContext("globalThis.read=(client,ownId,signal)=>"+read+";globalThis.change=(client,number,ownId,wasFollowing)=>"+change+";",env);
  let canonical=false,calls=[];
  const client={from(table){assert.equal(table,"community_follows");const filters={};let method="GET";return {
   select(){return this;},delete(){method="DELETE";return this;},eq(key,value){filters[key]=value;return this;},
@@ -95,3 +96,23 @@ console.log("VATRA directory: membership reads and both mutations preserve membe
  assert.equal(requests.length,8);assert.equal(timers.size,0);
 }
 console.log("VATRA directory: cached filters, cancellation, literal wildcards, deduplication, timeout and invalidation passed.");
+
+// Initial membership, optional edge and preview reads share bounded cleanup.
+{
+ const start=src.indexOf("async function boundedDirectoryRead("),end=src.indexOf("window.VATRA_COMMUNITY_CORE?.start(",start);
+ const {boundedDirectoryRead,withDirectorySignal}=new Function(src.slice(start,end)+"return {boundedDirectoryRead,withDirectorySignal};")();
+ const timers=new Map();let serial=0,signal;
+ const options={startTimer(fn,ms){assert.equal(ms,12000);timers.set(++serial,fn);return serial;},stopTimer(id){timers.delete(id);}};
+ const hung=boundedDirectoryRead(s=>{signal=s;return new Promise(()=>{});},options);
+ await Promise.resolve();[...timers.values()][0]();
+ await assert.rejects(hung,{code:"VATRA_DIRECTORY_TIMEOUT"});
+ assert.ok(signal.aborted);assert.equal(timers.size,0);
+ assert.equal(await boundedDirectoryRead(()=>42,options),42);
+ await assert.rejects(boundedDirectoryRead(()=>{throw Error("read failed");},options),/read failed/);
+ assert.equal(timers.size,0);
+ const query={abortSignal(s){assert.equal(s,signal);return 42;}};
+ assert.equal(withDirectorySignal(query,signal),42);
+ assert.equal(withDirectorySignal(42,signal),42);
+ assert.ok(src.includes('boundedDirectoryRead(signal=>ownId?window.COLUMN_CONTRACT.run')&&src.includes('boundedDirectoryRead(signal=>client.functions.invoke')&&src.includes('boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities")'));
+}
+console.log("VATRA directory: bootstrap timeouts and timer cleanup passed.");
