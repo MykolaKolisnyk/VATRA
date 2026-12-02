@@ -138,6 +138,24 @@ try{
  await page.evaluate(()=>{readerDisposer();resolveLateVideo("https://media.example.invalid/late.mp4");});
  assert.equal(await page.locator("#app img,#app video").count(),0,"Disposed reader must reject late signed media");
 
+ await page.route("https://media.example.invalid/broken.png",route=>route.fulfill({status:404,body:"missing"}));
+ await page.evaluate(id=>{
+  const image={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"};
+  window.retryMediaCalls=[];window.forgotMedia=[];window.failedElement=null;
+  window.retryReader=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"Retry media",blocks:[{type:"paragraph",text:"Body"}],cover:image,visibility:"only_me",comments_enabled:false},
+   resolveMedia:async item=>{retryMediaCalls.push(item.media_path);return "https://media.example.invalid/"+(forgotMedia.length?"photo.png":"broken.png");},
+   forgetMedia:async (item,url)=>{forgotMedia.push({path:item.media_path,url});}
+  });
+ },id);
+ await page.locator(".vatra-article-media-retry").waitFor();
+ assert.equal(await page.evaluate(()=>retryMediaCalls.length),1);
+ await page.locator(".vatra-article-media-retry").click();
+ await page.waitForFunction(()=>{const image=document.querySelector(".vatra-article-cover img");return image?.complete&&image.naturalWidth>0;});
+ assert.equal(await page.evaluate(()=>retryMediaCalls.length),2);
+ assert.deepEqual(await page.evaluate(()=>forgotMedia),[{path:"42/posts/00000000-0000-4000-8000-000000000010.webp",url:"https://media.example.invalid/broken.png"}]);
+ await page.evaluate(()=>{window.failedElement=document.querySelector(".vatra-article-cover img");retryReader();failedElement.dispatchEvent(new Event("error"));});
+ assert.equal(await page.locator(".vatra-article-media-retry").count(),0);
+
  await page.evaluate(id=>{
   window.workspaceRows=[{id,title:"Чернетка"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
   window.ARTICLE_PERSISTENCE={
