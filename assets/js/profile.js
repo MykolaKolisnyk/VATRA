@@ -1257,7 +1257,21 @@ const gateError=message=>{
  retry.addEventListener("click",()=>location.reload());
  loader.querySelector(".vatra-auth-loading-content")?.append(retry);
 };
-function missingProfile(state="not-found"){
+async function restrictedNames(client,ids){
+ const keys=[...new Set(ids.map(String).filter(validId))],names=new Map();
+ for(let i=0;i<keys.length;i+=100){
+  const batch=keys.slice(i,i+100),allowed=new Set(batch);
+  try{
+   const {data,error}=await client.rpc("restricted_member-names",{member_ids:batch});
+   if(!error&&Array.isArray(data))for(const row of data){
+    const id=String(row.member_id),name=String(row.display_name||"").trim();
+    if(allowed.has(id)&&name)names.set(id,name.slice(0,100));
+   }
+  }catch(_){}
+ }
+ return names;
+}
+function missingProfile(state="not-found",restrictedName=""){
 
  const titles={
   "not-found":t("Користувача не знайдено","User not found"),
@@ -1268,7 +1282,7 @@ function missingProfile(state="not-found"){
 
  document.body.dataset.vatraProfileUnavailable=state;
  const name=q("#profile-heading");
- if(name){name.removeAttribute("data-i18n");name.textContent=title;}
+ if(name){name.removeAttribute("data-i18n");name.textContent=state==="blocked"&&restrictedName?restrictedName:title;if(state==="blocked"&&restrictedName){const note=node("p","profile-status ui-profile-restriction-note-001",title);name.insertAdjacentElement("afterend",note);}}
  const portrait=q("#profile-avatar"),wrap=q("#profile-avatar-wrap");
  const cover=q("#profile-cover-image"),systemCover=q("#profile-cover-system");
  const coverPhoto=q("#profile-cover-photo"),coverView=q("#profile-cover-view");
@@ -1987,7 +2001,9 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
    const tile=node("div",compact?"profile-friend-tile vatra-profile-friend-tile-blocked-001":"profile-friend-full vatra-profile-friend-full-blocked-001");
    const photo=node("span","profile-friend-portrait vatra-profile-friend-portrait-blocked-001");
    photo.setAttribute("role","img");photo.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));
-   window.VATRA_AVATAR?.fallback(photo,"blocked");tile.append(photo);return tile;
+   window.VATRA_AVATAR?.fallback(photo,"blocked");tile.append(photo);
+   if(member.restrictedName){photo.setAttribute("aria-hidden","true");const link=node("a","profile-friend-name ui-restricted-friend-name-001",compact?firstName(member.restrictedName):member.restrictedName);link.href=memberUrl(String(member.id));tile.append(link);}
+   return tile;
   }
   const id=String(member.id);
   const link=node("a",compact?"profile-friend-tile vatra-profile-friend-tile-"+id:
@@ -2031,6 +2047,7 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
   for(const result of photos)if(result.status==="fulfilled"&&!result.value.error)
    for(const item of result.value.data||[])
     mediaMap.set(String(item.vatra_id),String(item.avatar_path||""));
+  const blockedNames=await restrictedNames(client,ids.filter(id=>friendStates.get(id)==="blocked"));
   return ids.map(id=>{
    const state=friendStates.get(id)||null,path=mediaMap.get(id);
    let avatar=null;
@@ -2041,7 +2058,7 @@ async function setupProfileSocialCards(client,ownId,targetId,isMine){
    const name=state==="deleted"?t("Користувача видалено","User deleted"):
     state==="blocked"?t("Користувача заблоковано","User blocked"):
     namesMap.get(id)||t("Користувач VATRA","VATRA user");
-   return {id,name,avatar,state};
+   return {id,name,avatar,state,restrictedName:state==="blocked"?blockedNames.get(id)||"":""};
   });
  }
  const showFriends=async()=>{
@@ -4040,7 +4057,8 @@ async function start(){
    blockQuery
   ]));
   const publicState=stateOutcome.status==="fulfilled"?stateOutcome.value.get(targetId):null;
-  if(publicState==="deleted"||publicState==="blocked"){missingProfile(publicState);return;}
+  if(publicState==="deleted"){missingProfile(publicState);return;}
+  if(publicState==="blocked"){const names=await profileDeadline(restrictedNames(client,[targetId])).catch(()=>new Map());missingProfile(publicState,names.get(targetId)||"");return;}
   if(directoryOutcome.status==="rejected")throw directoryOutcome.reason;
   const {data:member,error:directoryError}=directoryOutcome.value;
   if(directoryError)throw directoryError;

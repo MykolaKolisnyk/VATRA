@@ -10,7 +10,7 @@ const notices=await readFile("assets/js/notifications.js","utf8");
  const ctx={notificationRun:run,sectionLoading:false,sectionQueued:false,sectionPage:0,sectionFilter:"all",sectionSort:"new",sectionScope:null,
   pick:x=>x==="#notifications-list"?list:x==="#notifications-empty"?empty:more,
   fetchRows:opts=>{calls.push(opts.filter);return calls.length===1?pending.promise:Promise.resolve({rows:[],hasNext:false});},
-  authorNames:async()=>({states:new Map(),names:new Map(),avatars:new Map(),forms:new Map()}),
+  authorNames:async()=>({states:new Map(),names:new Map(),avatars:new Map(),forms:new Map(),blockedNames:new Map()}),
   createRow(){throw Error("Obsolete notification rendered");},renderEmpty(){},t:x=>x,format:x=>x};
  runInNewContext(notices.slice(a,b)+"\nglobalThis.load=pageLoad;",ctx);
  const first=ctx.load();

@@ -6,12 +6,16 @@ import {stripTypeScriptTypes} from "node:module";
 
 const friends=await readFile("assets/js/friends.js","utf8");
 const columnContract=await readFile("assets/js/column-contract.js","utf8");
+const helperStart=friends.indexOf("async function restrictedNames(client,ids){"),helperEnd=friends.indexOf("function stateFor(",helperStart);
+assert.ok(helperStart>=0&&helperEnd>helperStart);
 const friendStart=friends.indexOf("async function data(){");
 const friendEnd=friends.indexOf("function actionButton(",friendStart);
 assert.ok(friendStart>=0&&friendEnd>friendStart,"Find real friends data loader");
 const notification=await readFile("assets/js/notifications.js","utf8");
 const actorStart=notification.indexOf("async function authorNames(rows){");
 const actorEnd=notification.indexOf("async function unreadCount(){",actorStart);
+const restrictedStart=notification.indexOf("async function restrictedNames(viewer,ids){"),restrictedEnd=notification.indexOf("async function recentPeople(ids){",restrictedStart);
+assert.ok(restrictedStart>=0&&restrictedEnd>restrictedStart);
 assert.ok(actorStart>=0&&actorEnd>actorStart,"Find real notification author loader");
 
 const avatarUrl=path=>"https://cxrcycxrlkufozomsxcs.supabase.co/storage/v1/object/public/avatars/"+path;
@@ -52,11 +56,11 @@ const client={
 };
 const context={
  client,window:cached,URL,Promise,Map,Set,String,
- rows:[],targetId:"999",ownId:"999",me:true,ownRelations:new Map(),names:new Map(),photos:new Map(),accountStates:new Map(),
+ rows:[],targetId:"999",ownId:"999",me:true,ownRelations:new Map(),names:new Map(),photos:new Map(),accountStates:new Map(),blockedNames:new Map(),
  counterpart:item=>String(item.recipient_id),
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id))
 };
-runInNewContext(friends.slice(friendStart,friendEnd)+"\nglobalThis.loadFriendsData=data;",context);
+runInNewContext(friends.slice(helperStart,helperEnd)+friends.slice(friendStart,friendEnd)+"\nglobalThis.loadFriendsData=data;",context);
 await context.loadFriendsData();
 assert.equal(namesCalls.length,3);
 assert.equal(pathsCalls.length,3);
@@ -73,9 +77,9 @@ assert.equal(context.photos.size,204);
 // A visitor reads only accepted relationships for the selected member, while their own relations stay separate.
 const visitorFilters=[];
 const visitorClient={...client,from(table){assert.equal(table,"friendships");let owner="",status=null;const q={select(){return q;},or(value){owner=value;return q;},eq(key,value){assert.equal(key,"status");status=value;return q;},order(){return q;},async limit(n){assert.equal(n,350);visitorFilters.push({owner,status});return {data:owner.includes("eq.999")?[{requester_id:"999",recipient_id:"1201",status:"pending"}]:[{requester_id:"777",recipient_id:"1201",status:"accepted"}],error:null};}};return q;}};
-const visitorContext={...context,client:visitorClient,me:false,targetId:"777",ownId:"999",rows:[],ownRelations:new Map(),names:new Map(),photos:new Map(),accountStates:new Map()};
+const visitorContext={...context,client:visitorClient,me:false,targetId:"777",ownId:"999",rows:[],ownRelations:new Map(),names:new Map(),photos:new Map(),accountStates:new Map(),blockedNames:new Map()};
 const savedCalls=[namesCalls.length,pathsCalls.length,statesCalls.length];
-runInNewContext(friends.slice(friendStart,friendEnd)+"\nglobalThis.loadFriendsData=data;",visitorContext);
+runInNewContext(friends.slice(helperStart,helperEnd)+friends.slice(friendStart,friendEnd)+"\nglobalThis.loadFriendsData=data;",visitorContext);
 await visitorContext.loadFriendsData();
 assert.equal(visitorFilters.length,2);
 assert.equal(visitorFilters[0].status,"accepted");
@@ -93,7 +97,7 @@ const notifyContext={
  validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id))
 };
 runInNewContext(columnContract,notifyContext);
-runInNewContext(notification.slice(actorStart,actorEnd)+
+runInNewContext(notification.slice(restrictedStart,restrictedEnd)+notification.slice(actorStart,actorEnd)+
  "\nglobalThis.loadAuthors=authorNames;",notifyContext);
 const result=await notifyContext.loadAuthors([
  {actor_vatra_id:"1201"},{actor_vatra_id:"1405"}
@@ -127,10 +131,10 @@ const direct={
 };
 const fallbackContext={
  ...context,client:direct,window:{VATRA_AVATAR:{}},
- rows:[],names:new Map(),photos:new Map(),accountStates:new Map()
+ rows:[],names:new Map(),photos:new Map(),accountStates:new Map(),blockedNames:new Map()
 };
 runInNewContext(columnContract,fallbackContext);
-runInNewContext(friends.slice(friendStart,friendEnd)+
+runInNewContext(friends.slice(helperStart,helperEnd)+friends.slice(friendStart,friendEnd)+
  "\nglobalThis.loadFriendsData=data;",fallbackContext);
 await fallbackContext.loadFriendsData();
 assert.equal(fallbackContext.names.get("222"),"Fallback member");
