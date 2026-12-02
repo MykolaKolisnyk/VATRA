@@ -429,6 +429,8 @@ jobs:
             console.log("VATRA official notifications: "+postflight.rows.length+" postflight metadata checks passed");
           } finally { await db.end(); }
           NODE
+      - name: Verify combined staged releases in one disposable PostgreSQL database
+        run: node _development/tests/smoke/combined-release-db-smoke.mjs
       - name: Verify poll RLS and scheduled publishing on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/vatra_test
