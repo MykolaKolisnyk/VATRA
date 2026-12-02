@@ -694,7 +694,15 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(conversions,expected,"Cancelled queued work must never start a worker");
  assert.equal(activeWorkers,0);
+ env.Worker=class {constructor(){activeWorkers++;}postMessage(){queueMicrotask(()=>this.onmessageerror({}));}terminate(){activeWorkers--;}};
+ await assert.rejects(api.prepareVideo({name:"bad-message.mov",type:"video/quicktime",size:42}),/Video processing failed/);
+ assert.equal(activeWorkers,0,"Message decoding failure must release the worker immediately");
  env.Worker=automaticWorker;
+ const normalFile=env.File;env.File=class {constructor(){throw Error("memory allocation failed");}};
+ try{await assert.rejects(api.prepareVideo({name:"allocation.mov",type:"video/quicktime",size:42}),/Video processing failed/);}finally{env.File=normalFile;}
+ assert.equal(activeWorkers,0,"Output allocation failure must release the worker");
+ const recovered=await api.prepareVideo({name:"recovered.mov",type:"video/quicktime",size:42});
+ assert.equal(recovered.type,"video/mp4");assert.equal(activeWorkers,0);
 
  assert.equal(video.media_path,"7/posts/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(clip.media_path,"7/clips/01234567-89ab-4def-8123-456789abcdef.mp4");

@@ -7,7 +7,7 @@ const summaryFields="id,title,visibility,comments_enabled,revision,updated_at";
 function create(client,{userId,owner,draftId=null}){
  const m=window.ARTICLE_MODEL;
  if(!m||!client||!uuid.test(userId)||!/^[1-9][0-9]{0,18}$/.test(String(owner))||(draftId!==null&&!uuid.test(draftId)))throw Error("article-session");
- let id=draftId,revision=null,closed=false,consumed=false,tail=Promise.resolve(),pendingWrite=null,pendingPublish=null;
+ let id=draftId,revision=null,closed=false,consumed=false,tail=Promise.resolve(),pendingInsert=null,pendingWrite=null,pendingPublish=null;
  const active=()=>{if(closed||consumed)throw Error("article-session-closed");};
  const checked=result=>{if(result.error)throw result.error;return result.data;};
  const selectDraft=()=>client.from("article_drafts").select(fields).eq("id",id).eq("user_id",userId).maybeSingle();
@@ -16,12 +16,15 @@ function create(client,{userId,owner,draftId=null}){
  function accept(row){
   active();
   if(!row||row.id!==id||row.user_id!==userId||!Number.isSafeInteger(row.revision)||row.revision<0)throw Error("article-draft-unavailable");
+  const normalized=m.normalize({...row,cover:row.cover??null},owner);
   revision=row.revision;
-  return m.normalize({...row,cover:row.cover??null},owner);
+  return normalized;
  }
  async function load(){
   if(!id)return m.fromPost("","only_me",true);
-  return accept(checked(await selectDraft()));
+  const value=accept(checked(await selectDraft()));
+  pendingInsert=null;pendingWrite=null;pendingPublish=null;
+  return value;
  }
  async function write(payload){
   active();
@@ -39,19 +42,20 @@ function create(client,{userId,owner,draftId=null}){
    if(draftId!==null)throw Error("article-draft-load-required");
    const existing=checked(await selectDraft());active();
    if(existing){
-    if(existing.revision!==0)throw Error("article-draft-conflict");
+    if(existing.revision!==0||!pendingInsert||JSON.stringify(normalize(existing))!==JSON.stringify(pendingInsert))throw Error("article-draft-conflict");
     accept(existing);
    }
   }
   if(revision===null){
    if(id===null)id=crypto.randomUUID();
+   pendingInsert=payload;
    row=checked(await client.from("article_drafts").insert({id,user_id:userId,...payload}).select(fields).single());
   }else{
    pendingWrite={revision,payload};
    row=checked(await client.from("article_drafts").update(payload).eq("id",id).eq("user_id",userId).eq("revision",revision).select(fields).maybeSingle());
    if(!row){pendingWrite=null;throw Error("article-draft-conflict");}
   }
-  accept(row);pendingWrite=null;pendingPublish=null;return id;
+  accept(row);pendingInsert=null;pendingWrite=null;pendingPublish=null;return id;
  }
  return Object.freeze({
   load:()=>serialize(load),

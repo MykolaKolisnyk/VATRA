@@ -12,6 +12,7 @@ async function engineBytes(response,maxBytes){
    chunks.push(value);
   }
   if(!size)throw Error("engine size");
+  if(chunks.length===1)return chunks[0];
   const bytes=new Uint8Array(size);let offset=0;
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
   return bytes;
@@ -53,6 +54,10 @@ function boundedOutput(core){
  if(output.length!==size)throw Error("output limit");
  return output;
 }
+function transferableOutput(output){
+ if(output.buffer instanceof ArrayBuffer&&output.byteOffset===0&&output.byteLength===output.buffer.byteLength)return output.buffer;
+ return output.slice().buffer;
+}
 self.onmessage=async({data:file})=>{
  let js,wasm;
  try{
@@ -82,8 +87,8 @@ self.onmessage=async({data:file})=>{
    core.exec(...common,"-vf","scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-b:a","128k","-movflags","+faststart","output.mp4");
   }
   if(core.ret!==0)throw Error("conversion failed");
-  const output=boundedOutput(core);
-  const bytes=output.slice().buffer;
+  try{core.FS.unlink("input.bin");}catch(_){}
+  const bytes=transferableOutput(boundedOutput(core));
   self.postMessage({bytes,mode},[bytes]);
  }catch(_){self.postMessage({error:true});}
  finally{if(js)URL.revokeObjectURL(js);if(wasm)URL.revokeObjectURL(wasm);}

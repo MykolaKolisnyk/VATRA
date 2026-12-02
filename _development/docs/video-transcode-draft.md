@@ -25,3 +25,7 @@ The worker now checks the final virtual file size before calling FS.readFile, re
 ## Engine download guard
 
 The pinned engine fetch denies redirects and enforces separate 2 MiB JavaScript and 40 MiB WASM response limits, checking both the advertised size and the actual streamed bytes before hashing or execution. The smoke test checks that the published npm package fits the same limits, rejects misleading lengths and oversized streams, and verifies integrity. This bounds downloaded bytes, not total WASM memory; chunk assembly still needs a contiguous copy. Mobile profiling and licensing remain release gates.
+
+## Worker memory and failure recovery
+
+Reuse a single engine response chunk without assembly. Release the virtual input file after encoding, before reading the output. Transfer a whole standalone output ArrayBuffer directly instead of allocating a second MP4 copy; partial views or shared buffers still receive an exact-length copy. The parent worker handler releases the worker and rejects immediately on message decoding or File allocation failure, so the FIFO can continue. Asset revision verification now includes the video worker. No claim of measured mobile memory savings or production readiness; actual device profiling and licensing remain mandatory.

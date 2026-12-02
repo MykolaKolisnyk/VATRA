@@ -4,14 +4,15 @@ import vm from "node:vm";
 const source=readFileSync("_development/supabase/functions/vatra-restriction-access/index.ts","utf8")
  .replace("data:unknown","data").replace("let rpc:string,body:Record<string,unknown>;","let rpc,body;");
 let handle, result={ok:false}, fail=false;
-const calls=[];
+const calls=[],timers=new Map();let timerId=0;
 vm.runInNewContext(source,{
  Deno:{serve(fn){handle=fn},env:{get(k){return k==="SUPABASE_URL"?"https://test.invalid":"synthetic-secret"}}},
  Response,TextDecoder,TextEncoder,AbortSignal,
+ setTimeout(fn,ms){assert.equal(ms,5000);const id=++timerId;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},
  fetch:async(url,opts)=>{calls.push({url,opts});if(fail)throw Error("redirect");return new Response(JSON.stringify(result))}
 });
 const origin="https://mykolakolisnyk.github.io",token="a".repeat(64);
-const request=(body,headers={},method="POST")=>handle(new Request("https://test.invalid/gateway",{method,headers:{origin,"content-type":"application/json",...headers},...(method==="POST"?{body}: {})}));
+const request=(body,headers={},method="POST")=>handle(new Request("https://test.invalid/gateway",{method,headers:{origin,"content-type":"application/json",...headers},...(method==="POST"?{body,...(body instanceof ReadableStream?{duplex:"half"}:{})}: {})}));
 const post=async(body,headers)=>request(JSON.stringify(body),headers);
 assert.equal((await request("{}",{origin:"https://other.invalid"})).status,403);
 assert.equal((await request("",{},"OPTIONS")).status,204);
@@ -21,6 +22,27 @@ assert.equal((await request("[]")).status,400);
 assert.equal((await request("x".repeat(16385))).status,413);
 assert.equal((await request(new Uint8Array([255]))).status,200);
 assert.equal((await post({action:"read",token:"invalid"})).status,200);
+assert.equal((await request("{}",{"content-length":"16385"})).status,413);
+assert.equal((await request("{}",{"content-length":"invalid"})).status,400);
+assert.equal((await request("x".repeat(16385),{"content-length":"2"})).status,413);
+let cancelled=false;
+const slow=new ReadableStream({cancel(){cancelled=true;}});
+const pending=request(slow);
+assert.equal(timers.size,1);
+[...timers.values()][0]();
+assert.equal((await pending).status,408);
+assert.equal(cancelled,true,"Timed-out body must be cancelled");
+assert.equal(slow.locked,false,"Reader must be released");
+assert.equal(timers.size,0,"Request timers must be cleared");
+const controller=new AbortController();
+let aborted=false;
+const stopped=new ReadableStream({cancel(){aborted=true;}});
+const aborting=handle(new Request("https://test.invalid/gateway",{method:"POST",headers:{origin,"content-type":"application/json"},body:stopped,duplex:"half",signal:controller.signal}));
+controller.abort();
+assert.equal((await aborting).status,408);
+assert.equal(aborted,true);
+assert.equal(stopped.locked,false);
+assert.equal(timers.size,0);
 assert.equal(calls.length,0);
 const credentials={action:"prove",email:"blocked@example.test",password:"SyntheticTestPassword!"};
 assert.deepEqual(await (await post(credentials)).json(),{ok:false});
@@ -37,6 +59,14 @@ assert.deepEqual(await (await post({action:"read",token,user_id:"untrusted"})).j
 assert.deepEqual(JSON.parse(calls.at(-1).opts.body),{p_token:token,p_statement:null,p_revoke:false});
 assert.deepEqual(await (await post({action:"submit",token,statement:"  A sufficiently long statement  "})).json(),{ok:true,ticket});
 assert.equal(JSON.parse(calls.at(-1).opts.body).p_statement,"A sufficiently long statement");
+const unicode="A sufficiently long statement 🔥";
+const encoded=new TextEncoder().encode(JSON.stringify({action:"submit",token,statement:unicode}));
+const split=encoded.indexOf(240)+1;assert.ok(split>0);
+const chunked=new ReadableStream({start(c){c.enqueue(encoded.slice(0,split));c.enqueue(encoded.slice(split));c.close();}});
+assert.deepEqual(await (await request(chunked)).json(),{ok:true,ticket});
+assert.equal(JSON.parse(calls.at(-1).opts.body).p_statement,unicode);
+assert.equal(chunked.locked,false);
+assert.equal(timers.size,0);
 assert.deepEqual(await (await post({action:"revoke",token})).json(),{ok:true});
 result={ok:true,ticket:{status:"unexpected"}};
 assert.equal((await post({action:"read",token})).status,503);
