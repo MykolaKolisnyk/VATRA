@@ -16,9 +16,10 @@ const [appeals,articleSource,officialSource]=await Promise.all([
 let articles=articleSource;
 for(const prefix of ["create schema auth;","create function auth.uid()","create table public.accounts(","insert into public.accounts values "])articles=removeLine(articles,prefix);
 articles=removeLine(articles,"create function security_private.allowed()");
-articles=articles.replace("create schema security_private;","create schema security_private;\n"+
+articles=articles.replace("create schema security_private;",()=>"create schema security_private;\n"+
  "create function security_private.allowed() returns boolean language sql stable security definer set search_path='' as $$ select coalesce(current_setting('vatra.test.blocked',true),'')<>'yes' and not exists(select 1 from public.account_states s join public.accounts a using(member_id) where a.user_id=auth.uid() and s.state='blocked') $$;");
 articles=articles.replace("00000000-0000-0000-0000-000000000002","00000000-0000-4000-8000-000000000002");
+assert.ok(articles.includes("as $$ select coalesce")&&articles.includes("s.state=\'blocked\') $$;"),"SQL function dollar quoting must survive fixture assembly");
 const start=officialSource.indexOf("create table public.member_directory("),end=officialSource.indexOf("insert into auth.users values");
 assert.ok(start>=0&&end>start);
 let official=officialSource.slice(start,end);
@@ -33,14 +34,15 @@ try{await admin.query("CREATE DATABASE combined_release_ci");}finally{await admi
 const db=new pg.Client({connectionString:base+"combined_release_ci"});
 await db.connect();
 try{
- await db.query(appeals);await db.query(articles);await db.query(official);
- for(const name of ["articles-staged","vatra-restriction-appeals-staged","vatra-restriction-password-proof-staged","vatra-official-notifications-staged"])await db.query(await read(name));
+ const execute=async(label,sql)=>{try{await db.query(sql);console.log("Combined "+label+": passed");}catch(error){throw new Error("Combined "+label+" failed ("+(error.code||"unknown")+", position "+(error.position||"unknown")+"): "+error.message,{cause:error});}};
+ for(const [label,sql] of [["appeals fixture",appeals],["articles fixture",articles],["notifications fixture",official]])await execute(label,sql);
+ for(const name of ["articles-staged","vatra-restriction-appeals-staged","vatra-restriction-password-proof-staged","vatra-official-notifications-staged"])await execute(name,await read(name));
  for(const name of ["articles-release-postflight","restriction-appeals-release-postflight","official-notifications-release-postflight"]){
   const {rows}=await db.query(await read(name));
   assert.ok(rows.length);
   assert.deepEqual(rows.filter(r=>r.ok!==true),[],name);
   console.log("Combined "+name+": "+rows.length+" checks passed");
  }
- await db.query(await read("combined-release-isolated-test"));
+ await execute("combined release scenario",await read("combined-release-isolated-test"));
  console.log("VATRA: combined migrations, restricted access, appeal review, article visibility and official notification isolation passed.");
 }finally{await db.end();}
