@@ -471,3 +471,26 @@ console.log("VATRA reaction portraits: owner-only batched lookup and blocked/mis
  api.set([]);assert.equal(a.classList["has-active-story"],false);assert.equal(timers.size,0);
 }
 console.log("VATRA feed avatar story rings: latest author expiry, late cards and cleanup verified.");
+
+{
+ const begin=feed.indexOf(" let storyRingExpirations=new Map()"),end=feed.indexOf(" let storyOpenTicket=0;",begin);
+ let time=100000,serial=0,scans=0;const timers=new Map();
+ const Clock=class extends Date{static now(){return time;}};
+ const avatar=id=>({dataset:{vatraStoryAuthor:id},paints:0,classList:{toggle(name,on){this[name]=on;}}});
+ const a=avatar("1"),b=avatar("2"),c=avatar("3");
+ for(const v of [a,b,c]){const toggle=v.classList.toggle;v.classList.toggle=function(name,on){v.paints++;toggle.call(this,name,on);};}
+ const root={querySelectorAll(){scans++;return [a,b];}},dialog={querySelectorAll(){scans++;return [c];}};
+ const doc={hidden:false};
+ const api=new Function("q","Date","setTimeout","clearTimeout","document","let storySequence=[];"+feed.slice(begin,end)+"return {set(rows,force=false){storySequence=rows;refreshFeedStoryRings(force);}};")(s=>s==="#feed-posts"?root:dialog,Clock,(fn,ms)=>{timers.set(++serial,{fn,ms});return serial;},id=>timers.delete(id),doc);
+ const row=(id,until)=>({author_vatra_id:id,expires_at:new Date(until).toISOString()});
+ api.set([row("1",time+200),row("3",time+100)]);
+ assert.equal(a.paints,1);assert.equal(b.paints,0);assert.equal(c.paints,1);assert.equal(scans,2);
+ api.set([row("1",time+300),row("3",time+100)]);
+ assert.equal(scans,2);assert.equal(a.paints,1);
+ const [id,task]=timers.entries().next().value;timers.delete(id);time+=100;task.fn();
+ assert.equal(c.classList["has-active-story"],false);assert.equal(a.paints,1);assert.equal(c.paints,2);
+ doc.hidden=true;api.set([row("1",time+200)]);assert.equal(timers.size,0);
+ doc.hidden=false;api.set([row("1",time+200)],true);assert.equal(timers.size,1);assert.equal(b.classList["has-active-story"],false);
+}
+
+console.log("VATRA story rings: changed-author repaint, dialog coverage, hidden timer and forced restoration passed.");

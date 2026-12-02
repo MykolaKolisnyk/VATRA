@@ -847,15 +847,28 @@
  function paintFeedStoryRing(avatar){
   avatar.classList.toggle("has-active-story",(storyRingExpirations.get(avatar.dataset.vatraStoryAuthor)||0)>Date.now());
  }
- function refreshFeedStoryRings(){
+ function refreshFeedStoryRings(force=false){
   if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}
-  storyRingExpirations=collectStoryRingExpirations(storySequence);
+  const previous=storyRingExpirations,next=collectStoryRingExpirations(storySequence);
+  const changed=new Set();
+  for(const id of previous.keys())if(!next.has(id))changed.add(id);
+  for(const id of next.keys())if(!previous.has(id))changed.add(id);
+  storyRingExpirations=next;
   const root=q("#feed-posts");
   if(!root)return;
-  for(const avatar of root.querySelectorAll(".feed-post-avatar[data-vatra-story-author]"))paintFeedStoryRing(avatar);
-  if(storyRingExpirations.size){
-   const next=Math.min(...storyRingExpirations.values());
-   storyRingTimer=setTimeout(refreshFeedStoryRings,Math.max(1,next-Date.now()));
+  if(force||changed.size){
+   // A post can temporarily move into the comment dialog.
+   const roots=new Set([root,q(".vatra-post-comment-dialog")]);
+   for(const surface of roots){
+    if(!surface)continue;
+    for(const avatar of surface.querySelectorAll(".feed-post-avatar[data-vatra-story-author]")){
+     if(force||changed.has(avatar.dataset.vatraStoryAuthor))paintFeedStoryRing(avatar);
+    }
+   }
+  }
+  if(storyRingExpirations.size&&!(typeof document!=="undefined"&&document.hidden)){
+   const expires=Math.min(...storyRingExpirations.values());
+   storyRingTimer=setTimeout(refreshFeedStoryRings,Math.max(1,expires-Date.now()));
   }
  }
  let storyOpenTicket=0;
@@ -1229,7 +1242,8 @@
     }
    });
    window.addEventListener("pagehide",()=>{if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}});
-   window.addEventListener("pageshow",event=>{if(event.persisted)refreshFeedStoryRings();});
+   window.addEventListener("pageshow",event=>{if(event.persisted)refreshFeedStoryRings(true);});
+   document.addEventListener("visibilitychange",()=>{if(document.hidden){if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}}else refreshFeedStoryRings(true);});
    const metadata=user.user_metadata||{};
    const parts=[metadata.first_name,metadata.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim());
    displayName=parts.join(" ")||String(metadata.full_name||"").trim()||t("Мій акаунт","My account");
