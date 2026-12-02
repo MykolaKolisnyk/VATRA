@@ -16,7 +16,7 @@ function candidate(body,base){
   }
   let url;try{url=new URL(raw);}catch(_){continue;}
   if(!["http:","https:"].includes(url.protocol)||url.origin===origin||url.username||url.password)continue;
-  const destination=url.href;
+  const destination=raw;
   if(url.protocol!=="https:"||url.port||!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname)||/^\d+(?:\.\d+){3}$/.test(url.hostname)||/\.(?:localhost|local|internal|lan|home|test|invalid|onion)$/i.test(url.hostname))continue;
   if(url.hostname.split(".").some(label=>label.startsWith("xn--")))continue;
   let path;try{path=decodeURIComponent(url.pathname);}catch(_){continue;}

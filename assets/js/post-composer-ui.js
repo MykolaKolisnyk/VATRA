@@ -561,7 +561,7 @@ function bind({prefix,ownerId,getFile,client,editing=false,existingContent=false
    scheduleToggle.value="now";scheduleInput.value="";scheduleToggle.dispatchEvent(new Event("change"));
    setStage("edit");
   },
-  getPoll,getScheduledAt,getLinkPreview:()=>linkView?.getSelection()||null,hasInvalidPoll:()=>pollEnabled&&!getPoll(),
+  getPoll,getScheduledAt,getLinkPreview:()=>linkView?.getSelection()||null,restoreLinkPreview:value=>linkView?.restore(value),hasInvalidPoll:()=>pollEnabled&&!getPoll(),
   hasInvalidSchedule:()=>(scheduleToggle.value==="scheduled")&&!getScheduledAt(),
   step(){return stage;},setStage,sync
  };

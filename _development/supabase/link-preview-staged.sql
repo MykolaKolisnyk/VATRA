@@ -19,7 +19,7 @@ begin
    link_preview is null or case when jsonb_typeof(link_preview)='object' then
    coalesce(jsonb_typeof(link_preview->'url')='string'
    and char_length(link_preview->>'url') between 9 and 4096
-   and (link_preview->>'url') ~ '^https://[a-zA-Z0-9]'
+   and (link_preview->>'url') ~* '^https://[a-zA-Z0-9]'
    and strpos(coalesce(body,''),link_preview->>'url')>0
    and octet_length(link_preview::text)<=16384
    and ((link_preview->'dismissed'='true'::jsonb and link_preview-array['url','dismissed']='{}'::jsonb)
@@ -38,7 +38,7 @@ end
 $migration$;
 create function private.clear_stale_link_preview() returns trigger language plpgsql security invoker set search_path=pg_catalog as $fn$
 begin
- if new.body is distinct from old.body and new.link_preview is not distinct from old.link_preview then new.link_preview:=null;end if;
+ if new.body is distinct from old.body and new.link_preview is not distinct from old.link_preview and new.link_preview is not null and strpos(coalesce(new.body,''),new.link_preview->>'url')=0 then new.link_preview:=null;end if;
  return new;
 end
 $fn$;

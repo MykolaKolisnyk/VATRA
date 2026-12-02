@@ -344,6 +344,7 @@ function appendAudience(container,level,isGroup=false){
   dialog.addEventListener("close",()=>{paintTicket++;release();dialog.remove();},{once:true});
   form.onsubmit=async event=>{
    event.preventDefault();if(busy)return;const body=input.value.trim();
+   const linkPreview=composerUI?.getLinkPreview?.()||null;
    if(body.length>input.maxLength){setError(tr("Текст надто довгий.","Text is too long."));return;}
    if(!body&&!entries.length&&!post.poll&&!post.shared_post_id){setError(tr("Додайте текст, фото або відео.","Add text, photos or videos."));return;}
    setBusy(true);setError("");let uploaded=[],saved=false,writeStarted=false,definiteFailure=false;
@@ -352,11 +353,16 @@ function appendAudience(container,level,isGroup=false){
     let index=0;const next=entries.map(e=>e.item||uploaded[index++]);
     const mediaChanged=files.length>0||next.length!==existing.length||next.some((e,i)=>e!==existing[i]);
     const changes=mediaChanged?{body,media_items:next,media_kind:null,media_path:null}:{body};
+    if(window.VATRA_FEATURES?.previewStorage?.()&&post.link_preview!==undefined){
+     if(linkPreview&&body.includes(linkPreview.url))changes.link_preview=linkPreview;
+     else if(body!==(post.body||"").trim())changes.link_preview=null;
+    }
     if(["public","friends","only_me"].includes(post.visibility)&&visibility.value!==post.visibility)changes.visibility=visibility.value;
     writeStarted=true;const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
     let query=client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId);
     if(changes.visibility!==undefined)query=query.eq("visibility",post.visibility);
     if(post.body!==undefined)query=post.body===null?query.is("body",null):query.eq("body",post.body);
+    if(changes.link_preview!==undefined)query=post.link_preview===null?query.is("link_preview",null):query.eq("link_preview",JSON.stringify(post.link_preview));
     if(Array.isArray(post.media_items))query=query.eq("media_items",JSON.stringify(post.media_items));
     if(post.media_path!==undefined)query=post.media_path===null?query.is("media_path",null):query.eq("media_path",post.media_path);
     return query.select("id").maybeSingle();});
@@ -373,7 +379,7 @@ function appendAudience(container,level,isGroup=false){
    const module=await window.VATRA_FEATURES.load("composer");
    composerUI=module.bind({prefix:"edit",ownerId:ownId,client,getFile:()=>entries[0],editing:true,existingContent:!!(post.poll||post.shared_post_id)});
    if(!composerUI)throw Error("Editor unavailable");
-   paint();dialog.showModal();composerUI.open();
+   paint();dialog.showModal();composerUI.restoreLinkPreview?.(post.link_preview||null);composerUI.open();
   }catch(_){release();dialog.remove();window.VATRA_TOAST?.show?.(tr("Не вдалося відкрити редактор публікацій.","Could not open post editor."),"error");}
  }
  const pendingPostDeletes=new Map();
