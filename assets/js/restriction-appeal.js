@@ -29,10 +29,10 @@ const normalizeTicket=t=>{
  if(t.status==="pending"?t.response!=null:typeof t.response!=="string"||!t.response.trim()||Array.from(t.response.trim()).length>3000)return null;
  return {id:t.id,status:t.status,statement:t.statement,response:t.response??null};
 };
-function mount(container,api,{onBack=()=>{}}={}){
+function mount(container,api,{onBack=()=>{},initialDraft=""}={}){
  if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
  const w=words(),doc=container.ownerDocument;
- let disposed=false,busy=false,version=0,draft="",files=[];
+ let disposed=false,busy=false,sending=false,version=0,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
  const root=doc.createElement("section");root.className="ui-vatra-restriction-appeal-001";
  root.setAttribute("aria-labelledby","vatra-restriction-appeal-heading");
  const make=(tag,cls,value)=>{const el=doc.createElement(tag);el.className=cls;if(value!==undefined)el.textContent=value;return el};
@@ -41,12 +41,13 @@ function mount(container,api,{onBack=()=>{}}={}){
  const status=make("p","vatra-restriction-appeal-status-001","");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  const back=make("button","vatra-restriction-appeal-back-001",w.back);back.type="button";
  const destroy=()=>{disposed=true;version++;files=[];draft="";root.remove()};
- back.addEventListener("click",()=>{destroy();onBack()});
+ back.addEventListener("click",()=>{if(disposed||sending)return;const retained=draft;destroy();onBack(retained)});
  root.append(heading,body,status,back);container.replaceChildren(root);
  function button(label,action){const b=make("button","vatra-service-notice-action-001",label);b.type="button";b.addEventListener("click",action);return b}
  function render(ticket){
   body.replaceChildren();status.textContent="";
   if(ticket){
+   draft="";files=[];
    const state=make("h3","vatra-restriction-appeal-state-001",w[ticket.status]);
    const copy=make("p","vatra-restriction-appeal-statement-001",ticket.statement);
    body.append(state,make("h4","vatra-restriction-appeal-label-001",w.statement),copy);
@@ -71,12 +72,12 @@ function mount(container,api,{onBack=()=>{}}={}){
   form.addEventListener("submit",async event=>{
    event.preventDefault();if(busy||disposed)return;
    if(!validStatement(input.value)){status.textContent=w.invalid;input.focus();return}
-   busy=true;const request=++version;submit.disabled=true;input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;
+   busy=sending=true;const request=++version;back.disabled=submit.disabled=input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;
    try{const result=await api.submit({statement:input.value.trim(),files:files.slice()});if(disposed||request!==version)return;
     const ticket=normalizeTicket(result?.ticket);if(result?.ok!==true||!ticket)throw Error("Rejected");
     files=[];draft="";render(ticket);
    }catch(_){if(!disposed&&request===version)status.textContent=w.failure}
-   finally{if(request===version){busy=false;submit.disabled=false;input.disabled=false;if(fileInput)fileInput.disabled=false}}
+   finally{if(request===version){busy=sending=false;back.disabled=submit.disabled=input.disabled=false;if(fileInput)fileInput.disabled=false}}
   });
  }
  async function load(){

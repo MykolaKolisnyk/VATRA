@@ -40,8 +40,14 @@ try{
   window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:{...ARTICLE_MODEL.fromPost("Text","only_me",true),title:"Media",cover},saveDraft:async value=>mediaDrafts.push(value),publish:async value=>{mediaPublished.push(value);return id;},uploadMedia:async file=>{uploadCalls.push(file.type);return new Promise(resolve=>{window.releaseUpload=()=>resolve({media_kind:"video",media_path:"42/posts/00000000-0000-4000-8000-000000000011.mp4"});});}});
  },id);
  assert.equal(await page.evaluate(()=>editor.read().cover.media_path),"42/posts/00000000-0000-4000-8000-000000000010.webp");
- await page.locator(".vatra-article-media-file").setInputFiles({name:"video.mp4",mimeType:"video/mp4",buffer:Buffer.from("fixture")});
+ assert.match(await page.locator(".vatra-article-media-file").getAttribute("accept"),/video\/mp4/);
+ await page.evaluate(()=>editor.setMediaSupport({MEDIA_ACCEPT:"image/jpeg,image/png,image/webp,video/*,.mov,.mkv",isVideoInput:file=>file.type==="video/quicktime"||file.type==="video/mp4"}));
+ assert.match(await page.locator(".vatra-article-media-file").getAttribute("accept"),/\.mov/);
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"video.mov",mimeType:"video/quicktime",buffer:Buffer.from("fixture")});
+ assert.equal(await page.evaluate(()=>uploadCalls.length),0,"Video cannot be used as article cover");
+ await page.locator(".vatra-article-media-file").setInputFiles({name:"video.mov",mimeType:"video/quicktime",buffer:Buffer.from("fixture")});
  await page.waitForFunction(()=>typeof releaseUpload==="function");
+ assert.deepEqual(await page.evaluate(()=>uploadCalls),["video/quicktime"]);
  assert.equal(await page.evaluate(()=>editor.canLeave()),false);
  assert.equal(await page.locator(".vatra-article-publish").isDisabled(),true);
  await page.evaluate(()=>releaseUpload());
@@ -104,6 +110,56 @@ try{
  await page.locator(".vatra-article-editor-title").fill("Another edit");
  assert.equal(await page.locator(".vatra-article-editor-status").textContent(),"","Old saved indicator must not describe new edits");
  await page.evaluate(()=>editor.dispose());
+
+ await page.evaluate(id=>{
+  window.reconnectWrites=[];window.reconnectOffline=true;window.reconnectPublished=0;
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Body","friends",true),saveDraft:async value=>{reconnectWrites.push(value.title);if(reconnectOffline)throw Error("Offline");},publish:async()=>{reconnectPublished++;throw Error("Uncertain publication");}});
+ },id);
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ assert.equal(await page.evaluate(()=>reconnectWrites.length),0,"Clean editor does not save on reconnect");
+ await page.locator(".vatra-article-editor-title").fill("Retry after reconnect");
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ assert.equal(await page.evaluate(()=>leaveBlocked()),true);
+ await page.evaluate(()=>{reconnectOffline=false;window.dispatchEvent(new Event("online"));window.dispatchEvent(new Event("online"));});
+ await page.waitForFunction(()=>reconnectWrites.length===2&&!leaveBlocked());
+ assert.deepEqual(await page.evaluate(()=>reconnectWrites),["Retry after reconnect","Retry after reconnect"]);
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ assert.equal(await page.evaluate(()=>reconnectWrites.length),2,"Successful save removes reconnect listener");
+ await page.locator(".vatra-article-editor-title").fill("Publish attempt");
+ await page.evaluate(()=>{reconnectOffline=true;});
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ await page.locator(".vatra-article-publish").click();
+ await page.waitForFunction(()=>reconnectPublished===1&&!document.querySelector(".ui-vatra-article-editor-fields").disabled);
+ await page.evaluate(()=>{reconnectOffline=false;window.dispatchEvent(new Event("online"));});
+ assert.equal(await page.evaluate(()=>reconnectWrites.length),3,"Uncertain publication must not trigger an automatic write");
+ assert.equal(await page.evaluate(()=>reconnectPublished),1,"Reconnect must never publish");
+ await page.locator(".vatra-article-editor-title").fill("Discard listener");
+ await page.evaluate(()=>{reconnectOffline=true;});
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ await page.evaluate(()=>{editor.dispose();window.dispatchEvent(new Event("online"));});
+ assert.equal(await page.evaluate(()=>reconnectWrites.length),4,"Disposed editor cannot retry");
+
+ await page.evaluate(id=>{
+  window.offlineWrites=[];window.offlineUploads=0;window.offlinePublishes=0;
+  window.isOffline=true;Object.defineProperty(navigator,"onLine",{configurable:true,get:()=>!isOffline});
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Body","friends",true),saveDraft:async value=>offlineWrites.push(value.title),publish:async()=>{offlinePublishes++;return id;},uploadMedia:async()=>{offlineUploads++;throw Error("Should not upload");}});
+ },id);
+ await page.locator(".vatra-article-editor-title").fill("Offline draft");
+ await page.waitForTimeout(1100);
+ assert.equal(await page.evaluate(()=>offlineWrites.length),0,"Offline autosave must not call persistence");
+ assert.match(await page.locator(".vatra-article-editor-status").textContent(),/Немає інтернету/);
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"cover.webp",mimeType:"image/webp",buffer:Buffer.from("fixture")});
+ await page.locator(".vatra-article-publish").click();
+ assert.deepEqual(await page.evaluate(()=>[offlineWrites.length,offlineUploads,offlinePublishes]),[0,0,0]);
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ assert.equal(await page.evaluate(()=>offlineWrites.length),0,"A spurious online event must not send while offline");
+ await page.locator(".vatra-article-editor-title").fill("Latest offline text");
+ await page.evaluate(()=>{isOffline=false;window.dispatchEvent(new Event("online"));});
+ await page.waitForFunction(()=>offlineWrites.length===1&&!leaveBlocked());
+ assert.deepEqual(await page.evaluate(()=>offlineWrites),["Latest offline text"]);
+ assert.equal(await page.evaluate(()=>offlinePublishes),0);
+ await page.evaluate(()=>{editor.dispose();delete navigator.onLine;});
 
  await page.evaluate(id=>{
   editor.dispose();window.mounted=0;window.commentDisposals=0;window.commentContext=null;window.commentVisibility=[];

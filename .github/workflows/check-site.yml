@@ -145,6 +145,8 @@ jobs:
         run: node _development/tests/smoke/article-model-smoke.mjs
       - name: Verify staged authenticated article persistence adapter
         run: node _development/tests/smoke/article-persistence-smoke.mjs
+      - name: Verify local recovery evidence comparison
+        run: node --test _development/tests/smoke/verify-release-recovery.mjs
       - name: Verify staged article editor and reader in Chromium
         run: node _development/tests/smoke/article-ui-browser-smoke.mjs
       - name: Verify real video transcoding in an isolated browser

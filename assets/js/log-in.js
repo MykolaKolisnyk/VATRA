@@ -76,17 +76,18 @@ async function showLoginRestriction(error,email,password,form){
  row(tr("Дата блокування","Blocked on"),date(notice.blocked_at));
  row(tr("Термін блокування","Duration"),permanent?tr("Назавжди","Permanently"):duration);
  if(!permanent)row(tr("Дата розблокування","Blocked until"),date(notice.blocked_until));
- let appealView=null;
+ let appealView=null,appealDraft="";
  const appeal=make("button","vatra-service-notice-action-001",tr("Оскаржити блокування","Appeal restriction"));appeal.type="button";
  appeal.addEventListener("click",()=>{
-  if(!token||!window.VATRA_RESTRICTION_APPEAL?.mount)return;
+  if(!token||appealView||!window.VATRA_RESTRICTION_APPEAL?.mount)return;
   details.hidden=true;host.hidden=false;
-  appealView=window.VATRA_RESTRICTION_APPEAL.mount(host,{read:()=>request("read"),submit:({statement})=>request("submit",statement),attachments:false},{onBack:()=>{appealView=null;host.hidden=true;details.hidden=false}});
+  appealView=window.VATRA_RESTRICTION_APPEAL.mount(host,{read:()=>request("read"),submit:({statement})=>request("submit",statement),attachments:false},{initialDraft:appealDraft,onBack:retained=>{appealDraft=typeof retained==="string"?retained:"";appealView=null;host.hidden=true;details.hidden=false}});
+  appealDraft="";
  });
  details.append(appeal);box.append(details,host);
  if(actions)panel.insertBefore(box,actions);else panel.append(box);
  const onPageHide=()=>{dispose();if(panel.open)panel.close();};
- const dispose=()=>{window.removeEventListener("pagehide",onPageHide);if(token){void request("revoke").catch(()=>{});token="";}appealView?.destroy();appealView=null;host.replaceChildren();details.replaceChildren();};
+ const dispose=()=>{window.removeEventListener("pagehide",onPageHide);if(token){void request("revoke").catch(()=>{});token="";}appealView?.destroy();appealView=null;appealDraft="";host.replaceChildren();details.replaceChildren();};
  panel.addEventListener("close",dispose,{once:true});
  window.addEventListener("pagehide",onPageHide,{once:true});
  return true;

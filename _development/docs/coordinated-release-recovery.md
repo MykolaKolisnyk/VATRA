@@ -37,3 +37,18 @@ SQL paths are under _development/supabase/ in the corresponding PR. Preflight an
 ## 4. Evidence
 
 Record tested commit SHAs, CI run URLs, migration history identifiers, preflight/postflight results, REST/browser smoke outcomes and private backup/recovery reference. Do not record user data, passwords or storage object paths in the public repository. A missing result means not verified.
+
+
+## 5. Local recovery evidence comparison
+
+Use the official CLI database dump and restore procedures linked above, including separate migration-history exports and the managed Auth/Storage customizations. Keep connection strings and private dumps outside chat and Git. Restore only to a verified isolated target without production integrations. Do not use this utility to create backups.
+
+On a private, access-controlled disk, prepare two distinct directories (source backup and isolated restore). In each, save the JSON result of release-recovery-inventory.sql as inventory.json and export actual Storage objects under storage/<bucket>/<object path>. Include empty directories for empty buckets, preserve names exactly, and export the restored objects independently from the restored target (never copy the source evidence into the restore folder). Use a compatible filesystem or manually validate keys that cannot be represented exactly. Collect both inventories and media during a consistent recovery point.
+
+Run from the repository root with Node.js 22 or later:
+
+    node _development/tools/verify-release-recovery.mjs "<private-source-directory>" "<private-restored-directory>"
+
+The utility compares all required inventory fields and streams SHA-256 over every exported object; it rejects incomplete evidence, mismatched object counts, identical/nested directories and symbolic links. Only aggregate differences are printed, with a nonzero exit on failure. A different PostgreSQL version requires manual drift review rather than silently ignoring mismatches. Keep the evidence private. A passing result does not verify the database dump, role passwords, Auth/RLS behavior, application recovery, or completeness of the managed configuration. Independently verify all gates in section 1 before production release.
+
+Synthetic tests: node --test _development/tests/smoke/verify-release-recovery.mjs
