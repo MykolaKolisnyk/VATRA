@@ -69,7 +69,7 @@
   const title=post?.article?.title;
   return post?.kind!=="group"&&validUUID(post?.id)&&typeof title==="string"&&title.trim()&&Array.from(title).length<=200?title.trim():"";
  };
- function appendArticlePreview(container,post){
+ function appendArticlePreview(container,post,client){
   const title=articleTitle(post);
   if(!title||!container)return false;
   const link=make("a","article-preview-card");
@@ -77,6 +77,7 @@
   link.append(make("strong","article-preview-title",title),
    make("p","article-preview-excerpt",Array.from(String(post.body||"")).slice(0,280).join("")));
   container.append(link);
+  if(client)window.VATRA_POST_MEDIA?.mountArticleCover?.(client,post,link);
   return true;
  }
  const permalink=post=>{
@@ -1918,7 +1919,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     groupLink.href=new URL("club"+data.club_id,relativeRoot()).href;
     preview.append(groupLink);
    }
-   if(kind==="person"&&appendArticlePreview(preview,data))return;
+   if(kind==="person"&&appendArticlePreview(preview,data,client))return;
    if(data.body){
     const body=make("p","feed-post-body vatra-post-share-preview-body-001",data.body);
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);preview.append(body);

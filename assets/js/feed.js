@@ -310,13 +310,14 @@
    });
   }
   item.append(head);
-   if(!window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post)&&post.body){
+   const articleCard=window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post,client);
+   if(!articleCard&&post.body){
      const body=node("p","feed-post-body vatra-feed-post-body-001",post.body);
      optionalFeedFeature("hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
      item.append(body);
      optionalFeedFeature("post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
     }
-   if(post.media_items?.length||(post.media_kind&&post.media_path))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
+   if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    if(post.shared_post_id)optionalFeedFeature("shared preview",()=>window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,item));
    optionalFeedFeature("interactions",()=>window.VATRA_POST_INTERACTIONS?.mount(client,post,item,{
     ownId:vatraId,userId:user?.id,
@@ -333,12 +334,13 @@
    item.dataset.postId=String(post.id);item.dataset.postKind=post.kind;
    const name=node("a","feed-post-name vatra-feed-post-name-001",memberName(String(post.author_vatra_id)));
    name.href=new URL("id"+String(post.author_vatra_id),home).href;item.append(name);
-   if(!window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post)&&post.body){
+   const articleCard=window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post,client);
+   if(!articleCard&&post.body){
     const body=node("p","feed-post-body vatra-feed-post-body-001",String(post.body));item.append(body);
     optionalFeedFeature("recovered hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
     optionalFeedFeature("recovered post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
    }
-   if(post.media_items?.length||(post.media_kind&&post.media_path))optionalFeedFeature("recovered media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
+   if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("recovered media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    return item;
   }
  }

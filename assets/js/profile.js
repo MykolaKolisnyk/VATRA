@@ -1421,13 +1421,14 @@ async function loadPosts(client,targetId,ownId,userId,append=false,focusPost=nul
    }
    article.append(header);
    if(post.pinned_at)article.append(node("div","vatra-profile-post-pinned-001",t("Закріплена публікація","Pinned post")));
-   if(!window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(article,post)&&post.body){
+   const articleCard=window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(article,post,client);
+   if(!articleCard&&post.body){
     const body=node("p","feed-post-body vatra-profile-post-body-001",post.body);
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);
     article.append(body);
     window.VATRA_POST_MEDIA?.collapsibleBody(body);
    }
-   if(post.media_items?.length||(post.media_kind&&post.media_path))void window.VATRA_POST_MEDIA?.mount(client,post,article);
+   if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))void window.VATRA_POST_MEDIA?.mount(client,post,article);
    if(post.shared_post_id)void window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,article);
    window.VATRA_POST_INTERACTIONS?.mount(client,{...post,kind:"person"},article,{
     ownId,userId,engagementPromise:engagement,

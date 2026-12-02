@@ -1036,6 +1036,30 @@ let photoActionGeneration=0;
    }
   });
  }
+ // Article cards reuse the existing viewport scheduler and signed URL cache.
+ function mountArticleCover(client,post,link){
+  if(!client||!link)return false;
+  const id=String(post?.author_vatra_id||"");
+  const item=Array.isArray(post?.media_items)?post.media_items.slice(0,GALLERY_LIMIT).find(value=>value?.media_kind==="image"&&name(value.media_path,"image",id)):null;
+  if(!item)return false;
+  const slot=document.createElement("span");slot.className="article-preview-cover";slot.setAttribute("aria-hidden","true");link.prepend(slot);
+  const preferred=name(item.preview_path,"image",id)&&item.preview_path.endsWith(".webp")&&item.preview_path!==item.media_path?item.preview_path:null;
+  watchMediaTarget(slot,++firstImages,async()=>{
+   for(const path of preferred?[preferred,item.media_path]:[item.media_path]){
+    if(!slot.isConnected)return;
+    let src=null,image=null;
+    try{
+     src=await signed(client,"image",path);
+     if(!slot.isConnected)return;
+     image=document.createElement("img");image.className="article-preview-image";image.alt="";image.decoding="async";image.loading="eager";
+     await loadImageSource(image,src);
+     if(slot.isConnected)slot.replaceChildren(image);return;
+    }catch(_){image?.removeAttribute("src");if(src)await forgetFailedSignedURL(client,"image",path,src);}
+   }
+   if(slot.isConnected)slot.remove();
+  });
+  return true;
+ }
  async function mountGallery(client,post,container){
   const id=post.author_vatra_id;
   const media=Array.isArray(post.media_items)?post.media_items.slice(0,GALLERY_LIMIT).filter(item=>
@@ -1495,5 +1519,5 @@ let photoActionGeneration=0;
    }else{host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
   }catch(_){host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
  }
- window.VATRA_POST_MEDIA={openPhotoReport,mediaDescription,beginPhotoSlide,clearPhotoSlide,watchPhotoViewer,bindPicker,bindGalleryPicker,validateGallery,upload,uploadClip,clipPathValid,uploadGallery,removeGallery,uploadStory,remove,mount,clearStory,openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory,linkifyHashtags,collapsibleBody,signed};
+ window.VATRA_POST_MEDIA={openPhotoReport,mediaDescription,beginPhotoSlide,clearPhotoSlide,watchPhotoViewer,bindPicker,bindGalleryPicker,validateGallery,upload,uploadClip,clipPathValid,uploadGallery,removeGallery,uploadStory,remove,mount,mountArticleCover,clearStory,openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory,linkifyHashtags,collapsibleBody,signed};
 })();

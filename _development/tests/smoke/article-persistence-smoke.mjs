@@ -115,7 +115,8 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const location={pathname:"/VATRA/feed",origin:"https://example.com"};
  const validUUID=value=>/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(String(value||""));
  const validId=value=>/^[1-9]\d{0,18}$/.test(String(value||""));
- const preview=runInNewContext(source.slice(start,end)+"\n({articleProjection,articleTitle,appendArticlePreview,permalink});",{make,location,URL,validUUID,validId});
+ const coverCalls=[],window={VATRA_POST_MEDIA:{mountArticleCover:(...args)=>coverCalls.push(args)}};
+ const preview=runInNewContext(source.slice(start,end)+"\n({articleProjection,articleTitle,appendArticlePreview,permalink});",{make,location,URL,validUUID,validId,window});
  const fields={select:projection=>projection.replace("author_vatra_id","author_vatra_id:author_member-id")};
  assert.equal(preview.articleProjection(fields,"id,author_vatra_id,body"),"id,author_vatra_id:author_member-id,body,article:articles(title)");
  assert.ok(!preview.articleProjection(fields,"id,body").includes("blocks"),"Feed must not download full article content");
@@ -127,6 +128,9 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(link.href,"https://example.com/VATRA/article?id="+post);
  assert.equal(link.children[0].textContent,article.article.title);
  assert.equal(Array.from(link.children[1].textContent).length,280);
+ const cardClient={},mediaContainer=make("div","");
+ assert.equal(preview.appendArticlePreview(mediaContainer,article,cardClient),true);
+ assert.equal(coverCalls.length,1);assert.equal(coverCalls[0][0],cardClient);assert.equal(coverCalls[0][1],article);assert.equal(coverCalls[0][2],mediaContainer.children[0]);
  assert.equal(preview.appendArticlePreview(container,{...article,kind:"group"}),false);
  assert.equal(preview.appendArticlePreview(container,{...article,id:"invalid"}),false);
  assert.equal(preview.appendArticlePreview(container,{...article,article:{title:"x".repeat(201)}}),false);
@@ -137,6 +141,7 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  for(const file of ["feed","profile"]){
   const script=await readFile("assets/js/"+file+".js","utf8");
   assert.ok(script.includes("articleProjection?.(fields,")&&script.includes("appendArticlePreview?.("));
+  assert.ok(script.includes("if(!articleCard&&(post.media_items?.length"),"Article cards must not mount the entire media gallery");
  }
  console.log("Article previews: bounded projection, literal text, reader links, ordinary post compatibility and card actions verified.");
 }
