@@ -106,6 +106,34 @@ try{
  await page.evaluate(()=>editor.dispose());
 
  await page.evaluate(id=>{
+  window.reconnectWrites=[];window.reconnectOffline=true;window.reconnectPublished=0;
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Body","friends",true),saveDraft:async value=>{reconnectWrites.push(value.title);if(reconnectOffline)throw Error("Offline");},publish:async()=>{reconnectPublished++;throw Error("Uncertain publication");}});
+ },id);
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ assert.equal(await page.evaluate(()=>reconnectWrites.length),0,"Clean editor does not save on reconnect");
+ await page.locator(".vatra-article-editor-title").fill("Retry after reconnect");
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ assert.equal(await page.evaluate(()=>leaveBlocked()),true);
+ await page.evaluate(()=>{reconnectOffline=false;window.dispatchEvent(new Event("online"));window.dispatchEvent(new Event("online"));});
+ await page.waitForFunction(()=>reconnectWrites.length===2&&!leaveBlocked());
+ assert.deepEqual(await page.evaluate(()=>reconnectWrites),["Retry after reconnect","Retry after reconnect"]);
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ assert.equal(await page.evaluate(()=>reconnectWrites.length),2,"Successful save removes reconnect listener");
+ await page.locator(".vatra-article-editor-title").fill("Publish attempt");
+ await page.evaluate(()=>{reconnectOffline=true;});
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ await page.locator(".vatra-article-publish").click();
+ await page.waitForFunction(()=>reconnectPublished===1&&!document.querySelector(".ui-vatra-article-editor-fields").disabled);
+ await page.evaluate(()=>{reconnectOffline=false;window.dispatchEvent(new Event("online"));});
+ assert.equal(await page.evaluate(()=>reconnectWrites.length),3,"Uncertain publication must not trigger an automatic write");
+ assert.equal(await page.evaluate(()=>reconnectPublished),1,"Reconnect must never publish");
+ await page.locator(".vatra-article-editor-title").fill("Discard listener");
+ await page.evaluate(()=>{reconnectOffline=true;});
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ await page.evaluate(()=>{editor.dispose();window.dispatchEvent(new Event("online"));});
+ assert.equal(await page.evaluate(()=>reconnectWrites.length),4,"Disposed editor cannot retry");
+
+ await page.evaluate(id=>{
   editor.dispose();window.mounted=0;window.commentDisposals=0;window.commentContext=null;window.commentVisibility=[];
   window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async (panel,postId,context)=>{mounted++;commentContext={postId,owner:context.owner,enabled:context.article.comments_enabled};panel.textContent="Comment";const dispose=()=>{commentDisposals++;};dispose.setVisible=value=>commentVisibility.push(value);return dispose;}});
  },id);

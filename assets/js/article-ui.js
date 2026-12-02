@@ -60,7 +60,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const counter=make("output","vatra-article-counter");
  footer.append(audienceLabel,commentLabel,counter,draft,submit);
  fields.append(title,coverPanel,blocks,tools,footer);form.append(head,fields);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false,cover=input.cover;
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,cover=input.cover;
  const previews=new Map(),uncommittedMedia=new Map();
  const currentMedia=()=>[cover,...rows.map(r=>r.media)].filter(Boolean);
  function markAttempt(payload){
@@ -91,6 +91,12 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const needsProtection=()=>!disposed&&!published&&(busy||((revision>0||attemptedSave)&&revision!==savedRevision));
  const beforeLeave=event=>{if(needsProtection()){event.preventDefault();event.returnValue="";}};
  function syncLeaveGuard(){const needed=needsProtection();if(needed===leaveGuard)return;leaveGuard=needed;if(needed)window.addEventListener("beforeunload",beforeLeave);else window.removeEventListener("beforeunload",beforeLeave);}
+ const onReconnect=()=>{
+  if(disposed||published||busy||pending||!reconnectGuard)return;
+  if(revision===savedRevision){setReconnect(false);return;}
+  void persist();
+ };
+ function setReconnect(needed){if(needed===reconnectGuard)return;reconnectGuard=needed;if(needed)window.addEventListener("online",onReconnect);else window.removeEventListener("online",onReconnect);}
  const count=value=>{let n=0;for(const _ of value)n++;return n;};
  const updateCounter=()=>{counter.value=total+" / "+m.ARTICLE_LIMIT;};
  const read=()=>m.normalize({title:title.value,blocks:rows.map(r=>r.media?{type:"media",media:r.media,caption:r.text.value}:{type:r.kind.value,text:r.text.value}),cover,visibility:audience.value,comments_enabled:comments.checked},owner);
@@ -161,11 +167,11 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   attemptedSave=true;syncLeaveGuard();
   if(pending){const waitingFor=pendingRevision;await pending;if(disposed||busy||published)return false;if(revision===savedRevision)return true;return revision!==waitingFor?persist():false;}
   let payload;try{payload=read();}catch(_){status.textContent=t[19];return false;}
-  const ticket=revision;pendingRevision=ticket;markAttempt(payload);
+  const ticket=revision;pendingRevision=ticket;setReconnect(false);markAttempt(payload);
   pending=Promise.resolve().then(()=>saveDraft(payload)).then(()=>{
    if(!disposed){savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];}
    return true;
-  },()=>{if(!disposed&&ticket===revision)status.textContent=t[18];return false;}).finally(()=>{pending=null;pendingRevision=-1;});
+  },()=>{if(!disposed&&!published&&!busy){setReconnect(true);if(ticket===revision)status.textContent=t[18];}return false;}).finally(()=>{pending=null;pendingRevision=-1;});
   const ok=await pending;
   return ok&&!disposed&&ticket===revision;
  }
@@ -173,7 +179,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  form.addEventListener("submit",async event=>{
   event.preventDefault();if(disposed||busy||published)return;
   let payload;try{payload=m.normalize(read(),owner,{publish:true});}catch(_){status.textContent=t[19];return;}
-  busy=true;syncLeaveGuard();fields.disabled=true;clearTimeout(timer);
+  busy=true;setReconnect(false);syncLeaveGuard();fields.disabled=true;clearTimeout(timer);
   try{
    if(pending)await pending;if(disposed)return;
    markAttempt(payload);const id=await publish(payload);if(disposed)return;
@@ -182,7 +188,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   }catch(_){if(!disposed&&!published)status.textContent=t[18];}
   finally{busy=false;syncLeaveGuard();if(!disposed&&!published)fields.disabled=false;}
  });
- return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();uncommittedMedia.clear();form.remove();}});
+ return Object.freeze({read,save:persist,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();uncommittedMedia.clear();form.remove();}});
 }
 const mediaWords={uk:["Медіа недоступне.","Повторити"],en:["Media unavailable.","Retry"],pl:["Multimedia niedostępne.","Ponów"],de:["Medium nicht verfügbar.","Erneut versuchen"],fr:["Média indisponible.","Réessayer"],it:["Contenuto multimediale non disponibile.","Riprova"],ka:["მედია მიუწვდომელია.","ხელახლა ცდა"],bg:["Медията е недостъпна.","Опитай отново"]};
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false,resolveMedia,forgetMedia}){
