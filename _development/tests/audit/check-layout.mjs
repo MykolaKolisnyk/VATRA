@@ -1548,7 +1548,9 @@ assert.ok(
  profileScript.includes('friendMenuOpen(false)')&&
  profileScript.includes('friendMenuAction.addEventListener("click",()=>void changeFriendship())')&&
  profileScript.includes('t("Заявку надіслано","Request sent")')&&
- profileScript.includes('t("Заблокувати ","Block ")+firstName'),
+ profileScript.includes('personPhrase?.(kind,rawFirst)')&&
+ profileScript.includes('nameAction("block")||t("Заблокувати користувача","Block member")')&&
+ profileScript.includes('nameAction("unblock")||t("Розблокувати користувача","Unblock member")'),
  "Visitor actions must provide a dropdown for pending friend requests and More actions"
 );
 const avatarCommentRowScript=await read("assets/js/profile-avatar-comment-row.js");

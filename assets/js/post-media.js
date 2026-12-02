@@ -892,7 +892,7 @@ let photoActionGeneration=0;
   const authorName=String(head?.querySelector(".feed-post-name")?.textContent||"").trim();
   const label=kind==="video"?tr("Відео з публікації","Video from a post"):tr("Фотографія з публікації","Photograph from a post");
   mediaCaption.textContent=ownerId&&viewerId&&ownerId===viewerId?label:
-   authorName?label+" "+(groupPost?authorName:authorName.split(/\s+/)[0]):label;
+   authorName?(groupPost?label+": "+authorName:(window.VATRA_LANGUAGE?.personPhrase?.(kind==="video"?"postVideo":"postPhoto",authorName)||label)):label;
   if(identity){const info=document.createElement("header");info.className="ui-vatra-post-media-author-001 vatra-media-author-unified-001";if(avatar)info.append(avatar.cloneNode(true));info.append(identity.cloneNode(true));mediaSide.append(info);}
   let description=null;
   const attachmentCount=Array.isArray(post?.media_items)&&post.media_items.length?post.media_items.length:(post?.media_path?1:0);
@@ -1036,7 +1036,6 @@ let photoActionGeneration=0;
    }
   });
  }
- // Article cards reuse the existing viewport scheduler and signed URL cache.
  function mountArticleCover(client,post,link){
   if(!client||!link)return false;
   const id=String(post?.author_vatra_id||"");

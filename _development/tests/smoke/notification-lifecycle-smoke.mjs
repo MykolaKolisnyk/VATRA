@@ -11,6 +11,7 @@ function section(start,end){
  return code.slice(i,j);
 }
 const unread=section("function hiddenNotificationKinds(id){","async function fetchRows");
+const unreadGrammar=section("const unreadForms=","const relativeFormatters=");
 const lifecycle=section("function stop(){","async function pageLoad(append=false){");
 const render=section("async function renderRows(","function positionPanel(){");
 assert.ok(render.includes("return rows;"),"The panel must receive the displayed rows");
@@ -20,7 +21,7 @@ const format=(uk,_english,values)=>uk.replace(/\{(name|count|page|id)\}/g,
  (_,key)=>String(values[key]??""));
 const countCalls=[],removedChannels=[],timers=new Map(),cleared=[];
 const listeners=[],guardStarts=[],guardEnds=[];
-let timerId=0;
+let timerId=0,activeLocale="uk";
 const preferences=new Map();
 const bell={attrs:new Map(),setAttribute(k,v){this.attrs.set(k,v);}};
 const badge={hidden:true,textContent:""};
@@ -47,7 +48,7 @@ function clientFor(label){
  };
 }
 const context={
- URL,Date,Promise,AbortController,Map,Set,
+ URL,Date,Promise,AbortController,Map,Set,Intl,language:()=>activeLocale,
  localStorage:{getItem:key=>preferences.get(key)||null},
  window:{addEventListener(name,fn,opts){listeners.push({name,fn,opts});},VATRA_ACCOUNT_SESSION(client,id){guardStarts.push([client.label,id]);},VATRA_ACCOUNT_END(client,id){guardEnds.push([client.label,id]);}},
  document:{hidden:false,addEventListener(name,fn,opts){listeners.push({name,fn,opts});}},
@@ -66,9 +67,10 @@ let notificationRun=null,panelLoadPending=null,panelLoadQueued=false;
 let sectionPage=0,sectionLoading=false,sectionQueued=false,sectionScope=null;
 const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id));
 const notificationTemplates={post_like:[],friend_request:[]};
+${unreadGrammar}
 ${unread}
 ${lifecycle}
-globalThis.notices={start,stop,unreadCount,applyDisplayFilter,run:()=>notificationRun};
+globalThis.notices={start,stop,unreadCount,applyDisplayFilter,unreadLabel,run:()=>notificationRun};
 `,Object.assign(context,{testBell:bell,testBadge:badge,testPanel:panel}));
 const notices=context.notices;
 const filters=[];
@@ -109,6 +111,22 @@ countCalls[2].resolve({count:3,error:null});
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(badge.textContent,"3");
 assert.equal(badge.hidden,false);
+assert.equal(bell.attrs.get("aria-label"),"3 непрочитані сповіщення");
+for(const [locale,one,few] of [
+ ["uk","1 непрочитане сповіщення","3 непрочитані сповіщення"],
+ ["en","1 unread notification","3 unread notifications"],
+ ["pl","1 nieprzeczytane powiadomienie","3 nieprzeczytane powiadomienia"],
+ ["de","1 ungelesene Benachrichtigung","3 ungelesene Benachrichtigungen"],
+ ["fr","1 notification non lue","3 notifications non lues"],
+ ["it","1 notifica non letta","3 notifiche non lette"],
+ ["ka","1 წაუკითხავი შეტყობინება","3 წაუკითხავი შეტყობინება"],
+ ["bg","1 непрочетено известие","3 непрочетени известия"]
+]){
+ activeLocale=locale;
+ assert.equal(notices.unreadLabel(1),one,locale+" singular badge label");
+ assert.equal(notices.unreadLabel(3),few,locale+" plural badge label");
+}
+activeLocale="uk";
 notices.start(second,"13");
 assert.equal(countCalls.length,3,"Starting the same viewer twice must be a no-op");
 assert.equal(guardStarts.length,2,"Same session must not recheck owner access");
@@ -269,6 +287,7 @@ console.log("VATRA notifications: in-flight coalescing, session teardown, no sta
  assert.equal(formatterCreations,6,"Reuse one formatter per supported locale");
  locale="uk";assert.equal(time(stamp(300000)),"5 хвилин тому");
  locale="en";assert.equal(time(stamp(7200000)),"2 hours ago");
+ for(const [age,expected] of [[60000,"1 minute ago"],[3600000,"1 hour ago"],[86400000,"1 day ago"],[2592000000,"1 month ago"],[31536000000,"1 year ago"]])assert.equal(time(stamp(age)),expected);
  assert.equal(time("invalid"),"");
  console.log("VATRA notification timestamps: six additional locales and UK/EN compatibility passed.");
 }
