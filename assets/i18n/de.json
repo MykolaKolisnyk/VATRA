@@ -4832,5 +4832,8 @@
   "Інші сеанси завершено": "Andere Sitzungen beendet",
   "Доступ на них остаточно припиниться після спливу чинних токенів.": "Ihre aktuellen Zugriffstoken bleiben bis zum Ablauf gültig.",
   "Доступ остаточно припиниться після спливу чинного токена.": "Der Zugriff endet mit Ablauf des aktuellen Tokens.",
-  "Пароль змінено": "Passwort geändert"
+  "Пароль змінено": "Passwort geändert",
+  "VATRA верифікувала Ваш профіль": "VATRA hat Ihr Profil verifiziert",
+  "Вітаємо! Ваш профіль отримав позначку верифікації.": "Herzlichen Glückwunsch! Ihr Profil hat ein Verifizierungsabzeichen erhalten.",
+  "Позначити як прочитане": "Als gelesen markieren"
 }
