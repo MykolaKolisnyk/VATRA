@@ -26,8 +26,15 @@ const editorMediaWords={
  ka:["ყდა","ყდის არჩევა","ყდის წაშლა","ფოტოს ან ვიდეოს დამატება","მედიის წარწერა","ფაილი იტვირთება…","ფაილის დამატება ვერ მოხერხდა.","12-მდე ფაილი, მათ შორის 4 ვიდეო."],
  bg:["Корица","Избери корица","Премахни корицата","Добави снимка или видео","Описание на медията","Качване на файл…","Файлът не можа да бъде добавен.","До 12 файла, от които 4 видеоклипа."]
 };
+const offlineWords={
+ uk:"Немає інтернету. Зміни залишаються в редакторі.",en:"No internet connection. Changes remain in the editor.",
+ pl:"Brak połączenia z internetem. Zmiany pozostają w edytorze.",de:"Keine Internetverbindung. Änderungen bleiben im Editor.",
+ fr:"Pas de connexion Internet. Les modifications restent dans l’éditeur.",it:"Nessuna connessione Internet. Le modifiche restano nell’editor.",
+ ka:"ინტერნეტთან კავშირი არ არის. ცვლილებები რედაქტორში რჩება.",bg:"Няма интернет връзка. Промените остават в редактора."
+};
 function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},uploadMedia,resolveMedia,discardMedia}){
- const m=model(),t=labels(),mt=editorMediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||editorMediaWords.uk;
+ const m=model(),t=labels(),locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang,mt=editorMediaWords[locale]||editorMediaWords.uk;
+ const offline=()=>navigator.onLine===false,offlineMessage=offlineWords[locale]||offlineWords.uk;
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
  const input=m.normalize(initial||m.fromPost("","only_me",true),owner);
 
@@ -92,7 +99,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const beforeLeave=event=>{if(needsProtection()){event.preventDefault();event.returnValue="";}};
  function syncLeaveGuard(){const needed=needsProtection();if(needed===leaveGuard)return;leaveGuard=needed;if(needed)window.addEventListener("beforeunload",beforeLeave);else window.removeEventListener("beforeunload",beforeLeave);}
  const onReconnect=()=>{
-  if(disposed||published||busy||pending||!reconnectGuard)return;
+  if(disposed||published||busy||pending||!reconnectGuard||offline())return;
   if(revision===savedRevision){setReconnect(false);return;}
   void persist();
  };
@@ -107,6 +114,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  };
  async function pick(file,isCover){
   if(!file||disposed||busy||published||typeof uploadMedia!=="function")return;
+  if(offline()){status.textContent=offlineMessage;return;}
   const isImage=["image/jpeg","image/png","image/webp"].includes(file.type),isVideo=["video/mp4","video/webm"].includes(file.type);
   if(!file.size||(!isImage&&!isVideo)||(isCover&&!isImage)||file.size>(isImage?31457280:52428800)){status.textContent=mt[6];return;}
   const limits=galleryCount(isCover);
@@ -138,7 +146,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  }
  function changed(){
   if(disposed||published)return;
-  revision++;syncLeaveGuard();status.textContent="";clearTimeout(timer);
+  revision++;syncLeaveGuard();status.textContent=offline()?offlineMessage:"";clearTimeout(timer);
   timer=setTimeout(()=>{void persist();},1000);
  }
  function insert(block,focus=false){
@@ -166,7 +174,8 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   if(revision===savedRevision)return true;
   attemptedSave=true;syncLeaveGuard();
   if(pending){const waitingFor=pendingRevision;await pending;if(disposed||busy||published)return false;if(revision===savedRevision)return true;return revision!==waitingFor?persist():false;}
-  let payload;try{payload=read();}catch(_){status.textContent=t[19];return false;}
+  let payload;try{payload=read();}catch(_){setReconnect(false);status.textContent=t[19];return false;}
+  if(offline()){setReconnect(true);status.textContent=offlineMessage;return false;}
   const ticket=revision;pendingRevision=ticket;setReconnect(false);markAttempt(payload);
   pending=Promise.resolve().then(()=>saveDraft(payload)).then(()=>{
    if(!disposed){savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];}
@@ -178,6 +187,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  draft.addEventListener("click",()=>void persist());
  form.addEventListener("submit",async event=>{
   event.preventDefault();if(disposed||busy||published)return;
+  if(offline()){status.textContent=offlineMessage;return;}
   let payload;try{payload=m.normalize(read(),owner,{publish:true});}catch(_){status.textContent=t[19];return;}
   busy=true;setReconnect(false);syncLeaveGuard();fields.disabled=true;clearTimeout(timer);
   try{

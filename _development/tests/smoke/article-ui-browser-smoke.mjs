@@ -134,6 +134,28 @@ try{
  assert.equal(await page.evaluate(()=>reconnectWrites.length),4,"Disposed editor cannot retry");
 
  await page.evaluate(id=>{
+  window.offlineWrites=[];window.offlineUploads=0;window.offlinePublishes=0;
+  window.isOffline=true;Object.defineProperty(navigator,"onLine",{configurable:true,get:()=>!isOffline});
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Body","friends",true),saveDraft:async value=>offlineWrites.push(value.title),publish:async()=>{offlinePublishes++;return id;},uploadMedia:async()=>{offlineUploads++;throw Error("Should not upload");}});
+ },id);
+ await page.locator(".vatra-article-editor-title").fill("Offline draft");
+ await page.waitForTimeout(1100);
+ assert.equal(await page.evaluate(()=>offlineWrites.length),0,"Offline autosave must not call persistence");
+ assert.match(await page.locator(".vatra-article-editor-status").textContent(),/Немає інтернету/);
+ assert.equal(await page.evaluate(()=>editor.save()),false);
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"cover.webp",mimeType:"image/webp",buffer:Buffer.from("fixture")});
+ await page.locator(".vatra-article-publish").click();
+ assert.deepEqual(await page.evaluate(()=>[offlineWrites.length,offlineUploads,offlinePublishes]),[0,0,0]);
+ await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+ assert.equal(await page.evaluate(()=>offlineWrites.length),0,"A spurious online event must not send while offline");
+ await page.locator(".vatra-article-editor-title").fill("Latest offline text");
+ await page.evaluate(()=>{isOffline=false;window.dispatchEvent(new Event("online"));});
+ await page.waitForFunction(()=>offlineWrites.length===1&&!leaveBlocked());
+ assert.deepEqual(await page.evaluate(()=>offlineWrites),["Latest offline text"]);
+ assert.equal(await page.evaluate(()=>offlinePublishes),0);
+ await page.evaluate(()=>{editor.dispose();delete navigator.onLine;});
+
+ await page.evaluate(id=>{
   editor.dispose();window.mounted=0;window.commentDisposals=0;window.commentContext=null;window.commentVisibility=[];
   window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async (panel,postId,context)=>{mounted++;commentContext={postId,owner:context.owner,enabled:context.article.comments_enabled};panel.textContent="Comment";const dispose=()=>{commentDisposals++;};dispose.setVisible=value=>commentVisibility.push(value);return dispose;}});
  },id);
