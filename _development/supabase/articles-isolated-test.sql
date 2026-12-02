@@ -4,17 +4,17 @@ do $$
 declare pub uuid; friends uuid; private uuid; n integer; payload jsonb;
 begin
  payload:=jsonb_build_array(jsonb_build_object('type','paragraph','text',repeat('ї',20000)));
- pub:=public."publish_text-article"('Public article',payload,'public',false);
- friends:=public."publish_text-article"('Friends article',payload,'friends',true);
- private:=public."publish_text-article"('Private article',payload,'only_me',true);
+ pub:=public."publish-article"('Public article',payload,'public',false);
+ friends:=public."publish-article"('Friends article',payload,'friends',true);
+ private:=public."publish-article"('Private article',payload,'only_me',true);
  if (select char_length(body) from public.feed_posts where id=pub)<>280 or (select comments_enabled from public.feed_posts where id=pub) then raise exception 'Preview or comment settings failed';end if;
  if (select char_length(blocks->0->>'text') from public.articles where post_id=pub)<>20000 then raise exception 'Content lost';end if;
  begin
-  perform public."publish_text-article"('Too long',jsonb_build_array(jsonb_build_object('type','paragraph','text',repeat('a',200001))),'public',true);
+  perform public."publish-article"('Too long',jsonb_build_array(jsonb_build_object('type','paragraph','text',repeat('a',200001))),'public',true);
   raise exception 'Oversize article accepted';
  exception when invalid_parameter_value then null;end;
  begin
-  perform public."publish_text-article"('HTML', '[{"type":"html","text":"x"}]'::jsonb,'public',true);
+  perform public."publish-article"('HTML', '[{"type":"html","text":"x"}]'::jsonb,'public',true);
   raise exception 'Unsupported block accepted';
  exception when invalid_parameter_value then null;end;
  select count(*) into n from public.feed_posts;if n<>3 then raise exception 'Partial write';end if;
@@ -43,7 +43,7 @@ do $$begin if (select count(*) from public.articles)<>2 then raise exception 'Ca
 set role anon;
 do $$begin
  begin perform count(*) from public.articles;raise exception 'Anon article read accepted';exception when insufficient_privilege then null;end;
- begin perform public."publish_text-article"('Anon','[]'::jsonb,'public',true);raise exception 'Anon RPC accepted';exception when insufficient_privilege then null;end;
+ begin perform public."publish-article"('Anon','[]'::jsonb,'public',true);raise exception 'Anon RPC accepted';exception when insufficient_privilege then null;end;
 end;$$;
 reset role;
 
@@ -108,4 +108,46 @@ do $$begin
  begin perform count(*) from public.article_drafts;raise exception 'Anon draft read accepted';exception when insufficient_privilege then null;end;
  begin perform public."publish_article-draft"(gen_random_uuid());raise exception 'Anon draft publish accepted';exception when insufficient_privilege then null;end;
 end;$$;
+reset role;
+
+-- Media publication is atomic and inherits the existing parent-gallery access rules.
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+do $fn$
+declare photo jsonb:='{"media_kind":"image","media_path":"1/posts/00000000-0000-4000-8000-000000000010.webp","preview_path":"1/posts/00000000-0000-4000-8000-000000000011.webp"}';
+ video jsonb:='{"media_kind":"video","media_path":"1/posts/00000000-0000-4000-8000-000000000012.mp4"}';
+ foreign_media jsonb:='{"media_kind":"image","media_path":"2/posts/00000000-0000-4000-8000-000000000013.webp"}';
+ missing jsonb:='{"media_kind":"image","media_path":"1/posts/00000000-0000-4000-8000-000000000099.webp"}';
+ blocks jsonb; draft uuid; published uuid; n bigint;
+begin
+ blocks:=jsonb_build_array(jsonb_build_object('type','media','media',photo,'caption','Photo'),jsonb_build_object('type','media','media',video,'caption','Video'));
+ if public."article_media-items"(blocks,photo,1)<>jsonb_build_array(photo,video) then raise exception 'Cover order or deduplication failed';end if;
+ if public."article_media-items"(blocks,foreign_media,1) is not null then raise exception 'Foreign cover accepted';end if;
+ if public."article_media-items"(blocks,photo||'{"preview_path":"https://example.invalid/preview.webp"}'::jsonb,1) is not null then raise exception 'External preview accepted';end if;
+ if public."article_media-items"(blocks,video,1) is not null then raise exception 'Video cover accepted';end if;
+ if public."article_media-items"(blocks,photo-'preview_path',1) is not null then raise exception 'Conflicting duplicate accepted';end if;
+ select count(*) into n from public.feed_posts;
+ begin
+  perform public."publish-article"('Missing file',blocks,'public',true,missing);
+  raise exception 'Missing storage object accepted';
+ exception when invalid_parameter_value then null;end;
+ if (select count(*) from public.feed_posts)<>n then raise exception 'Partial media publication';end if;
+ begin
+  insert into public.article_drafts(title,blocks,cover) values('Foreign cover',blocks,foreign_media);
+  raise exception 'Foreign draft media accepted';
+ exception when insufficient_privilege then null;end;
+ insert into public.article_drafts(title,blocks,cover,visibility) values('Media article',blocks,photo,'only_me') returning id into draft;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+ if exists(select 1 from public.article_drafts where id=draft) then raise exception 'Foreign media draft readable';end if;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+ published:=public."publish_article-draft"(draft,0);
+ if not exists(select 1 from public.articles a join public.feed_posts p on p.id=a.post_id where a.post_id=published and a.cover=photo and a.blocks=blocks and p.media_items=jsonb_build_array(photo,video)) then raise exception 'Media publication lost content';end if;
+ if exists(select 1 from public.article_drafts where id=draft) then raise exception 'Media draft retained';end if;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+ if exists(select 1 from public.articles where post_id=published) then raise exception 'Private media article readable';end if;
+ perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+ delete from public.feed_posts where id=published;
+ if exists(select 1 from public.articles where post_id=published) then raise exception 'Media article cascade failed';end if;
+end;
+$fn$;
 reset role;
