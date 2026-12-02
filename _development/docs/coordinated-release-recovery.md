@@ -67,3 +67,5 @@ The integration candidate now defines all four release switches in the existing 
 ## Refreshed integration candidate (test only)
 
 Updated independent article, video, appeal and link-preview changes without enabling the four release flags. Latest preview catalog checks: `link-preview-release-preflight.sql` and `link-preview-release-postflight.sql` (run separately in their intended phases). Preserve the existing combined database scenario and feature-specific isolated tests. This branch is not a release unit and is never merged into main. No live migration or broadcast.
+
+The combined disposable SQL scenario also installs link previews alongside articles, appeals and official notifications. It uses the existing article feed RLS and the exact preview scheduler fixture, applies the preview preflight/postflight, and tests private preview isolation, blocked-user scheduling denial, scheduled metadata transfer, stale-preview removal and community write restrictions. This is test-only synthetic evidence, not a production run or a complete reproduction of production community RLS.
