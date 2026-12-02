@@ -241,9 +241,11 @@ function mountReader(container,{article,owner,postId,root,author="",date="",moun
   panel.hidden=true;toggle.setAttribute("aria-expanded","false");shell.append(toggle,panel);
   toggle.addEventListener("click",async()=>{
    const opening=panel.hidden;panel.hidden=!opening;toggle.setAttribute("aria-expanded",String(opening));toggle.textContent=opening?t[21]:t[20];
-   if(!opening||loaded||loading)return;loading=true;
-   try{const destroy=await mountComments(panel,postId,{owner,article:data});if(disposed){if(typeof destroy==="function")destroy();return;}cleanup=typeof destroy==="function"?destroy:null;loaded=true;}
-   catch(_){if(!disposed)panel.textContent=t[22];}finally{loading=false;}
+   if(loaded){cleanup?.setVisible?.(opening);return;}
+   if(!opening||loading)return;loading=true;
+   panel.setAttribute("aria-busy","true");
+   try{const destroy=await mountComments(panel,postId,{owner,article:data});if(disposed){if(typeof destroy==="function")destroy();return;}if(typeof destroy!=="function")throw Error("Comments unavailable");cleanup=destroy;loaded=true;cleanup.setVisible?.(!panel.hidden);}
+   catch(_){if(!disposed)panel.textContent=t[22];}finally{loading=false;panel.removeAttribute("aria-busy");}
   });
   if(openComments)queueMicrotask(()=>{if(!disposed&&panel.hidden)toggle.click();});
  }
