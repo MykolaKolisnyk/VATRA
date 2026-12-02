@@ -333,7 +333,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
       if(busy||disposed||editor)return;lock(true);
       let removed=false;
       try{await p.removeDraft(client,userId,row.id,row.revision);removed=true;}
-      catch(_){if(!disposed){status.textContent=d[2];reset();}}
+      catch(_){if(!disposed){status.textContent=d[2];reset();retryAction=()=>load(true);retry.hidden=false;}}
       finally{if(!disposed)lock(false);}
       if(removed&&!disposed)void load(true);
      });

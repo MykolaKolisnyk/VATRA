@@ -312,11 +312,15 @@ try{
  await page.locator(".vatra-article-draft-confirm").click();
  await page.waitForFunction(()=>document.querySelector(".vatra-article-workspace-status").textContent.includes("не вдалося")||document.querySelector(".vatra-article-workspace-status").textContent.includes("Не вдалося"));
  assert.equal(await page.locator(".vatra-article-draft-item").count(),1);
- await page.evaluate(()=>{deleteFail=false;});
+ await page.evaluate(()=>{deleteFail=false;deleteRows=[{...deleteRows[0],title:"Updated in another tab",revision:4}];});
+ await page.locator(".vatra-article-draft-retry").click();
+ await page.locator(".vatra-article-draft-item").filter({hasText:"Updated in another tab"}).waitFor();
+ assert.equal(await page.evaluate(()=>deleteCalls.length),1,"Refreshing the list must never retry a delete");
+ assert.equal(await page.locator(".vatra-article-draft-confirm").isVisible(),false);
  await page.locator(".vatra-article-draft-delete").click();
  await page.locator(".vatra-article-draft-confirm").click();
  await page.waitForFunction(()=>document.querySelectorAll(".vatra-article-draft-item").length===0);
- assert.deepEqual(await page.evaluate(()=>deleteCalls.at(-1)),{userId:"user",draftId:id,revision:3});
+ assert.deepEqual(await page.evaluate(()=>deleteCalls.at(-1)),{userId:"user",draftId:id,revision:4});
  await page.evaluate(()=>workspace.dispose());
  assert.equal(await page.locator(".vatra-article-workspace").count(),0);
  await page.evaluate(id=>{
