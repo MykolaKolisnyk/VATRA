@@ -62,3 +62,36 @@ assert.ok(src.indexOf("const membershipTask=Promise.allSettled(")<src.indexOf("i
  assert.equal(calls.length,5,"After migration only the first read may retry");
 }
 console.log("VATRA directory: membership reads and both mutations preserve member scope across column migration.");
+
+// Directory read cache is scoped, bounded, and never stores a failure.
+{
+ const start=src.indexOf("function createDirectoryReader("),end=src.indexOf("window.VATRA_COMMUNITY_CORE?.start(",start);
+ const make=new Function(src.slice(start,end)+"return createDirectoryReader;")();
+ const timers=new Map(),requests=[];let now=1000,serial=0;
+ const reader=make({now:()=>now,startTimer(fn,ms){assert.equal(ms,12000);timers.set(++serial,fn);return serial;},stopTimer(id){timers.delete(id);}});
+ const factory=()=>{let field=null,pattern=null;const q={ilike(k,v){field=k;pattern=v;return q;},order(){return q;},limit(n){assert.equal(n,100);return q;},abortSignal(signal){return new Promise(resolve=>requests.push({field,pattern,signal,resolve}));}};return q;};
+ const ok=data=>({data,error:null});
+ const row={club_id:"10",name:"Original",created_at:"2026-01-01"};
+ const first=reader.read("all",factory,""),shared=reader.read("all",factory,"");
+ assert.equal(requests.length,1);requests[0].resolve(ok([row]));
+ const [a,b]=await Promise.all([first,shared]);a.data[0].name="changed";
+ assert.equal(b.data[0].name,"Original");assert.equal((await reader.read("all",factory,"")).data[0].name,"Original");
+ assert.equal(requests.length,1);assert.equal(timers.size,0);
+ const stale=reader.read("old",factory,"old");assert.equal(requests.length,3);
+ const fresh=reader.read("new",factory,"100%_");assert.equal(requests.length,5);
+ await assert.rejects(stale,/cancelled/);assert.ok(requests.slice(1,3).every(r=>r.signal.aborted));
+ for(const request of requests.slice(1,3))request.resolve(ok([row]));
+ assert.deepEqual(requests.slice(3).map(r=>r.pattern),["%100\\%\\_%","%100\\%\\_%"]);
+ requests[3].resolve(ok([row]));requests[4].resolve(ok([row,{...row,club_id:"11"}]));
+ assert.deepEqual((await fresh).data.map(r=>r.club_id),["11","10"]);
+ now+=20001;const timeout=reader.read("all",factory,"");assert.equal(requests.length,6);
+ [...timers.values()][0]();await assert.rejects(timeout,/timed out/);
+ assert.equal(requests[5].signal.aborted,true);assert.equal(timers.size,0);
+ await assert.rejects(reader.read("other",factory,""),/temporarily paused/);assert.equal(requests.length,6);
+ requests[5].resolve(ok([row]));now+=15001;
+ const recovery=reader.read("all",factory,"");requests[6].resolve(ok([]));assert.deepEqual((await recovery).data,[]);
+ assert.equal(requests.length,7);reader.clear();
+ const afterWrite=reader.read("all",factory,"");requests[7].resolve(ok([row]));await afterWrite;
+ assert.equal(requests.length,8);assert.equal(timers.size,0);
+}
+console.log("VATRA directory: cached filters, cancellation, literal wildcards, deduplication, timeout and invalidation passed.");
