@@ -165,4 +165,124 @@ end;
 $$;
 revoke all on function public."publish_article-draft"(uuid,bigint) from public,anon;
 grant execute on function public."publish_article-draft"(uuid,bigint) to authenticated;
+-- Reuse the production cleanup queue. Serialize reference creation against a cleanup lease.
+create function private."guard_article-media"()
+returns trigger language plpgsql security definer set search_path='' as $guard$
+declare owner_number bigint; gallery jsonb; attachment record; actor uuid:=auth.uid();
+begin
+ if tg_op not in ('INSERT','UPDATE') or actor is null then raise exception 'Invalid article media context' using errcode='42501';end if;
+ if tg_relid='public.article_drafts'::regclass then
+  if new.user_id is distinct from actor then raise exception 'Draft unavailable' using errcode='42501';end if;
+  select a.member_id into owner_number from public.accounts a where a.user_id=actor;
+ elsif tg_relid='public.articles'::regclass and tg_op='INSERT' then
+  select p."author_member-id" into owner_number from public.feed_posts p where p.id=new.post_id and p.author_id=actor;
+ else raise exception 'Invalid article media context' using errcode='42501';end if;
+ if owner_number is null then raise exception 'Account unavailable' using errcode='42501';end if;
+ gallery:=public."article_media-items"(new.blocks,new.cover,owner_number);
+ if gallery is null then raise exception 'Invalid article media' using errcode='42501';end if;
+ for attachment in
+  select distinct bucket,object_path from (
+   select case g.value->>'media_kind' when 'image' then 'post-images' else 'videos' end as bucket,g.value->>'media_path' as object_path from jsonb_array_elements(gallery) g
+   union all select 'post-images',g.value->>'preview_path' from jsonb_array_elements(gallery) g where g.value ? 'preview_path'
+  ) paths order by bucket,object_path
+ loop
+  perform pg_advisory_xact_lock(hashtextextended(attachment.bucket||':'||attachment.object_path,61202));
+  if exists(select 1 from private."post_media-cleanup-queue" q where q.bucket=attachment.bucket and q.object_path=attachment.object_path and q.lease_id is not null) then
+   raise exception 'Article media cleanup in progress' using errcode='40001';
+  end if;
+  if not exists(select 1 from storage.objects o where o.bucket_id=attachment.bucket and o.name=attachment.object_path) then
+   raise exception 'Article media unavailable' using errcode='22023';
+  end if;
+ end loop;
+ return new;
+end;
+$guard$;
+revoke all on function private."guard_article-media"() from public,anon,authenticated,service_role;
+create trigger "article_drafts-media-guard" before insert or update of blocks,cover on public.article_drafts
+ for each row execute function private."guard_article-media"();
+create trigger "articles_media-guard" before insert on public.articles
+ for each row execute function private."guard_article-media"();
+
+-- Only previously persisted references enter the existing cleanup queue.
+create function private."queue_article-media"()
+returns trigger language plpgsql security definer set search_path='' as $queue$
+declare before_items jsonb; after_items jsonb:='[]'; attachment record;
+begin
+ if tg_relid<>'public.article_drafts'::regclass or tg_op not in ('UPDATE','DELETE') then raise exception 'Invalid article cleanup trigger';end if;
+ before_items:=public."article_media-items"(old.blocks,old.cover);
+ if tg_op='UPDATE' then after_items:=public."article_media-items"(new.blocks,new.cover);end if;
+ if before_items is null or after_items is null then raise exception 'Invalid article media references';end if;
+ for attachment in
+  with old_paths as (
+   select g.value->>'media_kind' as kind,g.value->>'media_path' as object_path from jsonb_array_elements(before_items) g
+   union select 'image',g.value->>'preview_path' from jsonb_array_elements(before_items) g where g.value ? 'preview_path'
+  ), new_paths as (
+   select g.value->>'media_path' as object_path from jsonb_array_elements(after_items) g
+   union select g.value->>'preview_path' from jsonb_array_elements(after_items) g where g.value ? 'preview_path'
+  )
+  select distinct o.kind,o.object_path from old_paths o
+  where not exists(select 1 from new_paths n where n.object_path=o.object_path)
+  and not exists(select 1 from public.feed_posts p where p.media_path=o.object_path or p.media_items @> jsonb_build_array(jsonb_build_object('media_path',o.object_path)) or p.media_items @> jsonb_build_array(jsonb_build_object('preview_path',o.object_path)))
+ loop
+  perform private."queue_post-media"(split_part(attachment.object_path,'/',1)::bigint,'posts',attachment.kind,attachment.object_path);
+ end loop;
+ return old;
+end;
+$queue$;
+revoke all on function private."queue_article-media"() from public,anon,authenticated,service_role;
+create trigger "article_drafts-media-cleanup" after update of blocks,cover or delete on public.article_drafts
+ for each row execute function private."queue_article-media"();
+
+-- Containment checks use indexes instead of expanding every draft for each queued object.
+create index "article_drafts-block-media-idx" on public.article_drafts using gin(blocks jsonb_path_ops);
+create index "article_drafts-cover-media-idx" on public.article_drafts using gin(cover jsonb_path_ops);
+
+create function private."article_media-referenced"(p_path text)
+returns boolean language sql stable security definer set search_path='' as $refs$
+ select exists(select 1 from public.article_drafts d where
+  d.cover @> jsonb_build_object('media_path',p_path) or d.cover @> jsonb_build_object('preview_path',p_path)
+  or d.blocks @> jsonb_build_array(jsonb_build_object('media',jsonb_build_object('media_path',p_path)))
+  or d.blocks @> jsonb_build_array(jsonb_build_object('media',jsonb_build_object('preview_path',p_path))))
+$refs$;
+revoke all on function private."article_media-referenced"(text) from public,anon,authenticated,service_role;
+
+-- The existing service-only RPC retains its name, signature, token and grants.
+do $preflight$
+begin
+ if to_regclass('private."post_media-cleanup-queue"') is null
+ or to_regprocedure('private."queue_post-media"(bigint,text,text,text)') is null
+ or to_regprocedure('public."claim_post-media-cleanup"(text)') is null
+ or has_function_privilege('authenticated','public."claim_post-media-cleanup"(text)','execute')
+ or has_function_privilege('anon','public."claim_post-media-cleanup"(text)','execute')
+ or not has_function_privilege('service_role','public."claim_post-media-cleanup"(text)','execute')
+ then raise exception 'Unexpected cleanup worker contract';end if;
+end;
+$preflight$;
+create or replace function public."claim_post-media-cleanup"(p_token text)
+returns table(bucket text, object_path text, lease_id uuid)
+language plpgsql security definer set search_path='' as $claim$
+declare candidate record;
+begin
+ if p_token is null or not exists(select 1 from vault.decrypted_secrets s where s.name='vatra_post_media_cleanup_token' and s.decrypted_secret=p_token) then raise exception 'Unauthorized' using errcode='42501';end if;
+ for candidate in
+  select q.bucket,q.object_path from private."post_media-cleanup-queue" q
+  where q.run_after<=now()
+  and not exists(select 1 from public.feed_posts p where p.media_path=q.object_path or p.media_items @> jsonb_build_array(jsonb_build_object('media_path',q.object_path)) or p.media_items @> jsonb_build_array(jsonb_build_object('preview_path',q.object_path)))
+  and not exists(select 1 from public.community_posts p where p.media_path=q.object_path or p.media_items @> jsonb_build_array(jsonb_build_object('media_path',q.object_path)) or p.media_items @> jsonb_build_array(jsonb_build_object('preview_path',q.object_path)))
+  and not exists(select 1 from public.post_comments c where c.media_path=q.object_path)
+  and not private."article_media-referenced"(q.object_path)
+  order by q.run_after limit 50 for update of q skip locked
+ loop
+  if not pg_try_advisory_xact_lock(hashtextextended(candidate.bucket||':'||candidate.object_path,61202)) then continue;end if;
+  if private."article_media-referenced"(candidate.object_path)
+   or exists(select 1 from public.feed_posts p where p.media_path=candidate.object_path or p.media_items @> jsonb_build_array(jsonb_build_object('media_path',candidate.object_path)) or p.media_items @> jsonb_build_array(jsonb_build_object('preview_path',candidate.object_path)))
+   or exists(select 1 from public.community_posts p where p.media_path=candidate.object_path or p.media_items @> jsonb_build_array(jsonb_build_object('media_path',candidate.object_path)) or p.media_items @> jsonb_build_array(jsonb_build_object('preview_path',candidate.object_path)))
+   or exists(select 1 from public.post_comments c where c.media_path=candidate.object_path) then continue;end if;
+  return query update private."post_media-cleanup-queue" q set lease_id=gen_random_uuid(),attempts=q.attempts+1,run_after=now()+interval '15 minutes'
+   where q.bucket=candidate.bucket and q.object_path=candidate.object_path returning q.bucket,q.object_path,q.lease_id;
+ end loop;
+end;
+$claim$;
+revoke all on function public."claim_post-media-cleanup"(text) from public,anon,authenticated;
+grant execute on function public."claim_post-media-cleanup"(text) to service_role;
 commit;

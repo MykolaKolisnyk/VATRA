@@ -160,3 +160,60 @@ begin
 end;
 $fn$;
 reset role;
+
+-- Draft references are protected from the existing service-only cleanup worker.
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+insert into public.article_drafts(id,title,blocks,cover) values(
+ '00000000-0000-4000-8000-000000000100','Cleanup draft',
+ '[{"type":"media","media":{"media_kind":"image","media_path":"1/posts/00000000-0000-4000-8000-000000000010.webp","preview_path":"1/posts/00000000-0000-4000-8000-000000000011.webp"},"caption":""},{"type":"media","media":{"media_kind":"video","media_path":"1/posts/00000000-0000-4000-8000-000000000012.mp4"},"caption":""}]',
+ '{"media_kind":"image","media_path":"1/posts/00000000-0000-4000-8000-000000000010.webp","preview_path":"1/posts/00000000-0000-4000-8000-000000000011.webp"}'
+);
+do $test$ begin
+ begin perform public."claim_post-media-cleanup"('fixture-only-token');raise exception 'Authenticated cleanup claim accepted';exception when insufficient_privilege then null;end;
+end; $test$;
+reset role;
+insert into private."post_media-cleanup-queue"(bucket,object_path) values
+ ('post-images','1/posts/00000000-0000-4000-8000-000000000010.webp'),
+ ('post-images','1/posts/00000000-0000-4000-8000-000000000011.webp'),
+ ('videos','1/posts/00000000-0000-4000-8000-000000000012.mp4')
+ on conflict do nothing;
+set role service_role;
+do $test$ begin
+ if exists(select 1 from public."claim_post-media-cleanup"('fixture-only-token')) then raise exception 'Draft attachment claimed';end if;
+ begin perform public."claim_post-media-cleanup"('wrong-token');raise exception 'Wrong cleanup token accepted';exception when insufficient_privilege then null;end;
+end; $test$;
+reset role;
+set role authenticated;
+update public.article_drafts set cover=null where id='00000000-0000-4000-8000-000000000100';
+reset role;
+set role service_role;
+do $test$ begin
+ if exists(select 1 from public."claim_post-media-cleanup"('fixture-only-token')) then raise exception 'Inline image or preview claimed after cover removal';end if;
+end; $test$;
+reset role;
+set role authenticated;
+update public.article_drafts set blocks='[{"type":"media","media":{"media_kind":"video","media_path":"1/posts/00000000-0000-4000-8000-000000000012.mp4"},"caption":""}]'
+ where id='00000000-0000-4000-8000-000000000100';
+reset role;
+set role service_role;
+do $test$ declare n integer;begin
+ select count(*) into n from public."claim_post-media-cleanup"('fixture-only-token');if n<>2 then raise exception 'Expected image and preview cleanup claims, got %',n;end if;
+end; $test$;
+reset role;
+set role authenticated;
+do $test$ begin
+ begin
+  update public.article_drafts set cover='{"media_kind":"image","media_path":"1/posts/00000000-0000-4000-8000-000000000010.webp"}'
+   where id='00000000-0000-4000-8000-000000000100';
+  raise exception 'Leased media reattached';
+ exception when serialization_failure then null;end;
+ if exists(select 1 from public.article_drafts where id='00000000-0000-4000-8000-000000000100' and cover is not null) then raise exception 'Leased cover retained';end if;
+end; $test$;
+delete from public.article_drafts where id='00000000-0000-4000-8000-000000000100';
+reset role;
+set role service_role;
+do $test$ declare n integer;begin
+ select count(*) into n from public."claim_post-media-cleanup"('fixture-only-token');if n<>1 then raise exception 'Deleted draft video not queued';end if;
+end; $test$;
+reset role;
