@@ -281,8 +281,48 @@
       staticLocaleLoader.remove();
     }
   });
+  const nameForms=Object.freeze({"микола":["Миколи","Миколу","Миколі"],"коля":["Колі","Колю","Колі"],"мар’яна":["Мар’яни","Мар’яну","Мар’яні"],"маряна":["Маряни","Маряну","Маряні"],"марина":["Марини","Марину","Марині"],"христина":["Христини","Христину","Христині"],"діана":["Діани","Діану","Діані"],"вікторія":["Вікторії","Вікторію","Вікторії"],"оксана":["Оксани","Оксану","Оксані"],"світлана":["Світлани","Світлану","Світлані"],"дарина":["Дарини","Дарину","Дарині"],"поліна":["Поліни","Поліну","Поліні"],"злата":["Злати","Злату","Златі"],"кирило":["Кирила","Кирила","Кирилові"],"данило":["Данила","Данила","Данилові"],"степан":["Степана","Степана","Степанові"],"святослав":["Святослава","Святослава","Святославові"],"борис":["Бориса","Бориса","Борисові"],"геннадій":["Геннадія","Геннадія","Геннадієві"],"наталя":["Наталі","Наталю","Наталі"],"ілля":["Іллі","Іллю","Іллі"],"лука":["Луки","Луку","Луці"],"сава":["Сави","Саву","Саві"],"назар":["Назара","Назара","Назарові"],"ігор":["Ігоря","Ігоря","Ігореві"],"олег":["Олега","Олега","Олегові"],"андрій":["Андрія","Андрія","Андрієві"],"юрій":["Юрія","Юрія","Юрієві"],"сергій":["Сергія","Сергія","Сергієві"],"олексій":["Олексія","Олексія","Олексієві"],"василь":["Василя","Василя","Василеві"],"петро":["Петра","Петра","Петрові"],"павло":["Павла","Павла","Павлові"],"дмитро":["Дмитра","Дмитра","Дмитрові"],"денис":["Дениса","Дениса","Денисові"],"іван":["Івана","Івана","Іванові"],"богдан":["Богдана","Богдана","Богданові"],"максим":["Максима","Максима","Максимові"],"володимир":["Володимира","Володимира","Володимирові"],"олександр":["Олександра","Олександра","Олександрові"],"олександра":["Олександри","Олександру","Олександрі"],"михайло":["Михайла","Михайла","Михайлові"],"тарас":["Тараса","Тараса","Тарасові"],"роман":["Романа","Романа","Романові"],"артем":["Артема","Артема","Артемові"],"артемій":["Артемія","Артемія","Артемієві"],"ярослав":["Ярослава","Ярослава","Ярославові"],"віталій":["Віталія","Віталія","Віталієві"],"віктор":["Віктора","Віктора","Вікторові"],"марк":["Марка","Марка","Маркові"],"ольга":["Ольги","Ольгу","Ользі"],"любов":["Любові","Любов","Любові"],"нінель":["Нінель","Нінель","Нінель"],"марія":["Марії","Марію","Марії"],"софія":["Софії","Софію","Софії"],"юлія":["Юлії","Юлію","Юлії"],"наталія":["Наталії","Наталію","Наталії"],"анна":["Анни","Анну","Анні"],"тетяна":["Тетяни","Тетяну","Тетяні"],"ірина":["Ірини","Ірину","Ірині"],"олена":["Олени","Олену","Олені"],"катерина":["Катерини","Катерину","Катерині"],"анастасія":["Анастасії","Анастасію","Анастасії"],"леся":["Лесі","Лесю","Лесі"],"надія":["Надії","Надію","Надії"],"віра":["Віри","Віру","Вірі"],"дар’я":["Дар’ї","Дар’ю","Дар’ї"],"валерія":["Валерії","Валерію","Валерії"],"жанна":["Жанни","Жанну","Жанні"],"алла":["Алли","Аллу","Аллі"],"маша":["Маші","Машу","Маші"],"саша":["Саші","Сашу","Саші"],"євген":["Євгена","Євгена","Євгенові"],"євгенія":["Євгенії","Євгенію","Євгенії"],"в’ячеслав":["В’ячеслава","В’ячеслава","В’ячеславові"],"яна":["Яни","Яну","Яні"]});
+  const otherNameForms=Object.freeze({pl:{"jan":["Jana","Jana","Janowi"],"anna":["Anny","Annę","Annie"],"maria":["Marii","Marię","Marii"],"piotr":["Piotra","Piotra","Piotrowi"],"paweł":["Pawła","Pawła","Pawłowi"],"michał":["Michała","Michała","Michałowi"],"mikołaj":["Mikołaja","Mikołaja","Mikołajowi"],"marek":["Marka","Marka","Markowi"],"tomasz":["Tomasza","Tomasza","Tomaszowi"],"katarzyna":["Katarzyny","Katarzynę","Katarzynie"],"agnieszka":["Agnieszki","Agnieszkę","Agnieszce"],"zofia":["Zofii","Zofię","Zofii"],"aleksandra":["Aleksandry","Aleksandrę","Aleksandrze"],"julia":["Julii","Julię","Julii"],"natalia":["Natalii","Natalię","Natalii"],"marcin":["Marcina","Marcina","Marcinowi"],"mateusz":["Mateusza","Mateusza","Mateuszowi"],"adam":["Adama","Adama","Adamowi"],"jakub":["Jakuba","Jakuba","Jakubowi"],"krzysztof":["Krzysztofa","Krzysztofa","Krzysztofowi"],"magdalena":["Magdaleny","Magdalenę","Magdalenie"],"ewa":["Ewy","Ewę","Ewie"],"łukasz":["Łukasza","Łukasza","Łukaszowi"],"karolina":["Karoliny","Karolinę","Karolinie"],"joanna":["Joanny","Joannę","Joannie"],"mariana":["Mariany","Marianę","Marianie"]},ka:{"გიორგი":["გიორგის","გიორგის","გიორგის"],"მარიამი":["მარიამის","მარიამის","მარიამის"],"ნინო":["ნინოს","ნინოს","ნინოს"],"ანა":["ანას","ანას","ანას"],"დავით":["დავითის","დავითს","დავითს"],"დავითი":["დავითის","დავითს","დავითს"],"ლუკა":["ლუკას","ლუკას","ლუკას"],"ნიკა":["ნიკას","ნიკას","ნიკას"],"თამარი":["თამარის","თამარს","თამარს"],"სალომე":["სალომეს","სალომეს","სალომეს"],"ნიკოლოზი":["ნიკოლოზის","ნიკოლოზს","ნიკოლოზს"],"მარიამ":["მარიამის","მარიამს","მარიამს"]}});
+  const personTemplates=Object.freeze({"uk":["Фотографія {name}","Фотографія профілю {name}","Фотографія з публікації {name}","Відео з публікації {name}","Заблокувати {name}","Розблокувати {name}"],"en":["Photograph of {name}","Profile photo of {name}","Photograph from a post by {name}","Video from a post by {name}","Block {name}","Unblock {name}"],"pl":["Zdjęcie {name}","Zdjęcie profilowe {name}","Zdjęcie z posta {name}","Film z posta {name}","Zablokuj {name}","Odblokuj {name}"],"de":["Foto von {name}","Profilfoto von {name}","Foto aus einem Beitrag von {name}","Video aus einem Beitrag von {name}","{name} blockieren","{name} entsperren"],"fr":["Photo de {name}","Photo de profil de {name}","Photo d’une publication de {name}","Vidéo d’une publication de {name}","Bloquer {name}","Débloquer {name}"],"it":["Foto di {name}","Foto del profilo di {name}","Foto di un post di {name}","Video di un post di {name}","Blocca {name}","Sblocca {name}"],"ka":["{name} ფოტო","{name} პროფილის ფოტო","{name} პოსტის ფოტო","{name} პოსტის ვიდეო","{name} დაბლოკვა","{name} განბლოკვა"],"bg":["Снимка на {name}","Профилна снимка на {name}","Снимка от публикация на {name}","Видео от публикация на {name}","Блокиране на {name}","Отблокиране на {name}"]});
+  function nameCase(value, grammaticalCase="nominative",locale=current){
+    const name=String(value??"").trim().split(/\s+/u)[0].slice(0,80).normalize("NFC");
+    if(!name||!/^\p{L}[\p{L}\p{M}'’ʼ-]*$/u.test(name))return "";
+    const forms=locale==="uk"?nameForms:otherNameForms[locale];
+    if(grammaticalCase==="nominative"||!forms)return name;
+    const index=["genitive","accusative","dative"].indexOf(grammaticalCase);
+    if(index<0)return name;
+    const key=name.toLocaleLowerCase(locale).replace(/['ʼ]/g,"’"),known=Object.hasOwn(forms,key)?forms[key]:null;
+    if(!known)return "«"+name+"»";
+    let result=known[index];
+    if(locale!=="ka"){
+      if(name===name.toLocaleUpperCase(locale))result=result.toLocaleUpperCase(locale);
+      else if(name===name.toLocaleLowerCase(locale))result=result.toLocaleLowerCase(locale);
+    }
+    if(name.includes("'"))result=result.replace(/’/g,"'");
+    else if(name.includes("ʼ"))result=result.replace(/’/g,"ʼ");
+    return result;
+  }
+  function personLabel(value, grammaticalCase="nominative",locale=current){
+    const name=nameCase(value,grammaticalCase,locale);
+    if(!name.startsWith("«"))return name;
+    const raw=name.slice(1,-1);
+    if(locale==="uk")return (grammaticalCase==="dative"?"користувачеві ":"користувача ")+name;
+    if(locale==="pl")return (grammaticalCase==="accusative"?"osobę ":grammaticalCase==="dative"?"osobie ":"osoby ")+"„"+raw+"”";
+    if(locale==="ka")return (grammaticalCase==="genitive"?"მომხმარებლის ":"მომხმარებელს ")+"„"+raw+"“";
+    return name;
+  }
+  function personPhrase(kind,value,locale=current){
+    const index=["photo","profilePhoto","postPhoto","postVideo","block","unblock"].indexOf(kind);
+    if(index<0)return "";
+    const grammaticalCase=index<4||locale==="ka"?"genitive":"accusative",name=personLabel(value,grammaticalCase,locale);
+    if(!name)return "";
+    let pattern=(personTemplates[locale]||personTemplates.uk)[index];
+    if(locale==="fr"&&index<4&&/^[aeiouyàâäéèêëîïôöùûüœæ]/iu.test(name))pattern=pattern.replace(/de \{name\}$/u,"d’{name}");
+    return pattern.replace("{name}",()=>name);
+  }
   window.VATRA_LANGUAGE = {
     locale: current,
+    nameCase,personLabel,personPhrase,
     ready,
     translate: raw => (typeof errors[raw] === "string" && errors[raw]) ? errors[raw] : raw
   };

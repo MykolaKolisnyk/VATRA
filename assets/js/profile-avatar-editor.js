@@ -1,11 +1,14 @@
 (()=>{
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
-function mount({client,ownId,userId,q,t,status,fileAvatar,fileTypes,uploadImage,
+function mount({client,ownId,userId,authorForm=null,q,t,status,fileAvatar,fileTypes,uploadImage,
  encodeProfileCrop,clamp,canvasPoint,parentBusy}){
  const crop=q("#profile-avatar-crop-dialog"),finish=q("#profile-avatar-finish-dialog");
  const canvas=q("#profile-avatar-crop-canvas"),zoom=q("#profile-avatar-crop-zoom");
  const preview=q("#profile-avatar-finish-preview"),save=q("#profile-avatar-finish-save");
+ const publishPost=q("#profile-avatar-publish-post"),audience=q("#profile-avatar-post-audience"),audienceRow=q("#profile-avatar-post-audience-row");
+ const syncAudience=()=>{audienceRow.hidden=!publishPost.checked;audience.disabled=!publishPost.checked||finishing;};
+ publishPost.addEventListener("change",syncAudience);
  let source=null,sourceFile=null,sourceURL=null,previewURL=null,cropped=null;
  let selection=null,drag=null,transitioning=false,finishing=false,cropLoading=false,sourceMime="image/webp";
  const release=()=>{if(sourceURL)URL.revokeObjectURL(sourceURL);if(previewURL)URL.revokeObjectURL(previewURL);sourceURL=previewURL=null;source=sourceFile=cropped=selection=drag=null;fileAvatar.value="";preview.removeAttribute("src");};
@@ -15,10 +18,10 @@ function mount({client,ownId,userId,q,t,status,fileAvatar,fileTypes,uploadImage,
   for(const [cx,cy] of [[x,y],[x+size,y],[x,y+size],[x+size,y+size]])ctx.fillRect(cx-4,cy-4,8,8);
  };
  const closeStep=(from,to)=>{transitioning=true;from.close();to.showModal();transitioning=false;};
- const startCrop=async file=>{if(parentBusy()||finishing||cropLoading||crop.open||finish.open)return;
+ const startCrop=async (file,original=file)=>{if(parentBusy()||finishing||cropLoading||crop.open||finish.open)return;
   if(!fileTypes[file?.type]||!file?.size||file.size>31457280){status(t("Оберіть JPEG, PNG або WebP до 30 МБ.","Choose a JPEG, PNG or WebP under 30 MB."),true);fileAvatar.value="";return;}
-  cropLoading=true;release();sourceFile=file;sourceMime=file.type;const img=new Image();const url=URL.createObjectURL(file);sourceURL=url;
-  try{img.src=url;await img.decode();if(sourceURL!==url)return;source=img;const ratio=Math.min(1,720/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));const size=Math.min(canvas.width,canvas.height);selection={x:(canvas.width-size)/2,y:(canvas.height-size)/2,size};zoom.value="1";q("#profile-avatar-publish-post").checked=false;q("#profile-avatar-publish-story").checked=false;draw();crop.showModal();}catch(_){release();status(t("Не вдалося відкрити фото.","Could not open photo."),true);}
+  cropLoading=true;release();sourceFile=original;sourceMime=file.type;const img=new Image();const url=URL.createObjectURL(file);sourceURL=url;
+  try{img.src=url;await img.decode();if(sourceURL!==url)return;source=img;const ratio=Math.min(1,720/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));const size=Math.min(canvas.width,canvas.height);selection={x:(canvas.width-size)/2,y:(canvas.height-size)/2,size};zoom.value="1";publishPost.checked=false;audience.value="friends";syncAudience();q("#profile-avatar-publish-story").checked=false;draw();crop.showModal();}catch(_){release();status(t("Не вдалося відкрити фото.","Could not open photo."),true);}
   finally{cropLoading=false;}
  };
  const point=e=>canvasPoint(canvas,e);
@@ -32,15 +35,16 @@ function mount({client,ownId,userId,q,t,status,fileAvatar,fileTypes,uploadImage,
  });
  q("#profile-avatar-crop-cancel").addEventListener("click",()=>crop.close());q("#profile-avatar-finish-back").addEventListener("click",()=>{if(!finishing)closeStep(finish,crop);});
  for(const d of [crop,finish]){d.addEventListener("close",()=>{if(!transitioning&&!crop.open&&!finish.open&&!finishing&&!cropLoading)release();});d.addEventListener("cancel",e=>{if(finishing)e.preventDefault();});}
- save.addEventListener("click",async()=>{if(!cropped||finishing)return;finishing=true;save.disabled=true;q("#profile-avatar-finish-back").disabled=true;const photo=cropped,wantPost=q("#profile-avatar-publish-post").checked,wantStory=q("#profile-avatar-publish-story").checked;try{
+ save.addEventListener("click",async()=>{if(!cropped||finishing)return;finishing=true;save.disabled=true;q("#profile-avatar-finish-back").disabled=true;const photo=cropped,wantPost=publishPost.checked,wantStory=q("#profile-avatar-publish-story").checked,visibility=audience.value;syncAudience();publishPost.disabled=true;q("#profile-avatar-publish-story").disabled=true;try{
+  if(wantPost&&!["public","friends","only_me"].includes(visibility)){status(t("Оберіть аудиторію допису.","Choose the post audience."),true);return;}
   if(!await uploadImage(photo,"avatar",sourceFile))return;
-  const failures=[];if(wantPost){let uploaded=null;try{uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,ownId,[photo]);const r=await client.from("feed_posts").insert({author_id:userId,author_vatra_id:ownId,body:"",visibility:"friends",media_items:uploaded});if(r.error)throw r.error;}catch(_){if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}failures.push(t("допис","post"));}}
-  if(wantStory){let uploaded=null;try{uploaded=await window.VATRA_POST_MEDIA.uploadStory(client,ownId,photo);const r=await client.from("stories").insert({author_vatra_id:ownId,body:"",theme:0,...uploaded});if(r.error)throw r.error;}catch(_){if(uploaded)try{await window.VATRA_POST_MEDIA.remove(client,uploaded);}catch(_){}failures.push(t("історію","story"));}}
+  const failures=[];if(wantPost){let uploaded=null;try{uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,ownId,[photo]);const r=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").insert(fields.payload({author_id:userId,author_vatra_id:ownId,body:"",visibility,media_items:uploaded,post_origin:authorForm==="female"?"profile_photo_female":authorForm==="male"?"profile_photo_male":"profile_photo"})));if(r.error)throw r.error;}catch(_){if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}failures.push(t("допис","post"));}}
+  if(wantStory){let uploaded=null;try{uploaded=await window.VATRA_POST_MEDIA.uploadStory(client,ownId,photo);const r=await window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").insert(fields.payload({author_vatra_id:ownId,body:"",theme:0,...uploaded})));if(r.error)throw r.error;}catch(_){if(uploaded)try{await window.VATRA_POST_MEDIA.remove(client,uploaded);}catch(_){}failures.push(t("історію","story"));}}
   finish.close();release();window.dispatchEvent(new Event("vatra:profile-media-changed"));if(failures.length){status(t("Фото змінено, але не вдалося опублікувати: ","Photo updated, but could not publish: ")+failures.join(", "),true);}else if(wantPost||wantStory){
    try{sessionStorage.setItem("vatra-profile-photo-toast",JSON.stringify({account:ownId,text:t("Фото профілю змінено.","Profile photo updated.")}));}catch(_){}
    status(t("Фото профілю змінено.","Profile photo updated."));
   }else status(t("Фото профілю змінено.","Profile photo updated."));
- }finally{finishing=false;save.disabled=false;q("#profile-avatar-finish-back").disabled=false;}});
+ }finally{finishing=false;save.disabled=false;publishPost.disabled=false;q("#profile-avatar-publish-story").disabled=false;syncAudience();q("#profile-avatar-finish-back").disabled=false;}});
  return Object.freeze({start:startCrop,busy:()=>finishing||cropLoading||crop.open||finish.open});
 }
 window.VATRA_PROFILE_AVATAR_EDITOR=Object.freeze({mount});

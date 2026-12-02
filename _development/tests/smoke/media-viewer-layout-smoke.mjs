@@ -49,7 +49,7 @@ assert.ok(
 assert.ok(
  profile.includes('async function focusLinkedAvatarComment(path,ticket)')&&
  profile.includes('if(!append)await focusLinkedAvatarComment(path,ticket)')&&
- profile.includes('.eq("id",id).eq("owner_vatra_id",targetId).eq("avatar_path",path)')&&
+ profile.includes('.eq("id",id).eq(fields.column("owner_vatra_id"),targetId).eq("avatar_path",path)')&&
  notifications.includes('url.searchParams.set("image",photoPath.split("/").pop())')&&
  profileCss.includes('.profile-photo-comment.is-linked-comment'),
  "Photo-comment notifications must target the correct historical photo and highlighted comment"
@@ -64,7 +64,7 @@ assert.ok(
 assert.ok(
  postMedia.includes('ui-vatra-post-media-footer-001')&&
  postMedia.includes('restoreOwnerMenu?.()')&&
- postMedia.includes('tr("Фото з публікації","Photo from a post")')&&
+ postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&
  postInteractions.includes('optionsPanel.prepend(saved)')&&
  postInteractions.includes('row.append(like,commentsButton,share);shell.append(row)')&&
  !postInteractions.includes('row.append(like,commentsButton,share,saved)')&&
@@ -135,7 +135,7 @@ assert.ok(
  postCss.includes("min-height:68px;")&&
  postCss.includes("grid-template-columns:32px minmax(0,1fr)!important")&&
  postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-001,.ui-profile-photo-footer-001){")&&
- postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-actions-001 > button,.ui-profile-photo-footer-actions-001 button,.ui-profile-photo-footer-actions-001 a){")&&
+ postCss.includes("body.feed-page :is(.ui-vatra-post-media-footer-actions-001 > button,.ui-vatra-post-media-footer-actions-001 > a,.ui-profile-photo-footer-actions-001 button,.ui-profile-photo-footer-actions-001 a){")&&
  postCss.includes("body.feed-page :is(.ui-vatra-post-media-side-001 .vatra-post-comment-list,.profile-avatar-engagement .profile-photo-comments){")&&
  !profileCss.includes("body.profile-page .profile-photo-info{")&&
  !profileCss.includes("body.profile-page .profile-photo-actions{")&&
@@ -265,10 +265,58 @@ console.log("VATRA media viewer layout checks passed.");
 }
 console.log("VATRA photos: fullscreen for every image ratio, dark matte and directional transitions verified.");
 
-assert.ok(postMedia.includes('authorName.split(/\\s+/)[0]')&&postMedia.includes('function preparePhotoControls(')&&postCss.includes('transition:scale .24s')&&postCss.includes('.vatra-photo-viewer-brand-001'),"Photo viewer controls must be shared and personal captions use first names");
+assert.ok(postMedia.includes('personPhrase?.(kind==="video"?"postVideo":"postPhoto",authorName)')&&postMedia.includes('function preparePhotoControls(')&&postCss.includes('transition:scale .24s')&&postCss.includes('.vatra-photo-viewer-brand-001'),"Photo viewer controls must be shared and personal captions use first names");
 {
  const source=postMedia.match(/function photoZoomLevel\(value,step\)\{[^\n]+\}/)?.[0];assert.ok(source);const context={};runInNewContext(source+";globalThis.zoom=photoZoomLevel;",context);
  let value=1;for(let i=0;i<20;i++)value=context.zoom(value,1);assert.equal(value,3);for(let i=0;i<20;i++)value=context.zoom(value,-1);assert.equal(value,1);assert.equal(context.zoom(1,1),1.25);
 }
 
 assert.ok(postMedia.includes("finish(image);"),"Ready photos and controls must not wait for asynchronous matte detection");
+assert.ok(albums.includes('photoBottom.append(photoCaption,photoShare,photoDelete,photoDownload,photoReport,photoMore,photoOriginal)')&&albums.includes('photoMore.hidden=!isMine;photoOriginal.hidden=isMine')&&albums.includes('const url=await signedUrl(row.media_path)')&&albums.includes('signatureGeneration!==generation')&&postMedia.includes('tr("Фотографія з публікації","Photograph from a post")')&&postMedia.includes('const href=await signed(client,"image",path)')&&postMedia.includes('state.version===version'),"Photo gallery original actions must use authorized signing and guard stale viewer state");
+
+assert.ok(postMedia.includes("function configurePhotoFooter(")&&postMedia.includes("photoActionGeneration")&&postMedia.includes("sourceMenu&&kind!==\"image\"")&&postMedia.includes("VATRA_POST_INTERACTIONS.editPhoto"),"Photo viewer must have a dedicated owner menu, current-photo guard and actual editor handoff");
+
+{
+ const report=await read("assets/js/report.js");
+ const context={window:{}};runInNewContext(report,context);
+ const payload=context.window.VATRA_REPORT.photoReportPayload;
+ const uuid="10000000-0000-0000-0000-000000000001",photoId="20000000-0000-0000-0000-000000000001",file="00000000-0000-4000-8000-000000000001.jpg";
+ const target={type:"post",owner:"101",viewer:"102",postId:uuid,path:"101/posts/"+file};
+ assert.equal(payload(target,"Spam").post_id,uuid);
+ assert.equal(payload({...target,viewer:"101"},"Spam"),null);
+ assert.equal(payload({...target,postId:"bad"},"Spam"),null);
+ assert.equal(payload({...target,path:"101/posts/"+"-".repeat(36)+".jpg"},"Spam"),null);
+ assert.equal(payload({...target,path:"101/posts/nested/"+file},"Spam"),null);
+ const albumTarget={type:"album-photo",owner:"101",viewer:"102",albumId:uuid,photoId,path:"101/albums/"+uuid+"/"+file};
+ assert.equal(payload(albumTarget,"Spam").album_photo_id,photoId);
+ assert.equal(payload({...albumTarget,path:"102/albums/"+uuid+"/"+file},"Spam"),null);
+ assert.equal(payload({...albumTarget,path:"101/albums/"+uuid+"/nested/"+file},"Spam"),null);
+ assert.equal(payload({...albumTarget,path:"101/albums/"+uuid+"/"+"-".repeat(36)+".jpg"},"Spam"),null);
+ assert.equal(payload({type:"album",owner:"101",viewer:"102",albumId:uuid},"Spam").category,"specific_album");
+ assert.ok(report.includes('client.from("profile_reports").insert(fields.payload(data))')&&postMedia.includes('vatra-post-media-report-001')&&albums.includes('vatra-album-viewer-report-001')&&albums.includes('vatra-album-report-001')&&albums.includes('type:"album-photo"'),"Every visitor photo viewer and album must use the real shared report form");
+}
+
+{
+ const context={window:{}};
+ runInNewContext(await read("assets/js/column-contract.js"),context);
+ runInNewContext(await read("assets/js/report.js"),context);
+ const api=context.window.COLUMN_CONTRACT;
+ const payload=context.window.VATRA_REPORT.photoReportPayload({type:"album-photo",owner:"101",viewer:"102",albumId:"10000000-0000-0000-0000-000000000001",photoId:"20000000-0000-0000-0000-000000000001",path:"101/albums/10000000-0000-0000-0000-000000000001/00000000-0000-4000-8000-000000000001.jpg"},"Spam");
+ assert.ok(payload);
+ const client={},calls=[];
+ const operation=fields=>{
+  const data=fields.payload(payload);calls.push(data);
+  return "target_vatra_id" in data?{error:{code:"PGRST204",message:"Could not find the 'target_vatra_id' column of 'profile_reports' in the schema cache"}}:{data:null,error:null};
+ };
+ assert.equal((await api.run(client,"profile_reports",operation)).error,null);
+ assert.equal(calls.length,2);
+ assert.equal(calls[1]["target_member-id"],payload.target_vatra_id);
+ assert.equal(calls[1]["album_photo-id"],payload.album_photo_id);
+ assert.equal(calls[1].reason,payload.reason);
+ assert.equal("target_vatra_id" in calls[1],false);
+ await api.run(client,"profile_reports",operation);assert.equal(calls.length,3);
+ let failures=0;
+ const denied=await api.run(client,"profile_reports",()=>{failures++;return {error:{code:"42501",message:"Permission denied"}};});
+ assert.equal(denied.error.code,"42501");assert.equal(failures,1);
+}
+console.log("VATRA reports: canonical payload, explicit schema fallback and no permission-error retry verified.");

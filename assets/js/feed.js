@@ -48,6 +48,8 @@
 
  let client=null,user=null,vatraId=null,displayName="",loading=false,refreshQueued=false,offset=0,searchTerm="",feedFilter="all";
  let feedRequestVersion=0;
+ let feedMetadataController=new AbortController();
+ window.addEventListener("pagehide",event=>{if(!event.persisted)feedMetadataController.abort();});
  let pendingDeleteFlush=Promise.resolve();
  let visibleFeed=[],friends=new Set(),hiddenPostAuthors=new Set(),publicNames=new Map(),followedClubs=new Map();
  const posts=q("#feed-posts"),status=q("#feed-status"),more=q("#feed-more");
@@ -152,7 +154,7 @@
    const [stateResult,pathResult]=await Promise.allSettled([
     window.VATRA_AVATAR?.states(client,lookup)||Promise.resolve(new Map()),
     window.VATRA_AVATAR?.paths?.(client,lookup)||
-     client.from("profile_media").select("vatra_id,avatar_path").in("vatra_id",lookup)
+     window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),lookup))
    ]);
    if(stateResult.status==="rejected")throw stateResult.reason;
    const states=stateResult.value;
@@ -185,7 +187,7 @@
   if(!needed.length)return;
   try{
    const {data,error}=await (window.VATRA_PUBLIC_NAMES?.get(client,needed.slice(0,100))||
-    client.from("public_profiles").select("vatra_id,display_name").in("vatra_id",needed.slice(0,100)));
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),needed.slice(0,100))));
    if(error)throw error;
    for(const profile of data||[])publicNames.set(String(profile.vatra_id),profile.display_name);
   }catch(_){ }
@@ -207,8 +209,8 @@
    connectionsAvailable=true;
   }catch(_){ }
   try{
-   const query=client.from("community_follows").select("club_id");
-   followedQuery=query.eq("member_vatra_id",viewerId).limit(500);
+   followedQuery=window.COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id")
+    .eq(fields.column("member_vatra_id"),viewerId).limit(500));
    followsAvailable=true;
   }catch(_){ }
   const [connections,subscriptions]=await Promise.allSettled([feedQueryDeadline(connectionQuery,7000),feedQueryDeadline(followedQuery,7000)]);
@@ -271,6 +273,8 @@
   const avatar=node("a","feed-avatar feed-post-avatar vatra-feed-post-avatar-001 feed-post-profile-avatar",initials(memberName(authorId)));
   avatar.href=new URL("id"+authorId,home).href;
   applyAvatar(avatar,authorId);
+  avatar.dataset.vatraStoryAuthor=authorId;
+  paintFeedStoryRing(avatar);
   avatar.setAttribute("aria-label",t("Відкрити профіль VATRA ID ","Open profile VATRA ID ")+authorId);
   const identity=node("div","feed-post-author ui-feed-post-author-001");
   const name=node("a","feed-post-name vatra-feed-post-name-001 feed-post-profile-link",memberName(authorId));
@@ -280,6 +284,8 @@
   stamp.dateTime=post.created_at;
   const meta=node("div","feed-post-meta-row ui-feed-post-meta-row-001");
   meta.append(stamp);optionalFeedFeature("audience",()=>window.VATRA_POST_INTERACTIONS?.appendAudience(meta,post.visibility,post.kind==="group"));
+  const originLabel=post.post_origin==="profile_photo_female"?t("Поділилася фотографією профілю","Shared a profile photo"):post.post_origin==="profile_photo_male"?t("Поділився фотографією профілю","Shared a profile photo"):post.post_origin==="profile_photo"?t("Фото профілю","Profile photo"):"";
+  if(post.kind==="person"&&originLabel)meta.append(node("span","feed-post-origin-label ui-feed-post-origin-label-001","· "+originLabel));
   identity.append(name,meta);
   if(post.kind==="group"){
    const group=node("a","feed-post-community vatra-feed-post-community-001",
@@ -295,9 +301,9 @@
      deleteDialog?.showModal();q("#feed-delete-cancel")?.focus();
     },
     onArchive:post.kind==="person"?async()=>{
-     const {data,error}=await client.from("feed_posts")
+     const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts")
       .update({archived_at:new Date().toISOString(),pinned_at:null}).eq("id",post.id)
-      .eq("author_vatra_id",vatraId).select("id").maybeSingle();
+      .eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle());
      if(error||!data){message(t("Не вдалося архівувати публікацію.","Could not archive post."));return;}
      invalidateFeedPages(client);void loadPosts(true);
     }:null
@@ -366,21 +372,26 @@
   searchHeading.textContent=t("Пошук у VATRA","Search VATRA")+": "+phrase;
   const escaped=phrase.replace(/[\\%_]/g,character=>String.fromCharCode(92)+character);
   const exact=phrase.match(/^(?:(?:vatra *)?id *#? *)?([1-9][0-9]{0,18})$/i);
-  const memberQuery=client.from("public_profiles").select("vatra_id,display_name,status_text");
+  const abortable=query=>typeof query.abortSignal==="function"?query.abortSignal(controller.signal):query;
   const queries=[
-   (exact?memberQuery.eq("vatra_id",exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8),
-   client.from("public_profiles").select("vatra_id,display_name,status_text")
-    .ilike("status_text","%"+escaped+"%").limit(8),
+   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>{
+    const memberQuery=client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"));
+    return abortable((exact?memberQuery.eq(fields.column("vatra_id"),exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8));
+   },{signal:controller.signal}),
+   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>abortable(client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"))
+    .ilike("status_text","%"+escaped+"%").limit(8)),{signal:controller.signal}),
    client.from("communities").select("club_id,name,description").ilike("name","%"+escaped+"%").limit(8),
    client.from("communities").select("club_id,name,description").ilike("description","%"+escaped+"%").limit(8)
   ];
-  const [membersByName,membersByStatus,clubsByName,clubsByDescription]=await Promise.allSettled(
+  if(typeof client.rpc==="function")queries.push(client.rpc("search_restricted-members",{search_term:phrase,result_limit:8}));
+  const [membersByName,membersByStatus,clubsByName,clubsByDescription,restrictedMembers]=await Promise.allSettled(
    queries.map(query=>typeof query.abortSignal==="function"?
     query.abortSignal(controller.signal):query));
   if(controller.signal.aborted||ticket!==globalSearchTicket||!globalResults.isConnected)return;
   const successful=r=>r.status==="fulfilled"&&!r.value.error?r.value.data||[]:[];
-  const people=[...new Map([...successful(membersByName),...successful(membersByStatus)]
-   .map(p=>[String(p.vatra_id),p])).values()].slice(0,8);
+  const restricted=restrictedMembers?successful(restrictedMembers).filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p.member_id))&&typeof p.display_name==="string"&&p.display_name.trim()).map(p=>({vatra_id:String(p.member_id),display_name:p.display_name.slice(0,100),state:"blocked"})):[];
+  const people=[...new Map([...successful(membersByName),...successful(membersByStatus),...restricted]
+   .map(p=>[String(p.vatra_id),p])).values()].sort((a,b)=>Number(b.state==="blocked")-Number(a.state==="blocked")).slice(0,8);
   const clubs=[...new Map([...successful(clubsByName),...successful(clubsByDescription)]
    .map(p=>[String(p.club_id),p])).values()].slice(0,8);
   await loadAvatars(people.map(p=>p.vatra_id));
@@ -391,6 +402,8 @@
    const id=String(person.vatra_id);link.href=new URL("id"+id,home).href;
    const avatar=node("span","vatra-global-search-avatar ui-vatra-global-search-avatar-001");
    applyAvatar(avatar,id);
+   if(person.state==="blocked"){window.VATRA_AVATAR?.fallback(avatar,"blocked");const info=node("span","vatra-global-search-info ui-vatra-global-search-info-001");info.append(node("strong","vatra-global-search-name-001",person.display_name));link.append(avatar,info);return link;}
+   if(avatarStates.get(id)==="blocked"){const tile=node("div","vatra-global-search-card ui-vatra-global-search-person-001");avatar.setAttribute("role","img");avatar.setAttribute("aria-label",t("Акаунт заблоковано","Account blocked"));tile.append(avatar);return tile;}
    const info=node("span","vatra-global-search-info ui-vatra-global-search-info-001");
    const resultName=node("strong","vatra-global-search-name-001",avatarStates.get(id)?memberName(id):person.display_name||t("Користувач VATRA","VATRA user"));
    info.append(resultName);
@@ -494,7 +507,7 @@
   person:{kind:"person",offset:0,done:!searchTerm&&feedFilter==="communities",queue:[]},
   group:{kind:"group",offset:0,done:!searchTerm&&feedFilter==="friends",queue:[]}
  });
- const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled";
+ const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled,post_origin";
  const clubFields="id,club_id,author_vatra_id,body,created_at,media_kind,media_path,media_items";
  const comparePosts=(a,b)=>
   Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id).localeCompare(String(a.id));
@@ -521,20 +534,20 @@
    const clubIds=isPerson?[]:[...followedClubs.keys()];
    const sourceKey=JSON.stringify([source.kind,feedFilter,searchTerm,source.offset,
     [...personIds].sort(),[...clubIds].sort()]);
-   const {data,error}=await readFeedPage(client,sourceKey,()=>{
-    let query=client.from(isPerson?"feed_posts":"community_posts")
-     .select(isPerson?personFields:clubFields);
+   const table=isPerson?"feed_posts":"community_posts";
+   const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline(window.COLUMN_CONTRACT.run(client,table,fields=>{
+    let query=client.from(table).select(fields.select(isPerson?personFields:clubFields));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
-     query=query.in("author_vatra_id",personIds);
+     query=query.in(fields.column("author_vatra_id"),personIds);
     }
     if(isPerson){query=query.eq("is_clip",false);if(typeof query.is==="function")query=query.is("archived_at",null);}
     if(!isPerson&&!searchTerm&&typeof query.in==="function")
      query=query.in("club_id",clubIds);
     if(searchTerm&&typeof query.ilike==="function")
      query=query.ilike("body","%"+searchTerm.replace(/[\%_]/g,"\\$&")+"%");
-    return feedQueryDeadline(query.order("created_at",{ascending:false})
-     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1));
-   });
+    return query.order("created_at",{ascending:false})
+     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1);
+   })));
    if(error){if(isPerson)throw error;source.done=true;return;}
    const raw=data||[];
    source.offset+=raw.length;
@@ -565,10 +578,26 @@
   }
   return result;
  }
+ function scheduleFeedMetadata(cards,page,{signal,isCurrent,update,scheduler}){
+  if(signal.aborted||!isCurrent())return Promise.resolve();
+  const jobs=[];
+  for(let index=0;index<cards.length;index++){
+   const card=cards[index],post=page[index];
+   if(!card||!post)continue;
+   const task=()=>{
+    if(signal.aborted||!isCurrent())return;
+    if(!card.isConnected||card.dataset.postId!==String(post.id)||card.dataset.postKind!==post.kind)return;
+    update(card,String(post.author_vatra_id));
+   };
+   if(scheduler?.postTask)jobs.push(scheduler.postTask(task,{priority:"user-visible",signal}));
+   else {try{task();}catch(error){jobs.push(Promise.reject(error));}}
+  }
+  return Promise.allSettled(jobs);
+ }
  async function loadPosts(reset=false){
-  if(reset)feedRequestVersion++;
+  if(reset){feedRequestVersion++;feedMetadataController.abort();feedMetadataController=new AbortController();}
   if(loading){if(reset)refreshQueued=true;return;}
-  const version=feedRequestVersion;
+  const version=feedRequestVersion,metadataSignal=feedMetadataController.signal;
   loading=true;posts.setAttribute("aria-busy","true");more.disabled=true;more.setAttribute("aria-busy","true");
   const scope=JSON.stringify([feedFilter,searchTerm]);
   const keepExisting=reset&&scope===lastFeedScope;
@@ -594,8 +623,8 @@
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     client.from("feed_posts").select(personFields).eq("id",requested).maybeSingle(),
-     client.from("community_posts").select(clubFields).eq("id",requested).maybeSingle()
+     window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select(personFields)).eq("id",requested).maybeSingle()),
+     window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(clubFields)).eq("id",requested).maybeSingle())
     ]);
     if(version!==feedRequestVersion)return;
     const person=found[0].status==="fulfilled"&&!found[0].value.error?found[0].value.data:null;
@@ -606,6 +635,16 @@
      page.unshift(direct);
      renderedIds.add(direct.kind+":"+direct.id);
     }
+   }
+   stage="author-visibility";
+   const authorIds=[...new Set(page.map(post=>String(post.author_vatra_id)).filter(validId))];
+   if(authorIds.length){
+    const {data,error}=await feedQueryDeadline(window.COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),authorIds)));
+    if(error)throw error;
+    if(version!==feedRequestVersion)return;
+    const restricted=new Set((data||[]).filter(row=>row.state==="deleted"||(row.state==="blocked"&&(!row.blocked_until||Date.parse(row.blocked_until)>Date.now()))).map(row=>String(row.vatra_id)));
+    page.splice(0,page.length,...page.filter(post=>!restricted.has(String(post.author_vatra_id))));
+    if(restricted.size){invalidateFeedPages(client);visibleFeed=visibleFeed.filter(post=>!restricted.has(String(post.author_vatra_id)));for(const [key,element] of previousItems||[]){const item=previousFeed?.find(p=>p.kind+":"+p.id===key);if(item&&restricted.has(String(item.author_vatra_id)))element.remove();}}
    }
    stage="metadata";
    const engagement=feedDeadline(Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.prefetchEngagement(client,page)||new Map()),4000).catch(error=>{reportFeedFailure("engagement",error);return new Map();});
@@ -624,17 +663,18 @@
     visibleFeed.push(item);
     batch.append(same&&oldElement?oldElement:recoverFeedCard(item,engagement));
    }
+   const metadataCards=Array.from(batch.children);
    if(reset){posts.replaceChildren(batch);lastFeedScope=scope;}
    else posts.append(batch);
-   void metadata.then(()=>{
-    if(version!==feedRequestVersion)return;
-    const authors=new Map(page.map(post=>[post.kind+":"+post.id,String(post.author_vatra_id)]));
-    for(const card of posts.querySelectorAll(".feed-post-card[data-post-id]")){
-     const id=authors.get(card.dataset.postKind+":"+card.dataset.postId);if(!id)continue;
+   void metadata.then(()=>scheduleFeedMetadata(metadataCards,page,{
+    signal:metadataSignal,isCurrent:()=>version===feedRequestVersion,
+    scheduler:window.VATRA_SCHEDULER,
+    update:(card,id)=>{
+     if(!posts.contains(card))return;
      const name=card.querySelector(".feed-post-name");if(name){const label=name.querySelector(".vatra-verified-name-text")||name;if(label.textContent!==memberName(id))label.textContent=memberName(id);}
      applyAvatar(card.querySelector(".feed-post-avatar"),id);
     }
-   });
+   }));
    const outstanding=[sourceState.person,sourceState.group].some(x=>x.queue.length||!x.done);
    more.hidden=!outstanding;
    displayEmpty();
@@ -679,6 +719,31 @@
   window.addEventListener("resize",updateStoryArrow,{passive:true});
  }
  let storyPreviewObserver=null,storyLoadGeneration=0,storySequence=[],viewSequence=[],viewIndex=-1;
+ let storyRingExpirations=new Map(),storyRingTimer=null;
+ function collectStoryRingExpirations(sequence,now=Date.now()){
+  const authors=new Map();
+  for(const story of sequence){
+   const id=String(story.author_vatra_id||""),until=Date.parse(story.expires_at);
+   if(!/^[1-9][0-9]{0,18}$/.test(id)||!(until>now))continue;
+   authors.set(id,Math.max(authors.get(id)||0,until));
+  }
+  return authors;
+ }
+ function paintFeedStoryRing(avatar){
+  avatar.classList.toggle("has-active-story",(storyRingExpirations.get(avatar.dataset.vatraStoryAuthor)||0)>Date.now());
+ }
+ function refreshFeedStoryRings(){
+  if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}
+  storyRingExpirations=collectStoryRingExpirations(storySequence);
+  const root=q("#feed-posts");
+  if(!root)return;
+  for(const avatar of root.querySelectorAll(".feed-post-avatar[data-vatra-story-author]"))paintFeedStoryRing(avatar);
+  if(storyRingExpirations.size){
+   const next=Math.min(...storyRingExpirations.values());
+   storyRingTimer=setTimeout(refreshFeedStoryRings,Math.max(1,next-Date.now()));
+  }
+ }
+ let storyOpenTicket=0;
  const storyLive=story=>!!story&&Date.parse(story.expires_at)>Date.now();
  const storyWide=matchMedia("(min-width:900px)");
  const syncStoryNeighbors=()=>{
@@ -694,6 +759,7 @@
    else{slot.hidden=false;slot.textContent=String(story.body||"");}
   }
  };
+ const paintStoryIdentity=(dialog,story)=>{const id=String(story.author_vatra_id),name=memberName(id);q("#feed-story-view-heading").textContent=name;window.VATRA_STORY_PROGRESS?.decorate?.(dialog,{name,story,date:postedTime(story.created_at),avatar:element=>applyAvatar(element,id)});};
  const openStoryAt=(index,step=1)=>{
   while(index>=0&&index<viewSequence.length&&!storyLive(viewSequence[index]))index+=step;
   if(index<0||index>=viewSequence.length)return;
@@ -711,11 +777,13 @@
   void window.VATRA_POST_MEDIA?.renderStory(client,story,media);
   window.VATRA_STORY_VIEWS?.start(dialog,client,story,vatraId);
   window.VATRA_STORY_REACTIONS?.start(dialog,client,story,vatraId);
+  const authorStories=viewSequence.filter(item=>String(item.author_vatra_id)===String(story.author_vatra_id)&&storyLive(item));
   window.VATRA_STORY_PROGRESS?.start(dialog,media,story,()=>{
    if(!dialog.open||viewSequence[viewIndex]!==story)return;
    if(viewSequence.slice(viewIndex+1).some(storyLive))openStoryAt(viewIndex+1);
    else dialog.close();
-  },()=>actions.open||!!q("#feed-story-delete-dialog")?.open||deleteAction.disabled||window.VATRA_STORY_VIEWS?.blocked(dialog)||window.VATRA_STORY_REACTIONS?.blocked(dialog),()=>window.VATRA_STORY_VIEWS?.viewed(dialog));
+  },()=>actions.open||!!q("#feed-story-delete-dialog")?.open||deleteAction.disabled||window.VATRA_STORY_VIEWS?.blocked(dialog)||window.VATRA_STORY_REACTIONS?.blocked(dialog),()=>window.VATRA_STORY_VIEWS?.viewed(dialog),{count:authorStories.length,index:authorStories.indexOf(story)});
+  paintStoryIdentity(dialog,story);
   syncStoryNeighbors();
  };
  async function loadStories(){
@@ -727,11 +795,10 @@
   try{
    await feedDeadline(ensureSubscriptions());
    if(generation!==storyLoadGeneration)return;
-   const query=client.from("stories")
-    .select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility")
+   const {data,error}=await feedDeadline(window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories")
+    .select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))
     .gt("expires_at",new Date().toISOString())
-    .order("created_at",{ascending:false});
-   const {data,error}=await feedDeadline(query.limit(60));
+    .order("created_at",{ascending:false}).limit(60)));
    if(generation!==storyLoadGeneration)return;
    if(error)throw error;
    const items=[],seen=new Set(),groups=new Map();
@@ -745,7 +812,7 @@
    const sequence=items.flatMap(item=>groups.get(String(item.author_vatra_id)).slice().reverse());
    const authorIds=items.map(x=>x.author_vatra_id);
    const metadata=Promise.allSettled([feedDeadline(loadPublicNames(authorIds),4000),feedDeadline(loadAvatars(authorIds),4000)]);
-   holder.replaceChildren();storySequence=sequence;
+   holder.replaceChildren();storySequence=sequence;refreshFeedStoryRings();
    const renderedStories=[];
    const pendingPreviews=new Map();
    const observer=typeof IntersectionObserver==="function"?new IntersectionObserver(entries=>{
@@ -781,7 +848,11 @@
     if(body&&!story.media_kind)button.append(node("span","vatra-feed-story-live-body-001",body));
     const label=node("span","vatra-feed-story-live-name-001",id===vatraId?t("Ваша історія","Your story"):memberName(id));
     button.append(label);renderedStories.push({id,button,storyAvatar,label});
-    button.addEventListener("click",()=>{
+    button.addEventListener("click",async()=>{
+     const ticket=++storyOpenTicket;
+     try{await window.VATRA_FEATURES.loadStoryViewer();}
+     catch(_){if(ticket===storyOpenTicket)message(t("Не вдалося відкрити історію. Спробуйте ще раз.","Could not open story. Try again."));return;}
+     if(ticket!==storyOpenTicket||generation!==storyLoadGeneration||!holder.contains(button))return;
      viewSequence=storySequence.filter(storyLive);const index=viewSequence.findIndex(item=>String(item.author_vatra_id)===id);if(index>=0)openStoryAt(index);
     });
    }
@@ -797,10 +868,10 @@
      applyAvatar(storyAvatar,id);
     }
     const current=viewSequence[viewIndex],dialog=q("#feed-story-view");
-    if(current&&dialog?.open)q("#feed-story-view-heading").textContent=memberName(String(current.author_vatra_id));
+    if(current&&dialog?.open)paintStoryIdentity(dialog,current);
    }).catch(error=>reportFeedFailure("story metadata",error));
   }catch(error){
-   if(generation===storyLoadGeneration){storyPreviewObserver?.disconnect();storyPreviewObserver=null;reportFeedFailure("stories",error);holder.replaceChildren();storySequence=[];if(storyRail){storyRail.hidden=true;storyRail.classList.add("is-empty");}}
+   if(generation===storyLoadGeneration){storyPreviewObserver?.disconnect();storyPreviewObserver=null;reportFeedFailure("stories",error);holder.replaceChildren();storySequence=[];refreshFeedStoryRings();if(storyRail){storyRail.hidden=true;storyRail.classList.add("is-empty");}}
   }finally{if(generation===storyLoadGeneration){holder.setAttribute("aria-busy","false");requestAnimationFrame(updateStoryArrow);}}
  }
  function bindCreateMenu(){
@@ -908,8 +979,9 @@
      media_items:uploaded||[],poll
     };
     if(publishAt)payload.publish_at=publishAt;
-    const {error:insertError}=await client.from(publishAt?"scheduled_feed_posts":"feed_posts")
-     .insert(payload);
+    const table=publishAt?"scheduled_feed-posts":"feed_posts";
+    const {error:insertError}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
+     .insert(fields.payload(payload)));
     if(insertError)throw insertError;
    }catch(ex){
     if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
@@ -959,11 +1031,11 @@
    const story=pendingStoryDelete;if(!story?.id||String(story.author_vatra_id)!==vatraId||storyAccept.disabled)return;
    storyAccept.disabled=storyDelete.disabled=true;
    try{
-    const result=await client.from("stories").delete().eq("id",story.id).eq("author_vatra_id",vatraId).select("id");
+    const result=await window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").delete().eq("id",story.id).eq(fields.column("author_vatra_id"),vatraId).select("id"));
     if(result.error||!result.data?.some(row=>String(row.id)===String(story.id)))throw result.error||Error("Story not deleted");
     if(story.media_path)try{await window.VATRA_POST_MEDIA?.remove(client,story);}catch(_){}
     storyConfirm.close();if(storyViewer.open)storyViewer.close();
-    storySequence=storySequence.filter(item=>item.id!==story.id);
+    storySequence=storySequence.filter(item=>item.id!==story.id);refreshFeedStoryRings();
     message(t("Історію видалено.","Story deleted."),"success");void loadStories();
    }catch(_){storyConfirm.close();if(storyViewer.open)storyViewer.close();message(t("Не вдалося видалити історію. Спробуйте ще раз.","Could not delete the story. Try again."));}
    finally{pendingStoryDelete=null;storyAccept.disabled=storyDelete.disabled=false;}
@@ -987,8 +1059,8 @@
   const toDelete=pendingDelete;deleteConfirm.disabled=true;
   const commit=async()=>{
    const table=toDelete.kind==="group"?"community_posts":"feed_posts";
-   const {data,error}=await client.from(table).delete().eq("id",toDelete.id)
-    .eq("author_vatra_id",vatraId).select("id").maybeSingle();
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table).delete().eq("id",toDelete.id)
+    .eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle());
    if(error||String(data?.id)!==String(toDelete.id))throw error||Error("Post not deleted");
    if(toDelete.media_path)void window.VATRA_POST_MEDIA?.remove(client,toDelete).catch(()=>{});
    if(toDelete.media_items?.length)void window.VATRA_POST_MEDIA?.removeGallery(client,toDelete.media_items);
@@ -1041,11 +1113,19 @@
     window.location.replace(new URL("./",location.href).href);return;
    }
    user=data.user;
+   client.auth.onAuthStateChange?.((event,session)=>{
+    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+    if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==user.id)){
+     storyLoadGeneration++;storySequence=[];refreshFeedStoryRings();
+    }
+   });
+   window.addEventListener("pagehide",()=>{if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}});
+   window.addEventListener("pageshow",event=>{if(event.persisted)refreshFeedStoryRings();});
    const metadata=user.user_metadata||{};
    const parts=[metadata.first_name,metadata.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim());
    displayName=parts.join(" ")||String(metadata.full_name||"").trim()||t("Мій акаунт","My account");
    displayName=Array.from(displayName).slice(0,80).join("");
-   const profile=await feedDeadline(client.from("accounts").select("vatra_id").eq("user_id",user.id).maybeSingle());
+   const profile=await feedDeadline(window.COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle()));
    if(profile.error||!validId(profile.data?.vatra_id))throw profile.error||Error("Account unavailable");
    vatraId=String(profile.data.vatra_id);
    pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,vatraId));
@@ -1053,7 +1133,7 @@
    window.VATRA_PUBLIC_NAMES?.bindViewer?.(client,user.id);
 
    const headerName=Array.from((typeof metadata.first_name==="string"&&metadata.first_name.trim()?metadata.first_name.trim():displayName.trim().split(/\s+/)[0])||"VATRA").slice(0,28).join("");
-   window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,initials:initials(displayName),id:vatraId});
+   window.VATRA_AVATAR?.setHeader({client,email:user.email,name:headerName,fullName:displayName,initials:initials(displayName),id:vatraId});
    window.VATRA_AVATAR?.applyRemembered(q("#feed-header-avatar"),user.email);
     if(vatraId){
     void loadAvatars([vatraId]).catch(()=>{});
@@ -1118,7 +1198,7 @@
     const button=q("#feed-logout");button.disabled=true;
     const {error}=await client.auth.signOut({scope:"local"});
     if(error){button.disabled=false;message(t("Не вдалося вийти. Повторіть спробу.","Could not sign out. Please retry."));return;}
-    globalSearchTicket++;globalSearchController?.abort();
+    feedMetadataController.abort();storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();
     window.VATRA_ONBOARDING?.stop();
     try{sessionStorage.setItem("vatra-just-signed-out","1");}catch(_){}
     window.VATRA_AVATAR?.clearHeader();

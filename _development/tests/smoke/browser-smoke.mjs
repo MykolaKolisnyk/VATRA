@@ -49,10 +49,27 @@ try{
     body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXNcAAAAASUVORK5CYII=","base64")});
   return route.abort("blockedbyclient");
  });
- await context.route("**/assets/js/host.js",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
+ await context.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"}));
  // Do not contact Supabase during purely visual tests or create real accounts.
  await context.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({status:200,contentType:"text/javascript",body:"window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:null},error:null})}})};"}));
  const waitReady=page=>page.waitForFunction(()=>document.body?.dataset.authReady==="true",null,{timeout:12000});
+
+ // Compare the actual CSS of photo viewer menus and ordinary post menus.
+ const photoMenuProbe=await context.newPage();
+ try{
+  await photoMenuProbe.setContent('<body class="feed-page profile-page"><div class="ui-vatra-post-media-footer-001"><details open class="vatra-post-owner-menu"><summary>More</summary><div id="post-photo-menu" class="vatra-post-owner-panel"><button class="vatra-post-owner-action">Photo editor</button><button class="vatra-post-owner-action">Open original</button></div></details></div><div class="ui-profile-photo-footer-actions-001"><div id="profile-photo-menu" class="ui-profile-photo-footer-menu-001 is-open"><button>Photo editor</button></div></div><details open class="ui-vatra-album-photo-menu-001"><summary class="vatra-album-photo-menu-trigger-001">More</summary><div id="album-photo-menu" class="ui-vatra-album-photo-menu-items-001"><button class="vatra-album-photo-menu-item-001">Photo editor</button><button class="vatra-album-photo-menu-item-001">Open original</button></div></details><details open class="vatra-post-owner-menu"><summary>More</summary><div id="normal-post-menu" class="vatra-post-owner-panel"><button class="vatra-post-owner-action">Edit post</button></div></details></body>');
+  for(const path of ["assets/css/base.css","assets/css/feed.css","assets/css/profile.css","assets/css/photo-albums.css"])await photoMenuProbe.addStyleTag({path});
+  const palette=await photoMenuProbe.evaluate(()=>{
+   const colors=id=>{const el=document.getElementById(id),style=getComputedStyle(el);return {background:style.backgroundColor,border:style.borderTopColor,color:getComputedStyle(el.querySelector("button")).color};};
+   return {post:colors("post-photo-menu"),profile:colors("profile-photo-menu"),album:colors("album-photo-menu"),ordinary:colors("normal-post-menu")};
+  });
+  assert.deepEqual(palette.post,palette.profile,"Post and profile photo viewer menus must use the same dark palette");
+  assert.deepEqual(palette.album,palette.profile,"Album photo viewer uses the same dark palette");
+  assert.equal(palette.post.background,"rgb(49, 51, 56)");
+  assert.equal(palette.post.color,"rgb(245, 245, 245)");
+  assert.equal(palette.ordinary.background,"rgb(255, 255, 255)","Ordinary post menus stay light");
+  assert.equal(palette.ordinary.color,"rgb(67, 88, 117)");
+ }finally{await photoMenuProbe.close();}
 
  const headerProbe=await context.newPage();
  try{
@@ -132,7 +149,7 @@ try{
    '</head><body class="vatra-section-page" data-page="vatra-id"><main class="ui-vatra-section-main-001"><h1 id="design-title"></h1><p id="design-subtitle"></p><div id="design-content"></div></main></body></html>'}));
   await accountDesign.goto(base+"design-probe#personal");
   await accountDesign.evaluate(()=>{
-   window.__designWrites=[];window.__designMessage="";window.__fixtureBlocks=[];
+   window.__designWrites=[];window.__designMessage="";window.__fixtureBlocks=[];window.__fixtureSessions=[{current_session:true,session_count:1,session_id:"00000000-0000-4000-8000-000000000001",browser_agent:"Chrome Windows"}];window.__fixtureRevokeAllowed=false;window.__fixtureRevokeCalls=[];
    const make=(tag,cls,text)=>{const element=document.createElement(tag);element.className=cls;if(text!==undefined)element.textContent=text;return element;};
    const btn=(label,cls,fn)=>{const b=make("button",cls,label);b.type="button";b.onclick=fn;return b;};
    const card=cls=>make("section","ui-vatra-section-card-001 "+cls);
@@ -151,6 +168,7 @@ try{
      delete(){deleting=true;return this;},maybeSingle:async()=>{if(deleting&&table==="member_blocks"){const id=filters.blocked_vatra_id;window.__fixtureBlocks=window.__fixtureBlocks.filter(row=>String(row.blocked_vatra_id)!==id);return {data:{blocked_vatra_id:id},error:null};}return {data:change||{},error:null};},
      then(resolve,reject){return Promise.resolve(read()).then(resolve,reject);}};
    },
+    rpc:async(name,args)=>{if(name==="my_sessions")return {data:window.__fixtureSessions.slice(),error:null};if(name==="revoke_browser-sessions"){window.__fixtureRevokeCalls.push(args.target_session);if(!window.__fixtureRevokeAllowed)return {data:false,error:null};window.__fixtureSessions=window.__fixtureSessions.filter(row=>row.session_id!==args.target_session);return {data:true,error:null};}return {data:null,error:{code:"PGRST202"}};},
     auth:{updateUser:async value=>{window.__designWrites.push(value.data);return {data:{user:{...user,user_metadata:value.data}},error:null};}}};
    window.VATRA_LANGUAGE={locale:"uk"};
    window.VATRA_SECTION_CORE={start:fn=>fn({root:new URL("./",location.href),locale:"uk",t:uk=>uk,$:s=>document.querySelector(s),make,btn,card,field,link,sectionIcon,
@@ -160,6 +178,7 @@ try{
     submit:(form,label,fn)=>{const b=btn(label,"vatra-section-submit-001",()=>void fn());form.append(b);}})};
   });
   await accountDesign.addScriptTag({url:base+"assets/js/form-select.js"});
+  await accountDesign.addScriptTag({url:base+"assets/js/column-contract.js"});
   await accountDesign.addScriptTag({url:base+"assets/js/settings.js"});
   await accountDesign.addScriptTag({url:base+"assets/js/toast.js"});
   await accountDesign.evaluate(()=>{window.__copiedId=null;Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async value=>{window.__copiedId=value;}}});});
@@ -190,11 +209,70 @@ try{
   assert.equal(await accountDesign.evaluate(()=>window.__designWrites[1].birthdate),"2000-05-15");
   await accountDesign.setViewportSize({width:390,height:844});
   assert.ok(await accountDesign.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"Birthday controls must fit a narrow phone");
+  await accountDesign.locator('[data-tab="security"]').click();
+  const deviceList=accountDesign.locator(".ui-vatra-id-device-list-001");
+  await deviceList.locator(".vatra-id-device-current-001").waitFor({state:"visible"});
+  assert.equal(await accountDesign.locator('[data-security-state="device"]').count(),0,"Current session alone must not show a device warning");
+  assert.equal(await deviceList.locator(".vatra-id-device-single-revoke-001").count(),0,"Current session must not be revocable");
+  assert.ok((await accountDesign.locator(".ui-vatra-id-protection-001 img").getAttribute("src")).endsWith("/vatryk_security.webp"));
+  await accountDesign.getByRole("button",{name:"Підозрюєте сторонній доступ?",exact:true}).click();
+  const danger=accountDesign.locator('dialog[open] [data-security-state="danger"]');
+  await danger.waitFor({state:"visible"});
+  for(const cls of ["ui-vatra-id-security-danger-copy-001","vatra-id-security-danger-heading-001","vatra-id-security-danger-description-001","ui-vatra-id-security-mascot-danger-001"])assert.equal(await danger.locator("."+cls).count(),1,"Danger guidance has its own "+cls);
+  assert.ok((await danger.locator("img").getAttribute("src")).endsWith("/vatryk_security-danger.webp"));
+  await accountDesign.keyboard.press("Escape");
+  await danger.waitFor({state:"detached"});
+  const otherSession="00000000-0000-4000-8000-000000000002";
+  await accountDesign.evaluate(id=>{window.__fixtureSessions.push({current_session:false,session_count:1,session_id:id,browser_agent:"Firefox Linux"});},otherSession);
+  await accountDesign.locator(".vatra-id-device-refresh-001").click();
+  const otherNotice=accountDesign.locator('[data-security-state="device"]');
+  await otherNotice.waitFor({state:"visible"});
+  assert.equal(await otherNotice.locator(".vatra-id-security-device-review-001").count(),1);
+  for(const index of [1,2]){
+   const prefix="vatra-id-device-item-"+index;
+   const row=deviceList.locator(".ui-"+prefix+"-row");
+   assert.equal(await row.count(),1,"Each rendered session has an individual class");
+   for(const part of ["symbol","icon","path","details"])assert.equal(await row.locator(".ui-"+prefix+"-"+part).count(),1);
+   for(const part of ["name","time","activity"])assert.equal(await row.locator("."+prefix+"-"+part).count(),1);
+   assert.equal(await row.locator("."+prefix+(index===1?"-current":"-revoke")).count(),1);
+  }
+  assert.equal(await deviceList.locator('[class*="'+otherSession+'"]').count(),0,"DOM hooks must not contain session IDs");
+  assert.ok((await otherNotice.locator("img").getAttribute("src")).endsWith("/vatryk_security-device.webp"));
+  await otherNotice.getByRole("button",{name:"Не впізнаєте сеанс?",exact:true}).click();
+  const warning=accountDesign.locator('dialog[open] [data-security-state="warning"]');
+  await warning.waitFor({state:"visible"});
+  for(const cls of ["ui-vatra-id-security-warning-copy-001","vatra-id-security-warning-heading-001","vatra-id-security-warning-description-001","ui-vatra-id-security-mascot-warning-001"])assert.equal(await warning.locator("."+cls).count(),1,"Warning guidance has its own "+cls);
+  assert.ok((await warning.locator("img").getAttribute("src")).endsWith("/vatryk_security-warning.webp"));
+  await accountDesign.keyboard.press("Escape");
+  await warning.waitFor({state:"detached"});
+  const revoke=deviceList.locator(".vatra-id-device-single-revoke-001");
+  assert.equal(await revoke.count(),1);
+  await revoke.click();
+  await accountDesign.waitForFunction(()=>window.__designMessage==="Не вдалося завершити сеанс.");
+  assert.equal(await accountDesign.locator('[data-security-state="success"]').count(),0,"Rejected revocation must not show success");
+  assert.deepEqual(await accountDesign.evaluate(()=>window.__fixtureRevokeCalls),[otherSession]);
+  await accountDesign.evaluate(()=>{window.__fixtureRevokeAllowed=true;});
+  await revoke.click();
+  const securitySuccess=accountDesign.locator('[data-security-state="success"]');
+  await securitySuccess.waitFor({state:"visible"});
+  assert.equal(await securitySuccess.locator(".ui-vatra-id-security-mascot-success-sessions-001").count(),1);
+  assert.ok((await securitySuccess.locator("img").getAttribute("src")).endsWith("/vatryk_security-success.webp"));
+  assert.deepEqual(await accountDesign.evaluate(()=>window.__fixtureRevokeCalls),[otherSession,otherSession]);
+  assert.equal(await deviceList.locator(".vatra-id-device-current-001").count(),1);
+  assert.equal(await otherNotice.count(),0,"Revoked session must disappear from device guidance");
+  assert.ok(await accountDesign.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"Security guidance must fit a narrow phone");
+  console.log("VATRA account security: current session, user-initiated concerns, rejected and confirmed revocation, artwork and phone layout passed.");
   await accountDesign.evaluate(()=>{history.replaceState(null,"",location.pathname+"?view=settings#general");document.querySelector("#design-content").replaceChildren();document.body.dataset.page="settings";});
   await accountDesign.addScriptTag({url:base+"assets/js/settings.js"});
   await accountDesign.locator(".ui-vatra-preferences-nav-001").waitFor({state:"visible"});
+  for(const tab of ["general","privacy","notifications","blocked"]){for(const cls of ["vatra-preferences-nav-"+tab+"-001","vatra-preferences-nav-"+tab+"-label-001","ui-vatra-preferences-nav-"+tab+"-icon-001","ui-vatra-preferences-nav-"+tab+"-path-001"])assert.equal(await accountDesign.locator("."+cls).count(),1,"Individual preferences navigation hook "+cls);}
+  for(const key of ["language","viewer-video-autoplay"]){for(const part of ["row","copy","control"])assert.equal(await accountDesign.locator(".ui-vatra-preferences-"+key+"-"+part+"-001").count(),1);for(const part of ["label","description"])assert.equal(await accountDesign.locator(".vatra-preferences-"+key+"-"+part+"-001").count(),1);}
   assert.equal(await accountDesign.locator(".ui-vatra-preferences-nav-001 .ui-vatra-section-tabs-001 button svg").count(),4);
   assert.deepEqual(await accountDesign.locator(".ui-vatra-preferences-nav-001 .ui-vatra-section-tabs-001 button svg").evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).width)),["20px","20px","20px","20px"]);
+  assert.equal(await accountDesign.locator(".vatra-preferences-id-badge-label-001").count(),1);
+  await accountDesign.locator('[data-tab="privacy"]').click();
+  await accountDesign.locator(".ui-vatra-preferences-visibility-control-001").waitFor({state:"visible"});
+  for(const [key,values] of [["visibility",["public","friends"]],["presence",["public","friends","private"]]])for(const value of values){const option=accountDesign.locator(".vatra-preferences-"+key+"-"+value+"-option-001");assert.equal(await option.count(),1,"Individual native option hook: "+key+" "+value);}
   await accountDesign.locator('[data-tab="blocked"]').click();
   await accountDesign.locator(".ui-vatra-preferences-block-empty-001").waitFor({state:"visible"});
   await accountDesign.locator(".ui-vatra-block-header-001 button").click();
@@ -682,7 +760,7 @@ try{
 
  // The shared loader reflects real work, with 160ms grace but no forced hold.
  const bootContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await bootContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await bootContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await bootContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -716,7 +794,7 @@ try{
  await bootContext.close();
 
  const quickContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await quickContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await quickContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await quickContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -740,7 +818,7 @@ try{
  // A static legal page has no auth work; it may display the same loader only
  // if a real English translation request is still pending after the grace period.
  const localeBootContext=await browser.newContext({locale:"en-US",serviceWorkers:"block"});
- await localeBootContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await localeBootContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await localeBootContext.route("**/assets/i18n/en.json",async route=>{
@@ -785,7 +863,7 @@ try{
   for(const language of ["uk","en"]){
    const audit=await engineBrowser.newContext({locale:language==="en"?"en-US":"uk-UA",
     reducedMotion:"no-preference",serviceWorkers:"block"});
-   await audit.route("**/assets/js/host.js",route=>route.fulfill({
+   await audit.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
     status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
    }));
    await audit.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -796,6 +874,7 @@ try{
     for(const viewport of viewports){
      for(const entry of entries){
       const view=await audit.newPage();
+      let releaseTranslation=()=>{};
       try{
        await view.setViewportSize(viewport);
        await view.addInitScript(({language,selectors})=>{
@@ -824,9 +903,10 @@ try{
         }));
        }
        if(language==="en"){
-        // Make the translation fetch deliberately slower than the reveal.
-        await view.route("**/assets/i18n/en.json",async route=>{
-         await new Promise(resolve=>setTimeout(resolve,1050));
+        // Hold the response until the pending-state assertion has sampled it.
+        const translationGate=new Promise(resolve=>{releaseTranslation=resolve;});
+        await view.route(url=>url.pathname.endsWith("/assets/i18n/en.json"),async route=>{
+         await translationGate;
          await route.continue();
         });
        }
@@ -850,7 +930,7 @@ try{
        await view.waitForFunction(()=>document.documentElement.lang===
         (window.localStorage.getItem("vatra-language")||"uk"),null,{timeout:7000});
        if(language==="en"){
-        // Assert the 300ms animation is STILL paused after 1+ seconds.
+        // The response remains held while the pending state is sampled.
         await view.waitForFunction(()=>document.documentElement.classList.contains("i18n-pending"));
         const pending=await view.locator(entry.selectors[0]).evaluate(node=>({
          playState:getComputedStyle(node).animationPlayState,
@@ -864,6 +944,7 @@ try{
          pending.pageHidden==="hidden"&&pending.ended===0&&
          (pending.splashPlayState===null||pending.splashPlayState==="running"),
          engine+" "+entry.path+" English must not finish an entrance behind translations: "+JSON.stringify(pending));
+        releaseTranslation();
        }
        await view.waitForFunction(()=>{
         const loading=document.querySelector("#vatra-auth-loading");
@@ -882,7 +963,7 @@ try{
         completed.every(record=>record.motion==="vatraAuthReveal"),
         engine+" "+language+" "+viewport.width+" "+entry.path+
         " entrance must complete visibly after translated/auth-ready content: "+JSON.stringify(completed));
-      }finally{await view.close();}
+      }finally{releaseTranslation();await view.close();}
      }
     }
    }finally{await audit.close();}
@@ -1720,7 +1801,7 @@ try{
  // The 404 title must be consistent in the HTML fallback and both languages,
  // including an unknown URL served as the root 404 document.
  const titleContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await titleContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await titleContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  for(const [language,expected] of [["uk","VATRA"],
@@ -1861,9 +1942,9 @@ try{
    "Login hero stays visible; signup artwork is intentionally hidden on narrow screens at "+width);
   console.log("VATRA matching typography & separate login hero "+width+"x"+height+": OK");
  }
- // Standalone legal readers use one return link, and the hub contains four banners.
+ // Standalone legal readers use one return link, and the hub contains six banners.
  for(const [width,height] of [[360,780],[390,844],[768,1024],[1024,768],[1440,900],[1920,1080]]){
-  for(const route of ["documents.html","terms.html","privacy.html","cookies.html","commerce.html"]){
+  for(const route of ["documents.html","terms.html","privacy.html","cookies.html","commerce.html","rules.html","verification.html"]){
    const docs=await context.newPage();
    await docs.setViewportSize({width,height});
    await docs.goto(base+route,{waitUntil:"load"});
@@ -1900,7 +1981,7 @@ try{
     "Document back link or hero outside viewport "+width+" "+route+": "+JSON.stringify(sizes));
    if(sizes.hub){
     assert.equal(sizes.backHref,"/VATRA/","Documents hub must return to VATRA");
-    assert.deepEqual(sizes.documentLinks,["/VATRA/terms","/VATRA/privacy","/VATRA/cookies","/VATRA/commerce"],"Documents hub needs exactly four banners");
+    assert.deepEqual(sizes.documentLinks,["/VATRA/terms","/VATRA/privacy","/VATRA/cookies","/VATRA/commerce","/VATRA/rules","/VATRA/verification"],"Documents hub needs exactly six banners");
    }else{
     assert.equal(sizes.backHref,"/VATRA/documents","Document back link must target documents hub");
     assert.ok(Math.abs(sizes.mainLeft-sizes.topLeft)<=2&&Math.abs(sizes.mainRight-sizes.topRight)<=2,
@@ -2351,7 +2432,7 @@ try{
  // Critical regression: confirming recovery and abandoning the password form
  // must never sign in on the same device or leave a persistent access token.
  const abandonContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await abandonContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await abandonContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await abandonContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -2787,7 +2868,7 @@ try{
  // Saved-account state is an optional display-only local choice. It must
  // never keep the password or bypass a fresh Supabase password + CAPTCHA check.
  const savedContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await savedContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await savedContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await savedContext.route("**/assets/js/captcha.js",route=>route.fulfill({
@@ -3025,7 +3106,7 @@ try{
  // First Feed release: protected route, text composer, safe rendering, deletion,
  // responsive layout and language switch. All data remains in a browser mock.
  const feedContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await feedContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await feedContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  const onePixelPng=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=","base64");
@@ -3050,6 +3131,10 @@ try{
  await feedContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
   status:200,contentType:"text/javascript",body:`
   window.__feedTestPosts=[];window.__feedTestCounter=0;
+  const columnAliases={"author_member-id":"author_vatra_id","shared_post-kind":"shared_post_kind","shared_post-id":"shared_post_id","member_id":"vatra_id","parent_comment-id":"parent_comment_id"};
+  const fixtureColumn=key=>columnAliases[key]||key;
+  const fixtureRow=row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[fixtureColumn(key),value]));
+  window.__feedLastInsertKeys=[];
    window.__feedMockDenyDelete=false;window.__feedMockMediaRemovals=0;
    window.__vatraAvatarRemovedPaths=[];window.__vatraAvatarRestoredPaths=[];
    window.__vatraAvatarDownloadedPaths=[];
@@ -3141,7 +3226,7 @@ try{
     }})}:
     table==="verified_accounts"?
     {select:()=>({in:async(_key,ids)=>({data:ids.filter(id=>String(id)==="654321").map(vatra_id=>({vatra_id})),error:null})})}:
-    table==="photo_album_summaries"?
+    table==="photo_album-summaries"?
     {select:()=>({eq(_field,id){this.owner=String(id);return this;},order(){return this;},async limit(){return {data:[{id:"11111111-1111-4111-8111-111111111111",title:"Album fixture",description:"",visibility:"public",comments_mode:"all",show_in_photos:false,created_at:"2026-11-20T00:00:00Z",photo_count:2,cover_path:this.owner+"/albums/11111111-1111-4111-8111-111111111111/latest.jpg",is_personal:false}],error:null};}})}:
     table==="profile_media"?
     {select:()=>({
@@ -3167,6 +3252,14 @@ try{
       eq(){this.singleAuthor=true;return this;},
       gt(){return this;},order(){return this;},
       limit:async function(){
+       if(this.singleAuthor&&new URLSearchParams(location.search).has("story-sequence-test")){
+        window.__profileStoryReads=(window.__profileStoryReads||0)+1;
+        return {data:[
+         {id:"00000000-0000-4000-8000-000000000012",body:"Second story",theme:1,expires_at:"2099-12-31T23:59:59Z",created_at:"2026-11-30T06:00:00Z",visibility:"friends"},
+         {id:"00000000-0000-4000-8000-000000000013",body:"Expired story",theme:0,expires_at:"2000-01-01T00:00:00Z",created_at:"1999-12-31T00:00:00Z"},
+         {id:"00000000-0000-4000-8000-000000000011",body:"First story",theme:2,expires_at:"2099-12-31T23:59:59Z",created_at:"2026-11-30T05:00:00Z",visibility:"friends"}
+        ],error:null};
+       }
        return {data:window.__feedMockStory&&(this.singleAuthor||window.__feedMockStory.id==="00000000-0000-4000-8000-000000000002")?[window.__feedMockStory]:[],error:null};
       }
     }),
@@ -3176,7 +3269,13 @@ try{
       return {data:former?[{id:former.id}]:[],error:null};}
     }),
     insert:async item=>{
-     window.__feedMockStory={...item,id:"00000000-0000-4000-8000-000000000002",
+     if(window.__feedStoryBatchTest){
+      const batch=window.__feedStoryBatchTest;
+      batch.attempts++;
+      if(batch.attempts===2)return {error:{message:"Mock story insert failure"}};
+      batch.saved.push(item.media_path);
+     }
+     window.__feedMockStory={...fixtureRow(item),id:"00000000-0000-4000-8000-000000000002",
       expires_at:"2099-12-31T23:59:59Z"};
      return {error:null};
     }}:
@@ -3211,7 +3310,8 @@ try{
         (!this.before||new Date(p.created_at)<new Date(this.before))
        ).slice(a,b+1),error:null};
       }}),
-     insert:async(data)=>{window.__feedTestPosts.unshift({...data,
+     insert:async(data)=>{if(table==="feed_posts")window.__feedLastInsertKeys=Object.keys(data);
+      window.__feedTestPosts.unshift({...fixtureRow(data),
       id:"feed-mock-"+(++window.__feedTestCounter),created_at:new Date().toISOString()});return {error:null};},
      update:changes=>({
       filters:[],
@@ -3220,9 +3320,9 @@ try{
       select(){return this;},
       async maybeSingle(){
        const post=table==="feed_posts"&&window.__feedTestPosts.find(row=>this.filters.every(([column,value])=>{
-        const actual=row[column];return value===null?actual===null:typeof actual==="object"?JSON.stringify(actual)===value:String(actual)===String(value);
+        const actual=row[fixtureColumn(column)];return value===null?actual===null:typeof actual==="object"?JSON.stringify(actual)===value:String(actual)===String(value);
        }));
-       if(post)Object.assign(post,changes);
+       if(post)Object.assign(post,fixtureRow(changes));
        return {data:post?{id:post.id}:null,error:null};
       }
      }),
@@ -3233,7 +3333,7 @@ try{
        async maybeSingle(){
         if(window.__feedMockDenyDelete)return {data:null,error:null};
         const deleted=window.__feedTestPosts.find(post=>
-         this.filters.every(([column,value])=>String(post[column])===value));
+         this.filters.every(([column,value])=>String(post[fixtureColumn(column)])===value));
         if(deleted)window.__feedTestPosts=window.__feedTestPosts.filter(p=>p!==deleted);
         return {data:deleted?{id:deleted.id}:null,error:null};
        },
@@ -3787,7 +3887,7 @@ try{
   assert.ok(postFrame.open&&Math.abs(postFrame.w-postFrame.vw)<=2&&Math.abs(postFrame.h-postFrame.vh)<=2&&Math.abs(postFrame.x)<=2&&Math.abs(postFrame.y)<=2,
    "Photo viewer must fill the entire viewport regardless of image aspect ratio: "+JSON.stringify(postFrame));
   assert.equal(postFrame.caption,
-   language==="en"?"Photo from a post":"Фото з публікації",
+   language==="en"?"Photograph from a post":"Фотографія з публікації",
    "Own post photos must not repeat the owner's name or a decorative separator");
   assert.equal(postFrame.rootGutter,"auto","Root scrollbar gutter must not reserve a vertical stripe beside post photos");
   assert.equal(postFrame.imageFit,"contain","Post photos must preserve original proportions");
@@ -3980,6 +4080,11 @@ try{
   await feedViewer.waitFor({state:"visible"});
   assert.equal(await feedViewer.locator(".vatra-media-description-copy-001").textContent(),"FeedAlpha","Single attachment shows the post text");
   assert.equal(await feedViewer.locator(".vatra-media-description-edit-001").isVisible(),false,"Visitor cannot edit another member’s photo description");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-delete-001").isVisible(),false,"Visitor cannot delete another member's post");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-download-001").isVisible(),true,"Visitor can download the selected photo");
+  assert.equal(await feedViewer.locator(".vatra-post-media-original-001").isVisible(),true,"Visitor has direct original-photo action");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-open-post-001").isVisible(),false,"Photo viewer does not show redundant Go to post");
+  assert.equal(await feedViewer.locator(".vatra-post-media-footer-share-001").isVisible(),false,"Photo viewer does not show the post share action");
   assert.equal(await feedViewer.locator(".vatra-post-gallery-nav-next:visible,.vatra-post-gallery-nav-prev:visible,.vatra-post-gallery-counter-001:visible").count(),0,"Single post photo has no gallery navigation");
   await feedProbe.keyboard.press("ArrowRight");
   assert.equal(await feedViewer.locator(".ui-vatra-post-media-author-001 .feed-post-name").textContent(),"FeedAlpha");
@@ -4100,6 +4205,8 @@ try{
   assert.equal((await feedProbe.locator(".feed-post-body").textContent()).trim(),
    "VATRA Feed publishing smoke test",
    "Feed composer must save to the real feed_posts repository");
+  assert.equal(await feedProbe.evaluate(()=>window.__feedLastInsertKeys.includes("author_member-id")&&!window.__feedLastInsertKeys.includes("author_vatra_id")),true,
+   "Published Feed must write the canonical author column without falling back");
   // The feed storage mock uses non-UUID IDs for deletion tests, so mount a
   // realistic UUID post separately to cover inline comments and icon actions.
   await feedProbe.evaluate(()=>{
@@ -4110,7 +4217,7 @@ try{
     get(_target,key){
      if(key==="then")return resolve=>Promise.resolve({data:[],error:null,count:0}).then(resolve);
      return (...args)=>{
-      if(key==="eq"&&args[0]==="parent_comment_id")window.__vatraSmokeParentCountQueries++;
+      if(key==="eq"&&["parent_comment_id","parent_comment-id"].includes(args[0]))window.__vatraSmokeParentCountQueries++;
       if(key==="insert"&&args[0]?.media_path?.includes("/comments/sticker-"))window.__vatraSmokeStickerInsert=args[0];
       return query;
      };
@@ -4127,11 +4234,11 @@ try{
     from:()=>query,
     storage:{from:bucket=>({upload:async(path,file)=>{window.__vatraSmokeStickerUpload={bucket,path,type:file.type,size:file.size};return {error:null};},remove:async()=>({error:null})})},
     rpc:async(name,args)=>{
-     if(name==="post_engagement_page")return {data:args.p_posts.map(item=>({
+     if(name==="post_engagement-page")return {data:args.p_posts.map(item=>({
       post_kind:item.kind,post_id:item.id,like_count:0,comment_count:0,
       share_count:0,viewer_liked:false,viewer_saved:false
      })),error:null};
-     if(name==="comment_reply_counts"){
+     if(name==="comment_reply-counts"){
       window.__vatraSmokeReplyBatches.push(args.p_parents);
       return {data:[{parent_id:rootA,reply_count:2},{parent_id:rootB,reply_count:1}],error:null};
      }
@@ -4275,7 +4382,7 @@ try{
    el.remove();return result;
   });
   assert.deepEqual(batchedPostStats,{
-   rpcCalls:1,rpcName:"post_engagement_page",postCount:2,records:2,rowQueries:0,
+   rpcCalls:1,rpcName:"post_engagement-page",postCount:2,records:2,rowQueries:0,
    likes:"9",comments:"3",shares:"2",liked:"true",saved:"true"
   },"Two posts must hydrate from one RPC without per-post network queries");
   // Reaction integrity: an RLS no-op must not toggle local like/bookmark
@@ -4286,31 +4393,46 @@ try{
     userId="00000000-0000-4000-8000-000000000779";
    const host=document.createElement("div");host.id="vatra-reaction-integrity-test";
    document.body.append(host);
-   const state={postId,commentId,userId,allow:false,deleted:[]};
+   const state={postId,commentId,userId,allow:false,deleted:[],reads:[],liked:true,saved:true,commentLiked:true};
    window.__vatraReactionTest=state;
    const client={
     auth:{onAuthStateChange:()=>{}},
     from(table){
-     let operation="select";
+     let operation="select",countOnly=false;
      return {
       delete(){operation="delete";return this;},
-      select(){return this;},eq(){return this;},in(){return this;},is(){return this;},
+      select(columns,options){countOnly=options?.head===true;return this;},eq(){return this;},in(){return this;},is(){return this;},
       async maybeSingle(){
+       if(operation==="select"){
+        state.reads.push(table);
+        return {data:table==="post_saves"&&state.saved?{post_id:postId}:table==="post_comment-likes"&&state.commentLiked?{comment_id:commentId}:null,error:null};
+       }
        state.deleted.push(table);
        if(!state.allow)return {data:null,error:null};
+       if(table==="post_likes")state.liked=false;
+       if(table==="post_saves")state.saved=false;
+       if(table==="post_comment-likes")state.commentLiked=false;
        return {data:table==="post_likes"?{liker_id:userId}:
         table==="post_saves"?{post_id:postId}:
-        table==="post_comment_likes"?{comment_id:commentId}:null,error:null};
+        table==="post_comment-likes"?{comment_id:commentId}:null,error:null};
       },
       then(resolve,reject){
-       return Promise.resolve({data:table==="post_comment_likes"&&operation==="select"?
+       if(countOnly&&table==="post_comment-likes"){
+        state.reads.push("comment_like_count");
+        return Promise.resolve({data:null,error:null,count:state.commentLiked?1:0}).then(resolve,reject);
+       }
+       return Promise.resolve({data:table==="post_comment-likes"&&operation==="select"&&state.commentLiked?
         [{comment_id:commentId}]:[],error:null,count:0}).then(resolve,reject);
       }
      };
     },
     async rpc(name){
-     if(name==="comment_reply_counts")return {data:[],error:null};
-     if(name==="vatra_comment_thread_page")return {data:[{
+     if(name==="post_engagement-page"){
+      state.reads.push(name);
+      return {data:[{post_id:postId,post_kind:"person",like_count:state.liked?1:0,comment_count:1,share_count:0,viewer_liked:state.liked,viewer_saved:state.saved}],error:null};
+     }
+     if(name==="comment_reply-counts")return {data:[],error:null};
+     if(name==="comment_thread-page")return {data:[{
       id:commentId,author_vatra_id:"654321",body:"Reaction RLS smoke",
       created_at:"2026-11-14T12:00:00Z",moderation_status:"visible",
       likes:1,parent_comment_id:null
@@ -4354,7 +4476,7 @@ try{
   await commentHeart.waitFor({state:"visible"});
   assert.equal(await commentHeart.getAttribute("aria-pressed"),"true");
   await commentHeart.click();
-  await feedProbe.waitForFunction(()=>window.__vatraReactionTest.deleted.includes("post_comment_likes")&&
+  await feedProbe.waitForFunction(()=>window.__vatraReactionTest.deleted.includes("post_comment-likes")&&
    !document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001").disabled);
   assert.equal(await commentHeart.getAttribute("aria-pressed"),"true",
    "Silent zero-row comment unlike must preserve the heart");
@@ -4362,18 +4484,27 @@ try{
    .textContent()).trim(),"1");
   await feedProbe.evaluate(()=>{window.__vatraReactionTest.allow=true;});
   await commentHeart.click();
-  await feedProbe.waitForFunction(()=>document.querySelector(
-   ".vatra-post-comment-dialog .vatra-post-comment-like-001")?.getAttribute("aria-pressed")==="false");
+  await feedProbe.waitForFunction(()=>{
+   const button=document.querySelector(".vatra-post-comment-dialog .vatra-post-comment-like-001");
+   return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
+  });
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_comment-likes")&&window.__vatraReactionTest.reads.includes("comment_like_count")),"Failed comment unlike must reconcile viewer state and count before retry");
   await feedProbe.locator(".vatra-post-comment-dialog .vatra-post-comment-dialog-close-001").click();
   await reactLike.click();
-  await feedProbe.waitForFunction(()=>document.querySelector(
-   "#vatra-reaction-integrity-test .vatra-post-like-001")?.getAttribute("aria-pressed")==="false");
+  await feedProbe.waitForFunction(()=>{
+   const button=document.querySelector("#vatra-reaction-integrity-test .vatra-post-like-001");
+   return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
+  });
   await reactSave.click();
-  await feedProbe.waitForFunction(()=>document.querySelector(
-   "#vatra-reaction-integrity-test .vatra-post-save-001")?.getAttribute("aria-pressed")==="false");
+  await feedProbe.waitForFunction(()=>{
+   const button=document.querySelector("#vatra-reaction-integrity-test .vatra-post-save-001");
+   return button&&!button.disabled&&button.getAttribute("aria-pressed")==="false";
+  });
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_engagement-page")),"Retry after ambiguous like failure must read authoritative engagement");
+  assert.ok(await feedProbe.evaluate(()=>window.__vatraReactionTest.reads.includes("post_saves")),"Retry after ambiguous save failure must read authoritative bookmark");
   assert.deepEqual(await feedProbe.evaluate(()=>window.__vatraReactionTest.deleted),[
-   "post_likes","post_saves","post_comment_likes",
-   "post_comment_likes","post_likes","post_saves"
+   "post_likes","post_saves","post_comment-likes",
+   "post_comment-likes","post_likes","post_saves"
   ],"All three reaction DELETE operations must confirm their affected rows");
   await feedProbe.locator(reactHost).evaluate(el=>el.remove());
   console.log("VATRA reactions: RLS no-op and confirmed unlike/unsave preserved across Feed");
@@ -4739,6 +4870,8 @@ try{
   await openStoryComposer();
   await feedProbe.locator("#feed-story-dialog").waitFor({state:"visible"});
   assert.equal(await feedProbe.locator("#feed-story-dialog").evaluate(el=>el.open),true);
+  assert.deepEqual(await feedProbe.locator("#feed-story-dialog").evaluate(el=>({background:getComputedStyle(el).backgroundColor,scheme:getComputedStyle(el).colorScheme})),{background:"rgb(255, 255, 255)",scheme:"light"},"Story editor must respect the current light-only VATRA design");
+  assert.equal(await feedProbe.locator(".vatra-story-tool-filters-001").isDisabled(),true,"Photo tools are disabled until artwork exists");
   await feedProbe.locator("#feed-story-cancel").click();
   assert.equal(await feedProbe.locator("#feed-story-dialog").evaluate(el=>el.open),false);
   // Image-only stories can be published without the old mandatory text field.
@@ -4766,8 +4899,43 @@ try{
   assert.equal(await feedProbe.locator(".ui-vatra-story-photo-zoom-range-001").inputValue(),"100");
   await feedProbe.locator(".vatra-story-photo-reset-001").click();
   assert.equal(await feedProbe.locator(".vatra-story-photo-cover-001").getAttribute("aria-pressed"),"true");
+  await feedProbe.locator(".vatra-story-tool-text-001").click();
+  await feedProbe.locator(".vatra-story-add-text-001").click();
+  const inlineStoryText=feedProbe.locator(".ui-vatra-story-inline-text-001");
+  assert.equal(await inlineStoryText.isVisible(),true,"New text opens directly on the canvas");
+  await inlineStoryText.fill("First");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"First","Canvas text updates the same layer as the side panel");
+  await inlineStoryText.press("Escape");
+  assert.equal(await inlineStoryText.isVisible(),false);
+  await feedProbe.locator(".vatra-story-edit-inline-001").click();
+  assert.equal(await inlineStoryText.inputValue(),"First");
+  await inlineStoryText.press("Escape");
+  await feedProbe.locator(".vatra-story-add-text-001").click();
+  await feedProbe.locator(".ui-vatra-story-text-001").fill("Second");
+  assert.equal(await feedProbe.locator(".vatra-story-text-layer-001").count(),2);
+  await feedProbe.locator(".vatra-story-text-layer-001").first().click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"First");
+  await feedProbe.locator(".ui-vatra-story-text-width-range-001").evaluate(el=>{el.value="200";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.equal(await feedProbe.locator(".vatra-story-text-width-value-001").textContent(),"200");
+  await feedProbe.locator(".vatra-story-text-layer-001").nth(1).click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-text-001").inputValue(),"Second");
+  await feedProbe.locator(".vatra-story-delete-text-001").click();
+  await feedProbe.locator(".vatra-story-text-layer-001").first().click();
+  await feedProbe.locator(".vatra-story-delete-text-001").click();
+  await feedProbe.locator(".vatra-story-tool-brush-001").click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-brush-preview-001").count(),1);
+  await feedProbe.locator(".vatra-story-tool-adjust-001").click();
+  const beforeNoise=await storyCanvas.evaluate(el=>el.toDataURL());
+  await feedProbe.locator(".ui-vatra-story-noise-range-001").evaluate(el=>{el.value="75";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.notEqual(await storyCanvas.evaluate(el=>el.toDataURL()),beforeNoise,"Noise must change the actual canvas");
+  await feedProbe.locator(".vatra-story-undo-001").click();
+  assert.equal(await feedProbe.locator(".ui-vatra-story-noise-range-001").inputValue(),"0");
+  assert.equal(await storyCanvas.evaluate(el=>el.toDataURL()),beforeNoise);
+  await feedProbe.locator(".ui-vatra-story-sharpness-range-001").evaluate(el=>{el.value="50";el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));});
+  assert.equal(await feedProbe.locator(".vatra-story-sharpness-value-001").textContent(),"50");
+  await feedProbe.locator(".vatra-story-reset-adjust-001").click();
   await feedProbe.locator(".vatra-story-tool-filters-001").click();
-  assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),6,"Every filter has a local visual preview");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-filter-preview-001").count(),20,"Every filter has a local visual preview");
   await feedProbe.locator(".vatra-story-filter-001").nth(1).click();
   assert.equal(await feedProbe.locator(".vatra-story-filter-001").nth(1).getAttribute("aria-pressed"),"true");
   await feedProbe.locator(".vatra-story-undo-001").click();
@@ -4778,6 +4946,17 @@ try{
   assert.ok(await feedProbe.locator("#feed-story-audience").isVisible(),"Story viewer styles must not hide editor audience controls");
   assert.ok(await feedProbe.locator("#feed-story-save").isVisible(),"Story viewer styles must not hide editor publication controls");
   await feedProbe.locator("#feed-story-audience").selectOption("public");
+  await feedProbe.locator(".vatra-story-draft-add-001").click();
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),2);
+  assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"friends","Each new draft defaults to friends");
+  assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false");
+  await feedProbe.locator(".vatra-story-draft-item-001").first().click();
+  assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"true");
+  assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"public","Switching drafts retains their separate audience");
+  await feedProbe.locator(".vatra-story-draft-item-001").nth(1).click();
+  await feedProbe.locator(".vatra-story-draft-remove-001").click();
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),1);
+  await feedProbe.locator("#feed-story-audience").selectOption("public");
   await feedProbe.locator("#feed-story-save").click();
   await feedProbe.waitForFunction(()=>!document.querySelector("#feed-story-dialog").open);
   assert.equal(await feedProbe.evaluate(()=>window.__feedMockStory?.visibility),"public","Explicit public story audience must be persisted");
@@ -4785,6 +4964,49 @@ try{
    "Image-only story must persist media metadata");
   assert.equal(await feedProbe.evaluate(()=>window.__feedMockStory?.body),"",
    "Story captions are optional when media exists");
+  // A rejected second insert must leave only that draft available for retry.
+  await feedProbe.evaluate(()=>{window.__feedStoryBatchTest={attempts:0,saved:[],removalsBefore:window.__feedMockMediaRemovals};});
+  await openStoryComposer();
+  await feedProbe.locator("#feed-story-media").setInputFiles([
+   {name:"batch-first.png",mimeType:"image/png",buffer:onePixelPng},
+   {name:"batch-second.png",mimeType:"image/png",buffer:onePixelPng}
+  ]);
+  await feedProbe.waitForFunction(()=>document.querySelectorAll(".ui-vatra-story-draft-thumb-001").length===2&&!document.querySelector("#feed-story-save")?.disabled);
+  await feedProbe.locator("#feed-story-save").click();
+  await feedProbe.waitForFunction(()=>window.__feedStoryBatchTest.attempts===2&&!document.querySelector("#feed-story-save")?.disabled);
+  assert.equal(await feedProbe.locator("#feed-story-dialog").evaluate(el=>el.open),true,"A failed batch must keep the editor open");
+  assert.equal(await feedProbe.locator(".vatra-story-draft-item-001").count(),1,"Only the failed draft remains");
+  assert.equal(await feedProbe.locator(".ui-vatra-story-publish-progress-001").evaluate(el=>({value:el.value,max:el.max,hidden:el.hidden})).then(p=>p.value===1&&p.max===2&&p.hidden),true,"Progress counts only confirmed stories and hides on failure");
+  assert.equal(await feedProbe.evaluate(()=>window.__feedStoryBatchTest.saved.length),1);
+  assert.equal(await feedProbe.evaluate(()=>window.__feedMockMediaRemovals-window.__feedStoryBatchTest.removalsBefore),1,"Only the rejected upload is removed");
+  await feedProbe.locator("#feed-story-save").click();
+  await feedProbe.waitForFunction(()=>!document.querySelector("#feed-story-dialog").open);
+  assert.deepEqual(await feedProbe.evaluate(()=>({attempts:window.__feedStoryBatchTest.attempts,saved:window.__feedStoryBatchTest.saved.length,unique:new Set(window.__feedStoryBatchTest.saved).size})),{attempts:3,saved:2,unique:2},"Retry publishes the failed draft once, not the entire batch again");
+  await feedProbe.evaluate(()=>{delete window.__feedStoryBatchTest;});
+  await feedProbe.evaluate(()=>{
+   window.__storyStopMount=document.createElement("dialog");document.body.append(window.__storyStopMount);
+   window.__storyStopTrigger=document.createElement("button");document.body.append(window.__storyStopTrigger);
+   window.__storyStopInserts=0;window.__storyStopRemoved=[];window.__storyStopRelease=null;
+   window.__storyStopMedia=window.VATRA_POST_MEDIA;
+   window.VATRA_POST_MEDIA={...window.__storyStopMedia,remove:async(client,attachment)=>{window.__storyStopRemoved.push(attachment.media_path);return {error:null};},uploadStory:()=>new Promise(resolve=>{window.__storyStopRelease=()=>resolve({media_kind:"video",media_path:"42/story-media/test.mp4"});})};
+   VATRA_STORY_EDITOR.mount({dialog:window.__storyStopMount,trigger:window.__storyStopTrigger,client:{from(){return {async insert(){window.__storyStopInserts++;return {error:null};}};}},id:"42",prefix:"cancel-probe"});
+   window.__storyStopTrigger.click();
+  });
+  const stopProbe=feedProbe.locator("#cancel-probe-form");
+  try{
+   await stopProbe.locator('input[type="file"]').setInputFiles([{name:"first.mp4",mimeType:"video/mp4",buffer:Buffer.from("first")},{name:"second.mp4",mimeType:"video/mp4",buffer:Buffer.from("second")}]);
+   await feedProbe.waitForFunction(()=>document.querySelectorAll("#cancel-probe-form .vatra-story-draft-item-001").length===2&&!document.querySelector("#cancel-probe-save").disabled);
+   await stopProbe.locator("#cancel-probe-save").evaluate(el=>el.click());
+   await feedProbe.waitForFunction(()=>typeof window.__storyStopRelease==="function");
+   assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),true);
+   await stopProbe.locator(".vatra-story-stop-publish-001").evaluate(el=>el.click());
+   await feedProbe.evaluate(()=>window.__storyStopRelease());
+   await feedProbe.waitForFunction(()=>!document.querySelector("#cancel-probe-save").disabled);
+   assert.equal(await feedProbe.evaluate(()=>window.__storyStopInserts),0,"Cancelling during upload must prevent story insertion");
+   assert.deepEqual(await feedProbe.evaluate(()=>window.__storyStopRemoved),["42/story-media/test.mp4"],"Cancelled upload is cleaned up");
+   assert.equal(await stopProbe.locator(".vatra-story-draft-item-001").count(),2,"Unpublished stories remain available");
+   assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),false);
+  }finally{await feedProbe.evaluate(()=>{window.__storyStopMount.close();window.__storyStopMount.remove();window.__storyStopTrigger.remove();window.VATRA_POST_MEDIA=window.__storyStopMedia;});}
   await openStoryComposer();
   assert.equal(await feedProbe.locator("#feed-story-audience").inputValue(),"friends","New stories must reset to private friends-only visibility");
   assert.equal(await feedProbe.locator("#feed-story-media-preview").getAttribute("data-ready"),"false",
@@ -4865,13 +5087,16 @@ try{
   assert.equal((await manageAccount.locator(".vatra-account-id-label-001").textContent()).trim(),"ID");
   const accountRowGeometry=await accountProfileGroup.evaluate(group=>{
    const profile=group.querySelector(".feed-account-profile"),manage=group.querySelector(".vatra-account-manage-001");
-   const box=el=>el.getBoundingClientRect();
-   return {rowX:Math.abs(box(profile).left-box(manage).left),height:Math.abs(box(profile).height-box(manage).height),
-    textX:Math.abs(box(profile.querySelector("svg")).left-box(manage.querySelector(".vatra-account-manage-label-001")).left),
-    brandGap:Math.abs(box(manage.querySelector(".ui-vatra-account-id-brand-001")).left-box(manage.querySelector(".vatra-account-manage-label-001")).right-8),
-    brandOrder:Math.max(0,box(manage.querySelector(".vatra-account-manage-label-001")).right-box(manage.querySelector(".ui-vatra-account-id-brand-001")).left)};
+   const avatar=profile.querySelector(".ui-vatra-account-panel-avatar-001"),name=profile.querySelector(".vatra-account-panel-name-001");
+   const box=el=>el.getBoundingClientRect(),center=el=>box(el).left+box(el).width/2;
+   const label=manage.querySelector(".vatra-account-manage-label-001"),brand=manage.querySelector(".ui-vatra-account-id-brand-001");
+   return {avatarSize:box(avatar).width,avatarHeight:box(avatar).height,avatarCenter:Math.abs(center(avatar)-center(profile)),
+    nameCenter:Math.abs(center(name)-center(profile)),nameBelowAvatar:box(name).top>=box(avatar).bottom,
+    manageBelowName:box(manage).top>=box(name).bottom,rowX:Math.abs(box(profile).left-box(manage).left),
+    brandGap:box(brand).left-box(label).right,manageCenter:Math.abs((box(label).left+box(brand).right)/2-center(manage)),
+    nameMatches:name.textContent===(document.querySelector("#feed-menu-name")?.dataset.vatraAccountFullName||document.querySelector("#feed-menu-name")?.textContent?.trim()||"VATRA")};
   });
-  assert.ok(Object.values(accountRowGeometry).every(value=>value<2),"Account management label and VATRA ID brand must be adjacent: "+JSON.stringify(accountRowGeometry));
+  assert.ok(accountRowGeometry.avatarSize>=64&&Math.abs(accountRowGeometry.avatarSize-accountRowGeometry.avatarHeight)<2&&accountRowGeometry.avatarCenter<2&&accountRowGeometry.nameCenter<2&&accountRowGeometry.nameBelowAvatar&&accountRowGeometry.manageBelowName&&accountRowGeometry.rowX<2&&accountRowGeometry.brandGap>=0&&accountRowGeometry.brandGap<=10&&accountRowGeometry.manageCenter<2&&accountRowGeometry.nameMatches,"Centered account identity, full name and management button must match the new design: "+JSON.stringify(accountRowGeometry));
   assert.deepEqual(await manageAccount.locator(":scope > span").evaluateAll(nodes=>nodes.map(node=>node.className)),["vatra-account-manage-label-001","ui-vatra-account-id-brand-001"]);
   assert.equal(await manageAccount.locator(".ui-vatra-account-id-brand-001 > .vatra-account-id-label-001").count(),1);
   assert.deepEqual(await accountPanel.locator(":scope > a").evaluateAll(links=>links.map(link=>link.classList.contains("feed-menu-support")?"support":link.classList.contains("feed-menu-settings-link")?"settings":link.classList.contains("feed-menu-documents-link")?"documents":"unexpected")),["support","settings","documents"],
@@ -4943,9 +5168,9 @@ try{
    "Escape must close the account dropdown");
   assert.equal(await feedProbe.locator("footer:not(dialog footer), .auth-footer-content").count(),0,
    "Signed-in VATRA Feed must not have a page footer");
-  assert.equal(await feedProbe.locator("#feed-story-dialog footer.ui-vatra-story-footer-001").count(),1,
+  assert.equal(await feedProbe.locator("#feed-story-dialog footer.ui-vatra-story-editor-footer-001").count(),1,
    "The story editor must retain its own publication controls");
-  assert.equal(await feedProbe.locator("#feed-story-dialog footer.ui-vatra-story-footer-001").isVisible(),false,
+  assert.equal(await feedProbe.locator("#feed-story-dialog footer.ui-vatra-story-editor-footer-001").isVisible(),false,
    "Story editor controls must be hidden when its dialog is closed");
   assert.ok(new URL(feedProbe.url()).pathname.endsWith("/VATRA/feed"),
    "Feed must use an extensionless public URL");
@@ -5223,6 +5448,12 @@ try{
    "Album privacy must support public, friends and private");
   assert.equal(await profilePage.locator(".ui-vatra-albums-comments-select-001 option").count(),3,
    "Album discussions must support viewer permissions");
+  assert.equal(await profilePage.locator(".ui-vatra-albums-check-001").count(),0,"No redundant photo display checkbox");
+  const privacyTrigger=profilePage.locator(".vatra-select-trigger-vatra-album-visibility");
+  await privacyTrigger.waitFor({state:"visible"});
+  await privacyTrigger.click();
+  await profilePage.locator('.ui-select-options-vatra-album-visibility [data-value="friends"]').click();
+  assert.equal(await profilePage.locator(".ui-vatra-albums-visibility-select-001").inputValue(),"friends");
   await profilePage.locator(".ui-vatra-albums-title-input-001").fill("Моменти VATRA");
   await profilePage.locator(".ui-vatra-albums-dialog-actions-001 .vatra-albums-secondary-001").click();
   assert.equal(await profilePage.locator(".ui-vatra-albums-dialog-001").evaluate(el=>el.open),false,
@@ -5349,7 +5580,7 @@ try{
    inset:getComputedStyle(el,"::before").top,
    border:getComputedStyle(el.querySelector("#profile-avatar")).borderTopColor
   }));
-  assert.equal(activeRing.inset,"-6px","Active story fills the same six-pixel outer rim as an ordinary avatar");
+  assert.equal(activeRing.inset,"-3px","Active story uses the reduced three-pixel outer rim");
   assert.equal(await profilePage.locator("#profile-visitor-story").count(),0,"No separate visitor story badge");
   assert.equal(activeRing.kind,null,
    "A member with an uploaded photo must never be treated as a system portrait");
@@ -5368,8 +5599,14 @@ try{
   assert.ok(avatarMenuRect&&avatarMenuRect.width>=200,
    "Avatar hover actions must not be clipped by the profile card");
   const viewport=profilePage.viewportSize();assert.ok(avatarMenuRect.x>=0&&avatarMenuRect.y>=0&&avatarMenuRect.x+avatarMenuRect.width<=viewport.width+1&&avatarMenuRect.y+avatarMenuRect.height<=viewport.height+1,"Avatar menu must fit in the viewport");
+  for(const name of ["story-views.js","story-view-progress.js","story-reactions.js"])
+   assert.equal(await profilePage.locator('script[data-vatra-lazy-script*="'+name+'"]').count(),0,"Live story runtime must not load before the first open");
   await profilePage.locator("#profile-avatar-story").click();
+  await profilePage.locator("#profile-story-viewer").waitFor({state:"visible",timeout:15000});
+  for(const name of ["story-views.js","story-view-progress.js","story-reactions.js"])
+   assert.equal(await profilePage.locator('script[data-vatra-lazy-script*="'+name+'"]').count(),1,"Live story runtime loads exactly once on demand");
   assert.equal(await profilePage.locator("#profile-story-viewer").evaluate(el=>el.open),true);
+  assert.equal(await profilePage.locator("#profile-story-viewer").evaluate(el=>getComputedStyle(el).colorScheme),"light","Story viewer chrome must remain light");
   assert.equal((await profilePage.locator("#profile-story-viewer-text").textContent()).trim(),
    "Моя тестова історія");
   assert.equal(await profilePage.locator("#profile-story-viewer-close svg").count(),1);
@@ -5377,6 +5614,10 @@ try{
   await profilePage.locator("#profile-story-viewer .vatra-story-progress-pause-001").click();
   assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-progress-pause-001").getAttribute("aria-pressed"),"true");
   const viewerStage=await profilePage.locator("#profile-story-viewer .ui-vatra-story-view-stage-001").boundingBox();
+  const viewerHeader=await profilePage.locator("#profile-story-viewer .ui-vatra-story-view-header-001").boundingBox();
+  assert.ok(viewerHeader.y>=viewerStage.y&&viewerHeader.y+viewerHeader.height<=viewerStage.y+viewerStage.height,"Viewer identity must be over the story card");
+  assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-view-avatar-001").count(),1);
+
   assert.ok(Math.abs(viewerStage.width/viewerStage.height-9/16)<.02,"Story viewer has a vertical 9:16 stage");
   const fullStory=await profilePage.locator("#profile-story-viewer").boundingBox();
   const storyViewport=profilePage.viewportSize();
@@ -5451,7 +5692,7 @@ try{
   await profilePage.locator("#profile-avatar-next").click();
   assert.ok(/\/avatars\/654321\/avatar\/previous-profile(?:-original)?\.webp/.test(await profilePage.locator("#profile-media-viewer-image").getAttribute("src")));
   assert.equal(await profilePage.locator("#profile-avatar-gallery-count").textContent(),
-   (language==="en"?"Profile photo 2 of 2":"Фото профілю 2 із 2"),
+   (language==="en"?"Profile photo":"Фотографія профілю"),
    "Own photo captions should have no repeated name or decorative separator");
   await profilePage.waitForFunction(()=>{const photo=document.querySelector("#profile-media-viewer-image");return photo?.complete&&photo.naturalWidth>0;});
   const fullscreenAvatar=await profilePage.evaluate(()=>{
@@ -5464,6 +5705,16 @@ try{
    "Person tagging was removed from the photo viewer altogether");
   assert.equal(await profilePage.locator("#profile-photo-report").isVisible(),false,
    "Members cannot report their own avatar photo");
+  assert.ok(await profilePage.locator("#profile-photo-footer-download").isVisible(),"Download is a direct owner action");
+  assert.ok(await profilePage.locator("#profile-photo-footer-more").isVisible(),"Owner retains More");
+  await profilePage.locator("#profile-photo-footer-more").click();
+  assert.equal(await profilePage.locator("#profile-photo-footer-more").getAttribute("aria-expanded"),"true","More must open on click");
+  await profilePage.locator("#profile-photo-footer-edit").waitFor({state:"visible",timeout:5000});
+  await profilePage.locator("#profile-photo-original").waitFor({state:"visible",timeout:5000});
+  assert.ok(await profilePage.locator("#profile-photo-footer-edit").isVisible(),"Photo editor is in More");
+  assert.ok(await profilePage.locator("#profile-photo-original").isVisible(),"Original is in More");
+  await profilePage.locator("#profile-photo-footer-more").click();
+  assert.equal(await profilePage.locator("#profile-photo-footer-more").getAttribute("aria-expanded"),"false");
   assert.equal(await profilePage.locator("#profile-media-viewer-image").evaluate(el=>getComputedStyle(el).objectFit),"contain",
    "Portrait and landscape profile photos must preserve their aspect ratio");
   const arrowLayout=await profilePage.evaluate(()=>{
@@ -5565,9 +5816,11 @@ try{
   assert.equal(await profilePage.locator("#profile-cover-photo").isVisible(),true,"Cancellation must preserve the existing cover");
 
   await profilePage.locator("#profile-avatar-plus").hover();
-  assert.equal(await profilePage.locator("#profile-avatar-story-delete").isVisible(),true,
-   "The profile owner must be able to delete the active story");
+  assert.equal(await profilePage.locator("#profile-avatar-story-delete").isVisible(),false,
+   "Story deletion belongs in the story viewer");
+  assert.deepEqual(await profilePage.locator("#profile-avatar-menu button:not([hidden])").evaluateAll(nodes=>nodes.map(el=>el.id)),["profile-add-story","profile-avatar-story","profile-avatar-change","profile-avatar-area","profile-avatar-remove"],"Owner menu follows the active story action order");
   await profilePage.locator("#profile-avatar-story").click();
+  await profilePage.locator("#profile-story-viewer").waitFor({state:"visible",timeout:15000});
   assert.equal(await profilePage.locator("#profile-story-viewer-delete").isVisible(),false,"Owner actions start closed");
   await profilePage.locator("#profile-story-viewer-menu-toggle").click();
   assert.equal(await profilePage.locator("#profile-story-viewer-delete").isVisible(),true,"Owner can delete from the viewer action menu");
@@ -5677,6 +5930,24 @@ try{
    "Choosing a new cover must load the cover crop editor once");
   assert.equal(await profilePage.locator("#profile-cover-crop-panel").isVisible(),true);
   await profilePage.locator("#profile-cover-crop-zoom").evaluate(el=>{el.value="1.5";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  const coverEffects=profilePage.locator(".vatra-profile-cover-photo-editor");
+  const coverPixels=()=>profilePage.locator("#profile-cover-crop-canvas").evaluate(c=>Array.from(c.getContext("2d").getImageData(10,10,1,1).data));
+  const beforeEffects=await coverPixels();
+  await coverEffects.click();await profilePage.locator(".vatra-photo-editor").waitFor({state:"visible"});
+  await profilePage.locator(".vatra-photo-editor-cancel").click();
+  await profilePage.locator(".vatra-photo-editor").waitFor({state:"detached"});
+  await coverEffects.waitFor({state:"visible"});
+  assert.deepEqual(await coverPixels(),beforeEffects,"Cancelling effects preserves the existing crop pixels");
+  assert.equal(await profilePage.locator("#profile-cover-crop-zoom").inputValue(),"1.5");
+  await coverEffects.click();await profilePage.locator(".vatra-photo-editor").waitFor({state:"visible"});
+  await profilePage.locator('.vatra-photo-editor-tool[data-tool="filters"]').click();
+  await profilePage.locator('[data-filter="mono"].vatra-photo-editor-filter').click();
+  await profilePage.locator(".vatra-photo-editor-done").click();
+  await profilePage.locator(".vatra-photo-editor-done").click();
+  await profilePage.locator(".vatra-photo-editor").waitFor({state:"detached"});
+  await profilePage.waitForFunction(()=>!document.querySelector(".vatra-profile-cover-photo-editor").disabled);
+  assert.notDeepEqual(await coverPixels(),beforeEffects,"Accepted effects update the cover crop source");
+  assert.equal(await profilePage.locator("#profile-cover-crop-zoom").inputValue(),"1.5","Color edits preserve crop zoom");
   await profilePage.locator("#profile-cover-edit-step").click();
   await profilePage.locator("#profile-cover-preview-panel").waitFor({state:"visible"});
   const previewRatio=()=>profilePage.locator("#profile-cover-preview-image").evaluate(el=>el.width/el.height);
@@ -5910,10 +6181,11 @@ try{
   assert.equal(await profilePage.locator("#profile-editor-page-visibility, #profile-editor-page-visibility-native").count(),0,
    "Global profile visibility belongs exclusively in Settings");
   await profilePage.locator('.profile-editor-nav-link[data-group="personal"]').click();
-  for(const [key,values] of [["life_priorities",["Родина та діти","Здоров’я"]],["important_in_people",["Доброта та чесність","Вірність та надійність"]]]){
-   const group=profilePage.locator("#profile-editor-"+key);
-   for(const value of values)await group.locator('input[type="checkbox"]').filter({}).evaluateAll((nodes,v)=>{const check=nodes.find(el=>el.value===v);if(!check)throw Error("Missing option "+v);if(!check.checked)check.click();},value);
-   assert.equal(await group.locator("input:checked").count(),2);
+  for(const [key,options] of [["life_priorities",[["Родина та діти","Family and children"],["Здоров’я","Health"]]],["important_in_people",[["Доброта та чесність","Kindness and honesty"],["Вірність та надійність","Loyalty and reliability"]]]]){
+   for(const [uk,en] of options)await chooseProfileEditorOption("profile-editor-"+key,uk,language==="en"?en:uk);
+   const native=profilePage.locator("#profile-editor-"+key+"-native");
+   assert.equal(await native.inputValue(),options.at(-1)[0]);
+   assert.equal(await native.evaluate(el=>el.multiple),false);
   }
   await profilePage.locator('.profile-editor-nav-link[data-group="contacts"]').click();
   assert.equal(await profilePage.locator("#profile-editor-city").count(),0,"Residence city belongs with residence country, not contacts");
@@ -5939,10 +6211,30 @@ try{
   await profilePage.locator(".vatra-profile-editor-save-001").click();
   await profilePage.waitForFunction(()=>[...document.querySelectorAll(".vatra-toast-item--success.is-visible")].some(el=>/Зміни збережено|Changes saved/.test(el.textContent)));
   assert.equal(await profilePage.locator("#profile-editor-short_bio").inputValue(),"Тестова інформація");
-  for(const [key,values] of [["life_priorities",["Родина та діти","Здоров’я"]],["important_in_people",["Доброта та чесність","Вірність та надійність"]]]){
+  for(const [key,value] of [["life_priorities","Здоров’я"],["important_in_people","Вірність та надійність"]]){
    const stored=await profilePage.evaluate(key=>window.__profileDetailRows.find(row=>row.field_key===key)?.field_value,key);
-   assert.deepEqual(stored?.split(", "),values,"Multiple values are saved in the existing field format");
+   assert.equal(stored,value,"Only the last selected value is saved");
   }
+  await profilePage.locator('.profile-editor-nav-link[data-group="education"]').click();
+  const educationTabs=profilePage.locator(".vatra-profile-editor-education-tab-001");
+  assert.equal(await educationTabs.count(),2);
+  assert.equal(await educationTabs.first().getAttribute("aria-pressed"),"true");
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.equal(await profilePage.locator("#profile-editor-school").isVisible(),true);
+  assert.equal(await profilePage.locator("#profile-editor-university").count(),0);
+  await profilePage.locator("#profile-editor-school").fill("Temporary school");
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await educationTabs.last().click();
+  assert.equal(await educationTabs.last().getAttribute("aria-pressed"),"true");
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.equal(await profilePage.locator("#profile-editor-university").isVisible(),true);
+  assert.equal(await profilePage.locator("#profile-editor-school").count(),0);
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await educationTabs.first().click();
+  await profilePage.locator(".vatra-profile-editor-record-open-001").click();
+  assert.notEqual(await profilePage.locator("#profile-editor-school").inputValue(),"Temporary school","Cancelled education draft must not persist");
+  await profilePage.locator(".vatra-profile-editor-record-dialog .vatra-profile-editor-record-cancel-001").click();
+  await profilePage.locator('.profile-editor-nav-link[data-group="profile"]').click();
   assert.equal(await profilePage.locator(".vatra-profile-editor-feedback-001").count(),0,
    "Profile editor must not construct a legacy feedback node");
    await profilePage.locator(".vatra-toast-item--success.is-visible").last().waitFor({state:"visible"});
@@ -5952,7 +6244,7 @@ try{
    await profilePage.locator(selector).click();
    const menu=profilePage.locator("#profile-owner-media-menu");await menu.waitFor({state:"visible"});
    assert.ok(await menu.evaluate(el=>el.classList.contains("is-compact")),"Editor media menu is compact");
-   if(action==="profile-avatar-change")assert.ok((await menu.locator("[data-action]").evaluateAll(nodes=>nodes.map(el=>el.dataset.action))).every(key=>["profile-avatar-change","profile-avatar-remove"].includes(key)),"Editor avatar menu has only photo actions");
+   if(action==="profile-avatar-change")assert.deepEqual(await menu.locator("[data-action]").evaluateAll(nodes=>nodes.map(el=>el.dataset.action)),["profile-avatar-change","profile-avatar-area","profile-avatar-remove"],"Editor avatar menu has only photo actions");
    const [chooser]=await Promise.all([profilePage.waitForEvent("filechooser",{timeout:10000}),menu.locator('[data-action="'+action+'"]').click()]);
    assert.equal(await chooser.element().getAttribute("id"),inputId,"Media menu action opens the existing file picker");
   }
@@ -6017,6 +6309,8 @@ try{
   // The album tab remembers its selection when returning to profile media.
   // Explicitly open Photos before testing the visible photo tiles.
   await profilePage.locator(".ui-vatra-albums-controls-001").getByRole("button",{name:language==="en"?"Photos":"Фотографії",exact:true}).click();
+  assert.equal(await profilePage.locator(".vatra-albums-edit-upload").count(),0,"Photos must have only the regular upload button");
+  assert.equal(await profilePage.locator(".ui-vatra-albums-source-group-001,.ui-vatra-albums-featured-head-001").count(),0,"No separate photo source headings");
   const galleryTiles=profilePage.locator("#profile-photo-gallery .profile-media-tile");
   const firstGalleryPhoto=galleryTiles.first().locator(".vatra-post-gallery-tile");
   await firstGalleryPhoto.waitFor({state:"visible"});
@@ -6041,7 +6335,11 @@ try{
   const tileMenu=galleryTiles.first().locator(".ui-vatra-album-tile-menu-001");
   await tileMenu.locator("summary").hover();
   await tileMenu.locator(".vatra-album-photo-menu-danger-001").waitFor({state:"visible"});
-  assert.equal(await tileMenu.locator(".vatra-photo-menu-icon-001").count(),6,"Photo menu has a centered SVG trigger and icons for all actions");
+  assert.equal(await tileMenu.locator(".vatra-photo-menu-icon-001").count(),4,"Post photo menu has one trigger and three action icons");
+  assert.equal(await tileMenu.locator("button").count(),3,"Post photo menu exposes only Select, Archive and Delete");
+  for(const name of language==="en"?["Select","Archive","Delete"]:["Вибрати","Архівувати","Видалити"]){
+   assert.equal(await tileMenu.getByRole("button",{name,exact:true}).count(),1);
+  }
   await tileMenu.locator(".vatra-album-photo-menu-danger-001").hover();
   assert.ok(await tileMenu.evaluate(el=>el.open),"Moving into the menu must not close it");
   await profilePage.locator("#profile-tab-photos").hover();
@@ -6051,7 +6349,7 @@ try{
   assert.equal(await tileMenu.evaluate(el=>el.open),false,"Escape dismisses the photo tile menu");
   await profilePage.locator("#profile-tab-photos").hover();
   await galleryTiles.first().hover();await tileMenu.locator("summary").hover();
-  await tileMenu.getByRole("button",{name:language==="en"?"Select multiple":"Вибрати декілька",exact:true}).click();
+  await tileMenu.getByRole("button",{name:language==="en"?"Select":"Вибрати",exact:true}).click();
   await galleryTiles.nth(1).locator("[data-vatra-select-photo]").click();
   assert.equal(await profilePage.locator(".vatra-album-bulk-count-001").textContent(),language==="en"?"Selected: 2":"Вибрано: 2");
   await profilePage.locator(".vatra-album-bulk-more-001").click();
@@ -6158,6 +6456,27 @@ try{
   assert.equal(templateResponse.status(),200,"Internal profile template must remain fetchable");
   assert.ok((await templateResponse.text()).includes('id="profile-app"'),
    "Router must load the genuine profile document");
+  if(language==="uk"){
+   await profilePage.goto(base+"id789012?story-sequence-test=1",{waitUntil:"domcontentloaded"});
+   await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
+   await profilePage.waitForFunction(()=>document.querySelector("#profile-avatar-wrap")?.classList.contains("has-active-story"));
+   await profilePage.locator("#profile-avatar-trigger").click();
+   await profilePage.locator("#profile-avatar-story").click();
+   await profilePage.locator("#profile-story-viewer").waitFor({state:"visible"});
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"First story");
+   assert.equal(await profilePage.locator("#profile-story-position").textContent(),"1 / 2");
+   assert.equal(await profilePage.locator("#profile-story-prev").isDisabled(),true);
+   assert.equal(await profilePage.locator("#profile-story-viewer .vatra-story-progress-segment-001").count(),1);
+   const reads=await profilePage.evaluate(()=>window.__profileStoryReads);
+   await profilePage.locator("#profile-story-next").click();
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"Second story");
+   assert.equal(await profilePage.locator("#profile-story-position").textContent(),"2 / 2");
+   assert.equal(await profilePage.locator("#profile-story-next").isDisabled(),true);
+   await profilePage.locator("#profile-story-prev").click();
+   assert.equal(await profilePage.locator("#profile-story-viewer-text").textContent(),"First story");
+   assert.equal(await profilePage.evaluate(()=>window.__profileStoryReads),reads,"Profile navigation must reuse its authorized story snapshot");
+   await profilePage.locator("#profile-story-viewer-close").click();
+  }
   const profileResponse=await profilePage.goto(base+"id789012",{waitUntil:"domcontentloaded"});
   assert.equal(profileResponse?.status(),404,"Direct /idN navigation uses GitHub Pages fallback");
   await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
@@ -6200,6 +6519,7 @@ try{
    "Escape must also dismiss the friend's avatar and release modal scroll lock");
   await profilePage.locator("#profile-avatar-trigger").click();
   await profilePage.locator("#profile-avatar-story").click();
+  await profilePage.locator("#profile-story-viewer").waitFor({state:"visible",timeout:15000});
   assert.equal(await profilePage.locator("#profile-story-viewer").evaluate(el=>el.open),true,"Story opens from the same visitor menu");
   await profilePage.locator("#profile-story-viewer-close").click();
 
@@ -6271,12 +6591,30 @@ try{
   assert.ok((await profilePage.locator(".ui-profile-report-photo-preview-001").getAttribute("src")).includes(reportTarget));
   await profilePage.locator("#profile-report-close").click();
   assert.equal(await profilePage.locator("#profile-report-dialog").evaluate(el=>el.open),false);
+  await profilePage.waitForFunction(()=>!document.querySelector("#profile-report-content").childElementCount);
+  await profilePage.evaluate(()=>{
+   window.__reportProbeTarget={type:"post",owner:"789012",viewer:"123456",postId:"10000000-0000-4000-8000-000000000001",path:"789012/posts/00000000-0000-4000-8000-000000000001.jpg"};
+   window.__reportProbePayloads=[];window.__reportProbeResolve=null;
+   window.__reportProbeClient={from(){return {insert(data){window.__reportProbePayloads.push(data);return new Promise(resolve=>{window.__reportProbeResolve=resolve;});}};}};
+   if(!VATRA_REPORT.open(window.__reportProbeClient,window.__reportProbeTarget))throw Error("Cannot open report probe");
+   window.__reportProbeTarget.postId="10000000-0000-4000-8000-000000000002";
+  });
+  await profilePage.locator(".ui-profile-report-option-001").first().click();
+  await profilePage.locator("#profile-report-submit").click();
+  await profilePage.waitForFunction(()=>typeof window.__reportProbeResolve==="function");
+  assert.equal(await profilePage.evaluate(()=>window.__reportProbePayloads[0].post_id),"10000000-0000-4000-8000-000000000001","Submission must retain the reviewed target");
+  await profilePage.evaluate(()=>document.querySelector("#profile-report-dialog").close());
+  await profilePage.waitForFunction(()=>!document.querySelector("#profile-report-content").childElementCount);
+  await profilePage.evaluate(()=>{if(!VATRA_REPORT.open(window.__reportProbeClient,window.__reportProbeTarget))throw Error("Cannot reopen report");window.__reportProbeResolve({error:null});});
+  await profilePage.waitForFunction(()=>document.querySelectorAll(".ui-profile-report-option-001").length===7);
+  assert.equal(await profilePage.locator(".vatra-profile-report-done-001").count(),0,"Old response must not replace the new report");
+  await profilePage.locator("#profile-report-close").click();
 
   await profilePage.locator("#profile-more-trigger").click();
   assert.equal(await profilePage.locator("#profile-block-toggle").isVisible(),true,
    "The More menu exposes Block next to Report");
   assert.equal(await profilePage.locator("#profile-block-toggle svg").count(),1);
-  const firstVisitorName=(await profilePage.locator("#profile-heading").textContent()).trim().split(/\s+/)[0];
+  const firstVisitorName=await profilePage.evaluate(()=>window.VATRA_LANGUAGE.personLabel(document.querySelector("#profile-heading").textContent,"accusative"));
   assert.ok((await profilePage.locator("#profile-block-toggle").getAttribute("aria-label")).includes(firstVisitorName),
    "Block action must identify only the first name, not the surname");
   assert.equal(await profilePage.locator(".ui-profile-block-member-icon-001").count(),1,
@@ -6436,8 +6774,8 @@ try{
   assert.equal(await profilePage.locator("#feed-header-avatar").evaluate(el=>el.classList.contains("has-photo")),true,
    "Own header photo must persist on a missing VATRA ID");
   for(const [state,title] of [
-   ["deleted",language==="en"?"Account deleted":"Акаунт видалено"],
-   ["blocked",language==="en"?"Account blocked":"Акаунт заблоковано"]
+   ["deleted",language==="en"?"User deleted":"Користувача видалено"],
+   ["blocked",language==="en"?"User blocked":"Користувача заблоковано"]
   ]){
    await profilePage.goto(base+"id999999?state-test="+state,{waitUntil:"domcontentloaded"});
    await profilePage.locator("#profile-app").waitFor({state:"visible",timeout:14000});
@@ -6545,7 +6883,7 @@ try{
  // Communities use a separate immutable sequence and canonical /clubN URLs.
  // Mock Supabase only: never create real communities during CI.
  const clubContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block"});
- await clubContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await clubContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await clubContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -6920,7 +7258,7 @@ try{
  // browser where registration started. It also must not leak the token in URL.
  const phoneContext=await browser.newContext({locale:"uk-UA",serviceWorkers:"block",
   viewport:{width:390,height:844},isMobile:true,hasTouch:true});
- await phoneContext.route("**/assets/js/host.js",route=>route.fulfill({
+ await phoneContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
   status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
  }));
  await phoneContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -6978,7 +7316,7 @@ try{
     locale:"uk-UA",serviceWorkers:"block",deviceScaleFactor:2,
     reducedMotion:"reduce"
    });
-   await auditContext.route("**/assets/js/host.js",route=>route.fulfill({
+   await auditContext.route(url=>url.pathname.endsWith("/assets/js/host.js"),route=>route.fulfill({
     status:200,contentType:"text/javascript",body:"window.VATRA_HOST_ALLOWED=true;"
    }));
    await auditContext.route("**/cdn.jsdelivr.net/**",route=>route.fulfill({
@@ -7076,7 +7414,7 @@ try{
     await auditContext.addCookies([{name:"vatra-language",value:language,url:base}]);
     for(const viewport of [{width:320,height:700},{width:390,height:844},
      {width:844,height:390},{width:768,height:1024},{width:1440,height:900}]){
-     for(const route of ["404.html","documents.html","terms.html","privacy.html","cookies.html","commerce.html"]){
+     for(const route of ["404.html","documents.html","terms.html","privacy.html","cookies.html","commerce.html","rules.html","verification.html"]){
       const legal=await auditContext.newPage();
       try{
        const errors=[];

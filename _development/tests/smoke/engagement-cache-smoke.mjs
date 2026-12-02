@@ -10,7 +10,7 @@ const isolated=full.slice(start,end)+"\nglobalThis.cacheTest={prefetchEngagement
 // Card fallbacks for likes and comment/share counts must share the same
 // viewer-scoped snapshot rather than issue three/four independent reads.
 const hydrateStart=full.indexOf("  const hydrateLike=(retry=false)=>{");
-const hydrateEnd=full.indexOf("  if(!snapshot&&typeof IntersectionObserver",hydrateStart);
+const hydrateEnd=full.indexOf("  if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);",hydrateStart);
 const socialStart=full.indexOf("  async function refreshSocial(){");
 const socialEnd=full.indexOf("  if(snapshot){",socialStart);
 assert.ok(hydrateStart>=0&&hydrateEnd>hydrateStart&&socialStart>=0&&socialEnd>socialStart,
@@ -39,7 +39,7 @@ function instance(){
  const c=instance();
  let requests=0;
  const client={rpc:async(name,args)=>{
-  assert.equal(name,"post_engagement_page");
+  assert.equal(name,"post_engagement-page");
   assert.equal(args.p_posts.length,1);
   requests++;
   return {data:[{post_kind:"person",post_id:uuid,like_count:2,
@@ -115,6 +115,177 @@ assert.ok(feed.includes("const engagement=feedDeadline(Promise.resolve().then(()
  feed.includes("engagementPromise:engagement")&&profile.includes("ownId,userId,engagementPromise:engagement"),
  "Feed and profile must pass a shared pending page snapshot instead of waiting before rendering cards");
 assert.ok(full.includes("const initialSnapshot=initialEngagement?Promise.resolve(initialEngagement)")&&
- full.includes("let current=await initialSnapshot")&&full.includes("const current=await initialSnapshot")&&
+ full.includes("let current=likeNeedsRefresh?null:await initialSnapshot;")&&full.includes("const current=saveNeedsRefresh?null:await initialSnapshot;")&&
  full.includes("if(!shell.isConnected||ticket!==socialTicket)return;"),
  "Like, save and social counts must reuse the page snapshot and ignore stale social refreshes");
+
+{
+ const c=instance(),other="94fe25a7-77d5-4abf-b077-cdd932161a53";
+ const pending=[];let auth;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},rpc:(_,args)=>new Promise(resolve=>pending.push({args,resolve}))};
+ const get=id=>c.prefetchEngagement(client,[{kind:"person",id}]);
+ const old=get(uuid),shared=get(uuid),independent=get(other);
+ c.invalidateEngagement(client,"person",uuid);
+ const fresh=get(uuid);
+ assert.equal(pending.length,3);
+ for(const [i,item] of pending.entries())item.resolve({data:[{post_kind:"person",post_id:item.args.p_posts[0].id,like_count:i},{post_kind:"group",post_id:other,like_count:999}],error:null});
+ const [a,b,d,e]=await Promise.all([old,shared,independent,fresh]);
+ assert.equal(a.size,0);assert.equal(b.size,0);
+ assert.equal(d.size,1,"Unrequested rows must be ignored");
+ assert.equal(e.get("person:"+uuid).like_count,2);
+ d.get("person:"+other).like_count=999;
+ assert.equal((await get(other)).get("person:"+other).like_count,1);
+ assert.equal(pending.length,3,"Mutating another post must preserve independent cache");
+ auth("SIGNED_OUT");
+ const next=get(other);assert.equal(pending.length,4);
+ pending[3].resolve({data:[],error:null});await next;
+}
+console.log("VATRA engagement: targeted invalidation, response scope and copy isolation passed.");
+
+{
+ const source=full.slice(full.indexOf(" const engagementTargets=new Map();"),full.indexOf(" function createCommentPager("));
+ const observers=[],removals=[],calls=[];
+ class IO{
+  constructor(cb,opts){this.cb=cb;this.opts=opts;this.targets=new Set();observers.push(this);}
+  observe(target){this.targets.add(target);}
+  unobserve(target){this.targets.delete(target);}
+  disconnect(){this.targets.clear();this.stopped=true;}
+ }
+ class MO{
+  constructor(cb){this.cb=cb;removals.push(this);}
+  observe(target,opts){this.opts=opts;}
+  disconnect(){this.stopped=true;}
+ }
+ const timers=new Map();let seq=0;
+ const make=(I,M)=>new Function("IntersectionObserver","MutationObserver","document","setTimeout","clearTimeout",source+"return observeEngagementOnce;")(I,M,{documentElement:{}},(fn,ms)=>{assert.equal(ms,15000);timers.set(++seq,fn);return seq;},id=>timers.delete(id));
+ const expire=()=>{const [id,fn]=timers.entries().next().value;timers.delete(id);fn();};
+ const watch=make(IO,MO);
+ const cards=Array.from({length:100},()=>({isConnected:true}));
+ watch(cards[0],[]);assert.equal(observers.length,0);
+ cards.forEach((card,i)=>watch(card,[()=>calls.push(i)]));
+ watch(cards[0],[()=>calls.push("duplicate")]);
+ assert.equal(observers.length,1);assert.equal(removals.length,1);
+ const io=observers[0],mo=removals[0];
+ assert.equal(io.targets.size,100);assert.equal(io.opts.rootMargin,"220px");
+ io.cb([{target:cards[0],isIntersecting:true},{target:cards[1],isIntersecting:false}]);
+ io.cb([{target:cards[0],isIntersecting:true}]);
+ assert.deepEqual(calls,[0]);assert.equal(io.targets.size,99);
+ cards[1].isConnected=false;
+ mo.cb([{removedNodes:[{contains:node=>node===cards[1]}]}]);
+ assert.equal(io.targets.size,98);
+ const detached={isConnected:false};
+ watch(detached,[()=>calls.push("late")]);
+ mo.cb([{removedNodes:[]}]);assert.ok(io.targets.has(detached));assert.equal(timers.size,1);
+ const abandoned={isConnected:false};
+ watch(abandoned,[()=>assert.fail("Abandoned card must not hydrate")]);assert.equal(timers.size,2);
+ detached.isConnected=true;mo.cb([{removedNodes:[]}]);assert.equal(timers.size,1);
+ expire();assert.equal(io.targets.has(abandoned),false);
+ assert.equal(timers.size,0);
+ io.cb([{target:detached,isIntersecting:true}]);assert.deepEqual(calls,[0,"late"]);
+ cards.forEach(card=>{card.isConnected=false;});
+ mo.cb([{removedNodes:cards}]);
+ assert.ok(io.stopped&&mo.stopped);assert.equal(io.targets.size,0);
+ const fresh={isConnected:true};
+ watch(fresh,[()=>calls.push("fresh")]);
+ assert.equal(observers.length,2);assert.equal(removals.length,2);
+ io.cb([{target:fresh,isIntersecting:true}]);assert.deepEqual(calls,[0,"late"]);
+ observers[1].cb([{target:fresh,isIntersecting:true}]);
+ assert.deepEqual(calls,[0,"late","fresh"]);assert.ok(observers[1].stopped&&removals[1].stopped);
+ make(undefined,undefined)(fresh,[()=>calls.push("fallback")]);
+ assert.deepEqual(calls,[0,"late","fresh","fallback"]);
+ const neverMounted={isConnected:false};
+ watch(neverMounted,[()=>assert.fail("Never-mounted card must not hydrate")]);
+ assert.equal(timers.size,1);expire();
+ assert.ok(observers[2].stopped&&removals[2].stopped,"Last abandoned target releases both observers");
+ assert.equal(timers.size,0);
+ const noMutation=make(IO,undefined),connectedLate={isConnected:false};
+ noMutation(connectedLate,[()=>calls.push("late without mutation observer")]);
+ connectedLate.isConnected=true;expire();
+ assert.ok(observers[3].targets.has(connectedLate),"Connected targets survive deadline even without mutation observer");
+ observers[3].cb([{target:connectedLate,isIntersecting:true}]);
+ assert.equal(calls.at(-1),"late without mutation observer");
+ assert.ok(observers[3].stopped);
+}
+console.log("VATRA engagement: 100-card visibility pool, removal cleanup, late mount and fallback passed.");
+
+{
+ const begin=full.indexOf(" async function togglePostLike("),end=full.indexOf(" function mount(client,post,container,settings={})",begin);
+ assert.ok(begin>=0&&end>begin);
+ const toggle=new Function(full.slice(begin,end)+"return togglePostLike;")();
+ const states=[],paint=state=>states.push({...state});
+ let finish,writes=0;
+ const pending=toggle({liked:false,count:3,userId:"7",paint,persist:wasLiked=>{assert.equal(wasLiked,false);writes++;return new Promise(resolve=>{finish=resolve;});}});
+ assert.deepEqual(states,[{liked:true,count:4}],"Optimistic paint precedes server response");
+ finish({error:null});assert.deepEqual(await pending,{liked:true,count:4});assert.equal(writes,1);assert.equal(states.length,1);
+ const unlike=toggle({liked:true,count:4,userId:"7",paint,persist:wasLiked=>{assert.ok(wasLiked);return new Promise(resolve=>{finish=resolve;});}});
+ const failed=assert.rejects(unlike,/Post like was not removed/);
+ assert.deepEqual(states.at(-1),{liked:false,count:3});
+ finish({error:null,data:null});await failed;assert.deepEqual(states.at(-1),{liked:true,count:4});
+ await assert.rejects(toggle({liked:true,count:4,userId:"7",paint,persist:async()=>({error:null,data:{liker_id:"8"}})}),/Post like was not removed/);
+ assert.deepEqual(states.at(-1),{liked:true,count:4});
+ await assert.rejects(toggle({liked:false,count:3,userId:"7",paint,persist:async()=>({error:Error("denied")})}),/denied/);
+ assert.deepEqual(states.at(-1),{liked:false,count:3});
+ await assert.rejects(toggle({liked:false,count:0,userId:"7",paint,persist:()=>Promise.reject(Error("offline"))}),/offline/);
+ assert.deepEqual(states.at(-1),{liked:false,count:0});
+ await toggle({liked:true,count:0,userId:"7",paint,persist:async()=>({error:null,data:{liker_id:"7"}})});
+ assert.deepEqual(states.at(-1),{liked:false,count:0});
+ assert.ok(full.includes("if(like.disabled)return;")&&full.includes("likeReady=false;likeNeedsRefresh=true;")&&full.includes("finally{invalidateEngagement(client,kind,post.id);}"));
+}
+console.log("VATRA optimistic post likes: immediate paint, verified delete, exact rollback, and retry guards passed.");
+
+{
+ const begin=full.indexOf(" async function togglePostLike("),end=full.indexOf(" function mount(client,post,container,settings={})",begin);
+ assert.ok(begin>=0&&end>begin);
+ const toggle=new Function(full.slice(begin,end)+"return togglePostSave;")();
+ let state=false,finish,paints=0;
+ const paint=value=>{state=value;paints++;};
+ const pending=toggle({stored:false,postId:uuid,paint,persist:wasStored=>{assert.equal(wasStored,false);return new Promise(resolve=>{finish=resolve;});}});
+ assert.equal(state,true,"Saved state must paint before server response");assert.equal(paints,1);
+ finish({error:null});assert.equal(await pending,true);assert.equal(paints,1);
+ const remove=toggle({stored:true,postId:uuid,paint,persist:wasStored=>{assert.equal(wasStored,true);return new Promise(resolve=>{finish=resolve;});}});
+ const failed=assert.rejects(remove,/Saved post was not removed/);
+ assert.equal(state,false);finish({error:null,data:null});await failed;assert.equal(state,true);
+ await assert.rejects(toggle({stored:true,postId:uuid,paint,persist:async()=>({error:null,data:{post_id:"wrong"}})}),/Saved post was not removed/);
+ assert.equal(state,true);
+ await toggle({stored:true,postId:uuid,paint,persist:async()=>({error:null,data:{post_id:uuid}})});
+ assert.equal(state,false);
+ await assert.rejects(toggle({stored:false,postId:uuid,paint,persist:()=>Promise.reject(Error("offline"))}),/offline/);
+ assert.equal(state,false);
+ assert.ok(full.includes("if(saved.disabled)return;")&&full.includes("saveReady=false;saveNeedsRefresh=true;")&&full.includes("const current=saveNeedsRefresh?null:await initialSnapshot;"));
+}
+console.log("VATRA optimistic saved posts: immediate state, affected-row checks and exact rollback passed.");
+
+{
+ const begin=full.indexOf(" async function commitOptimisticEngagement("),end=full.indexOf(" function mount(client,post,container,settings={})",begin);
+ assert.ok(begin>=0&&end>begin);
+ const {toggleCommentLike,readCommentLikeState}=new Function(full.slice(begin,end)+"return {toggleCommentLike,readCommentLikeState};")();
+ let state,finish;
+ const paint=value=>{state=value;};
+ const pending=toggleCommentLike({ownLiked:false,count:2,commentId:uuid,paint,persist:wasLiked=>{assert.equal(wasLiked,false);return new Promise(resolve=>{finish=resolve;});}});
+ assert.deepEqual(state,{liked:true,count:3});
+ finish({error:null});await pending;
+ await assert.rejects(toggleCommentLike({ownLiked:true,count:3,commentId:uuid,paint,persist:async()=>({data:null,error:null})}),/Comment like was not removed/);
+ assert.deepEqual(state,{liked:true,count:3});
+ await assert.rejects(toggleCommentLike({ownLiked:true,count:3,commentId:uuid,paint,persist:async()=>({data:{comment_id:"wrong"},error:null})}),/Comment like was not removed/);
+ assert.deepEqual(state,{liked:true,count:3});
+ await assert.rejects(toggleCommentLike({ownLiked:false,count:2,commentId:uuid,paint,persist:()=>Promise.reject(Error("offline"))}),/offline/);
+ assert.deepEqual(state,{liked:false,count:2});
+ await toggleCommentLike({ownLiked:true,count:0,commentId:uuid,paint,persist:async()=>({data:{comment_id:uuid},error:null})});
+ assert.deepEqual(state,{liked:false,count:0});
+ let total=4,mine={comment_id:uuid},failure=null;
+ const calls=[];
+ const client={from(table){
+  assert.equal(table,"post_comment-likes");
+  const q={select(column,options){calls.push([column,options]);return q;},eq(key,value){calls.push([key,value]);return q;},
+   maybeSingle:async()=>({data:mine,error:failure}),
+   then(resolve,reject){return Promise.resolve({count:total,error:null}).then(resolve,reject);}};
+  return q;
+ }};
+ assert.deepEqual(await readCommentLikeState(client,uuid,"viewer"),{liked:true,count:4});
+ assert.ok(calls.some(([key,value])=>key==="liker_id"&&value==="viewer"));
+ assert.ok(calls.some(([key,value])=>key==="comment_id"&&value?.head===true&&value?.count==="exact"));
+ total=null;await assert.rejects(readCommentLikeState(client,uuid,"viewer"),/Comment like state unavailable/);
+ total=4;failure=Error("denied");await assert.rejects(readCommentLikeState(client,uuid,"viewer"),/denied/);
+ assert.ok(full.includes("if(likeComment.disabled||viewer.generation!==generation)return;")&&full.includes("if(viewer.generation!==generation||!card.isConnected)return;"));
+}
+console.log("VATRA optimistic comment likes: immediate paint, verified delete, rollback, scoped reconciliation and session guards passed.");

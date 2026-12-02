@@ -54,7 +54,8 @@ assert.ok(css.includes("width:100vw;height:100dvh;max-width:none;max-height:none
 assert.ok(css.includes("grid-template-rows:auto minmax(0,1fr) auto"),
  "Scene must expand between the header and footer");
 assert.ok(css.includes('animation:vatraGiftDrift')&&
- css.includes("@media(prefers-reduced-motion:reduce)"),
+ css.includes("@media(prefers-reduced-motion:reduce)")&&
+ css.includes("body.vatra-gifts-page .vatra-gifts-card:hover{transform:none}"),
  "First Flame embers must animate while respecting reduced-motion preference");
 for(const shape of ["ember","spark"])
  assert.ok(css.includes('data-shape="'+shape+'"'),"Missing flame effect: "+shape);

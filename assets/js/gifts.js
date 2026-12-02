@@ -65,14 +65,14 @@ async function boot(){
   const [{data,error}]=await Promise.all([client.auth.getUser(),window.VATRA_LANGUAGE?.ready]);
   if(error||!data?.user?.id||!data.user.email_confirmed_at){location.replace(root.href);return;}
   const user=data.user;
-  const account=await client.from("accounts").select("vatra_id").eq("user_id",user.id).maybeSingle();
+  const account=await window.COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle());
   if(account.error||!validId(account.data?.vatra_id))throw Error("Member ID unavailable");
   const id=String(account.data.vatra_id);
   window.VATRA_PUBLIC_NAMES?.bindViewer?.(client,user.id);
   const requested=new URLSearchParams(location.search).get("member");
   targetId=validId(requested)?String(requested):id;
   const name=String(user.user_metadata?.first_name||user.user_metadata?.full_name||"VATRA").trim();
-  window.VATRA_AVATAR?.setHeader({email:user.email,name:name.split(/\s+/)[0].slice(0,28),
+  window.VATRA_AVATAR?.setHeader({email:user.email,name:name.split(/\s+/)[0].slice(0,28),fullName:([user.user_metadata?.first_name,user.user_metadata?.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim()).join(" ")||String(user.user_metadata?.full_name||"").trim()),
    initials:name.slice(0,1).toLocaleUpperCase(),id});
   window.VATRA_AVATAR?.applyRemembered(q("#feed-header-avatar"),user.email);
   for(const el of document.querySelectorAll("[data-social-uk]"))
@@ -88,8 +88,8 @@ async function boot(){
    event.preventDefault();const term=q("#feed-search-input")?.value.trim()||"";
    location.assign(new URL("feed"+(term?"?q="+encodeURIComponent(term):""),root).href);
   });
-  const result=await client.from("profile_gifts").select("gift_code,created_at")
-   .eq("recipient_vatra_id",targetId).order("created_at",{ascending:false}).limit(200);
+  const result=await window.COLUMN_CONTRACT.run(client,"profile_gifts",fields=>client.from("profile_gifts").select("gift_code,created_at")
+   .eq(fields.column("recipient_vatra_id"),targetId).order("created_at",{ascending:false}).limit(200));
   if(result.error)throw result.error;
   mine=result.data||[];
   q("#feed-app").hidden=false;q("#feed-loading").hidden=true;

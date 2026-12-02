@@ -1,6 +1,7 @@
 // The real directory, DB constraint and public cache must agree.
 import assert from "node:assert/strict";
 import { readFile,readdir } from "node:fs/promises";
+import {runInNewContext} from "node:vm";
 const src=await readFile("assets/js/communities.js","utf8");
 const edge=await readFile("_development/supabase/functions/public-community-directory/index.ts","utf8");
 const sql=await readFile("_development/supabase/migrations/20261118181717_add_community_categories.sql","utf8");
@@ -40,3 +41,24 @@ console.log("VATRA community categories: forty unique IDs, bilingual labels, req
 assert.ok(!html.includes('id="community-business-enabled"')&&!src.includes("business_enabled")&&html.includes('<dialog id="community-create-panel"')&&src.includes("panel.showModal()"),"Community creation has no retired business opt-in");
 
 assert.ok(src.indexOf("const membershipTask=Promise.allSettled(")<src.indexOf("if(!term&&PUBLIC_DIRECTORY_CACHE_ENABLED")&&src.includes("const results=await membershipTask;"),"Independent directory and membership reads start in parallel");
+
+{
+ const env={window:{}};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
+ const read=src.match(/ownId\?(window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\)):\{data:\[\]\}/)?.[1];
+ const change=src.match(/const result=await (window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\));if\(result\.error\)/)?.[1];
+ assert.ok(read&&change,"Directory must use the same column contract for list, subscribe and unsubscribe");
+ runInNewContext("globalThis.read=(client,ownId)=>"+read+";globalThis.change=(client,number,ownId,wasFollowing)=>"+change+";",env);
+ let canonical=false,calls=[];
+ const client={from(table){assert.equal(table,"community_follows");const filters={};let method="GET";return {
+  select(){return this;},delete(){method="DELETE";return this;},eq(key,value){filters[key]=value;return this;},
+  insert(data){method="POST";return result(data);},
+  then(resolve,reject){return Promise.resolve(result(filters)).then(resolve,reject);}
+ };function result(data){calls.push({method,data});const key=canonical?"member_id":"member_vatra_id";return Object.hasOwn(data,key)?{data:[{club_id:"12"}],error:null}:{data:null,error:{code:"42703",message:"column "+(canonical?"member_vatra_id":"member_id")+" does not exist"}};}}};
+ await env.read(client,"5");assert.equal(calls.length,1);assert.equal(calls[0].data.member_vatra_id,"5");
+ canonical=true;assert.equal((await env.read(client,"5")).error,null);assert.equal(calls.length,3);assert.equal(calls[2].data.member_id,"5");
+ await env.change(client,"12","5",false);assert.equal(calls.at(-1).method,"POST");assert.equal(calls.at(-1).data.member_id,"5");assert.equal(calls.at(-1).data.club_id,"12");
+ await env.change(client,"12","5",true);assert.equal(calls.at(-1).method,"DELETE");assert.equal(calls.at(-1).data.member_id,"5");assert.equal(calls.at(-1).data.club_id,"12");
+ assert.equal(calls.length,5,"After migration only the first read may retry");
+}
+console.log("VATRA directory: membership reads and both mutations preserve member scope across column migration.");

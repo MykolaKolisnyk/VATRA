@@ -49,11 +49,12 @@ function start(client,ownId,gender){
   if(shared)try{localStorage.removeItem(touchKey);}catch(_){}
  };
  state.lastSuccessAt=readTouch();
+ const available=()=>document.visibilityState!=="hidden"&&window.navigator?.onLine!==false;
  const update=async()=>{
-  if(active!==state||state.updating||document.visibilityState==="hidden")return false;
+  if(active!==state||state.updating||!available())return false;
   state.updating=true;state.lastAttemptAt=Date.now();
   const send=async()=>{
-   if(active!==state||state.controller.signal.aborted||document.visibilityState==="hidden")return false;
+   if(active!==state||state.controller.signal.aborted||!available())return false;
    const recent=readTouch();
    if(Date.now()-recent<HEARTBEAT_INTERVAL_MS){state.lastSuccessAt=recent;state.failed=false;return true;}
    const controller=new AbortController();
@@ -61,10 +62,13 @@ function start(client,ownId,gender){
    state.controller.signal.addEventListener("abort",cancel,{once:true});
    let timer;
    try{
-    let query=client.from("profile_presence")
-     .upsert({vatra_id:id,last_seen_at:new Date().toISOString(),form:grammar(gender),device_type:deviceType()},
-      {onConflict:"vatra_id"}).select("vatra_id").maybeSingle();
-    if(typeof query.abortSignal==="function")query=query.abortSignal(controller.signal);
+    const query=window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
+     let request=client.from("profile_presence")
+      .upsert(fields.payload({vatra_id:id,last_seen_at:new Date().toISOString(),form:grammar(gender),device_type:deviceType()}),
+       {onConflict:fields.column("vatra_id")}).select(fields.select("vatra_id")).maybeSingle();
+     if(typeof request.abortSignal==="function")request=request.abortSignal(controller.signal);
+     return request;
+    },{signal:controller.signal});
     const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("Presence heartbeat timed out"));},12000);});
     const {data,error}=await Promise.race([query,timeout]);
     if(error||String(data?.vatra_id)!==id)throw error||Error("Presence heartbeat not confirmed");
@@ -86,7 +90,7 @@ function start(client,ownId,gender){
   }finally{state.updating=false;}
  };
  const pulse=(force=false)=>{
-  if(active!==state||state.updating||document.visibilityState==="hidden")return;
+  if(active!==state||state.updating||!available())return;
   const now=Date.now();
   const due=now-state.lastSuccessAt>=HEARTBEAT_INTERVAL_MS;
   const attemptGap=state.failed?RETRY_INTERVAL_MS:Math.min(HEARTBEAT_INTERVAL_MS,force?5000:HEARTBEAT_INTERVAL_MS);
@@ -102,7 +106,7 @@ function start(client,ownId,gender){
   if(state.interval!==null){clearInterval(state.interval);state.interval=null;}
  };
  const resume=()=>{
-  if(active!==state||document.visibilityState==="hidden")return;
+  if(active!==state||!available())return;
   if(state.interval===null)state.interval=setInterval(()=>pulse(false),20000);
   pulse(true);
  };
@@ -112,11 +116,12 @@ function start(client,ownId,gender){
  },{signal:state.controller.signal});
  window.addEventListener("pageshow",resume,{signal:state.controller.signal});
  window.addEventListener("focus",resume,{signal:state.controller.signal});
+ window.addEventListener("offline",pause,{signal:state.controller.signal});
  window.addEventListener("online",resume,{signal:state.controller.signal});
  document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden")pause();else resume();
+  if(!available())pause();else resume();
  },{passive:true,signal:state.controller.signal});
- if(document.visibilityState!=="hidden")state.interval=setInterval(()=>pulse(false),20000);
+ if(available())state.interval=setInterval(()=>pulse(false),20000);
  state.promise=(async()=>{
   if(Date.now()-state.lastSuccessAt>=HEARTBEAT_INTERVAL_MS)return update();
   return true;
@@ -166,10 +171,12 @@ async function load(client,targetId){
  const entry={pending:null,controller,expires:0,value:null};
  const request=(async()=>{
   try{
-   let query=client.from("profile_presence")
-    .select("last_seen_at,form,device_type").eq("vatra_id",key).maybeSingle();
-   if(typeof query.abortSignal==="function")query=query.abortSignal(controller.signal);
-   const {data,error}=await query;
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>{
+    let query=client.from("profile_presence")
+     .select(fields.select("last_seen_at,form,device_type")).eq(fields.column("vatra_id"),key).maybeSingle();
+    if(typeof query.abortSignal==="function")query=query.abortSignal(controller.signal);
+    return query;
+   },{signal:controller.signal});
    if(controller.signal.aborted||state.generation!==generation||error)return null;
    const record=data?{last_seen_at:data.last_seen_at,form:data.form,device_type:["desktop","mobile","tablet"].includes(data.device_type)?data.device_type:null}:null;
    if(state.entries.get(key)===entry){

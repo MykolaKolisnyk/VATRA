@@ -1,0 +1,350 @@
+{
+  "status": "staged-unverified",
+  "prerequisites": [
+    8,
+    30
+  ],
+  "columns": [
+    {
+      "schema": "admin_private",
+      "relation": "account_restrictions",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 2,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "account_states",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 7,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "accounts",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 2,
+      "dependencies": 128,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "member_directory",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 26,
+      "anonTable": "SELECT",
+      "anonColumn": "SELECT"
+    },
+    {
+      "schema": "public",
+      "relation": "onboarding_done",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 4,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "post_poll-voters",
+      "kind": "v",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 3,
+      "dependencies": 1,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "profile_details",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 9,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "profile_media",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 11,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "profile_preferences",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 17,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "profile_presence",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 8,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "public_profiles",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 7,
+      "anonTable": "",
+      "anonColumn": "SELECT"
+    },
+    {
+      "schema": "public",
+      "relation": "verification_requests",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 2,
+      "anonTable": "",
+      "anonColumn": ""
+    },
+    {
+      "schema": "public",
+      "relation": "verified_accounts",
+      "kind": "r",
+      "from": "vatra_id",
+      "to": "member_id",
+      "attnum": 1,
+      "dependencies": 2,
+      "anonTable": "",
+      "anonColumn": ""
+    }
+  ],
+  "routines": [
+    {
+      "signature": "admin_private.mutate(text,text,text,text)",
+      "liveHash": "d6bbb707360b28b6372abd68bf67f02b",
+      "expectedHash": "0f9d1cd59572203a4933aba30c61607f",
+      "refs": 13,
+      "mode": "plain"
+    },
+    {
+      "signature": "admin_private.my_restriction()",
+      "liveHash": "890474e48c415222068a4dcb55f3a707",
+      "expectedHash": "890474e48c415222068a4dcb55f3a707",
+      "refs": 2,
+      "mode": "plain"
+    },
+    {
+      "signature": "admin_private.read_data(text,text,text,integer)",
+      "liveHash": "833d5738081adb3663a2278b8423dabb",
+      "expectedHash": "cb38395ef5fad30f9f7dc2e16ad94f9c",
+      "refs": 36,
+      "mode": "plain"
+    },
+    {
+      "signature": "admin_private.verification_state()",
+      "liveHash": "80982b63d7fa93c99e79e1985d6756b5",
+      "expectedHash": "73c789ace62451093f35e74803ba4534",
+      "refs": 12,
+      "mode": "plain"
+    },
+    {
+      "signature": "admin_private.verification_submit(text)",
+      "liveHash": "5aaa8693f8b27aee6a74365693ae526d",
+      "expectedHash": "5aaa8693f8b27aee6a74365693ae526d",
+      "refs": 3,
+      "mode": "plain"
+    },
+    {
+      "signature": "guest_private.active_member(bigint)",
+      "liveHash": "8273c7c81f923dc459f54db74f1f5827",
+      "expectedHash": "8273c7c81f923dc459f54db74f1f5827",
+      "refs": 2,
+      "mode": "guest-active"
+    },
+    {
+      "signature": "guest_private.public_name(bigint)",
+      "liveHash": "6378a9aa4595fe21dc3f0dcd56571c1d",
+      "expectedHash": "6378a9aa4595fe21dc3f0dcd56571c1d",
+      "refs": 1,
+      "mode": "guest-name"
+    },
+    {
+      "signature": "internal.\"award_beta-member-gift\"()",
+      "liveHash": "f70ef01a3f30bc399157ae24b61f47b9",
+      "expectedHash": "7966189786c2d64720b942bc38ebba15",
+      "refs": 1,
+      "mode": "plain"
+    },
+    {
+      "signature": "internal.\"award_welcome-gift\"()",
+      "liveHash": "09c35998ad1bae74921b2c7cc9c664e5",
+      "expectedHash": "254e123ae7a312a22fc9bbc2552a0158",
+      "refs": 1,
+      "mode": "plain"
+    },
+    {
+      "signature": "private.\"assign_member-id\"()",
+      "liveHash": "9014c6a85d34bcf1dfc7ef0fee1341ed",
+      "expectedHash": "9014c6a85d34bcf1dfc7ef0fee1341ed",
+      "refs": 2,
+      "mode": "plain"
+    },
+    {
+      "signature": "private.\"emit_member-notification\"()",
+      "liveHash": "8bac7efe8b62aa79dab5e0bf52abf34f",
+      "expectedHash": "317346b2a53cd4f65437d7725fbba48b",
+      "refs": 4,
+      "mode": "plain"
+    },
+    {
+      "signature": "private.\"notify_friend-declined\"()",
+      "liveHash": "7294aa6347dfb96bb2ff740c5ef98185",
+      "expectedHash": "642edfcb7f76ef2f4da461243c5e4a1b",
+      "refs": 1,
+      "mode": "plain"
+    },
+    {
+      "signature": "private.\"publish_registered-vatra-name\"()",
+      "liveHash": "ed86f2e56da02765ea62f14c3e504e19",
+      "expectedHash": "ed86f2e56da02765ea62f14c3e504e19",
+      "refs": 5,
+      "mode": "plain"
+    },
+    {
+      "signature": "private.\"record_deleted-account\"()",
+      "liveHash": "d1a029116342f2eabb7973fffea26a6b",
+      "expectedHash": "d1a029116342f2eabb7973fffea26a6b",
+      "refs": 3,
+      "mode": "plain"
+    },
+    {
+      "signature": "private.\"stamp_profile-presence\"()",
+      "liveHash": "31f07dd5bfbacc45d2658f0c3d902ac7",
+      "expectedHash": "88b3c7ecec73d3ceb404682bf1bdaf1e",
+      "refs": 2,
+      "mode": "plain"
+    },
+    {
+      "signature": "private.\"sync_account-state\"()",
+      "liveHash": "c8e6f6bbd995ae8f5f914571be93d2e7",
+      "expectedHash": "c8e6f6bbd995ae8f5f914571be93d2e7",
+      "refs": 6,
+      "mode": "plain"
+    },
+    {
+      "signature": "private.\"sync_public-post-liker\"()",
+      "liveHash": "bd13a1b5f6bfd69774bfc3a59fe2006f",
+      "expectedHash": "bd13a1b5f6bfd69774bfc3a59fe2006f",
+      "refs": 2,
+      "mode": "plain"
+    },
+    {
+      "signature": "public.\"avatar_comment-page\"(bigint,text,text,integer,integer)",
+      "liveHash": "1d24a60d2c74ef239013dcef62b1e3b2",
+      "expectedHash": "404d8f77e7368e81de21bd6bfa3b022a",
+      "refs": 2,
+      "mode": "plain"
+    },
+    {
+      "signature": "public.comment_page(text,uuid,text,integer,integer)",
+      "liveHash": "c9215768265ac76d0b1837aa93aaeab3",
+      "expectedHash": "98a6fa4317d74ff550a60380cf032acb",
+      "refs": 2,
+      "mode": "plain"
+    },
+    {
+      "signature": "public.\"comment_thread-page\"(text,uuid,text,integer,integer,uuid)",
+      "liveHash": "c4c21f1c77e8625c3a6dcbaab798269b",
+      "expectedHash": "0c4f576cb3d0cd9126ad9ef4ff4defd0",
+      "refs": 3,
+      "mode": "plain"
+    },
+    {
+      "signature": "public.\"has_block-between\"(bigint)",
+      "liveHash": "4796e0ff36ff9a353f34df25ce6f1c42",
+      "expectedHash": "dab1c9369cacfbea2c0d587661a01250",
+      "refs": 2,
+      "mode": "plain"
+    },
+    {
+      "signature": "public.\"post_engagement-page\"(jsonb)",
+      "liveHash": "cf3fa2b3b7788fd0333283ae33c0746f",
+      "expectedHash": "f97ae7d76a454c9752e137ca1ce92463",
+      "refs": 1,
+      "mode": "plain"
+    },
+    {
+      "signature": "public.search_site(text,integer)",
+      "liveHash": "5a2b676e70f1230e086d53ad2a058bf7",
+      "expectedHash": "cec861b5d186b965b050ebcb2b5c8975",
+      "refs": 8,
+      "mode": "search"
+    },
+    {
+      "signature": "public.validate_vote()",
+      "liveHash": "1ba67fbec233e4d3d4357d16a3ba815d",
+      "expectedHash": "1ba67fbec233e4d3d4357d16a3ba815d",
+      "refs": 1,
+      "mode": "plain"
+    },
+    {
+      "signature": "restriction_private.read_notice(text,text)",
+      "liveHash": "ecd4eaa63fdca4a61c45121d0cab23d7",
+      "expectedHash": "ecd4eaa63fdca4a61c45121d0cab23d7",
+      "refs": 11,
+      "mode": "plain"
+    },
+    {
+      "signature": "scheduler.\"publish_due-posts\"()",
+      "liveHash": "286e305640d6e15940a97a6707bf9bff",
+      "expectedHash": "e9383f79a3370ab265d249c756faf02e",
+      "refs": 2,
+      "mode": "plain"
+    },
+    {
+      "signature": "security_private.allowed()",
+      "liveHash": "d6fe9a935ab148e0d85043e54fa7996c",
+      "expectedHash": "d6fe9a935ab148e0d85043e54fa7996c",
+      "refs": 2,
+      "mode": "plain"
+    }
+  ],
+  "notes": [
+    "Preserve public_profiles and member_directory guest SELECT grants.",
+    "Preserve search_site vatra_id output alias and legacy post_poll_voters view.",
+    "Use positional arguments in guest functions to avoid name collisions.",
+    "No auth UUID conversion. Beta gift routine column reference only; no BETA UI or behavior changes.",
+    "No actual migration or isolated regression yet."
+  ]
+}

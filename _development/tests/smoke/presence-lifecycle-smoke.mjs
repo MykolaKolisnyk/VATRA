@@ -61,6 +61,7 @@ const context={
  clearInterval(id){intervals.delete(id);},
  window,document
 };
+runInNewContext(await readFile("assets/js/column-contract.js","utf8"),context);
 runInNewContext(`
 const validId=x=>/^[1-9][0-9]{0,18}$/.test(String(x??""));
 const grammar=gender=>gender==="male"?"masculine":gender==="female"?"feminine":"neutral";
@@ -165,3 +166,28 @@ console.log("VATRA presence: confirmed heartbeat, short retry, foreground/BFCach
  delete window.navigator.locks;
 }
 console.log("VATRA presence: cross-tab heartbeat coalescing and sign-out cleanup passed.");
+
+{
+ const c=makeClient("offline"),before=writes.length;
+ window.navigator.onLine=false;
+ assert.equal(await presence.start(c.client,"15"),false);
+ assert.equal(writes.length,before,"Offline startup must not write presence");
+ assert.equal(intervals.size,0);
+ window.navigator.onLine=true;fire("online");
+ assert.equal(writes.length,before+1);
+ writes.at(-1).resolve({data:{vatra_id:"15"},error:null});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(intervals.size,1);
+ window.navigator.onLine=false;fire("offline");
+ assert.equal(intervals.size,0,"Offline event must suspend the heartbeat timer");
+ now+=120000;fire("focus");tick();
+ assert.equal(writes.length,before+1);
+ window.navigator.onLine=true;fire("online");fire("focus");
+ assert.equal(writes.length,before+2,"Reconnect must resume one heartbeat without duplicates");
+ writes.at(-1).resolve({data:{vatra_id:"15"},error:null});
+ await new Promise(resolve=>setImmediate(resolve));
+ c.state.callback("SIGNED_OUT");
+ assert.equal(intervals.size,0);
+ delete window.navigator.onLine;
+}
+console.log("VATRA presence: offline suspension and controlled reconnect passed.");

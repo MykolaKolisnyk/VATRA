@@ -23,7 +23,7 @@ function fakeClient(){
  const client={
   auth:{onAuthStateChange(fn){listener=fn;}},
   rpc(name,args){
-   assert.equal(name,"vatra_comment_thread_page");
+   assert.equal(name,"comment_thread-page");
    assert.equal(args.p_post_id,id);
    calls++;
    return new Promise(resolve=>requests.push(resolve));
@@ -58,7 +58,7 @@ const row=body=>({id,body,author_vatra_id:"12"});
  const anotherSort=commentThreadPage(a.client,{...params,p_sort:"relevant"});
  assert.equal(a.calls,3,"Different ordering must have independent cache keys");
  a.complete([row("sorted")]);await anotherSort;
- invalidateComments(a.client); // successful insert/comment-like must call this
+ invalidateComments(a.client,"person",id); // successful insert/comment-like must call this
  const afterWrite=commentThreadPage(a.client,params);
  assert.equal(a.calls,4,"Write invalidation must re-read current comment rows");
  a.complete([row("new comment")]);
@@ -124,3 +124,97 @@ console.log("VATRA comment cache: single-flight, TTL, account isolation, writes 
  await Promise.all([...pages,duplicate]);
  assert.equal(ctx.api.engagementQueryCache.get(client).entries.size,16);
 }
+
+{
+ const otherId="94fe25a7-77d5-4abf-b077-cdd932161a53";
+ const requests=[];let auth;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},rpc(name,args){
+  assert.equal(name,"comment_thread-page");
+  return new Promise(resolve=>requests.push({args,resolve}));
+ }};
+ const other={...params,p_post_id:otherId};
+ const group={...params,p_kind:"group"};
+ const reply={...params,p_parent:otherId};
+ const first=commentThreadPage(client,params),shared=commentThreadPage(client,params),otherRead=commentThreadPage(client,other),groupRead=commentThreadPage(client,group),replyRead=commentThreadPage(client,reply);
+ assert.equal(requests.length,4);
+ invalidateComments(client,"person",id);
+ const current=commentThreadPage(client,params);
+ assert.equal(requests.length,5);
+ for(const [i,request] of requests.entries())request.resolve({data:[row("row "+i)],error:null});
+ assert.ok((await first).error);assert.ok((await shared).error);assert.ok((await replyRead).error);
+ assert.equal((await otherRead).data[0].body,"row 1");
+ assert.equal((await groupRead).data[0].body,"row 2");
+ assert.equal((await current).data[0].body,"row 4");
+ assert.equal((await commentThreadPage(client,other)).data[0].body,"row 1");
+ assert.equal((await commentThreadPage(client,group)).data[0].body,"row 2");
+ assert.equal(requests.length,5,"Unrelated thread cache entries remain valid");
+ auth("SIGNED_OUT");
+ const reload=commentThreadPage(client,other);assert.equal(requests.length,6);
+ requests[5].resolve({data:[row("new session")],error:null});
+ assert.equal((await reload).data[0].body,"new session");
+}
+console.log("VATRA comments: targeted mutation invalidation, pending reader isolation and global session clearing passed.");
+
+{
+ const a=full.indexOf("    let replyOffset=0,"),b=full.indexOf("    expand.hidden=replyCount===0;label();",a);
+ assert.ok(a>=0&&b>a);
+ const make=()=>({hidden:true,disabled:false,rows:[],addEventListener(){},replaceChildren(){this.rows=[];},append(row){this.rows.push(row);}});
+ const viewer={generation:0},requests=[],scope={commentPageState:()=>viewer,tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
+ runInNewContext(full.slice(a,b)+"\nglobalThis.api={setOpen,loadReplies};",scope);
+ const first=scope.api.setOpen(true);
+ await scope.api.setOpen(false);
+ requests.shift()({data:[{id:"a"},{id:"b"},{id:"c"}],error:null});
+ await first;
+ assert.ok(scope.repliesList.hidden&&scope.moreReplies.hidden,"Late responses cannot reopen a collapsed thread");
+ await scope.api.setOpen(true);
+ assert.ok(!scope.repliesList.hidden&&!scope.moreReplies.hidden,"Reopening uses the known pagination state");
+ const old=scope.api.loadReplies(true);
+ await scope.rootReplies.get("parent").expand(true);
+ requests.shift()({data:[{id:"stale"}],error:null});
+ await old;
+ assert.equal(requests.length,1,"Reload requested while busy must be queued");
+ assert.equal(scope.repliesList.rows.length,0);
+ requests.shift()({data:[{id:"new"}],error:null});
+ for(let i=0;i<10;i++)await Promise.resolve();
+ assert.deepEqual(scope.repliesList.rows,["new"]);
+ let finishAuthor,finishLikes,likeReads=0;
+ scope.authorMap=()=>new Promise(resolve=>{finishAuthor=resolve;});
+ scope.client.from=()=>({select:()=>({in:()=>({eq:()=>{likeReads++;return new Promise(resolve=>{finishLikes=resolve;});}})})});
+ const stale=scope.api.loadReplies(true);
+ requests.shift()({data:[{id:"private-old"}],error:null});
+ for(let i=0;i<3;i++)await Promise.resolve();
+ assert.equal(likeReads,1,"Likes lookup must start without waiting for author metadata");
+ assert.equal(typeof finishAuthor,"function");
+ viewer.generation++;
+ finishAuthor({});finishLikes({data:[],error:null});
+ await stale;
+ assert.equal(scope.repliesList.rows.length,0,"Old-session rows cannot render after metadata requests");
+}
+console.log("VATRA replies: collapse during read and queued refresh passed.");
+
+{
+ const source=full.slice(full.indexOf(" function createCommentPager("),full.indexOf(" function mount(client,post,container,settings={})"));
+ for(const supported of [true,false]){
+  const observers=[],listeners=new Set();
+  const document={addEventListener(type,cb,opts){assert.equal(type,"scroll");assert.ok(opts.capture&&opts.passive);listeners.add(cb);},
+   removeEventListener(type,cb,capture){assert.equal(type,"scroll");assert.equal(capture,true);listeners.delete(cb);}};
+  class IO{constructor(fn){this.fn=fn;observers.push(this);}observe(node){this.node=node;}disconnect(){this.disconnected=true;}}
+  const make=new Function("IntersectionObserver","document","innerHeight",source+"return createCommentPager;")(supported?IO:undefined,document,800);
+  const panel={hidden:true,isConnected:true},sentinel={getBoundingClientRect(){return {top:100};}};
+  let loads=0,ready=true;
+  const pager=make(panel,sentinel,()=>ready,()=>loads++);
+  assert.equal(observers.length+listeners.size,0,"Closed posts must not allocate pagination observers or scroll listeners");
+  panel.hidden=false;pager.start();pager.start();
+  assert.equal(supported?observers.length:listeners.size,1);
+  const tick=()=>supported?observers.at(-1).fn([{isIntersecting:true}]):[...listeners].forEach(fn=>fn());
+  tick();assert.equal(loads,1);
+  ready=false;tick();assert.equal(loads,1);ready=true;
+  panel.isConnected=false;tick();assert.equal(loads,1);panel.isConnected=true;
+  const old=observers.at(-1);panel.hidden=true;pager.stop();pager.stop();
+  assert.ok(supported?old.disconnected:!listeners.size);
+  panel.hidden=false;pager.start();
+  if(supported){old.fn([{isIntersecting:true}]);assert.equal(loads,1,"Ignore stale observer callbacks");}
+  tick();assert.equal(loads,2,"Reopening restores pagination");pager.stop();
+ }
+}
+console.log("VATRA comment pagination: lazy allocation, fallback capture, cleanup and reopen passed.");

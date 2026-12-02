@@ -78,6 +78,28 @@
    if(profile){
     const group=make("div","ui-vatra-account-profile-group-001");
     profile.before(group);group.append(profile,manage);
+    const face=make("span","ui-vatra-account-panel-avatar-001");
+    face.setAttribute("aria-hidden","true");
+    const name=make("span","vatra-account-panel-name-001");
+    profile.classList.add("vatra-account-panel-identity-001");
+    profile.prepend(face);profile.append(name);
+    const sourceFace=menu.querySelector("#feed-header-avatar");
+    const sourceName=menu.querySelector("#feed-menu-name");
+    const syncIdentity=()=>{
+     name.textContent=sourceName?.dataset.vatraAccountFullName||sourceName?.textContent?.trim()||"VATRA";
+     const hasPhoto=!!sourceFace?.classList.contains("has-photo");
+     face.classList.toggle("has-photo",hasPhoto);
+     face.classList.toggle("vatra-avatar-story-ring",!!sourceFace?.classList.contains("vatra-avatar-story-ring"));
+     face.style.backgroundImage=hasPhoto?sourceFace.style.backgroundImage:"";
+     face.textContent=hasPhoto?"":sourceFace?.textContent?.trim()||"V";
+    };
+    syncIdentity();
+    if(typeof MutationObserver!=="undefined"){
+     const identityObserver=new MutationObserver(syncIdentity);
+     if(sourceFace)identityObserver.observe(sourceFace,{attributes:true,attributeFilter:["class","style"],childList:true,characterData:true,subtree:true});
+     if(sourceName)identityObserver.observe(sourceName,{attributes:true,attributeFilter:["data-vatra-account-full-name"],childList:true,characterData:true,subtree:true});
+    }
+    menu.addEventListener("toggle",()=>{if(menu.open)syncIdentity();});
    }else dropdown.prepend(manage);
   }
   const support=dropdown.querySelector(".feed-menu-support"),settings=dropdown.querySelector(".feed-menu-settings-link");
@@ -335,10 +357,11 @@
     return Array.isArray(stored)?stored.filter(item=>typeof item==="string").map(clean).filter(Boolean):[];
    }catch(_){return [];}
   };
-  let entries=[],recentViews=[];
+  let entries=[],recentViews=[],recentPeopleById=new Map(),recentPeopleTicket=0;
   const viewKey=()=>storageKey?storageKey+".views":null;
-  const readViews=()=>{if(!viewKey())return [];try{const a=JSON.parse(localStorage.getItem(viewKey())||"[]");return Array.isArray(a)?a.filter(v=>v&&typeof v.title==="string"&&typeof v.kind==="string").slice(0,20):[];}catch(_){return [];}};
-  const storeViews=()=>{if(viewKey())try{localStorage.setItem(viewKey(),JSON.stringify(recentViews));}catch(_){}};
+  const privateRecent=v=>v.kind==="people"?{kind:"people",vatra_id:String(v.vatra_id),title:"",avatar_path:null}:v;
+  const readViews=()=>{if(!viewKey())return [];try{const a=JSON.parse(localStorage.getItem(viewKey())||"[]");return Array.isArray(a)?a.filter(v=>v&&typeof v.title==="string"&&typeof v.kind==="string").slice(0,20).map(privateRecent):[];}catch(_){return [];}};
+  const storeViews=()=>{if(viewKey())try{localStorage.setItem(viewKey(),JSON.stringify(recentViews.map(privateRecent)));}catch(_){}};
   const store=()=>{
    if(!storageKey)return;
    try{localStorage.setItem(storageKey,JSON.stringify(entries));}
@@ -349,6 +372,19 @@
     }
    }
   };
+  async function refreshRecentPeople(){
+   const ticket=++recentPeopleTicket,owner=viewerId;
+   recentPeopleById=new Map();
+   if(visible)render();
+   const ids=recentViews.filter(v=>v.kind==="people").map(v=>String(v.vatra_id));
+   if(!ids.length||!window.VATRA_SITE_SEARCH?.recentPeople)return;
+   try{
+    const rows=await window.VATRA_SITE_SEARCH.recentPeople(ids);
+    if(ticket!==recentPeopleTicket||owner!==viewerId||!visible)return;
+    recentPeopleById=new Map(rows.map(r=>[String(r.vatra_id),r]));
+    render();position();
+   }catch(_){}
+  }
   const t=tr;
   let visible=false,editing=false,expanded=false,activeScope="all",lastResult=null;
   const scopes=[["all","Усе","All"],["people","Люди","People"],["communities","Спільноти","Communities"],["products","Товари","Products"],["posts","Публікації","Posts"],["photos","Фотографії","Photos"],["videos","Відео","Videos"],["clips","Кліпи","Clips"]];
@@ -391,7 +427,7 @@
   const vectors={people:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 21v-2a7.5 7.5 0 0 1 15 0v2",communities:"M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20v-1a6 6 0 0 1 12 0v1M17 6a3 3 0 0 1 0 5M18 14a5 5 0 0 1 3 5v1",products:"M4 7h16l1 14H3L4 7Zm4 0V5a4 4 0 0 1 8 0v2",posts:"M5 3.5h14v17H5zM8 9h8M8 13h8M8 17h5",photos:"M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M16 8h.1",videos:"M3 5h13v14H3zM16 10l5-3v10l-5-3",clips:"M3 4h18v16H3zM9 9l6 3-6 3z"};
   const resultIcon=(kind,item,suffix)=>{
    const icon=make("span","vatra-search-live-icon ui-vatra-search-live-icon-"+kind+"-"+suffix);
-   icon.setAttribute("aria-hidden","true");icon.dataset.kind=kind;if(kind==="people"){icon.dataset.vatraAvatarState="default";}else icon.append(iconVector(kind+"-"+suffix,vectors[kind]||vectors.posts));
+   icon.setAttribute("aria-hidden","true");icon.dataset.kind=kind;if(kind==="people"){if(item.state==="blocked"){window.VATRA_AVATAR?.fallback(icon,"blocked");return icon;}icon.dataset.vatraAvatarState="default";}else icon.append(iconVector(kind+"-"+suffix,vectors[kind]||vectors.posts));
    if(kind==="people"){const url=window.VATRA_SITE_SEARCH?.avatarUrl?.(item.vatra_id,item.avatar_path);if(url){const image=make("img","ui-vatra-search-result-avatar-001");image.alt="";image.loading="lazy";image.decoding="async";image.addEventListener("load",()=>{icon.classList.add("has-photo");},{once:true});image.addEventListener("error",()=>{icon.classList.remove("has-photo");image.remove();},{once:true});icon.append(image);image.src=url;}}
    return icon;
   };
@@ -501,7 +537,7 @@
    panel.style.maxHeight=Math.round(available)+"px";
   };
   const close=()=>{
-   visible=false;expanded=false;activeScope="all";panel.classList.remove("is-expanded");panel.hidden=true;
+   recentPeopleTicket++;recentPeopleById.clear();visible=false;expanded=false;activeScope="all";panel.classList.remove("is-expanded");panel.hidden=true;
    input.setAttribute("aria-expanded","false");
    brand.classList.remove("vatra-search-active");
    back.setAttribute("aria-hidden","true");back.tabIndex=-1;
@@ -514,7 +550,7 @@
    brand.classList.add("vatra-search-active");
    back.removeAttribute("aria-hidden");back.tabIndex=0;
    logo?.setAttribute("aria-hidden","true");
-   render();position();
+   render();position();void refreshRecentPeople();
   };
   function remember(value){
    const query=clean(value);
@@ -540,10 +576,22 @@
    const typed=clean(input.value).toLocaleLowerCase();
    const visibleTerms=typed?entries.filter(term=>term.toLocaleLowerCase().includes(typed)):entries;
    const fragment=document.createDocumentFragment();
-   if(!typed)recentViews.forEach((view,index)=>{
-    const item={...view,kind:view.post_kind,display_name:view.title,name:view.title,title:view.title};const href=resultHref(view.kind,item);if(!href)return;
+   const visibleViews=recentViews.filter(view=>view.kind!=="people"||recentPeopleById.has(String(view.vatra_id)));
+   if(!typed)visibleViews.forEach((view,index)=>{
+    const current=view.kind==="people"?recentPeopleById.get(String(view.vatra_id)):null;
+    if(current?.state){
+     const suffix="recent-"+String(index+1).padStart(3,"0"),row=make("div","vatra-search-history-row ui-vatra-search-history-row-"+suffix);
+     row.setAttribute("role","listitem");
+     const avatar=make("span","vatra-search-live-icon ui-vatra-search-recent-restricted-avatar-001");
+     avatar.setAttribute("role","img");avatar.setAttribute("aria-label",current.state==="blocked"?tr("Акаунт заблоковано","Account blocked"):tr("Акаунт видалено","Account deleted"));
+     window.VATRA_AVATAR?.fallback(avatar,current.state);
+     if(current.state==="blocked"&&current.display_name){const link=make("a","vatra-search-history-term ui-vatra-search-recent-link-001");link.href=new URL("id"+view.vatra_id,base()).href;avatar.setAttribute("aria-hidden","true");link.append(avatar,make("span","vatra-search-history-text-"+suffix,current.display_name));row.append(link);}else row.append(avatar);
+     fragment.append(row);return;
+    }
+    const title=current?current.display_name:view.title;
+    const item={...view,kind:view.post_kind,display_name:title,name:title,title,avatar_path:current?current.avatar_path:view.avatar_path};const href=resultHref(view.kind,item);if(!href)return;
     const suffix="recent-"+String(index+1).padStart(3,"0"),row=make("div","vatra-search-history-row ui-vatra-search-history-row-"+suffix);row.setAttribute("role","listitem");
-    const link=make("a","vatra-search-history-term ui-vatra-search-recent-link-001");link.href=href;link.append(icon("ui-vatra-search-recent-clock-"+suffix,"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2"),make("span","vatra-search-history-text-"+suffix,view.title),resultIcon(view.kind,item,suffix));
+    const link=make("a","vatra-search-history-term ui-vatra-search-recent-link-001");link.href=href;link.append(icon("ui-vatra-search-recent-clock-"+suffix,"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2"),make("span","vatra-search-history-text-"+suffix,title),resultIcon(view.kind,item,suffix));
     link.addEventListener("click",()=>rememberView(view.kind,item));const remove=make("button","vatra-search-history-remove ui-vatra-search-history-remove-"+suffix);remove.type="button";remove.setAttribute("aria-label",tr("Видалити з історії","Remove from history"));remove.append(icon("ui-vatra-search-remove-"+suffix,"M6 6l12 12M18 6 6 18"));remove.addEventListener("click",()=>{recentViews=recentViews.filter(v=>v!==view);storeViews();render();position();});row.append(link,remove);fragment.append(row);
    });
    visibleTerms.forEach((term,index)=>{
@@ -583,11 +631,11 @@
    });
    list.replaceChildren(fragment);
    panel.classList.toggle("has-query",!!typed);
-   empty.hidden=visibleTerms.length>0||(!typed&&recentViews.length>0);
+   empty.hidden=visibleTerms.length>0||(!typed&&visibleViews.length>0);
    const art=icon("ui-vatra-search-empty-icon-001","M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2");
    empty.replaceChildren(art,make("span","vatra-search-empty-label-001",typed?t("Немає збігів в історії","No matches in history"):
     t("Історія пошуку порожня","No search history")));
-   const total=visibleTerms.length+(!typed?recentViews.length:0);
+   const total=visibleTerms.length+(!typed?visibleViews.length:0);
    count.textContent=total?
     (lang()==="uk"?total+" записів":
      lang()==="en"?total+" entries":
@@ -597,7 +645,7 @@
    const term=input.value.trim();
    const live=term.length>=2||/^[1-9]$/.test(term);
    list.hidden=live;
-   empty.hidden=live||visibleTerms.length>0||(!typed&&recentViews.length>0);
+   empty.hidden=live||visibleTerms.length>0||(!typed&&visibleViews.length>0);
    edit.hidden=live||(!entries.length&&!recentViews.length);
    clearAll.hidden=live||clearAll.hidden;
    const heading=panel.querySelector(".vatra-search-panel-heading-001");
@@ -655,7 +703,7 @@
   window.visualViewport?.addEventListener("resize",position,{passive:true});
   window.visualViewport?.addEventListener("scroll",position,{passive:true});
   window.addEventListener("storage",event=>{
-   if(storageKey&&(event.key===storageKey||event.key===viewKey())){entries=storageRead();recentViews=readViews();render();}
+   if(storageKey&&(event.key===storageKey||event.key===viewKey())){entries=storageRead();recentViews=readViews();if(visible)void refreshRecentPeople();else render();}
   });
   new MutationObserver(()=>{
    if(!panel.isConnected)return;
@@ -669,7 +717,7 @@
    if(visible)close();else clearLive();
    viewerId=next;
    storageKey=next?"vatra.search.history.v2.member."+next:null;
-   entries=storageRead();recentViews=readViews();
+   entries=storageRead();recentViews=readViews();storeViews();recentPeopleTicket++;recentPeopleById.clear();
    editing=false;render();
   };
   window.VATRA_SEARCH_HISTORY={setViewer};
@@ -787,7 +835,7 @@
  }
  const shellScript=document.currentScript?.src;
  const boot=()=>{
-  if(shellScript&&document.querySelector(".feed-account-menu")&&!document.querySelector("script[data-vatra-account-guard]")){const s=document.createElement("script");s.className="ui-vatra-account-guard-script-001";s.src=new URL("account-guard.js?rev=829222950286a333189424d5fe6ec4ed1af6636e",shellScript).href;s.dataset.vatraAccountGuard="true";document.head.append(s);}
+  if(shellScript&&document.querySelector(".feed-account-menu")&&!document.querySelector("script[data-vatra-account-guard]")){const s=document.createElement("script");s.className="ui-vatra-account-guard-script-001";s.src=new URL("account-guard.js?rev=0e87688241455802892a7a1c65af94559e38ce09",shellScript).href;s.dataset.vatraAccountGuard="true";document.head.append(s);}
   showPendingShell();
   setUpAccountPanel();
   setupRouteMotion();

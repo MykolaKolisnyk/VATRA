@@ -4,10 +4,12 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 
 const source=await readFile("assets/js/public-name-cache.js","utf8");
+const columnContract=await readFile("assets/js/column-contract.js","utf8");
 let now=Date.parse("2026-11-14T09:00:00Z");
 class TestDate extends Date {static now(){return now;}}
 function build(edgeEnabled=false){
  const window={VATRA_NAME_CACHE_EDGE_ENABLED:edgeEnabled};
+ runInNewContext(columnContract,{window});
  runInNewContext(source,{window,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error});
  return window.VATRA_PUBLIC_NAMES;
 }
@@ -39,23 +41,23 @@ function userClient(author){
  assert.equal(one.data[0].verified,false);
  assert.equal(one.data[1].verified,true);
  assert.equal(two.data.length,3);
- assert.equal(a.calls.length,2,"Only first batch and truly new ID should query Edge");
+ assert.equal(a.calls.length,1,"Concurrent overlapping IDs share one Edge request");
  assert.deepEqual(a.calls.flat().slice().sort((x,y)=>x-y),[1,2,3,4]);
  assert.equal((await names.get(a.client,[2,4])).data.length,2);
- assert.equal(a.calls.length,2,"Known names should hit memory without network");
+ assert.equal(a.calls.length,1,"Known names should hit memory without network");
  const b=userClient("B");
  const second=await names.get(b.client,[1,2]);
  assert.equal(b.calls.length,1,"Different Supabase clients must fetch independently");
  assert.equal(second.data[0].display_name,"B 1");
  a.event("INITIAL_SESSION");
  await names.get(a.client,[1]);
- assert.equal(a.calls.length,2,"INITIAL_SESSION should preserve first-page cache");
+ assert.equal(a.calls.length,1,"INITIAL_SESSION should preserve first-page cache");
  a.event("SIGNED_OUT");
  await names.get(a.client,[1]);
- assert.equal(a.calls.length,3,"Sign-out must invalidate old cached names");
+ assert.equal(a.calls.length,2,"Sign-out must invalidate old cached names");
  a.event("SIGNED_IN");
  await names.get(a.client,[1]);
- assert.equal(a.calls.length,4,"Sign-in must refresh the new user's names");
+ assert.equal(a.calls.length,3,"Sign-in must refresh the new user's names");
 }
 // In production, until a healthy TLS Redis endpoint is verified, skip the failing Edge hop.
 {
@@ -104,11 +106,13 @@ function userClient(author){
   }}
  };
  const pending=names.get(client,[10]);
+ await Promise.resolve();
  handler("SIGNED_OUT",{user:null});
  resolveRequest({data:{data:[{vatra_id:10,display_name:"Former viewer"}]},error:null});
  const stale=await pending;
  assert.ok(stale.error,"A stale result must not be returned after session change");
  const current=names.get(client,[10]);
+ await Promise.resolve();
  assert.equal(reads,2,"Former viewer's in-flight data must not become new session cache");
  resolveRequest({data:{data:[{vatra_id:10,display_name:"Current viewer"}]},error:null});
  assert.equal((await current).data[0].display_name,"Current viewer");
@@ -159,7 +163,7 @@ function userClient(author){
  const edge=readFileSync("_development/supabase/functions/public-profile-names/index.ts","utf8");
  const verified=readFileSync("assets/js/verified.js","utf8");
  assert.ok(edge.includes('const PREFIX = "vatra:public:profile-name:"')&&
-  edge.includes('client.from("verified_accounts")')&&
+  edge.includes('readIdentity("verified_accounts", "vatra_id", "vatra_id:member_id")')&&
   edge.includes('typeof row.verified === "boolean"'));
  assert.ok(!edge.includes("service_role")&&!edge.includes("SUPABASE_SECRET_KEYS"));
  assert.ok(verified.includes("window.VATRA_PUBLIC_NAMES.get(client,batch)")&&
@@ -172,7 +176,8 @@ console.log("VATRA public-name cache: overlapping singleflight, viewer isolation
  const storage={getItem:key=>entries.get(key)||null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};
  const reload=()=>{
   const window={VATRA_NAME_CACHE_EDGE_ENABLED:false};
-  runInNewContext(source,{window,sessionStorage:storage,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error,JSON});
+  runInNewContext(columnContract,{window});
+ runInNewContext(source,{window,sessionStorage:storage,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error,JSON});
   return window.VATRA_PUBLIC_NAMES;
  };
  const viewerA="11111111-1111-4111-8111-111111111111",viewerB="22222222-2222-4222-8222-222222222222";
@@ -207,6 +212,7 @@ console.log("VATRA public names: verified viewer tab reuse, original expiry, acc
  let writes=0,reads=0;
  const storage={getItem:k=>entries.get(k)||null,setItem(k,v){if(k===key)writes++;entries.set(k,v);},removeItem:k=>entries.delete(k)};
  const window={VATRA_NAME_CACHE_EDGE_ENABLED:false};
+ runInNewContext(columnContract,{window});
  runInNewContext(source,{window,sessionStorage:storage,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error,JSON});
  const api=window.VATRA_PUBLIC_NAMES;
  const client={from:()=>({select:()=>({in:async(_key,ids)=>{
@@ -230,11 +236,14 @@ console.log("VATRA names: one tab cache write per batch group and mutation-safe 
  const results=await Promise.all(requests);
  assert.ok(results.every(r=>!r.error&&r.data.length===120),"Concurrent lookups must retain results even when other batches evict their cache entries");
  assert.equal(a.calls.flat().length,480);
+ assert.equal(a.calls.length,10,"480 distinct IDs share ten batches of 48 rather than twelve separate caller batches");
+ assert.ok(a.calls.every(batch=>batch.length<=48));
 }
 {
  const code=await readFile("assets/js/verified.js","utf8");
  const begin=code.indexOf(" const states="),end=code.indexOf(" let active=",begin);
  const scope={window:{},queueMicrotask,Date,Map,Set,WeakMap,Promise};
+ runInNewContext(columnContract,scope);
  runInNewContext(code.slice(begin,end)+"\nglobalThis.lookup=lookup;",scope);
  let auth,reads=0;const complete=[];
  const c={auth:{onAuthStateChange(fn){auth=fn;}},from:()=>({select:()=>({in:(_,ids)=>{
@@ -248,3 +257,124 @@ console.log("VATRA names: one tab cache write per batch group and mutation-safe 
  assert.equal(await fresh,true);assert.equal(reads,3);
 }
 console.log("VATRA identity: concurrent name snapshots, verification single-flight and viewer isolation passed.");
+
+{
+ const names=build();let reads=0,auth;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},from:()=>({select:()=>({in:async(_,ids)=>{
+  reads++;return {data:ids.map(id=>({vatra_id:Number(id),display_name:"Member "+id})),error:null};
+ }})})};
+ const discarded=names.get(client,[1,2]);auth("SIGNED_OUT");
+ assert.ok((await discarded).error);assert.equal(reads,0,"Queued requests from a signed-out session must not reach the database");
+ const results=await Promise.all([names.get(client,[2,3]),names.get(client,[4,5]),names.get(client,[5,6])]);
+ assert.equal(reads,1,"Disjoint callers share a single database read");
+ assert.equal(results.map(r=>r.data.length).join(","),"2,2,2");
+}
+{
+ const names=build(true);let auth,finish,sql=0;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},functions:{invoke:()=>new Promise(resolve=>{finish=resolve;})},from:()=>{sql++;throw Error("Unexpected stale fallback");}};
+ const pending=names.get(client,[7]);await Promise.resolve();auth("SIGNED_OUT");
+ assert.ok((await pending).error,"Sign-out resolves the waiting caller even before the network returns");
+ finish({data:null,error:Error("Edge down")});
+ for(let i=0;i<5;i++)await Promise.resolve();
+ assert.equal(sql,0,"Old session must not initiate a fallback query after sign-out");
+}
+console.log("VATRA names: same-turn batching, queued auth cancellation and stale fallback suppression passed.");
+
+{
+ const names=build();let auth,active=0,peak=0,reads=0;
+ const requests=[];
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},from:()=>({select:()=>({in:(_,ids)=>{
+  reads++;active++;peak=Math.max(peak,active);
+  return new Promise(resolve=>requests.push(()=>{active--;resolve({data:ids.map(id=>({vatra_id:Number(id),display_name:"Member "+id})),error:null});}));
+ }})})};
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const groups=Array.from({length:4},(_,i)=>names.get(client,Array.from({length:120},(_,j)=>i*120+j+1)));
+ await tick();assert.equal(reads,3,"At most three concurrent name batches");
+ for(let i=0;i<10;i++){assert.ok(requests.length);requests.shift()();await tick();}
+ const complete=await Promise.all(groups);
+ assert.equal(reads,10);assert.equal(peak,3);assert.equal(active,0);
+ assert.ok(complete.every(result=>!result.error&&result.data.length===120));
+ const stale=Array.from({length:2},(_,i)=>names.get(client,Array.from({length:120},(_,j)=>1000+i*120+j)));
+ await tick();assert.equal(reads,13);
+ auth("SIGNED_OUT");
+ assert.ok((await Promise.all(stale)).every(result=>result.error));
+ const fresh=names.get(client,[9999]);await tick();assert.equal(reads,14);
+ const finishFresh=requests.pop();finishFresh();
+ assert.equal((await fresh).data[0].vatra_id,9999);
+ while(requests.length)requests.shift()();
+ await tick();assert.equal(reads,14,"Queued old-session batches never start");
+}
+console.log("VATRA names: bounded batch concurrency, queue cancellation and new-session recovery passed.");
+
+{
+ const api=build(true),a=userClient("Session");
+ await api.get(a.client,[1]);
+ api.bindViewer(a.client,"11111111-1111-4111-8111-111111111111");
+ await api.get(a.client,[1]);
+ const before=a.calls.length;
+ // Use real session events for this fixture instead of the minimal event mock.
+ const window={VATRA_NAME_CACHE_EDGE_ENABLED:false};let auth,reads=0;
+ runInNewContext(columnContract,{window});
+ runInNewContext(source,{window,Date:TestDate,Number,String,Map,Set,WeakMap,Promise,Error});
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},from:()=>({select:()=>({in:async(_,ids)=>{
+  reads++;return {data:ids.map(id=>({vatra_id:Number(id),display_name:"Member "+id})),error:null};
+ }})})};
+ const session={user:{id:"11111111-1111-4111-8111-111111111111"}};
+ const names=window.VATRA_PUBLIC_NAMES;
+ names.bindViewer(client,session.user.id);await names.get(client,[1]);
+ auth("INITIAL_SESSION",session);auth("SIGNED_IN",session);auth("TOKEN_REFRESHED",session);
+ await names.get(client,[1]);assert.equal(reads,1,"Same-user auth events must preserve name cache");
+ auth("TOKEN_REFRESHED",{user:{id:"22222222-2222-4222-8222-222222222222"}});
+ await names.get(client,[1]);assert.equal(reads,2,"Changed viewer must refresh names even on token event");
+ assert.equal(a.calls.length,before);
+}
+{
+ const avatar=await readFile("assets/js/avatar.js","utf8");
+ const begin=avatar.indexOf("const STATE_TTL_MS="),end=avatar.indexOf("const STORY_REFRESH_MS=",begin);
+ assert.ok(begin>=0&&end>begin);
+ const window={},scope={window,Date,Map,Set,WeakMap,Promise,Error};
+ runInNewContext(columnContract,scope);
+ runInNewContext(avatar.slice(begin,end)+"\nglobalThis.avatarCache={states,paths};",scope);
+ const handlers=[],calls={account_states:0,profile_media:0};
+ const client={auth:{onAuthStateChange(fn){handlers.push(fn);}},from(table){return {select(){return {async in(_,ids){
+  calls[table]++;return {data:ids.map(id=>table==="account_states"?{vatra_id:id,state:"deleted"}:{vatra_id:id,avatar_path:id+"/avatar/test.webp"}),error:null};
+ }};}};}};
+ const {states,paths}=scope.avatarCache;
+ const session={user:{id:"viewer-a"}};
+ await states(client,[1]);await paths(client,[1]);
+ for(const event of ["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"])for(const fn of handlers)fn(event,session);
+ await states(client,[1]);await paths(client,[1]);assert.deepEqual(calls,{account_states:1,profile_media:1});
+ for(const fn of handlers)fn("TOKEN_REFRESHED",{user:{id:"viewer-b"}});
+ await states(client,[1]);await paths(client,[1]);assert.deepEqual(calls,{account_states:2,profile_media:2});
+}
+{
+ const verified=await readFile("assets/js/verified.js","utf8");
+ const begin=verified.indexOf(" const states="),end=verified.indexOf(" let active=",begin);
+ const attachStart=verified.indexOf(" async function attach("),attachEnd=verified.indexOf(' document.addEventListener("pointerdown"',attachStart);
+ assert.ok(begin>=0&&end>begin&&attachEnd>attachStart);
+ const scope={window:{},queueMicrotask,Date,Map,Set,WeakMap,Promise};
+ runInNewContext(columnContract,scope);
+ runInNewContext(verified.slice(begin,end)+"\nlet active={};function close(){};function badge(){return {};};\n"+verified.slice(attachStart,attachEnd)+"\nglobalThis.api={lookup,attach};",scope);
+ let auth,active=0,peak=0,reads=0,freshResolve;
+ const pending=[];
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},from(table){assert.equal(table,"verified_accounts");return {select(){return {
+  in(_,ids){reads++;active++;peak=Math.max(peak,active);return new Promise(resolve=>pending.push(()=>{active--;resolve({data:ids.map(id=>({vatra_id:id})),error:null});}));},
+  eq(){return {maybeSingle(){return new Promise(resolve=>{freshResolve=resolve;});}};}
+ };}};}};
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const session={user:{id:"viewer-a"}};
+ const first=scope.api.lookup(client,1);await tick();auth("INITIAL_SESSION",session);pending.shift()();assert.equal(await first,true);
+ auth("SIGNED_IN",session);assert.equal(await scope.api.lookup(client,1),true);assert.equal(reads,1);
+ const groups=Array.from({length:3},(_,i)=>Array.from({length:100},(_,j)=>scope.api.lookup(client,100+i*100+j)));
+ await tick();assert.equal(active,1);
+ const extra=scope.api.lookup(client,999);await tick();assert.equal(active,1);
+ while(pending.length){pending.shift()();await tick();}
+ assert.ok((await Promise.all(groups.flat())).every(Boolean));assert.equal(await extra,true);assert.equal(peak,1);
+ let appended=0;
+ const target={textContent:"Name",querySelector(){return null;},matches(){return false;},append(){appended++;}};
+ const fresh=scope.api.attach(client,target,1,true);await tick();
+ auth("TOKEN_REFRESHED",{user:{id:"viewer-b"}});freshResolve({data:{vatra_id:1},error:null});await fresh;
+ assert.equal(appended,0,"Old viewer's fresh verification must not render after account switch");
+ const next=scope.api.lookup(client,1);await tick();pending.shift()();assert.equal(await next,true);
+}
+console.log("VATRA identity caches: same-viewer reuse, changed-viewer refresh, serialized badge batches and stale fresh badge suppression passed.");
