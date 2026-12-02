@@ -214,6 +214,52 @@ console.log("VATRA signed media cache: viewer isolation, auth invalidation, in-f
 console.log("VATRA media: bounded signing concurrency, timeout and retry verified.");
 
 {
+ const paths=["9/posts/reordered-a.jpg","9/posts/reordered-b.jpg","9/posts/ambiguous.jpg","9/posts/unlabelled.jpg"];
+ const rows=paths.map(path=>({media_kind:"image",media_path:path}));
+ const url=(path,token)=>host+"/storage/v1/object/sign/post-images/"+path+"?token="+token;
+ const singles=[];
+ const client={storage:{from:()=>({
+  async createSignedUrls(){return {data:[
+   {path:paths[1],signedUrl:url(paths[1],"batch-b")},
+   {path:paths[0],signedUrl:url(paths[0],"batch-a")},
+   {path:paths[2],signedUrl:url(paths[2],"duplicate-one")},
+   {path:paths[2],signedUrl:url(paths[2],"duplicate-two")},
+   {signedUrl:url(paths[3],"unlabelled")},
+   {path:"9/posts/unrequested.jpg",signedUrl:url("9/posts/unrequested.jpg","unexpected")}
+  ],error:null};},
+  async createSignedUrl(path){singles.push(path);return {data:{signedUrl:url(path,"single")},error:null};}
+ })}};
+ await preSignGallery(client,rows,300);
+ assert.equal(await signed(client,"image",paths[0],300),url(paths[0],"batch-a"));
+ assert.equal(await signed(client,"image",paths[1],300),url(paths[1],"batch-b"));
+ for(const path of paths.slice(2))assert.equal(await signed(client,"image",path,300),url(path,"single"));
+ assert.deepEqual(singles,paths.slice(2),"Unlabelled or ambiguous batch entries must fall back to individual signing");
+ await signed(client,"image","9/posts/unrequested.jpg",300);
+ assert.equal(singles.length,3,"Unrequested paths must not enter the cache");
+}
+{
+ let now=100000,finish,singles=0;
+ const env={Map,WeakMap,Set,Date:{now:()=>now},URL,Promise,Number,setTimeout,clearTimeout,
+  location:{origin:"https://example.test"},bucketFor:()=> "post-images"};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.test={signed,preSignGallery};",env);
+ const path="9/posts/delayed.jpg",url=token=>host+"/storage/v1/object/sign/post-images/"+path+"?token="+token;
+ const client={storage:{from:()=>({
+  createSignedUrls(){return new Promise(resolve=>{finish=()=>resolve({data:[{path,signedUrl:url("batch")}],error:null});});},
+  async createSignedUrl(){singles++;return {data:{signedUrl:url("fresh")},error:null};}
+ })}};
+ const pending=env.test.preSignGallery(client,[{media_kind:"image",media_path:path}],300);
+ await Promise.resolve();now+=10000;finish();await pending;
+ now=369999;
+ assert.equal(await env.test.signed(client,"image",path,300),url("batch"));
+ assert.equal(singles,0);
+ now=370000;
+ assert.equal(await env.test.signed(client,"image",path,300),url("fresh"));
+ assert.equal(singles,1,"Batch cache lifetime must not be extended by response latency");
+}
+console.log("VATRA media: batch path identity, ambiguous response fallback and conservative expiry verified.");
+
+
+{
  let handler,finish,calls=0;
  const session={user:{id:"same"},access_token:"same-session"};
  const client={auth:{onAuthStateChange(fn){handler=fn;}},storage:{from:()=>({

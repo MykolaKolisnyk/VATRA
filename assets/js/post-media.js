@@ -401,15 +401,21 @@
    for(let offset=0;offset<allPaths.length;offset+=100){
    const paths=allPaths.slice(offset,offset+100),keys=paths.map(path=>ttl+":"+kind+":"+path);
    const pending=(async()=>{
+    const expiry=Date.now()+Math.max(0,ttl-30)*1000;
     const {data,error}=await scheduleSigning(state,version,()=>bucket.createSignedUrls(paths,ttl));
-    if(error||!Array.isArray(data)||state.version!==version)return;
+    if(error||!Array.isArray(data)||state.version!==version||expiry<=Date.now())return;
+    const expected=new Set(paths),matched=new Map();
+    for(const item of data){
+     if(!expected.has(item?.path))continue;
+     matched.set(item.path,matched.has(item.path)?null:item);
+    }
     for(let i=0;i<paths.length;i++){
-     const item=data[i];
-     if(!item?.signedUrl||item.error||(item.path&&item.path!==paths[i]))continue;
+     const item=matched.get(paths[i]);
+     if(!item?.signedUrl||item.error)continue;
      try{
       const url=new URL(item.signedUrl,location.origin);
       if(url.protocol!=="https:"||url.hostname!=="cxrcycxrlkufozomsxcs.supabase.co")continue;
-      signedURLs.set(keys[i],{expiry:Date.now()+Math.max(0,ttl-30)*1000,promise:Promise.resolve(url.href)});
+      signedURLs.set(keys[i],{expiry,promise:Promise.resolve(url.href)});
      }catch(_){}
     }
     trimSignedCache(signedURLs);
