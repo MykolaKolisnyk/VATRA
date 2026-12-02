@@ -15,6 +15,9 @@ async function init(){
  const t=words[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||words.uk;home.textContent=t[0];status.textContent=t[1];
  try{
   if(!window.supabase?.createClient||!window.VATRA_FEATURES?.load)throw Error("Article dependencies unavailable");
+  const params=new URL(location.href).searchParams;
+  const readable=params.getAll("id").length===1&&params.getAll("draft").length===0;
+  if(window.VATRA_FEATURES.articleStorage?.()!==true||!readable&&window.VATRA_FEATURES.articleWrite?.()!==true)throw Error("Article release unavailable");
   client=window.supabase.createClient(project,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}});
   const {data,error}=await deadline(client.auth.getUser());if(closed)return;
   if(error){if(error.name==="AuthSessionMissingError"||["session_expired","session_not_found","refresh_token_not_found","user_not_found"].includes(error.code)){location.replace(root.href);return;}throw error;}

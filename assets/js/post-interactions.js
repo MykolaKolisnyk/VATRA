@@ -67,6 +67,7 @@
  const articleProjection=(fields,projection,includeArticle=true)=>fields.select(projection)+(includeArticle?",article:articles(title)":"");
  async function articleRead(client,table,operation){
   const run=includeArticle=>window.COLUMN_CONTRACT.run(client,table,fields=>operation(fields,includeArticle));
+  if(window.VATRA_FEATURES?.articleStorage?.()===false)return run(false);
   const result=await run(true);
   if(table!=="feed_posts"||result?.error?.code!=="PGRST200"||!/^Could not find a relationship between 'feed_posts' and 'articles' in the schema cache\.?$/i.test(String(result.error.message||"")))return result;
   const fallback=await run(false);
@@ -373,15 +374,21 @@ function appendAudience(container,level,isGroup=false){
    if(!body&&!entries.length&&!post.poll&&!post.shared_post_id){setError(tr("Додайте текст, фото або відео.","Add text, photos or videos."));return;}
    setBusy(true);setError("");let uploaded=[],saved=false,writeStarted=false,definiteFailure=false;
    try{
+    const linkPreview=await composerUI?.settleLinkPreview?.()||null;
     const files=entries.filter(e=>e.file).map(e=>e.file);if(files.length)uploaded=await api.uploadGallery(client,ownId,files);
     let index=0;const next=entries.map(e=>e.item||uploaded[index++]);
     const mediaChanged=files.length>0||next.length!==existing.length||next.some((e,i)=>e!==existing[i]);
     const changes=mediaChanged?{body,media_items:next,media_kind:null,media_path:null}:{body};
+    if(window.VATRA_FEATURES?.previewStorage?.()&&post.link_preview!==undefined){
+     if(linkPreview&&body.includes(linkPreview.url))changes.link_preview=linkPreview;
+     else if(body!==(post.body||"").trim())changes.link_preview=null;
+    }
     if(["public","friends","only_me"].includes(post.visibility)&&visibility.value!==post.visibility)changes.visibility=visibility.value;
     writeStarted=true;const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
     let query=client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId);
     if(changes.visibility!==undefined)query=query.eq("visibility",post.visibility);
     if(post.body!==undefined)query=post.body===null?query.is("body",null):query.eq("body",post.body);
+    if(changes.link_preview!==undefined)query=post.link_preview===null?query.is("link_preview",null):query.eq("link_preview",JSON.stringify(post.link_preview));
     if(Array.isArray(post.media_items))query=query.eq("media_items",JSON.stringify(post.media_items));
     if(post.media_path!==undefined)query=post.media_path===null?query.is("media_path",null):query.eq("media_path",post.media_path);
     return query.select("id").maybeSingle();});
@@ -398,7 +405,7 @@ function appendAudience(container,level,isGroup=false){
    const module=await window.VATRA_FEATURES.load("composer");
    composerUI=module.bind({prefix:"edit",ownerId:ownId,client,getFile:()=>entries[0],editing:true,existingContent:!!(post.poll||post.shared_post_id)});
    if(!composerUI)throw Error("Editor unavailable");
-   paint();dialog.showModal();composerUI.open();
+   paint();dialog.showModal();composerUI.restoreLinkPreview?.(post.link_preview||null);composerUI.open();
   }catch(_){release();dialog.remove();window.VATRA_TOAST?.show?.(tr("Не вдалося відкрити редактор публікацій.","Could not open post editor."),"error");}
  }
  const pendingPostDeletes=new Map();
@@ -1916,13 +1923,14 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   try{
    const table=kind==="person"?"feed_posts":"community_posts";
    const {data,error}=await articleRead(client,table,(fields,includeArticle)=>client.from(table)
-.select(kind==="group"?fields.select("id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at"):
-     articleProjection(fields,"id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip",includeArticle))
+.select(kind==="group"?fields.select(window.VATRA_FEATURES?.previewFields?.("id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at")||"id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at"):
+     articleProjection(fields,window.VATRA_FEATURES?.previewFields?.("id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip")||"id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip",includeArticle))
     .eq("id",id).maybeSingle());
    if(error||!data)throw Error("Original post unavailable");
    if(!preview.isConnected)return;
    const member=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select("display_name")
     .eq(fields.column("vatra_id"),data.author_vatra_id).maybeSingle());
+   if(!preview.isConnected)return;
    const name=!member.error&&member.data?.display_name?
     member.data.display_name:tr("Користувач VATRA","VATRA user");
    const link=make("a","vatra-post-original-link-001",name);
@@ -1931,6 +1939,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    if(!member.error&&member.data?.display_name)void window.VATRA_VERIFIED?.attach(client,link,data.author_vatra_id);
    if(kind==="group"&&data.club_id){
     const group=await client.from("communities").select("name").eq("club_id",data.club_id).maybeSingle();
+    if(!preview.isConnected)return;
     const groupLink=make("a","vatra-post-original-community-001",
      group.data?.name||tr("Спільнота VATRA","VATRA community"));
     groupLink.href=new URL("club"+data.club_id,relativeRoot()).href;
@@ -1941,6 +1950,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     const body=make("p","feed-post-body vatra-post-share-preview-body-001",data.body);
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);preview.append(body);
     window.VATRA_POST_MEDIA?.collapsibleBody(body);
+    if(!data.is_clip)window.VATRA_FEATURES?.linkCard?.(preview,data.body,location.href,data.link_preview);
    }
    if(data.is_clip){const clip=make("a","vatra-post-original-link-001",tr("Відкрити кліп","Open clip"));clip.href=permalink({...data,kind:"person"});preview.append(clip);}
    else if(data.media_items?.length||(data.media_kind&&data.media_path))void window.VATRA_POST_MEDIA?.mount(client,data,preview);

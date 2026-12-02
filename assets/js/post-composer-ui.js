@@ -276,6 +276,8 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
  textarea.rows=4;
  textWrap.append(textarea,counter);
  edit.append(zone,mediaTools,textWrap,pollSection);
+ const linkSlot=make("div","ui-vatra-link-preview-slot");textWrap.after(linkSlot);
+ const linkView=window.VATRA_FEATURES?.bindLinkComposer?.(linkSlot,{input:textarea,client,dialog,locale:language()});
 
  const settings=make("section","vatra-post-composer-settings ui-vatra-post-composer-settings-001");
  settings.hidden=true;
@@ -450,7 +452,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
  const articleText=articleWords[language()]||articleWords.uk;
  const convert=make("button","vatra-post-composer-convert-article-001",articleText[0]);convert.type="button";convert.hidden=true;
  let converting=false;
- const canConvert=()=>!editing&&!!userId&&!!client&&view==="compose"&&stage==="edit"&&!!textarea.value.trim()&&!(typeof getFile==="function"&&getFile())&&!pollEnabled&&scheduleToggle.value==="now";
+ const canConvert=()=>window.VATRA_FEATURES?.articleWrite?.()===true&&!editing&&!!userId&&!!client&&view==="compose"&&stage==="edit"&&!!textarea.value.trim()&&!(typeof getFile==="function"&&getFile())&&!pollEnabled&&scheduleToggle.value==="now";
  const next=make("button","vatra-post-composer-next-001",t("Далі","Next"));
  next.type="button";
  const footerActions=make("div","vatra-post-composer-footer-actions ui-vatra-post-composer-footer-actions-001");
@@ -497,7 +499,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
    const pickDraft=make("button","vatra-post-composer-draft-open-001",
     (item.body||item.poll?.question||t("Без тексту","No text")).slice(0,85));
    pickDraft.type="button";pickDraft.addEventListener("click",()=>{
-    selectedId=item.id;textarea.value=item.body;
+    selectedId=item.id;textarea.value=item.body;linkView?.restore(item.link_preview||null);
     if(select)select.value=["public","friends","only_me"].includes(item.visibility)?item.visibility:"public";
     textarea.dispatchEvent(new Event("input",{bubbles:true}));
     togglePoll(!!item.poll);
@@ -544,13 +546,18 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
   }catch(_){showNotice(articleText[1]);}
   finally{converting=false;form.inert=false;sync();}
  });
- draftSave.addEventListener("click",()=>{
+ draftSave.addEventListener("click",async()=>{
+  if(draftSave.disabled)return;
   const body=textarea.value.trim();
   if(!body&&!getPoll()){showNotice(t("Напишіть текст для збереження чернетки.","Write some text to save as a draft."));return;}
   if(body.length>textarea.maxLength){showNotice(t("Текст надто довгий.","Text is too long."));return;}
+  const draftId=selectedId;
+  draftSave.disabled=true;
+  let preview=null;try{preview=await linkView?.settleSelection()||null;}finally{draftSave.disabled=false;}
+  if(!dialog.open||textarea.value.trim()!==body||selectedId!==draftId||view!=="compose")return;
   const drafts=read(),now=Date.now(),id=selectedId||String(now);
   const others=drafts.filter(x=>x.id!==id);
-  const worked=persist([{id,body,visibility:select?.value||"public",poll:getPoll(),scheduled_at:getScheduledAt(),at:now},...others]);
+  const worked=persist([{id,body,visibility:select?.value||"public",poll:getPoll(),scheduled_at:getScheduledAt(),link_preview:preview,at:now},...others]);
   if(worked){selectedId=id;showNotice(picker?.files?.length?
    t("Текст збережено. Доданий файл потрібно вибрати знову при публікації.",
     "Text saved. You must reselect your file when publishing."):
@@ -563,8 +570,9 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
  form.append(error,notice,footer);
  setStage("edit");
  return {
-  open(){setStage("edit");edit.scrollTop=0;textarea.focus({preventScroll:true});},
+  open(){setStage("edit");linkView?.refresh();edit.scrollTop=0;textarea.focus({preventScroll:true});},
   reset(){
+   linkView?.reset();
    if(selectedId){persist(read().filter(x=>x.id!==selectedId));selectedId=null;}
    pollEnabled=false;pollSection.hidden=true;optionInputs=[];pollOptions.replaceChildren();
    pollQuestion.value="";pollEnd.value="";pollMultiple.checked=false;
@@ -572,18 +580,19 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
    scheduleToggle.value="now";scheduleInput.value="";scheduleToggle.dispatchEvent(new Event("change"));
    setStage("edit");
   },
-  getPoll,getScheduledAt,hasInvalidPoll:()=>pollEnabled&&!getPoll(),
+  getPoll,getScheduledAt,getLinkPreview:()=>linkView?.getSelection()||null,settleLinkPreview:()=>linkView?.settleSelection()||Promise.resolve(null),restoreLinkPreview:value=>linkView?.restore(value),hasInvalidPoll:()=>pollEnabled&&!getPoll(),
   hasInvalidSchedule:()=>(scheduleToggle.value==="scheduled")&&!getScheduledAt(),
   step(){return stage;},setStage,sync
  };
 }
-async function publishNewPost(client,{userId,owner,body,visibility,files=[],poll=null,publishAt=null}){
+async function publishNewPost(client,{userId,owner,body,visibility,files=[],poll=null,publishAt=null,linkPreview=null}){
  let uploaded=null;
  try{
   if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,owner,files);
   const payload={author_id:userId,author_vatra_id:owner,body,
    visibility:["public","friends","only_me"].includes(visibility)?visibility:"public",
    media_items:uploaded||[],poll};
+  if(window.VATRA_FEATURES?.previewStorage?.()&&linkPreview&&body.includes(linkPreview.url))payload.link_preview=linkPreview;
   if(publishAt)payload.publish_at=publishAt;
   const table=publishAt?"scheduled_feed-posts":"feed_posts";
   const {error:insertError}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table).insert(fields.payload(payload)));

@@ -359,12 +359,22 @@ try{
    window.VATRA_HOST_ALLOWED=true;window.routeMounts=[];window.blocked=false;window.accountCalls=[];
    window.supabase={createClient:()=>({auth:{getUser:async()=>({data:{user:{id:"abc12345-1234-1234-1234-abcdef123456",email_confirmed_at:"2026-11-01"}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},from(table){accountCalls.push(table);return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:table==="accounts"?{member_id:42}:{state:blocked?"blocked":"active"}};}};}})};
    window.featureLoads=[];window.commentMounts=[];
-   window.VATRA_FEATURES={load:async name=>{
+   window.articleStorageEnabled=false;window.articleWriteEnabled=false;
+   window.VATRA_FEATURES={articleStorage:()=>articleStorageEnabled,articleWrite:()=>articleWriteEnabled,load:async name=>{
     featureLoads.push(name);
     if(name==="article-comments")return {mount(client,post,panel,settings){commentMounts.push({post,settings});panel.textContent="Comments ready";return ()=>panel.replaceChildren();}};
     return {mountRoute(app,options){routeMounts.push({name,owner:options.owner,url:options.url});window.routeComments=options.mountComments;app.textContent="Ready";return ()=>app.replaceChildren();}};
    }};
   });
+  await routePage.addScriptTag({path:"assets/js/article-route.js"});
+  await routePage.waitForFunction(()=>document.querySelector("#vatra-article-status").textContent.includes("недоступні"));
+  assert.deepEqual(await routePage.evaluate(()=>accountCalls),[],"Disabled storage must stop before account lookup");
+  assert.deepEqual(await routePage.evaluate(()=>featureLoads),[],"Disabled storage must stop before lazy loading");
+  await routePage.evaluate(()=>{articleStorageEnabled=true;history.replaceState(null,"","article?draft="+new URL(location.href).searchParams.get("id"));document.querySelector("#vatra-article-status").textContent="";});
+  await routePage.addScriptTag({path:"assets/js/article-route.js"});
+  await routePage.waitForFunction(()=>document.querySelector("#vatra-article-status").textContent.includes("недоступні"));
+  assert.deepEqual(await routePage.evaluate(()=>accountCalls),[],"Disabled writes must stop before account lookup");
+  await routePage.evaluate(()=>{history.replaceState(null,"","article?id="+new URL(location.href).searchParams.get("draft"));});
   await routePage.addScriptTag({path:"assets/js/article-route.js"});
   await routePage.waitForFunction(()=>document.querySelector("#vatra-article-status").hidden);
   assert.equal(await routePage.locator("#vatra-article-app").textContent(),"Ready");

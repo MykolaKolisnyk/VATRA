@@ -316,6 +316,7 @@
      optionalFeedFeature("hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
      item.append(body);
      optionalFeedFeature("post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
+     window.VATRA_FEATURES?.linkCard?.(item,post.body,location.href,post.link_preview);
     }
    if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    if(post.shared_post_id)optionalFeedFeature("shared preview",()=>window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,item));
@@ -339,6 +340,7 @@
     const body=node("p","feed-post-body vatra-feed-post-body-001",String(post.body));item.append(body);
     optionalFeedFeature("recovered hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
     optionalFeedFeature("recovered post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
+    window.VATRA_FEATURES?.linkCard?.(item,post.body,location.href,post.link_preview);
    }
    if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("recovered media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    return item;
@@ -511,6 +513,7 @@
  });
  const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled,post_origin";
  const clubFields="id,club_id,author_vatra_id,body,created_at,media_kind,media_path,media_items";
+ const previewProjection=fields=>window.VATRA_FEATURES?.previewFields?.(fields)||fields;
  const comparePosts=(a,b)=>
   Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id).localeCompare(String(a.id));
  const displayEmpty=()=>{
@@ -538,7 +541,7 @@
     [...personIds].sort(),[...clubIds].sort()]);
    const table=isPerson?"feed_posts":"community_posts";
    const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline((window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,table,(fields,includeArticle=true)=>{
-    let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields,includeArticle)||fields.select(personFields)):fields.select(clubFields));
+    let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))):fields.select(previewProjection(clubFields)));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
      query=query.in(fields.column("author_vatra_id"),personIds);
     }
@@ -625,8 +628,8 @@
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     (window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,personFields,includeArticle)||fields.select(personFields)).eq("id",requested).maybeSingle()),
-     window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(clubFields)).eq("id",requested).maybeSingle())
+     (window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))).eq("id",requested).maybeSingle()),
+     window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(previewProjection(clubFields))).eq("id",requested).maybeSingle())
     ]);
     if(version!==feedRequestVersion)return;
     const person=found[0].status==="fulfilled"&&!found[0].value.error?found[0].value.data:null;
@@ -957,7 +960,11 @@
    }finally{trigger.disabled=false;trigger.removeAttribute("aria-busy");}
   };
   q("#feed-compose-open").addEventListener("click",()=>void open());
-  q("#feed-create-menu-article")?.addEventListener("click",()=>location.assign(new URL("article",home).href));
+  const articleTrigger=q("#feed-create-menu-article");
+  if(articleTrigger){
+   articleTrigger.hidden=window.VATRA_FEATURES?.articleWrite?.()!==true;
+   articleTrigger.addEventListener("click",()=>{if(window.VATRA_FEATURES?.articleWrite?.()===true)location.assign(new URL("article",home).href);});
+  }
   q("#feed-compose-cancel").addEventListener("click",()=>dialog.close());
   form.addEventListener("submit",async event=>{
    event.preventDefault();
@@ -972,7 +979,7 @@
    }
    submit.disabled=true;showError("");
    try{
-    await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:vatraId,body,visibility:visibility?.value,files,poll,publishAt});
+    await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:vatraId,body,visibility:visibility?.value,files,poll,publishAt,linkPreview:await composerUI?.settleLinkPreview?.()||null});
    }catch(ex){
     showError(ex?.message||t("Не вдалося опублікувати допис.","Could not publish post."));
     submit.disabled=false;return;
