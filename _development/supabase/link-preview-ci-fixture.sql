@@ -15,7 +15,7 @@ do $$ declare rel text;begin
   execute format('create policy own on public.%I to authenticated using (author_id=current_setting(''request.jwt.claim.sub'',true)::uuid) with check (author_id=current_setting(''request.jwt.claim.sub'',true)::uuid)',rel);
   execute format('grant select,insert,update,delete on public.%I to authenticated',rel);
  end loop;
-end $;
+end $$;
 -- Match the reviewed production privilege boundary: no direct community update.
 alter table public.community_posts enable row level security;
 create policy own on public.community_posts to authenticated

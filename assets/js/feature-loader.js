@@ -103,8 +103,6 @@ function linkCard(container,body,base=location.href,preview=null){
 }
 function bindLinkComposer(container,{input,client,dialog,locale}){
  let view=null,pending=null,seed=null,seedBody=null,epoch=0,disposed=false;
- // Preserve an already stored selection during lazy loading only for the original body.
- // The full module validates it when available; never reuse a seed for changed text.
  const pendingSelection=()=>{
   if(!seed||seedBody!==input.value||typeof seed.url!=="string"||seed.url.length>4096||!input.value.includes(seed.url)||!/^https:\/\//i.test(seed.url))return null;
   const module=window.VATRA_LINK_PREVIEW;
