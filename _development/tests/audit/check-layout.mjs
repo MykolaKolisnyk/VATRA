@@ -1648,7 +1648,9 @@ assert.ok(
 assert.doesNotThrow(()=>new Function(feedScript),"Feed script must remain valid JavaScript");
 assert.ok(
  feedScript.includes("avatarChecks=new Map()") &&
- feedScript.includes("image.onerror=()=>resolve(false)") &&
+ feedScript.includes("image.onerror=()=>finish(false)") &&
+ feedScript.includes("startTimer(()=>finish(null),8000)") &&
+ feedScript.includes("stopTimer(timer);image.onload=null;image.onerror=null") &&
  feedScript.includes("for(const id of lookup)mediaAvatars.delete(id)") &&
  !feedScript.includes('+" · ID "+String(id)') &&
  feedStyle.includes("body.feed-page .feed-avatar:not(.has-photo)") &&
@@ -2493,7 +2495,8 @@ assert.ok(
  profileScript.includes('const avatarCommentPages=new Map()')&&
  interactionsScript.includes('entries.replaceChildren(...fresh,...remaining)')&&
  interactionsScript.includes('void loadComments(true,true)')&&
- feedScript.includes('const previousFeed=keepExisting?[...visibleFeed]:null;')&&
+ feedScript.includes('let previousFeed=keepExisting?[...visibleFeed]:null;')&&
+ feedScript.includes('if(previousFeed)previousFeed=previousFeed.filter(post=>!affected.has(post.kind+":"+post.id));')&&
  feedScript.includes('if(reset){posts.replaceChildren(batch);lastFeedScope=scope;}')&&
  feedScript.includes('else posts.append(batch);')&&
  feedScript.includes('const keepExisting=reset&&scope===lastFeedScope')&&
