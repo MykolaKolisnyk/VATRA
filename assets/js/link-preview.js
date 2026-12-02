@@ -1,0 +1,160 @@
+(()=>{
+"use strict";
+if(window.VATRA_HOST_ALLOWED===false)return;
+const TRACKING=new Set(["fbclid","gclid","dclid","msclkid","igshid","mc_cid","mc_eid","utm_source","utm_medium","utm_campaign","utm_term","utm_content","utm_id"]);
+const urlPattern=/https?:\/\/[^\s<>"']+/giu;
+const plain=(value,limit)=>typeof value==="string"?Array.from(value.slice(0,limit*8).replace(/[\u0000-\u001f\u007f-\u009f]/gu," ").replace(/\s+/gu," ").trim()).slice(0,limit).join(""):"";
+function candidate(body,base){
+ if(typeof body!=="string"||body.length>40000)return null;
+ let origin;try{origin=new URL(base).origin;}catch(_){return null;}
+ for(const match of body.matchAll(urlPattern)){
+  let raw=match[0].replace(/[.,!?;:]+$/u,"");
+  if(raw.length>4096||/[\\\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(raw))continue;
+  if(raw.endsWith(")")){
+   const excess=(raw.match(/\)/g)||[]).length-(raw.match(/\(/g)||[]).length;
+   if(excess>0){let end=raw.length,remaining=excess;while(remaining>0&&raw[end-1]===")"){end--;remaining--;}raw=raw.slice(0,end);}
+  }
+  let url;try{url=new URL(raw);}catch(_){continue;}
+  if(!["http:","https:"].includes(url.protocol)||url.origin===origin||url.username||url.password)continue;
+  const destination=url.href;
+  if(url.protocol!=="https:"||url.port||!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname)||/^\d+(?:\.\d+){3}$/.test(url.hostname)||/\.(?:localhost|local|internal|lan|home|test|invalid|onion)$/i.test(url.hostname))continue;
+  if(url.hostname.split(".").some(label=>label.startsWith("xn--")))continue;
+  let path;try{path=decodeURIComponent(url.pathname);}catch(_){continue;}
+  if(/[\\\u0000-\u001f\u007f-\u009f]/u.test(path)||/%(?:2f|5c|3f|23)/i.test(url.pathname)||/%[a-f0-9]{2}/i.test(path))continue;
+  if(/(?:^|\/)(?:auth|oauth2?|login|logout|signin|sign-in|signup|sign-up|reset(?:[-_]?password)?|password(?:[-_]?reset)?|invite(?:s)?|invitation(?:s)?|session(?:s)?|token(?:s)?|magic[-_]?link|verify[-_]?email|recover(?:y)?|callback|checkout|account|admin|private)(?:[\/;.]|$)/i.test(path))continue;
+  if(path.split("/").some(part=>/^[a-f0-9]{24,}$/i.test(part)||/^[A-Za-z0-9_-]{32,}$/.test(part)&&/[A-Z]/.test(part)&&/[a-z]/.test(part)&&/\d/.test(part)))continue;
+  url.hash="";
+  for(const key of [...url.searchParams.keys()])if(TRACKING.has(key.toLowerCase()))url.searchParams.delete(key);
+  if([...url.searchParams.keys()].length)continue;
+  return {destination,requestUrl:url.href,domain:url.hostname};
+ }
+ return null;
+}
+function metadata(result,link){
+ if(!result||typeof result!=="object"||result.requestUrl!==link.requestUrl)return null;
+ const title=plain(result.title,200),description=plain(result.description,320);
+ if(!title&&!description)return null;
+ return {url:link.destination,domain:link.domain,title,description};
+}
+function controller({resolve,onChange,base,delay=350,timeoutMs=8000}){
+ if(typeof resolve!=="function"||typeof onChange!=="function")throw TypeError("link preview callbacks required");
+ const deadline=Number.isFinite(timeoutMs)?Math.max(10,Math.min(30000,timeoutMs)):8000;
+ let timer=null,abort=null,sequence=0,current=null,dismissed=null,closed=false;
+ const cache=new Map();
+ const CACHE_LIMIT=8,CACHE_TTL=120000;
+ function cached(link){
+  const entry=cache.get(link.requestUrl);
+  if(!entry)return null;
+  if(entry.expires<=Date.now()){cache.delete(link.requestUrl);return null;}
+  cache.delete(link.requestUrl);cache.set(link.requestUrl,entry);
+  return {...entry.preview,url:link.destination,domain:link.domain};
+ }
+ function remember(link,preview){
+  cache.delete(link.requestUrl);
+  cache.set(link.requestUrl,{preview:{title:preview.title,description:preview.description},expires:Date.now()+CACHE_TTL});
+  if(cache.size>CACHE_LIMIT)cache.delete(cache.keys().next().value);
+ }
+ const cancel=()=>{sequence++;if(timer!==null)clearTimeout(timer);timer=null;abort?.abort();abort=null;};
+ function update(body){
+  if(closed)return;
+  const link=candidate(body,base);
+  if(current?.destination===link?.destination)return;
+  if(link&&dismissed===link.requestUrl){current=link;onChange({state:"empty"});return;}
+  if(link&&current?.requestUrl===link.requestUrl&&(timer!==null||abort)){
+   current=link;dismissed=null;onChange({state:"loading",link});return;
+  }
+  cancel();current=link;
+  if(dismissed!==link?.requestUrl)dismissed=null;
+  if(!link||dismissed===link.requestUrl){onChange({state:"empty"});return;}
+  const hit=cached(link);
+  if(hit){onChange({state:"ready",preview:hit});return;}
+  onChange({state:"loading",link});
+  const ticket=sequence;
+  timer=setTimeout(async()=>{
+   timer=null;
+   const request=new AbortController();abort=request;let timedOut=false;
+   const stop=new Promise((_,reject)=>request.signal.addEventListener("abort",()=>reject(Error("Preview request aborted")),{once:true}));
+   const expiry=setTimeout(()=>{timedOut=true;request.abort();},deadline);
+   try{
+    const result=await Promise.race([Promise.resolve().then(()=>{if(request.signal.aborted)throw Error("Preview request aborted");return resolve(link.requestUrl,{signal:request.signal});}),stop]);
+    if(closed||ticket!==sequence||request.signal.aborted)return;
+    const latest=current;
+    const preview=metadata(result,latest);
+    if(preview)remember(latest,preview);
+    onChange(preview?{state:"ready",preview}:{state:"fallback",link:latest});
+   }catch(_){
+    if(!closed&&ticket===sequence&&(timedOut||!request.signal.aborted))onChange({state:"fallback",link:current});
+   }finally{clearTimeout(expiry);if(abort===request)abort=null;}
+  },delay);
+ }
+ return Object.freeze({
+  update,
+  dismiss(){if(closed)return;dismissed=current?.requestUrl||null;cancel();onChange({state:"empty"});},
+  retry(){if(closed||!current)return;const value=current.destination;cache.delete(current.requestUrl);current=null;dismissed=null;update(value);},
+  reset(){if(closed)return;cancel();cache.clear();current=null;dismissed=null;onChange({state:"empty"});},
+  dispose(){closed=true;cancel();cache.clear();current=null;dismissed=null;}
+ });
+}
+const labels={
+ uk:["Попередній перегляд посилання","Завантаження…","Попередній перегляд недоступний","Прибрати попередній перегляд","Повторити"],
+ en:["Link preview","Loading…","Preview unavailable","Remove preview","Retry"],
+ bg:["Преглед на връзката","Зареждане…","Прегледът не е наличен","Премахване на прегледа","Опитай отново"],
+ de:["Linkvorschau","Wird geladen…","Vorschau nicht verfügbar","Vorschau entfernen","Erneut versuchen"],
+ fr:["Aperçu du lien","Chargement…","Aperçu indisponible","Retirer l’aperçu","Réessayer"],
+ it:["Anteprima del link","Caricamento…","Anteprima non disponibile","Rimuovi anteprima","Riprova"],
+ ka:["ბმულის გადახედვა","იტვირთება…","გადახედვა მიუწვდომელია","გადახედვის წაშლა","ხელახლა ცდა"],
+ pl:["Podgląd linku","Wczytywanie…","Podgląd niedostępny","Usuń podgląd","Spróbuj ponownie"]
+};
+function mount(container,{input,resolve,base,locale,delay=350,onChange=()=>{}}){
+ if(!container||!input||typeof input.value!=="string"||typeof resolve!=="function")throw TypeError("link preview mount options required");
+ const t=labels[locale||document.documentElement.lang]||labels.uk;
+ const make=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
+ const card=make("section","ui-vatra-link-preview");card.hidden=true;card.setAttribute("aria-label",t[0]);
+ const body=make("div","ui-vatra-link-preview-body");
+ const domain=make("span","vatra-link-preview-domain");
+ const title=make("strong","vatra-link-preview-title");
+ const description=make("p","vatra-link-preview-description");
+ const status=make("p","vatra-link-preview-status");status.setAttribute("role","status");
+ const actions=make("div","ui-vatra-link-preview-actions");
+ const remove=make("button","vatra-link-preview-remove",t[3]);remove.type="button";
+ const retry=make("button","vatra-link-preview-retry",t[4]);retry.type="button";retry.hidden=true;
+ body.append(domain,title,description,status);actions.append(retry,remove);card.append(body,actions);container.append(card);
+ let snapshot=null,disposed=false;
+ const c=controller({resolve,base,delay,onChange(event){
+  card.hidden=event.state==="empty";
+  card.dataset.state=event.state;
+  snapshot=event.state==="ready"?{...event.preview}:null;
+  domain.textContent=event.preview?.domain||event.link?.domain||"";
+  title.textContent=event.preview?.title||"";
+  description.textContent=event.preview?.description||"";
+  status.textContent=event.state==="loading"?t[1]:event.state==="fallback"?t[2]:"";
+  retry.hidden=event.state!=="fallback";
+  onChange(snapshot?{...snapshot}:null,event.state);
+ }});
+ const update=()=>c.update(input.value);
+ remove.addEventListener("click",()=>c.dismiss());
+ retry.addEventListener("click",()=>c.retry());
+ input.addEventListener("input",update);update();
+ return Object.freeze({getPreview:()=>snapshot?{...snapshot}:null,reset(){if(!disposed)c.reset();},dispose(){if(disposed)return;disposed=true;c.dispose();snapshot=null;input.removeEventListener("input",update);card.remove();}});
+}
+function validatePreview(value,body,base){
+ if(!value||typeof value.url!=="string"||value.url.length>4096)return null;
+ const link=candidate(body,base);
+ if(!link||link.destination!==value.url)return null;
+ return metadata({requestUrl:link.requestUrl,title:value.title,description:value.description},link);
+}
+function mountPublished(container,{preview,body,base}){
+ if(!container)return null;
+ const data=validatePreview(preview,body,base);
+ const guard=window.VATRA_EXTERNAL_LINKS;
+ if(!data||typeof guard?.inspect!=="function")return null;
+ const checked=guard.inspect(data.url,base);
+ if(!checked||checked.suspicious)return null;
+ const make=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
+ const card=make("a","ui-vatra-link-preview vatra-link-preview-published");card.href=data.url;card.target="_blank";card.rel="noopener noreferrer";
+ const content=make("div","ui-vatra-link-preview-body");
+ content.append(make("span","vatra-link-preview-domain",data.domain),make("strong","vatra-link-preview-title",data.title),make("p","vatra-link-preview-description",data.description));
+ card.append(content);container.append(card);return card;
+}
+window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller,mount,validatePreview,mountPublished});
+})();
