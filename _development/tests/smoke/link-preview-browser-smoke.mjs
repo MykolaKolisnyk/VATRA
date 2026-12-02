@@ -70,7 +70,7 @@ for(const engine of [chromium,firefox,webkit]){
   await page.evaluate(()=>{
    const root=document.querySelector("#preview"),input=document.querySelector("#body");
    window.VATRA_EXTERNAL_LINKS={inspect:()=>({suspicious:false})};
-   window.composerPreview=VATRA_LINK_PREVIEW.mount(root,{input,base:"https://vatra.example/feed",guarded:true,remote:true,delay:0,resolve:async url=>({requestUrl:url,title:"Real title",description:"Real description"})});
+   window.composerPreview=VATRA_LINK_PREVIEW.mount(root,{input,base:"https://vatra.example/feed",guarded:true,remote:true,delay:0,resolve:async url=>{if(url.endsWith("/other"))await new Promise(resolve=>{window.finishOther=resolve;});return {requestUrl:url,title:url.endsWith("/other")?"Other title":"Real title",description:"Real description"};}});
   });
   await input.fill("https://example.com/story");
   await page.waitForFunction(()=>composerPreview.getSelection()?.title==="Real title");
@@ -81,7 +81,11 @@ for(const engine of [chromium,firefox,webkit]){
   await page.evaluate(()=>composerPreview.restore({url:document.querySelector("#body").value,title:"Saved title",description:"Saved description"}));
   assert.equal(await page.evaluate(()=>composerPreview.getSelection()?.title),"Saved title");
   await input.fill("https://example.com/other");
+  await page.waitForFunction(()=>typeof finishOther==="function");
   assert.equal(await page.evaluate(()=>composerPreview.getSelection()),null);
+  await page.evaluate(()=>finishOther());
+  await page.waitForFunction(()=>composerPreview.getSelection()?.title==="Other title");
+  assert.equal(await page.evaluate(()=>composerPreview.getSelection()?.url),"https://example.com/other");
   await page.evaluate(()=>composerPreview.dispose());
   const images=await page.evaluate(async()=>{
    const canvas=document.createElement("canvas");canvas.width=48;canvas.height=32;

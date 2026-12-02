@@ -24,32 +24,13 @@ begin
    and octet_length(link_preview::text)<=24576
    and ((link_preview->'dismissed'='true'::jsonb and link_preview-array['url','dismissed']='{}'::jsonb)
     or (link_preview-array['url','title','description','domain','thumbnail']='{}'::jsonb
-     and (not (link_preview ? 'thumbnail') or (jsonb_typeof(link_preview->'thumbnail')='string' and char_length(link_preview->>'thumbnail') between 60 and 10924 and (link_preview->>'thumbnail') ~ '^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}
-     and jsonb_typeof(link_preview->'title')='string' and char_length(link_preview->>'title')<=200
-     and jsonb_typeof(link_preview->'description')='string' and char_length(link_preview->>'description')<=320
-     and jsonb_typeof(link_preview->'domain')='string' and char_length(link_preview->>'domain') between 1 and 253
-     and (btrim(link_preview->>'title')<>'' or btrim(link_preview->>'description')<>''))),false)
-   else false end)$check$,rel);
- end loop;
- updated:=replace(def,'INSERT INTO public.feed_posts(author_id,"author_member-id",body,visibility,media_items,poll)','INSERT INTO public.feed_posts(author_id,"author_member-id",body,visibility,media_items,poll,link_preview)');
- updated:=replace(updated,'VALUES(queued.author_id,queued."author_member-id",queued.body,queued.visibility,queued.media_items,queued.poll)','VALUES(queued.author_id,queued."author_member-id",queued.body,queued.visibility,queued.media_items,queued.poll,queued.link_preview)');
- if updated=def or strpos(updated,'poll,link_preview)')=0 or strpos(updated,'queued.poll,queued.link_preview)')=0 then raise exception 'Scheduler patch anchors unavailable';end if;
- execute updated;
-end
-$migration$;
-create function private.clear_stale_link_preview() returns trigger language plpgsql security invoker set search_path=pg_catalog as $fn$
-begin
- if new.body is distinct from old.body and new.link_preview is not distinct from old.link_preview and new.link_preview is not null and strpos(coalesce(new.body,''),new.link_preview->>'url')=0 then new.link_preview:=null;end if;
- return new;
-end
-$fn$;
-revoke all on function private.clear_stale_link_preview() from public,anon,authenticated;
-create trigger clear_stale_link_preview before update of body on public.feed_posts for each row execute function private.clear_stale_link_preview();
-create trigger clear_stale_link_preview before update of body on public.community_posts for each row execute function private.clear_stale_link_preview();
-create trigger clear_stale_link_preview before update of body on public."scheduled_feed-posts" for each row execute function private.clear_stale_link_preview();
-notify pgrst,'reload schema';
-commit;
-))
+     and (not (link_preview ? 'thumbnail') or (
+      jsonb_typeof(link_preview->'thumbnail')='string'
+      and char_length(link_preview->>'thumbnail') between 60 and 10924
+      and mod(char_length(link_preview->>'thumbnail'),4)=0
+      and (link_preview->>'thumbnail') ~ '^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$'
+      and (char_length(link_preview->>'thumbnail')<10924 or right(link_preview->>'thumbnail',1)='=')
+     ))
      and jsonb_typeof(link_preview->'title')='string' and char_length(link_preview->>'title')<=200
      and jsonb_typeof(link_preview->'description')='string' and char_length(link_preview->>'description')<=320
      and jsonb_typeof(link_preview->'domain')='string' and char_length(link_preview->>'domain') between 1 and 253

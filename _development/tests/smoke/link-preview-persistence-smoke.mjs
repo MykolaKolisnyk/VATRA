@@ -9,7 +9,8 @@ await admin.connect();try{await admin.query("CREATE DATABASE link_preview_ci");}
 const db=new pg.Client({connectionString:target.href});await db.connect();
 const a="00000000-0000-4000-8000-000000000001",b="00000000-0000-4000-8000-000000000002";
 const url="HTTPS://EXAMPLE.COM/news";
-const preview={url,domain:"example.com",title:"Publisher title",description:"Description"};
+const thumbnail="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/qcAAAAASUVORK5CYII=";
+const preview={url,domain:"example.com",title:"Publisher title",description:"Description",thumbnail};
 const dismissed={url,dismissed:true};
 const same=async()=>await db.query("select set_config('request.jwt.claim.sub',$1,false)",[a]);
 try{
@@ -29,6 +30,7 @@ try{
   assert.deepEqual(updated.link_preview,preview,"Unchanged link remains valid after text edit");
   await assert.rejects(db.query('update public.'+table+' set link_preview=$1 where id=$2',[{...preview,title:"x".repeat(201)},created.id]),e=>e.code==="23514");
   await assert.rejects(db.query('update public.'+table+' set link_preview=$1 where id=$2',[{...preview,image:"https://other.example/x"},created.id]),e=>e.code==="23514");
+  for(const bad of ["https://other.example/x","iVBORw0KGgo"+"A".repeat(10913),"iVBORw0KGgo"+"A".repeat(10917),null])await assert.rejects(db.query('update public.'+table+' set link_preview=$1 where id=$2',[{...preview,thumbnail:bad},created.id]),e=>e.code==="23514");
   await assert.rejects(db.query('update public.'+table+' set link_preview=$1 where id=$2',[{...preview,url:"https://other.example/x"},created.id]),e=>e.code==="23514");
   assert.deepEqual((await db.query('update public.'+table+' set link_preview=$1 where id=$2 returning link_preview',[dismissed,created.id])).rows[0].link_preview,dismissed);
   assert.equal((await db.query('update public.'+table+' set body=$1 where id=$2 returning link_preview',["No link",created.id])).rows[0].link_preview,null);
