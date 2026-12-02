@@ -9,7 +9,7 @@ function candidate(body,base){
  let origin;try{origin=new URL(base).origin;}catch(_){return null;}
  for(const match of body.matchAll(urlPattern)){
   let raw=match[0].replace(/[.,!?;:]+$/u,"");
-  if(raw.length>4096)continue;
+  if(raw.length>4096||/[\\\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(raw))continue;
   if(raw.endsWith(")")){
    const excess=(raw.match(/\)/g)||[]).length-(raw.match(/\(/g)||[]).length;
    if(excess>0){let end=raw.length,remaining=excess;while(remaining>0&&raw[end-1]===")"){end--;remaining--;}raw=raw.slice(0,end);}
@@ -20,7 +20,9 @@ function candidate(body,base){
   if(url.protocol!=="https:"||url.port||!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname)||/^\d+(?:\.\d+){3}$/.test(url.hostname)||/\.(?:localhost|local|internal|lan|home|test|invalid|onion)$/i.test(url.hostname))continue;
   if(url.hostname.split(".").some(label=>label.startsWith("xn--")))continue;
   let path;try{path=decodeURIComponent(url.pathname);}catch(_){continue;}
-  if(/(?:^|\/)(?:auth|oauth|login|logout|reset-password|password-reset|invite|invitation|session|token|magic-link|verify-email)(?:\/|$)/i.test(path)||/%[a-f0-9]{2}/i.test(path))continue;
+  if(/[\\\u0000-\u001f\u007f-\u009f]/u.test(path)||/%(?:2f|5c|3f|23)/i.test(url.pathname)||/%[a-f0-9]{2}/i.test(path))continue;
+  if(/(?:^|\/)(?:auth|oauth2?|login|logout|signin|sign-in|signup|sign-up|reset(?:[-_]?password)?|password(?:[-_]?reset)?|invite(?:s)?|invitation(?:s)?|session(?:s)?|token(?:s)?|magic[-_]?link|verify[-_]?email|recover(?:y)?|callback|checkout|account|admin|private)(?:[\/;.]|$)/i.test(path))continue;
+  if(path.split("/").some(part=>/^[a-f0-9]{24,}$/i.test(part)||/^[A-Za-z0-9_-]{32,}$/.test(part)&&/[A-Z]/.test(part)&&/[a-z]/.test(part)&&/\d/.test(part)))continue;
   url.hash="";
   for(const key of [...url.searchParams.keys()])if(TRACKING.has(key.toLowerCase()))url.searchParams.delete(key);
   if([...url.searchParams.keys()].length)continue;
