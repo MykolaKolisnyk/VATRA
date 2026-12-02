@@ -30,3 +30,7 @@ Before enabling a server endpoint:
 
 Run synthetic checks with Node 22+:
     node --test _development/tests/smoke/link-preview-resolver-smoke.mjs
+
+## Staged endpoint
+
+The endpoint now exists in source but is disabled unless LINK_PREVIEW_ENABLED and LINK_PREVIEW_PINNED_TRANSPORT_VERIFIED are explicitly true. LINK_PREVIEW_ALLOWED_HOSTS is an exact hostname allowlist; default empty. Reuse REDIS_URL only when REDIS_ENABLED is true. The gateway rejects unverified users, blocked or deleted accounts, oversized JSON, non-VATRA origins and unapproved domains. It reserves a shared fixed-window budget (8 requests/account/minute, 60 globally/minute) before any metadata lookup. SHA-256 cache keys, positive/negative TTLs and a distributed lock reduce duplicate work. Redis failure means no external fetch. The adapter needs real hosted-runtime, Redis and Auth tests; all current gateway tests are synthetic. Do not set enable flags or deploy yet. Published cards still use URL-only fallback until persistence and coordinated client integration are complete.

@@ -139,6 +139,8 @@ jobs:
         run: node _development/tests/smoke/link-preview-smoke.mjs
       - name: Verify isolated external metadata resolver
         run: node --test _development/tests/smoke/link-preview-resolver-smoke.mjs
+      - name: Verify authenticated metadata gateway contract
+        run: node --test _development/tests/smoke/link-preview-handler-smoke.mjs
       - name: Check staged external link preview UI in Chromium Firefox WebKit
         run: node _development/tests/smoke/link-preview-browser-smoke.mjs
       - name: Check external link dialog in Chromium Firefox WebKit
