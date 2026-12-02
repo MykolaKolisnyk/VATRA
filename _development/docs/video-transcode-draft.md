@@ -29,3 +29,7 @@ The pinned engine fetch denies redirects and enforces separate 2 MiB JavaScript 
 ## Worker memory and failure recovery
 
 Reuse a single engine response chunk without assembly. Release the virtual input file after encoding, before reading the output. Transfer a whole standalone output ArrayBuffer directly instead of allocating a second MP4 copy; partial views or shared buffers still receive an exact-length copy. The parent worker handler releases the worker and rejects immediately on message decoding or File allocation failure, so the FIFO can continue. Asset revision verification now includes the video worker. No claim of measured mobile memory savings or production readiness; actual device profiling and licensing remain mandatory.
+
+### Queue resource release
+
+Queued cancellation now removes the pending entry immediately and clears its File reference, rather than retaining it until preceding work completes. The active conversion remains independent; the FIFO still permits only one worker. Post, clip and story uploads validate VATRA ID before starting conversion. Synthetic tests cover cancelled batches and invalid owners; mobile measurements remain required.

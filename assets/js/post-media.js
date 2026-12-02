@@ -22,7 +22,26 @@
  const preparedVideos=new WeakSet();
  const sharedVideoTasks=new WeakMap();
  const mediaScript=typeof document!=="undefined"?document.currentScript?.src:null;
- let videoQueue=Promise.resolve();
+ const videoQueue=[];
+ let videoRunning=false;
+ function drainVideoQueue(){
+  if(videoRunning)return;
+  const job=videoQueue.shift();if(!job)return;
+  job.signal?.removeEventListener("abort",job.abort);
+  if(job.signal?.aborted){job.reject(Error("cancelled"));job.file=null;drainVideoQueue();return;}
+  videoRunning=true;
+  const file=job.file;job.file=null;
+  void convertVideo(file,job.signal).then(job.resolve,job.reject).finally(()=>{videoRunning=false;drainVideoQueue();});
+ }
+ function enqueueVideo(file,signal){
+  return new Promise((resolve,reject)=>{
+   if(signal?.aborted){reject(Error("cancelled"));return;}
+   const job={file,signal,resolve,reject,abort:null};
+   job.abort=()=>{const i=videoQueue.indexOf(job);if(i<0)return;videoQueue.splice(i,1);job.file=null;signal?.removeEventListener("abort",job.abort);reject(Error("cancelled"));};
+   videoQueue.push(job);signal?.addEventListener("abort",job.abort,{once:true});
+   if(signal?.aborted)job.abort();else drainVideoQueue();
+  });
+ }
  function convertVideo(file,signal){
   return new Promise((resolve,reject)=>{
    if(signal?.aborted){reject(Error("cancelled"));return;}
@@ -49,8 +68,7 @@
   if(preparedVideos.has(file))return file;
   let task=!signal?sharedVideoTasks.get(file):null;
   if(!task){
-   task=videoQueue.then(()=>convertVideo(file,signal));
-   videoQueue=task.catch(()=>{});
+   task=enqueueVideo(file,signal);
    if(!signal){
     sharedVideoTasks.set(file,task);
     const clear=()=>{if(sharedVideoTasks.get(file)===task)sharedVideoTasks.delete(file);};
@@ -325,9 +343,9 @@
   finally{release();}
  }
  async function upload(client,id,file){
+  if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
   const format=formatFor(file);
   if(format.kind==="video")file=await prepareVideo(file);
-  if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
   const path=id+"/posts/"+crypto.randomUUID()+"."+format.ext;
 
 
@@ -350,9 +368,9 @@
   return item;
  }
  async function uploadClip(client,id,file){
+  if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
   const format=formatFor(file);
   if(format.kind==="video")file=await prepareVideo(file);
-  if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
   if(format.kind!=="video")throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
   const path=String(id)+"/clips/"+crypto.randomUUID().toLowerCase()+"."+format.ext;
   if(!clipPathValid(path,id))throw Error("Invalid clip media path");
@@ -363,9 +381,9 @@
   return {media_kind:"video",media_path:path};
  }
  async function uploadStory(client,id,file){
+  if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
   const format=formatFor(file);
   if(format.kind==="video")file=await prepareVideo(file);
-  if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
   const path=String(id)+"/story-media/"+crypto.randomUUID().toLowerCase()+"."+format.ext;
   if(!storyPathValid(path,format.kind,String(id)))throw Error("Invalid story media path");
   const {error}=await client.storage.from("stories").upload(path,file,{

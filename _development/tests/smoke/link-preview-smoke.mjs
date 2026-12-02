@@ -84,4 +84,8 @@ assert.equal(verified.title,"Stored title");assert.equal(verified.domain,"tsn.ua
 assert.equal(validatePreview(stored,"https://example.com/elsewhere",base),null);
 assert.equal(validatePreview({...stored,url:"javascript:alert(1)"},link.destination,base),null);
 assert.equal(validatePreview({...stored,url:"https://example.com/?token=secret"},"https://example.com/?token=secret",base),null);
+const bare=candidate("Read HTTPS://EXAMPLE.COM.",base);
+assert.equal(bare.destination,"HTTPS://EXAMPLE.COM");
+assert.equal(bare.requestUrl,"https://example.com/");
+assert.equal(validatePreview({url:bare.destination,title:"Actual",description:""},"Read HTTPS://EXAMPLE.COM.",base).url,bare.destination);
 console.log("VATRA link previews: conservative URL selection, tracking separation, bounded text, cancellation, dismissal and retry passed.");
