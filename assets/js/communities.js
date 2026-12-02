@@ -63,14 +63,23 @@ function createDirectoryReader({now=()=>Date.now(),startTimer=setTimeout,stopTim
 }
 // Bound bootstrap reads independently so an optional membership/preview request
 // cannot keep the directory loading forever. Only idempotent reads use this.
-async function boundedDirectoryRead(operation,{startTimer=setTimeout,stopTimer=clearTimeout}={}){
- const controller=new AbortController();let timer;
- const deadline=new Promise((_,reject)=>{timer=startTimer(()=>{
-  reject(Object.assign(Error("Community bootstrap read timed out"),{code:"VATRA_DIRECTORY_TIMEOUT"}));
-  controller.abort();
- },12000);});
- try{return await Promise.race([deadline,Promise.resolve().then(()=>operation(controller.signal))]);}
- finally{stopTimer(timer);}
+async function boundedDirectoryRead(operation,{signal,startTimer=setTimeout,stopTimer=clearTimeout}={}){
+ const cancelled=()=>Object.assign(Error("Community bootstrap cancelled"),{code:"VATRA_DIRECTORY_CANCELLED"});
+ if(signal?.aborted)throw cancelled();
+ const controller=new AbortController();let timer,onAbort;
+ const deadline=new Promise((_,reject)=>{
+  onAbort=()=>{reject(cancelled());controller.abort();};
+  signal?.addEventListener("abort",onAbort,{once:true});
+  timer=startTimer(()=>{
+   reject(Object.assign(Error("Community bootstrap read timed out"),{code:"VATRA_DIRECTORY_TIMEOUT"}));
+   controller.abort();
+  },12000);
+ });
+ try{return await Promise.race([deadline,Promise.resolve().then(()=>{
+  if(controller.signal.aborted)throw cancelled();
+  return operation(controller.signal);
+ })]);}
+ finally{stopTimer(timer);signal?.removeEventListener("abort",onAbort);}
 }
 const withDirectorySignal=(query,signal)=>typeof query.abortSignal==="function"?query.abortSignal(signal):query;
 window.VATRA_COMMUNITY_CORE?.start(async (client,ownId,userId,{root,locale,t,$,idPattern,postPattern,clubURL,node,status})=>{
@@ -83,6 +92,7 @@ async function openDirectory(client,ownId,userId){
  const addCategoryOptions=(select,placeholder)=>{const first=node("option","vatra-community-category-choice-001",placeholder);first.value="";select.append(first);for(const [id] of categories){const option=node("option","vatra-community-category-choice-001",categoryLabel(id));option.value=id;select.append(option);}};
  addCategoryOptions(categoryInput,t("Оберіть категорію","Choose a category"));
 
+ let pageInvalidated=false;
  const form=$("#community-create-form"),button=$("#community-create-submit");
  const panel=$("#community-create-panel"),toggle=$("#community-create-toggle"),nameInput=$("#community-name"),count=$("#community-name-count");
  function showForm(){if(panel.open)return;panel.hidden=false;panel.showModal();toggle.setAttribute("aria-expanded","true");nameInput.focus();}
@@ -95,7 +105,7 @@ async function openDirectory(client,ownId,userId){
  nameInput.addEventListener("input",()=>{count.textContent=Array.from(nameInput.value).length+" / 80";});
  form.addEventListener("submit",async event=>{
   event.preventDefault();
-  if(button.disabled)return;
+  if(button.disabled||pageInvalidated)return;
   const name=$("#community-name").value.trim();
   const description=$("#community-description").value.trim();
   const category=categoryInput.value;
@@ -111,11 +121,13 @@ async function openDirectory(client,ownId,userId){
 
    const {data,error}=await client.from("communities").insert({name,description,category})
     .select("club_id").single();
+   if(pageInvalidated)return;
    if(error||!data?.club_id)throw error||new Error("missing club ID");
    const number=String(data.club_id);
    if(!idPattern.test(number))throw new Error("unexpected club ID");
    if(!window.VATRA_NAVIGATE?.to(clubURL(number)))location.assign(clubURL(number));
   }catch(_){
+   if(pageInvalidated)return;
    status("#community-create-status",t("Не вдалося створити спільноту. Повторіть спробу.",
     "Could not create the community. Please retry."),"error");
    button.disabled=false;
@@ -128,24 +140,50 @@ async function openDirectory(client,ownId,userId){
  if(search&&term)search.value=term;
  const directoryReader=createDirectoryReader();
  const scopeKey=(mode,category,keyword)=>JSON.stringify([String(userId),mode,category,keyword]);
+ // Install cancellation before the first asynchronous read, not after rendering.
+ const bootstrap=new AbortController(),bootstrapEvents=new AbortController();
+ const bootstrapOptions={signal:bootstrap.signal};
+ let bootstrapAuth;
+ const finishBootstrap=()=>{
+  bootstrapEvents.abort();
+  try{bootstrapAuth?.unsubscribe?.();}catch(_){}
+ };
+ const invalidateBootstrap=()=>{
+  if(bootstrap.signal.aborted)return;
+  pageInvalidated=true;bootstrap.abort();directoryReader.clear();
+  list.replaceChildren();$("#community-memberships-preview")?.replaceChildren();
+  button.disabled=true;toggle.disabled=true;
+ };
+ window.addEventListener("pagehide",event=>{
+  if(event.persisted)window.addEventListener("pageshow",restored=>{
+   if(restored.persisted)location.reload();
+  },{once:true});
+  invalidateBootstrap();
+ },{signal:bootstrapEvents.signal});
+ try{bootstrapAuth=client.auth?.onAuthStateChange?.((event,session)=>{
+  if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==userId))invalidateBootstrap();
+ })?.data?.subscription;}catch(_){}
 
  try{
+  if(bootstrap.signal.aborted)return;
 
 
   const PUBLIC_DIRECTORY_CACHE_ENABLED=window.VATRA_COMMUNITY_EDGE_ENABLED===true;
   const membershipTask=Promise.allSettled([
-   boundedDirectoryRead(signal=>ownId?window.COLUMN_CONTRACT.run(client,"community_follows",fields=>withDirectorySignal(client.from("community_follows").select("club_id").eq(fields.column("member_vatra_id"),ownId),signal),{signal}):{data:[]}),
-   boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities").select("club_id").eq("owner_id",userId),signal))
+   boundedDirectoryRead(signal=>ownId?window.COLUMN_CONTRACT.run(client,"community_follows",fields=>withDirectorySignal(client.from("community_follows").select("club_id").eq(fields.column("member_vatra_id"),ownId),signal),{signal}):{data:[]},bootstrapOptions),
+   boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities").select("club_id").eq("owner_id",userId),signal),bootstrapOptions)
   ]);
   let data=null;
   if(!term&&PUBLIC_DIRECTORY_CACHE_ENABLED&&client.functions?.invoke){
    try{
-    const response=await boundedDirectoryRead(signal=>client.functions.invoke("public-community-directory",{method:"GET",signal}));
+    const response=await boundedDirectoryRead(signal=>client.functions.invoke("public-community-directory",{method:"GET",signal}),bootstrapOptions);
     if(!response.error&&Array.isArray(response.data?.data)&&response.data.data.every(club=>categoryNames.has(club.category)))data=response.data.data;
    }catch(_){}
   }
+  if(bootstrap.signal.aborted)return;
   if(!data){
    const result=await directoryReader.read(scopeKey("all","",term),()=>client.from("communities").select("club_id,name,description,created_at,category"),term);
+   if(bootstrap.signal.aborted)return;
    if(result.error)throw result.error;
    data=result.data||[];
   }
@@ -153,10 +191,12 @@ async function openDirectory(client,ownId,userId){
   let directory=(data||[]);const knownClubs=new Map(directory.map(club=>[String(club.club_id),club]));const filters=[...document.querySelectorAll("[data-community-filter]")];
   let mode="all",following=new Set(),owned=new Set(),filterError=false;
   const results=await membershipTask;
+  if(bootstrap.signal.aborted)return;
   if(results[0].status==="fulfilled"&&!results[0].value.error)following=new Set((results[0].value.data||[]).map(x=>String(x.club_id)));else filterError=true;
   if(results[1].status==="fulfilled"&&!results[1].value.error)owned=new Set((results[1].value.data||[]).map(x=>String(x.club_id)));else filterError=true;
   const missing=[...new Set([...owned,...following])].filter(id=>!knownClubs.has(id)).slice(0,6);
-  if(missing.length){try{const r=await boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities").select("club_id,name,description,created_at,category").in("club_id",missing).limit(6),signal));if(!r.error)for(const club of r.data||[])knownClubs.set(String(club.club_id),club);}catch(_){}}
+  if(missing.length){try{const r=await boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities").select("club_id,name,description,created_at,category").in("club_id",missing).limit(6),signal),bootstrapOptions);if(!r.error)for(const club of r.data||[])knownClubs.set(String(club.club_id),club);}catch(_){}}
+  if(bootstrap.signal.aborted)return;
   const input=$("#community-directory-search");
   if(input){input.value=term;input.placeholder=t("Пошук спільнот","Search communities");input.setAttribute("aria-label",input.placeholder);}
   const topics=$("#community-topics"),banner=$("#community-discovery-banner"),memberships=$("#community-memberships-preview");
@@ -318,7 +358,7 @@ async function openDirectory(client,ownId,userId){
   };
   let authSubscription;
   const dispose=()=>{
-   if(disposed)return;disposed=true;pause();directoryReader.clear();lifecycle.abort();
+   if(disposed)return;disposed=true;pageInvalidated=true;button.disabled=true;toggle.disabled=true;pause();directoryReader.clear();lifecycle.abort();
    coverObserver?.disconnect();topicResizeObserver?.disconnect();
    try{authSubscription?.unsubscribe?.();}catch(_){}
   };
@@ -329,12 +369,14 @@ async function openDirectory(client,ownId,userId){
     dispose();list.replaceChildren();memberships.replaceChildren();
    }
   })?.data?.subscription;}catch(_){}
-  if(disposed){authSubscription?.unsubscribe?.();return;}
+  finishBootstrap();
+  if(disposed||bootstrap.signal.aborted){dispose();authSubscription?.unsubscribe?.();return;}
   render();
  }catch(_){
+  if(bootstrap.signal.aborted)return;
   status("#community-list-status",t("Не вдалося завантажити список спільнот.",
    "Could not load communities."),"error");
- }finally{list.setAttribute("aria-busy","false");}
+ }finally{finishBootstrap();if(!bootstrap.signal.aborted)bootstrap.abort();directoryReader.cancel();list.setAttribute("aria-busy","false");}
 }
 await openDirectory(client,ownId,userId);
 });

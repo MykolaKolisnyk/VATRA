@@ -45,7 +45,7 @@ assert.ok(src.indexOf("const membershipTask=Promise.allSettled(")<src.indexOf("i
 {
  const env={window:{}};
  runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
- const read=src.match(/boundedDirectoryRead\(signal=>ownId\?([^\n]+):\{data:\[\]\}\),/)?.[1];
+ const read=src.match(/boundedDirectoryRead\(signal=>ownId\?([^\n]+):\{data:\[\]\},bootstrapOptions\),/)?.[1];
  const change=src.match(/const result=await (window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\));if\(result\.error\)/)?.[1];
  assert.ok(read&&change,"Directory must use the same column contract for list, subscribe and unsubscribe");
  env.withDirectorySignal=(query,signal)=>typeof query.abortSignal==="function"?query.abortSignal(signal):query;
@@ -116,3 +116,24 @@ console.log("VATRA directory: cached filters, cancellation, literal wildcards, d
  assert.ok(src.includes('boundedDirectoryRead(signal=>ownId?window.COLUMN_CONTRACT.run')&&src.includes('boundedDirectoryRead(signal=>client.functions.invoke')&&src.includes('boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities")'));
 }
 console.log("VATRA directory: bootstrap timeouts and timer cleanup passed.");
+
+ // Page invalidation cancels pending reads even when the transport ignores abort.
+ {
+ const start=src.indexOf("async function boundedDirectoryRead("),end=src.indexOf("window.VATRA_COMMUNITY_CORE?.start(",start);
+ const read=new Function(src.slice(start,end)+"return boundedDirectoryRead;")();
+ const parent=new AbortController(),timers=new Map();let serial=0,child,started=0;
+ const options={signal:parent.signal,startTimer(fn){timers.set(++serial,fn);return serial;},stopTimer(id){timers.delete(id);}};
+ const pending=read(signal=>{child=signal;started++;return new Promise(()=>{});},options);
+ await Promise.resolve();parent.abort();
+ await assert.rejects(pending,{code:"VATRA_DIRECTORY_CANCELLED"});
+ assert.ok(child.aborted);assert.equal(timers.size,0);
+ await assert.rejects(read(()=>{started++;},options),{code:"VATRA_DIRECTORY_CANCELLED"});
+ assert.equal(started,1);
+ const second=new AbortController();
+ const early=read(()=>{started++;},{...options,signal:second.signal});second.abort();
+ await assert.rejects(early,{code:"VATRA_DIRECTORY_CANCELLED"});
+ assert.equal(started,1);assert.equal(timers.size,0);
+ assert.ok(src.indexOf('const bootstrap=new AbortController()')<src.indexOf('const membershipTask=Promise.allSettled('));
+ assert.ok(src.includes('bootstrap.abort();directoryReader.clear()')&&src.includes('if(bootstrap.signal.aborted)return;'));
+ }
+ console.log("VATRA directory: bootstrap cancellation and preflight guards passed.");
