@@ -7,10 +7,33 @@ Deno.serve(async(req)=>{
  if(req.method!=="POST")return reply({ok:false},405);
  if(req.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase()!=="application/json")return reply({ok:false},415);
  try{
+  const length=req.headers.get("content-length");
+  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>16384)){
+   void req.body?.cancel().catch(()=>{});
+   return reply({ok:false},/^\d+$/.test(length)?413:400);
+  }
   const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);
-  let bytes=0,raw="";const decoder=new TextDecoder("utf-8",{fatal:true});
-  while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>16384){await reader.cancel();return reply({ok:false},413)}raw+=decoder.decode(value,{stream:true})}
-  raw+=decoder.decode();const input=JSON.parse(raw);raw="";
+  let bytes=0,raw="",interrupted=false,complete=false;
+  const interrupt=()=>{interrupted=true;void reader.cancel().catch(()=>{});};
+  const timer=setTimeout(interrupt,5000);
+  req.signal.addEventListener("abort",interrupt,{once:true});
+  if(req.signal.aborted)interrupt();
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  try{
+   while(true){
+    const {done,value}=await reader.read();
+    if(interrupted)return reply({ok:false},408);
+    if(done)break;
+    bytes+=value.byteLength;if(bytes>16384)return reply({ok:false},413);
+    raw+=decoder.decode(value,{stream:true});
+   }
+   raw+=decoder.decode();complete=true;
+  }finally{
+   clearTimeout(timer);req.signal.removeEventListener("abort",interrupt);
+   if(!complete&&!interrupted)void reader.cancel().catch(()=>{});
+   reader.releaseLock();
+  }
+  const input=JSON.parse(raw);raw="";
   if(!input||typeof input!=="object"||Array.isArray(input))return reply({ok:false},400);
   let rpc:string,body:Record<string,unknown>;
   if(input?.action==="prove"){
