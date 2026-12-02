@@ -311,3 +311,17 @@ console.log("VATRA optimistic saved posts: immediate state, affected-row checks 
  assert.ok(full.includes("if(likeComment.disabled||viewer.generation!==generation)return;")&&full.includes("if(viewer.generation!==generation||!card.isConnected)return;"));
 }
 console.log("VATRA optimistic comment likes: immediate paint, verified delete, rollback, scoped reconciliation and session guards passed.");
+
+ // Unused post cards must not allocate share dialogs or append them to the body.
+ {
+  const start=full.indexOf(" function createLazyShareOpener("),end=full.indexOf(" function mount(client,post,container,settings={})",start);
+  const create=new Function(full.slice(start,end)+"return createLazyShareOpener;")();
+  let builds=0,opens=0;
+  const first=create(()=>{builds++;return ()=>opens++;}),second=create(()=>{builds++;return ()=>opens++;});
+  assert.equal(builds,0);first();first();assert.equal(builds,1);assert.equal(opens,2);
+  second();assert.equal(builds,2);assert.equal(opens,3);
+  assert.ok(full.includes('share.addEventListener("click",createLazyShareOpener('));
+  assert.ok(full.includes('share.setAttribute("aria-expanded","false");shareMenu.remove();'));
+  assert.ok(full.includes('if(ticket!==shareOpenTicket||!shareMenu.open)return;'));
+ }
+ console.log("VATRA post share: lazy construction, independent instances and detached dialog cleanup guards passed.");

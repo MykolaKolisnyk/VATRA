@@ -905,6 +905,11 @@ function appendAudience(container,level,isGroup=false){
    throw Error("Comment like state unavailable");
   return {liked:!!mine.data,count:total.count};
  }
+ // Construct expensive per-post share controls only after explicit activation.
+ function createLazyShareOpener(build){
+  let open=null;
+  return ()=>{if(!open)open=build();open();};
+ }
  function mount(client,post,container,settings={}){
   const kind=post?.kind==="group"?"group":"person";
   if(!validUUID(post?.id)||!client||!container)return;
@@ -1819,6 +1824,7 @@ function appendAudience(container,level,isGroup=false){
     sharesCount.textContent=String(Math.max(0,Number(current.share_count)||0));
    });
   }else if(!snapshot){deferredEngagement.push(refreshSocial);}
+  share.addEventListener("click",createLazyShareOpener(()=>{
   const shareMenu=make("dialog","vatra-post-share-dialog ui-vatra-post-share-dialog-001");
   shareMenu.setAttribute("aria-label",tr("Поділитися публікацією","Share post"));
   const shareHead=make("div","vatra-post-share-header ui-vatra-post-share-header-001");
@@ -1871,15 +1877,31 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   lower.append(linkRow);
   shareContent.append(account,shareAudienceLabel,shareCaption,original,shareError,repost,lower);
   shareMenu.append(shareHead,shareContent);
-  document.body.append(shareMenu);
+  let shareMountObserver=null,shareOpenTicket=0;
   shareMenu.addEventListener("click",event=>{if(event.target===shareMenu)shareMenu.close();});
-  shareMenu.addEventListener("close",()=>{share.setAttribute("aria-expanded","false");});
-  share.addEventListener("click",()=>{
+  shareMenu.addEventListener("close",()=>{
+   if(shareMenu.open)return;
+   shareOpenTicket++;shareMountObserver?.disconnect();shareMountObserver=null;
+   share.setAttribute("aria-expanded","false");shareMenu.remove();
+  });
+  const openShare=()=>{
    if(shareMenu.open){shareMenu.close();return;}
-   showShareError("");shareMenu.showModal();share.setAttribute("aria-expanded","true");
+   if(!shell.isConnected)return;
+   const ticket=++shareOpenTicket;
+   showShareError("");document.body.append(shareMenu);
+   try{shareMenu.showModal();}catch(_){shareMenu.remove();return;}
+   share.setAttribute("aria-expanded","true");
+   shareMountObserver?.disconnect();
+   if(typeof MutationObserver==="function"){
+    shareMountObserver=new MutationObserver(()=>{
+     if(!shell.isConnected&&shareMenu.open)shareMenu.close();
+    });
+    shareMountObserver.observe(document.documentElement,{childList:true,subtree:true});
+   }
    void (async()=>{
     try{
      const result=await client.auth.getUser();
+     if(ticket!==shareOpenTicket||!shareMenu.open)return;
      const meta=result.data?.user?.user_metadata||{};
      const name=[meta.first_name,meta.last_name].filter(Boolean).join(" ").trim()||
       String(meta.full_name||"").trim();
@@ -1887,7 +1909,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
      const image=window.VATRA_AVATAR?.getRemembered(result.data?.user?.email);
      if(image){
       const tmp=new Image();
-      tmp.onload=()=>{if(shareMenu.isConnected){
+      tmp.onload=()=>{if(ticket===shareOpenTicket&&shareMenu.open&&shareMenu.isConnected){
        ownAvatar.classList.add("has-photo");
        ownAvatar.style.backgroundImage="url("+JSON.stringify(image)+")";
       }};
@@ -1895,7 +1917,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
      }
     }catch(_){}
    })();
-  });
+  };
   repost.addEventListener("click",async()=>{
    if(repost.disabled||!validId(ownId))return;
    repost.disabled=true;showShareError("");
@@ -1930,6 +1952,8 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     showShareError("");
    }catch(_){showShareError(tr("Не вдалося скопіювати. Скопіюйте посилання з адресного рядка.","Could not copy the link."));}
   });
+  return openShare;
+  }));
   container.append(shell);
   observeEngagementOnce(shell,deferredEngagement);
   if(!articleCard)mediaPanels.set(container,(side,description)=>{
