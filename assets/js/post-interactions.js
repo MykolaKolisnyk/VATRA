@@ -1985,20 +1985,24 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   });
   if(settings.inlineComments)ensureComments().openComments();
  }
- async function renderSharedPreview(client,post,container){
+ async function renderSharedPreview(client,post,container,{defer=false}={}){
   const kind=post?.shared_post_kind,id=post?.shared_post_id;
   if(!["person","group"].includes(kind)||!validUUID(id)||!container)return;
   const preview=make("aside","vatra-post-share-preview ui-vatra-post-share-preview-001");
   preview.append(make("strong","vatra-post-share-preview-heading-001",
    tr("Оригінальна публікація","Original post")));
   container.append(preview);
+  let started=false;
+  const load=async()=>{
+   if(started||(defer&&!preview.isConnected))return;
+   started=true;
   try{
    const table=kind==="person"?"feed_posts":"community_posts";
    const {data,error}=await articleRead(client,table,(fields,includeArticle)=>client.from(table)
 .select(kind==="group"?fields.select(window.VATRA_FEATURES?.previewFields?.("id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at")||"id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at"):
      articleProjection(fields,window.VATRA_FEATURES?.previewFields?.("id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip")||"id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip",includeArticle))
     .eq("id",id).maybeSingle());
-   if(error||!data)throw Error("Original post unavailable");
+   if(error||!data||String(data.id).toLowerCase()!==String(id).toLowerCase()||!validId(String(data.author_vatra_id)))throw Error("Original post unavailable");
    if(!preview.isConnected)return;
    const member=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select("display_name")
     .eq(fields.column("vatra_id"),data.author_vatra_id).maybeSingle());
@@ -2030,6 +2034,16 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    if(preview.isConnected)preview.append(make("p","vatra-post-original-unavailable-001",
     tr("Ця публікація недоступна.","This post is unavailable.")));
   }
+  };
+  // A feed fragment may not be connected yet; the shared observer already
+  // handles mount deadlines and removal, and falls back on older browsers.
+  if(defer&&typeof IntersectionObserver==="function"){
+   observeEngagementOnce(preview,[load]);return;
+  }
+  if(defer&&!preview.isConnected){
+   queueMicrotask(()=>{if(preview.isConnected)void load();});return;
+  }
+  return load();
  }
  window.VATRA_POST_INTERACTIONS={editPhoto(client,post,ownId,path,file,sourceMenu){
   if(!client||!validUUID(post?.id)||!validId(ownId)||post.kind==="group"||String(post.author_vatra_id)!==String(ownId)||!(file instanceof File)||!file.type.startsWith("image/"))return;

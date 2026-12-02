@@ -340,7 +340,7 @@
      window.VATRA_FEATURES?.linkCard?.(item,post.body,location.href,post.link_preview);
     }
    if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
-   if(post.shared_post_id)optionalFeedFeature("shared preview",()=>window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,item));
+   if(post.shared_post_id)optionalFeedFeature("shared preview",()=>window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,item,{defer:true}));
    optionalFeedFeature("interactions",()=>window.VATRA_POST_INTERACTIONS?.mount(client,post,item,{
     ownId:vatraId,userId:user?.id,
     engagementPromise:engagement,

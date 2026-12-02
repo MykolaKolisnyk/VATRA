@@ -342,3 +342,27 @@ console.log("VATRA optimistic comment likes: immediate paint, verified delete, r
  assert.ok(full.includes('document.removeEventListener("pointerdown",outsideMenu);'));
 }
 console.log("VATRA comments: lazy per-post construction and explicit activation paths passed.");
+
+{
+ const start=full.indexOf(" async function renderSharedPreview("),end=full.indexOf(" window.VATRA_POST_INTERACTIONS=",start);
+ let reads=0,authorReads=0,callbacks=[],resultId="post-id";
+ const make=(tag,cls,text)=>({tag,cls,text,children:[],isConnected:false,append(...children){this.children.push(...children);for(const child of children)child.isConnected=this.isConnected;}});
+ const root=make("article","");root.isConnected=true;
+ const client={from(){return {select(){return this;},eq(){return this;},maybeSingle(){reads++;return Promise.resolve({data:{id:resultId,author_vatra_id:"9",body:"original"},error:null});}};}};
+ const fields={select:s=>s,column:s=>s};
+ const window={COLUMN_CONTRACT:{run:async()=>{authorReads++;return {data:{display_name:"Author"},error:null};}}};
+ const render=new Function("make","tr","validUUID","validId","articleRead","articleProjection","window","relativeRoot","IntersectionObserver","observeEngagementOnce","appendArticlePreview",full.slice(start,end)+"return renderSharedPreview;")(make,(a,b)=>b,()=>true,id=>id==="9",(c,table,query)=>query(fields,true),(fields,s)=>s,window,()=>new URL("https://example.test/"),function(){},(target,tasks)=>callbacks.push({target,tasks}),()=>true);
+ await render(client,{shared_post_kind:"person",shared_post_id:"post-id"},root,{defer:true});
+ assert.equal(reads,0);assert.equal(callbacks.length,1);
+ await callbacks[0].tasks[0]();await callbacks[0].tasks[0]();
+ assert.equal(reads,1);assert.equal(authorReads,1);
+ await render(client,{shared_post_kind:"person",shared_post_id:"post-id"},root,{defer:true});
+ callbacks[1].target.isConnected=false;await callbacks[1].tasks[0]();
+ assert.equal(reads,1);
+ resultId="other-id";
+ await render(client,{shared_post_kind:"person",shared_post_id:"post-id"},root,{defer:true});
+ await callbacks[2].tasks[0]();assert.equal(reads,2);assert.equal(authorReads,1);
+ assert.equal(callbacks[2].target.children.at(-1).text,"This post is unavailable.");
+}
+
+console.log("VATRA shared previews: deferred reads, once-only load, removed targets and original identity guard passed.");
