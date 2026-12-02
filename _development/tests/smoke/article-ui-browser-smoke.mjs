@@ -88,6 +88,20 @@ try{
  assert.equal(await page.evaluate(()=>commentDisposals),1);
  assert.equal(await page.locator("#app button").count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.route("https://media.example.invalid/**",route=>route.fulfill({status:200,contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3ZkAAAAASUVORK5CYII=","base64")}));
+ await page.evaluate(id=>{
+  const image={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"};
+  const video={media_kind:"video",media_path:"42/posts/00000000-0000-4000-8000-000000000012.mp4"};
+  window.mediaRequests=[];window.readerDisposer=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"Media",blocks:[{type:"media",media:image,caption:"Photo caption"},{type:"media",media:video,caption:"Video caption"}],cover:image,visibility:"only_me",comments_enabled:false},resolveMedia:async item=>{mediaRequests.push(item.media_path);return item.media_kind==="image"?"https://media.example.invalid/photo.png":new Promise(resolve=>{window.resolveLateVideo=resolve;});}});
+ },id);
+ await page.locator(".vatra-article-cover img").waitFor();
+ assert.equal(await page.locator(".vatra-article-media-caption").first().textContent(),"Photo caption");
+ assert.equal(await page.locator(".vatra-article-cover img").getAttribute("alt"),"Media");
+ await page.locator(".vatra-article-media").last().scrollIntoViewIfNeeded();
+ await page.waitForFunction(()=>typeof resolveLateVideo==="function");
+ await page.evaluate(()=>{readerDisposer();resolveLateVideo("https://media.example.invalid/late.mp4");});
+ assert.equal(await page.locator("#app img,#app video").count(),0,"Disposed reader must reject late signed media");
+
  await page.evaluate(id=>{
   window.workspaceRows=[{id,title:"Чернетка"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
   window.ARTICLE_PERSISTENCE={

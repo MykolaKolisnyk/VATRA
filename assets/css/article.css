@@ -54,3 +54,10 @@ body.vatra-article-page{margin:0;min-height:100dvh;background:var(--section-soft
 .ui-vatra-article-draft-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
 .ui-vatra-article-draft-row .vatra-article-draft-item{flex:1;min-width:min(100%,200px)}
 .vatra-article-draft-confirm{color:var(--vatra-action-danger,#a43a4c)}
+
+.vatra-article-cover,.vatra-article-media{margin:24px 0;min-width:0}
+.ui-vatra-article-media-slot{min-height:56px;display:grid;place-items:center;border-radius:12px;overflow:hidden;background:var(--section-soft-bg,#f5f7fb)}
+.vatra-article-reader-media{display:block;width:100%;max-width:100%;max-height:75vh;object-fit:contain}
+.vatra-article-media-caption{margin-top:8px;font-size:14px;line-height:1.5;color:#647995;overflow-wrap:anywhere;white-space:pre-wrap}
+.vatra-article-media-status{font-size:14px;color:inherit;margin:12px}
+.vatra-article-media-retry{margin:0 0 12px;padding:8px 14px;border:1px solid #dce5f2;border-radius:9px;background:var(--vatra-card-bg,#fff);color:inherit;cursor:pointer}
