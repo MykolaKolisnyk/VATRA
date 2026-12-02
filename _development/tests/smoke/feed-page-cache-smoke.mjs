@@ -227,3 +227,21 @@ console.log("VATRA feed pager: foreground lifecycle, data saver, failure pause, 
  for(const source of [feed,profile])assert.ok(source.includes("VATRA_POST_INTERACTIONS?.bindPostPager?.(")&&!source.includes("const postPager=new IntersectionObserver"),"Both surfaces must use the same optional pager");
  assert.ok(profile.includes("profilePostPager?.fail();")&&profile.includes("profilePostPager?.dispose();")&&profile.includes("profilePostPager?.resume();"));
 }
+
+{
+ const start=feed.indexOf("function rememberFeedMetadata("),end=feed.indexOf(" const avatarURL=",start);
+ const {rememberFeedMetadata,checkFeedAvatar}=new Function(feed.slice(start,end)+"return {rememberFeedMetadata,checkFeedAvatar};")();
+ const cache=new Map();
+ for(let i=0;i<1000;i++)rememberFeedMetadata(cache,String(i),i);
+ assert.equal(cache.size,512);assert.ok(!cache.has("0")&&cache.has("999"));
+ rememberFeedMetadata(cache,"488","updated");rememberFeedMetadata(cache,"new",1);
+ assert.ok(cache.has("488")&&!cache.has("489"));
+ let image,serial=0;const timers=new Map();
+ class MockImage{constructor(){image=this;this.naturalWidth=20;}}
+ const options={ImageClass:MockImage,startTimer(fn,ms){assert.equal(ms,8000);timers.set(++serial,fn);return serial;},stopTimer(id){timers.delete(id);}};
+ let pending=checkFeedAvatar("test",options);image.onload();assert.equal(await pending,true);assert.equal(timers.size,0);assert.equal(image.onload,null);
+ pending=checkFeedAvatar("test",options);image.onerror();assert.equal(await pending,false);
+ pending=checkFeedAvatar("test",options);[...timers.values()][0]();assert.equal(await pending,null);assert.equal(timers.size,0);assert.equal(image.onerror,null);
+ assert.ok(feed.includes("if(epoch!==metadataEpoch||metadataInvalidated)return;")&&feed.includes("if(valid===null)return;"));
+}
+console.log("VATRA feed: bounded metadata mirrors and avatar deadlines passed.");

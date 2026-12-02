@@ -137,3 +137,16 @@ console.log("VATRA directory: bootstrap timeouts and timer cleanup passed.");
  assert.ok(src.includes('bootstrap.abort();directoryReader.clear()')&&src.includes('if(bootstrap.signal.aborted)return;'));
  }
  console.log("VATRA directory: bootstrap cancellation and preflight guards passed.");
+
+// Bounded recent rows with membership preview retention.
+{
+ const start=src.indexOf("function rememberDirectoryClubs("),end=src.indexOf("window.VATRA_COMMUNITY_CORE?.start(",start);
+ const remember=new Function(src.slice(start,end)+"return rememberDirectoryClubs;")();
+ const cache=new Map();
+ remember(cache,Array.from({length:1000},(_,i)=>({club_id:String(i+1)})),["1","2","3","4","5","6"]);
+ assert.equal(cache.size,256);assert.ok(cache.has("1")&&cache.has("6")&&cache.has("1000")&&!cache.has("7"));
+ remember(cache,[{club_id:"1",name:"updated"},{club_id:"invalid"}],["1"]);
+ assert.equal(cache.get("1").name,"updated");assert.ok(!cache.has("invalid"));
+ assert.ok(src.includes("pendingMemberships.has(number)")&&src.includes("pendingMemberships.add(number)")&&src.includes("pendingMemberships.delete(number)"));
+}
+console.log("VATRA directory: bounded row retention and membership write guard passed.");

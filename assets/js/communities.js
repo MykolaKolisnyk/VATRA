@@ -82,6 +82,23 @@ async function boundedDirectoryRead(operation,{signal,startTimer=setTimeout,stop
  finally{stopTimer(timer);signal?.removeEventListener("abort",onAbort);}
 }
 const withDirectorySignal=(query,signal)=>typeof query.abortSignal==="function"?query.abortSignal(signal):query;
+// Retain recent directory rows plus up to six existing membership previews.
+function rememberDirectoryClubs(cache,rows,preferredIds=[],limit=256){
+ for(const club of rows){
+  const id=String(club?.club_id??"");
+  if(!/^[1-9][0-9]{0,18}$/.test(id))continue;
+  cache.delete(id);cache.set(id,club);
+ }
+ const pinned=new Set();
+ for(const id of preferredIds){
+  const key=String(id);if(cache.has(key))pinned.add(key);
+  if(pinned.size>=6)break;
+ }
+ for(const key of cache.keys()){
+  if(cache.size<=limit)break;
+  if(!pinned.has(key))cache.delete(key);
+ }
+}
 window.VATRA_COMMUNITY_CORE?.start(async (client,ownId,userId,{root,locale,t,$,idPattern,postPattern,clubURL,node,status})=>{
 async function openDirectory(client,ownId,userId){
  const categories=[["music","Музика","Music"],["sport","Спорт","Sports"],["travel","Подорожі","Travel"],["technology","Технології","Technology"],["education","Освіта","Education"],["art","Мистецтво","Art"],["gaming","Відеоігри","Video games"],["business","Бізнес","Business"],["news","Новини та ЗМІ","News and media"],["cooking","Їжа та кулінарія","Food and cooking"],["transport","Автомобілі та транспорт","Cars and transport"],["cinema","Кіно та серіали","Movies and TV"],["animals","Тварини","Animals"],["photography","Фото та відео","Photography and video"],["regions","Міста та регіони","Cities and regions"],["fashion","Мода та стиль","Fashion and style"],["charity","Благодійність","Charity"],["science","Наука","Science"],["nature","Природа та екологія","Nature and environment"],["books","Книги та література","Books and literature"],["health","Здоров’я","Health"],["fitness","Фітнес","Fitness"],["family","Сім’я та діти","Family and children"],["home","Дім та сад","Home and garden"],["culture","Культура","Culture"],["history","Історія","History"],["humor","Гумор та меми","Humor and memes"],["shopping","Покупки","Shopping"],["finance","Фінанси","Finance"],["crafts","Хобі та рукоділля","Hobbies and crafts"],["beauty","Краса та догляд","Beauty and care"],["career","Робота та кар’єра","Jobs and careers"],["events","Події та розваги","Events and entertainment"],["psychology","Психологія","Psychology"],["politics","Політика та суспільство","Politics and society"],["military","Військова справа","Military affairs"],["spirituality","Релігія та духовність","Religion and spirituality"],["ai","Штучний інтелект","Artificial intelligence"],["social","Знайомства та спілкування","Meeting people and socializing"],["other","Інше","Other"]];
@@ -188,14 +205,16 @@ async function openDirectory(client,ownId,userId){
    data=result.data||[];
   }
   directoryReader.seed(scopeKey("all","",term),{data,error:null});
-  let directory=(data||[]);const knownClubs=new Map(directory.map(club=>[String(club.club_id),club]));const filters=[...document.querySelectorAll("[data-community-filter]")];
+  let directory=(data||[]);const knownClubs=new Map();rememberDirectoryClubs(knownClubs,directory);const filters=[...document.querySelectorAll("[data-community-filter]")];
   let mode="all",following=new Set(),owned=new Set(),filterError=false;
+  const pendingMemberships=new Set();
+  const membershipIds=()=>new Set([...owned,...following]);
   const results=await membershipTask;
   if(bootstrap.signal.aborted)return;
   if(results[0].status==="fulfilled"&&!results[0].value.error)following=new Set((results[0].value.data||[]).map(x=>String(x.club_id)));else filterError=true;
   if(results[1].status==="fulfilled"&&!results[1].value.error)owned=new Set((results[1].value.data||[]).map(x=>String(x.club_id)));else filterError=true;
   const missing=[...new Set([...owned,...following])].filter(id=>!knownClubs.has(id)).slice(0,6);
-  if(missing.length){try{const r=await boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities").select("club_id,name,description,created_at,category").in("club_id",missing).limit(6),signal),bootstrapOptions);if(!r.error)for(const club of r.data||[])knownClubs.set(String(club.club_id),club);}catch(_){}}
+  if(missing.length){try{const r=await boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities").select("club_id,name,description,created_at,category").in("club_id",missing).limit(6),signal),bootstrapOptions);if(!r.error&&Array.isArray(r.data)){const allowed=new Set(missing);rememberDirectoryClubs(knownClubs,r.data.filter(club=>allowed.has(String(club.club_id))),membershipIds());}}catch(_){}}
   if(bootstrap.signal.aborted)return;
   const input=$("#community-directory-search");
   if(input){input.value=term;input.placeholder=t("Пошук спільнот","Search communities");input.setAttribute("aria-label",input.placeholder);}
@@ -298,9 +317,9 @@ async function openDirectory(client,ownId,userId){
   showTopics();
   const renderMemberships=()=>{
    memberships.replaceChildren(node("h2","vatra-community-memberships-title-001",t("Мої спільноти","My communities")));
-   const ids=[...new Set([...owned,...following])];const available=ids.map(id=>knownClubs.get(id)).filter(Boolean).slice(0,6);
+   const ids=membershipIds(),available=[];for(const id of ids){if(knownClubs.has(id))available.push(knownClubs.get(id));if(available.length===6)break;}
    for(const club of available){const item=node("a","ui-community-membership-link-001");item.href=clubURL(String(club.club_id));item.append(node("span","ui-community-membership-avatar-001",String(club.name||"V").slice(0,1).toLocaleUpperCase()),node("span","vatra-community-membership-name-001",club.name));memberships.append(item);}
-   if(!available.length)memberships.append(node("p","vatra-community-memberships-empty-001",ids.length?t("Перегляньте свої підписки.","View your subscriptions."):t("Ваші спільноти з’являться тут.","Your communities will appear here.")));
+   if(!available.length)memberships.append(node("p","vatra-community-memberships-empty-001",ids.size?t("Перегляньте свої підписки.","View your subscriptions."):t("Ваші спільноти з’являться тут.","Your communities will appear here.")));
   };
   const render=()=>{
    list.replaceChildren();banner.hidden=mode!=="all"||!!term;topics.hidden=mode!=="all"||!!term;
@@ -319,8 +338,8 @@ async function openDirectory(client,ownId,userId){
    const cover=node("a","ui-community-card-cover-001");cover.href=clubURL(number);cover.setAttribute("aria-label",club.name);cover.append(mark);
    const foot=node("div","ui-community-card-actions-001"),open=node("a","vatra-community-card-open-001",t("Переглянути","View"));open.href=clubURL(number);foot.append(open);
    if(ownId&&!owned.has(number)&&!filterError){
-    const join=node("button","vatra-community-card-join-001",following.has(number)?t("Відписатися","Unfollow"):t("Приєднатися","Join"));join.type="button";join.setAttribute("aria-pressed",String(following.has(number)));
-    join.addEventListener("click",async()=>{if(disposed||suspended)return;join.disabled=true;try{const wasFollowing=following.has(number);const result=await window.COLUMN_CONTRACT.run(client,"community_follows",fields=>wasFollowing?client.from("community_follows").delete().eq("club_id",number).eq(fields.column("member_vatra_id"),ownId):client.from("community_follows").insert(fields.payload({club_id:number,member_vatra_id:ownId})));if(result.error)throw result.error;if(disposed)return;if(wasFollowing)following.delete(number);else following.add(number);const needsRefresh=timer!==null||list.getAttribute("aria-busy")==="true";directoryReader.clear();revision++;clearTimeout(timer);timer=null;list.setAttribute("aria-busy","false");if(suspended)restorePending=true;else if(needsRefresh)void refresh();else render();}catch(_){if(!disposed&&!suspended)status("#community-list-status",t("Не вдалося змінити підписку.","Could not update subscription."),"error");}finally{join.disabled=false;}});foot.append(join);
+    const join=node("button","vatra-community-card-join-001",following.has(number)?t("Відписатися","Unfollow"):t("Приєднатися","Join"));join.type="button";join.dataset.communityMembershipId=number;join.disabled=pendingMemberships.has(number);join.setAttribute("aria-pressed",String(following.has(number)));
+    join.addEventListener("click",async()=>{if(disposed||suspended||pendingMemberships.has(number))return;pendingMemberships.add(number);join.disabled=true;try{const wasFollowing=following.has(number);const result=await window.COLUMN_CONTRACT.run(client,"community_follows",fields=>wasFollowing?client.from("community_follows").delete().eq("club_id",number).eq(fields.column("member_vatra_id"),ownId):client.from("community_follows").insert(fields.payload({club_id:number,member_vatra_id:ownId})));if(result.error)throw result.error;if(disposed)return;if(wasFollowing)following.delete(number);else following.add(number);pendingMemberships.delete(number);rememberDirectoryClubs(knownClubs,directory,membershipIds());const needsRefresh=timer!==null||list.getAttribute("aria-busy")==="true";directoryReader.clear();revision++;clearTimeout(timer);timer=null;list.setAttribute("aria-busy","false");if(suspended)restorePending=true;else if(needsRefresh)void refresh();else render();}catch(_){if(!disposed&&!suspended)status("#community-list-status",t("Не вдалося змінити підписку.","Could not update subscription."),"error");}finally{pendingMemberships.delete(number);if(!disposed){join.disabled=false;for(const control of list.querySelectorAll("[data-community-membership-id]"))if(control.dataset.communityMembershipId===number)control.disabled=false;}}});foot.append(join);
    }
    detail.append(foot);card.append(cover,detail);list.append(card);
   }
@@ -346,19 +365,19 @@ async function openDirectory(client,ownId,userId){
    try{
     if(mode==="followed"&&!following.size){directoryReader.cancel();directory=[];render();return;}
     const result=await directoryReader.read(scopeKey(mode,selectedCategory,term),()=>{let request=client.from("communities").select("club_id,name,description,created_at,category");if(selectedCategory)request=request.eq("category",selectedCategory);if(mode==="owned")request=request.eq("owner_id",userId);if(mode==="followed")request=request.in("club_id",[...following]);return request;},term);
-    if(ticket!==revision)return;if(result.error)throw result.error;directory=result.data||[];for(const club of directory)knownClubs.set(String(club.club_id),club);render();
+    if(ticket!==revision)return;if(result.error)throw result.error;directory=result.data||[];rememberDirectoryClubs(knownClubs,directory,membershipIds());render();
    }catch(_){if(ticket===revision)status("#community-list-status",t("Не вдалося завантажити список спільнот.","Could not load communities."),"error");}
    finally{if(ticket===revision)list.setAttribute("aria-busy","false");}
   };
   for(const filter of filters)filter.addEventListener("click",()=>{selectedCategory="";mode=filter.dataset.communityFilter;for(const tab of filters){const on=tab===filter;tab.classList.toggle("is-active",on);tab.setAttribute("aria-pressed",String(on));}clearTimeout(timer);void refresh();});
-  input?.addEventListener("input",()=>{selectedCategory="";term=input.value.trim().slice(0,120);revision++;directoryReader.cancel();clearTimeout(timer);timer=setTimeout(refresh,250);});
+  input?.addEventListener("input",()=>{if(disposed||suspended)return;selectedCategory="";term=input.value.trim().slice(0,120);revision++;directoryReader.cancel();clearTimeout(timer);timer=setTimeout(refresh,250);});
   const pause=()=>{
    restorePending=timer!==null||list.getAttribute("aria-busy")==="true";
    suspended=true;revision++;clearTimeout(timer);timer=null;directoryReader.cancel();list.setAttribute("aria-busy","false");
   };
   let authSubscription;
   const dispose=()=>{
-   if(disposed)return;disposed=true;pageInvalidated=true;button.disabled=true;toggle.disabled=true;pause();directoryReader.clear();lifecycle.abort();
+   if(disposed)return;disposed=true;pageInvalidated=true;button.disabled=true;toggle.disabled=true;pause();directoryReader.clear();knownClubs.clear();pendingMemberships.clear();directory=[];following.clear();owned.clear();lifecycle.abort();
    coverObserver?.disconnect();topicResizeObserver?.disconnect();
    try{authSubscription?.unsubscribe?.();}catch(_){}
   };

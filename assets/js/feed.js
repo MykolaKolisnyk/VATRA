@@ -51,7 +51,7 @@
  let feedMetadataController=new AbortController();
  let feedPager=null;
  window.addEventListener("pagehide",event=>{
-  if(!event.persisted){feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();cancelSubscriptions();}
+  if(!event.persisted){feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();cancelSubscriptions();clearFeedMetadata();storyLoadGeneration++;storyPreviewObserver?.disconnect();storyPreviewObserver=null;storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();}
  });
  let pendingDeleteFlush=Promise.resolve();
  let visibleFeed=[],friends=new Set(),hiddenPostAuthors=new Set(),publicNames=new Map(),followedClubs=new Map();
@@ -102,6 +102,25 @@
    new Intl.DateTimeFormat(locale,{day:"numeric",month:"short",year:"numeric"}).format(date);
  }
  const mediaAvatars=new Map(),avatarChecks=new Map(),avatarStates=new Map();
+ let metadataEpoch=0,metadataInvalidated=false;
+ function rememberFeedMetadata(cache,key,value,limit=512){
+  cache.delete(key);cache.set(key,value);
+  while(cache.size>limit)cache.delete(cache.keys().next().value);
+ }
+ function clearFeedMetadata(){
+  metadataEpoch++;metadataInvalidated=true;
+  publicNames.clear();mediaAvatars.clear();avatarChecks.clear();avatarStates.clear();
+ }
+ function checkFeedAvatar(url,{ImageClass=Image,startTimer=setTimeout,stopTimer=clearTimeout}={}){
+  return new Promise(resolve=>{
+   const image=new ImageClass();let timer,done=false;
+   const finish=result=>{if(done)return;done=true;stopTimer(timer);image.onload=null;image.onerror=null;resolve(result);};
+   image.onload=()=>finish(image.naturalWidth>0);
+   image.onerror=()=>finish(false);
+   timer=startTimer(()=>finish(null),8000);
+   try{image.src=url;}catch(_){finish(false);}
+  });
+ }
  const avatarURL=id=>{
   const path=mediaAvatars.get(String(id));
   if(typeof path!=="string"||!path.startsWith(String(id)+"/avatar/"))return null;
@@ -113,8 +132,8 @@
   }catch(_){return null;}
  };
  const applyAvatar=(element,id)=>{
-  if(!element)return;
-  const key=String(id),state=avatarStates.get(key),url=state?null:avatarURL(id);
+  if(!element||metadataInvalidated)return;
+  const epoch=metadataEpoch,key=String(id),state=avatarStates.get(key),url=state?null:avatarURL(id);
   element.dataset.vatraAvatarUrl=url||"";
   if(!url){
    window.VATRA_AVATAR?.fallback(element,state||"default");
@@ -123,18 +142,14 @@
   window.VATRA_AVATAR?.clearFallback(element);
   let check=avatarChecks.get(url);
   if(!check){
-   check=new Promise(resolve=>{
-    const image=new Image();
-    image.onload=()=>resolve(image.naturalWidth>0);
-    image.onerror=()=>resolve(false);
-    image.src=url;
-   });
-   avatarChecks.set(url,check);
-   while(avatarChecks.size>256)avatarChecks.delete(avatarChecks.keys().next().value);
+   check=checkFeedAvatar(url);
+   rememberFeedMetadata(avatarChecks,url,check,256);
   }
   void check.then(valid=>{
-   if(!valid)avatarChecks.delete(url);
+   if(epoch!==metadataEpoch||metadataInvalidated)return;
+   if(valid!==true&&avatarChecks.get(url)===check)avatarChecks.delete(url);
    if(!element.isConnected||element.dataset.vatraAvatarUrl!==url)return;
+   if(valid===null)return; // Slow transport is not proof of a missing avatar.
    if(!valid){
     if(avatarURL(key)===url){
      mediaAvatars.delete(key);
@@ -152,25 +167,27 @@
  };
  async function loadAvatars(ids){
   const lookup=[...new Set(ids.map(String).filter(validId))].slice(0,100);
-  if(!lookup.length)return;
+  if(!lookup.length||metadataInvalidated)return;
+  const epoch=metadataEpoch,allowed=new Set(lookup);
   try{
    const [stateResult,pathResult]=await Promise.allSettled([
     window.VATRA_AVATAR?.states(client,lookup)||Promise.resolve(new Map()),
     window.VATRA_AVATAR?.paths?.(client,lookup)||
      window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),lookup))
    ]);
+   if(epoch!==metadataEpoch||metadataInvalidated)return;
    if(stateResult.status==="rejected")throw stateResult.reason;
    const states=stateResult.value;
    for(const id of lookup){
     avatarStates.delete(id);
-    if(states.has(id))avatarStates.set(id,states.get(id));
+    if(states.has(id))rememberFeedMetadata(avatarStates,id,states.get(id));
    }
    if(pathResult.status==="rejected")throw pathResult.reason;
    const {data,error}=pathResult.value;
    if(error)throw error;
    for(const id of lookup)mediaAvatars.delete(id);
-   for(const row of data||[])if(row.avatar_path&&!avatarStates.has(String(row.vatra_id)))
-    mediaAvatars.set(String(row.vatra_id),row.avatar_path);
+   for(const row of data||[])if(allowed.has(String(row.vatra_id))&&row.avatar_path&&!avatarStates.has(String(row.vatra_id)))
+    rememberFeedMetadata(mediaAvatars,String(row.vatra_id),row.avatar_path);
    if(vatraId&&lookup.includes(vatraId)){
     const mine=(data||[]).find(row=>String(row.vatra_id)===vatraId);
     window.VATRA_AVATAR?.fromPath(client,user?.email,vatraId,mine?.avatar_path||null);
@@ -187,12 +204,14 @@
  };
  async function loadPublicNames(ids){
   const needed=[...new Set(ids.map(String).filter(validId))].filter(id=>!publicNames.has(id));
-  if(!needed.length)return;
+  if(!needed.length||metadataInvalidated)return;
+  const epoch=metadataEpoch,allowed=new Set(needed.slice(0,100));
   try{
    const {data,error}=await (window.VATRA_PUBLIC_NAMES?.get(client,needed.slice(0,100))||
     window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),needed.slice(0,100))));
+   if(epoch!==metadataEpoch||metadataInvalidated)return;
    if(error)throw error;
-   for(const profile of data||[])publicNames.set(String(profile.vatra_id),profile.display_name);
+   for(const profile of data||[])if(allowed.has(String(profile.vatra_id)))rememberFeedMetadata(publicNames,String(profile.vatra_id),profile.display_name);
   }catch(_){ }
  }
  async function loadSubscriptions(signal){
@@ -613,6 +632,7 @@
   return Promise.allSettled(jobs);
  }
  async function loadPosts(reset=false){
+  if(typeof metadataInvalidated!=="undefined"&&metadataInvalidated)return;
   if(reset){feedRequestVersion++;feedMetadataController.abort();feedMetadataController=new AbortController();feedPager?.resume();}
   if(loading){if(reset)refreshQueued=true;return;}
   const version=feedRequestVersion,metadataSignal=feedMetadataController.signal;
@@ -823,7 +843,7 @@
  };
  async function loadStories(){
   const holder=q("#feed-friend-stories"),storyRail=q(".feed-stories");
-  if(!holder||!vatraId)return;
+  if(!holder||!vatraId||(typeof metadataInvalidated!=="undefined"&&metadataInvalidated))return;
   const generation=++storyLoadGeneration;
   storyPreviewObserver?.disconnect();storyPreviewObserver=null;
   holder.setAttribute("aria-busy","true");
@@ -1141,8 +1161,11 @@
    user=data.user;
    client.auth.onAuthStateChange?.((event,session)=>{
     if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==user.id)){
-     cancelSubscriptions();vatraId=null;feedRequestVersion++;feedMetadataController.abort();feedPager?.dispose();
-     storyLoadGeneration++;storySequence=[];refreshFeedStoryRings();
+     cancelSubscriptions();vatraId=null;feedRequestVersion++;feedMetadataController.abort();feedPager?.dispose();clearFeedMetadata();
+     storyLoadGeneration++;storyOpenTicket++;storyPreviewObserver?.disconnect();storyPreviewObserver=null;storySequence=[];refreshFeedStoryRings();
+     globalSearchTicket++;globalSearchController?.abort();refreshQueued=false;visibleFeed=[];renderedIds.clear();sourceState=null;
+     posts.replaceChildren();q("#feed-friend-stories")?.replaceChildren();q("#feed-story-view")?.close();
+     q("#feed-app").hidden=true;
     }
    });
    window.addEventListener("pagehide",()=>{if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}});
@@ -1152,7 +1175,8 @@
    displayName=parts.join(" ")||String(metadata.full_name||"").trim()||t("Мій акаунт","My account");
    displayName=Array.from(displayName).slice(0,80).join("");
    const profile=await feedDeadline(window.COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle()));
-   if(profile.error||!validId(profile.data?.vatra_id))throw profile.error||Error("Account unavailable");
+   if(metadataInvalidated)return;
+    if(profile.error||!validId(profile.data?.vatra_id))throw profile.error||Error("Account unavailable");
    vatraId=String(profile.data.vatra_id);
    pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,vatraId));
    void pendingDeleteFlush.catch(()=>{});
