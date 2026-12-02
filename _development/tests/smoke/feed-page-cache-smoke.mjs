@@ -314,3 +314,17 @@ console.log("VATRA feed: read cancellation propagates to transport, deadline and
 }
 
 console.log("VATRA feed: cursor invalidation aborts pending reads and stale results cannot overwrite a new cursor.");
+
+{
+ const start=feed.indexOf(" async function loadAvatars("),end=feed.indexOf(" async function loadSubscriptions(",start);
+ const avatarStates=new Map(),mediaAvatars=new Map([["9","9/avatar/old.webp"]]),publicNames=new Map([["9","Old name"]]);
+ let strictMode,failStates=false,failPaths=true,name="New name";
+ const window={VATRA_AVATAR:{states:async(c,ids,opts)=>{strictMode=opts.strict;if(failStates)throw Error("State failure");return new Map([["9","blocked"]]);},paths:async()=>failPaths?{error:Error("Path failure")}:{data:[{vatra_id:"9",avatar_path:"9/avatar/private.webp"}]}},VATRA_PUBLIC_NAMES:{get:async()=>({data:[{vatra_id:"9",display_name:name},{vatra_id:"10",display_name:name}],error:null})}};
+ const api=new Function("window","avatarStates","mediaAvatars","publicNames","validId","metadataInvalidated","metadataEpoch","client","vatraId","user","q","applyAvatar","rememberFeedMetadata","t","displayName",feed.slice(start,end)+"return {loadAvatars,loadPublicNames};")(window,avatarStates,mediaAvatars,publicNames,id=>/^\d+$/.test(id),false,0,{},"42",{},()=>null,()=>{},(cache,id,value)=>cache.set(id,value),a=>a,"Me");
+ await api.loadAvatars(["9"]);assert.equal(strictMode,true);assert.equal(avatarStates.get("9"),"blocked");assert.equal(mediaAvatars.has("9"),false);assert.equal(publicNames.has("9"),false);
+ failStates=true;failPaths=false;await api.loadAvatars(["9"]);assert.equal(avatarStates.get("9"),"blocked");assert.equal(mediaAvatars.has("9"),false);
+ await api.loadPublicNames(["9","10"]);assert.equal(publicNames.has("9"),false);assert.equal(publicNames.get("10"),"New name");
+ name="Changed";await api.loadPublicNames(["10"]);assert.equal(publicNames.get("10"),"Changed");
+}
+
+console.log("VATRA feed: strict account state reads, stale avatar removal, blocked names and name refresh passed.");

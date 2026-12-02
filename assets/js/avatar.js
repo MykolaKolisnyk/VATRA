@@ -33,11 +33,12 @@ function clearFallback(element){
  if(element)element.removeAttribute("data-vatra-avatar-state");
 }
 const STATE_TTL_MS=10_000,STATE_CACHE_MAX=256;
+const STATE_READ_TIMEOUT=12000,STATE_BACKOFF=15000,STATE_MAX_ACTIVE=6;
 const stateLookupCaches=new WeakMap();
 function stateForClient(client){
  let bucket=stateLookupCaches.get(client);
  if(bucket)return bucket;
- bucket={rows:new Map(),pending:new Map(),generation:0};
+ bucket={rows:new Map(),pending:new Map(),generation:0,active:0,retryAt:0,controllers:new Set()};
  stateLookupCaches.set(client,bucket);
  if(typeof client.auth?.onAuthStateChange==="function"){
   client.auth.onAuthStateChange((event,session)=>{
@@ -48,12 +49,14 @@ function stateForClient(client){
    bucket.authViewer=viewer;
    bucket.generation++;
    bucket.rows.clear();
-   bucket.pending.clear();
+   bucket.pending.clear();bucket.retryAt=0;
+   for(const controller of bucket.controllers)controller.abort();
+   bucket.controllers.clear();
   });
  }
  return bucket;
 }
-async function states(client,ids){
+async function states(client,ids,{strict=false}={}){
  const valid=[...new Set((ids||[]).map(String)
   .filter(id=>/^[1-9][0-9]{0,18}$/.test(id)))].slice(0,100);
  const result=new Map();
@@ -68,12 +71,22 @@ async function states(client,ids){
   if(entry)bucket.rows.delete(id);
   return !bucket.pending.has(id);
  });
- if(missing.length){
+ const busy=bucket.active>=STATE_MAX_ACTIVE||Date.now()<bucket.retryAt;
+ if(missing.length&&busy&&strict)throw Error("Account state reads busy");
+ if(missing.length&&!busy){
+  const controller=typeof AbortController==="function"?new AbortController():null;
+  if(controller)bucket.controllers.add(controller);
+  bucket.active++;
   const task=(async()=>{
-   const {data,error}=await window.COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),missing));
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"account_states",(fields,signal)=>{
+    if(signal?.aborted)throw Error("Account state read cancelled");
+    const query=client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),missing);
+    return signal&&typeof query.abortSignal==="function"?query.abortSignal(signal):query;
+   },{signal:controller?.signal,timeoutMs:STATE_READ_TIMEOUT});
    if(error)throw error;
    if(bucket.generation!==generation)return;
-   const found=new Map((data||[]).map(row=>[String(row.vatra_id),row]));
+   if(!Array.isArray(data))throw Error("Invalid account state response");
+   const allowed=new Set(missing),found=new Map(data.filter(row=>allowed.has(String(row?.vatra_id))).map(row=>[String(row.vatra_id),row]));
    const expires=Date.now()+STATE_TTL_MS,results=new Map();
    for(const id of missing){
     const entry={record:found.get(id)||null,expires};
@@ -84,19 +97,21 @@ async function states(client,ids){
    return results;
   })();
   for(const id of missing)bucket.pending.set(id,task);
-  void task.finally(()=>{
+  void task.catch(error=>{if(bucket.generation===generation&&error?.code==="VATRA_READ_TIMEOUT")bucket.retryAt=Date.now()+STATE_BACKOFF;}).finally(()=>{
+   bucket.active--;if(controller)bucket.controllers.delete(controller);
    for(const id of missing)
     if(bucket.pending.get(id)===task)bucket.pending.delete(id);
   }).catch(()=>{});
  }
  const waiting=[...new Set(valid.map(id=>bucket.pending.get(id)).filter(Boolean))];
  const responses=await Promise.allSettled(waiting);
- if(bucket.generation!==generation)return new Map();
+ if(bucket.generation!==generation){if(strict)throw Error("Account state session changed");return new Map();}
+ if(strict&&responses.some(response=>response.status==="rejected"))throw Error("Account state read failed");
  for(const response of responses)if(response.status==="fulfilled")
   for(const [id,entry] of response.value||[])snapshot.set(id,entry);
  for(const id of valid){
   const entry=snapshot.get(id);
-  if(!entry||entry.expires<=Date.now())continue;
+  if(!entry||entry.expires<=Date.now()){if(strict)throw Error("Account state unavailable");continue;}
   const row=entry.record;
   if(row?.state==="deleted")result.set(id,"deleted");
   else if(row?.state==="blocked"&&(!row.blocked_until||

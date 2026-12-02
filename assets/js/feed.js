@@ -148,7 +148,7 @@
   void check.then(valid=>{
    if(epoch!==metadataEpoch||metadataInvalidated)return;
    if(valid!==true&&avatarChecks.get(url)===check)avatarChecks.delete(url);
-   if(!element.isConnected||element.dataset.vatraAvatarUrl!==url)return;
+   if(!element.isConnected||element.dataset.vatraAvatarUrl!==url||avatarStates.has(key)||avatarURL(key)!==url)return;
    if(valid===null)return; // Slow transport is not proof of a missing avatar.
    if(!valid){
     if(avatarURL(key)===url){
@@ -171,7 +171,7 @@
   const epoch=metadataEpoch,allowed=new Set(lookup);
   try{
    const [stateResult,pathResult]=await Promise.allSettled([
-    window.VATRA_AVATAR?.states(client,lookup)||Promise.resolve(new Map()),
+    window.VATRA_AVATAR?.states(client,lookup,{strict:true})||Promise.reject(Error("Account state service unavailable")),
     window.VATRA_AVATAR?.paths?.(client,lookup)||
      window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),lookup))
    ]);
@@ -180,7 +180,10 @@
    const states=stateResult.value;
    for(const id of lookup){
     avatarStates.delete(id);
-    if(states.has(id))rememberFeedMetadata(avatarStates,id,states.get(id));
+    if(states.has(id)){
+     rememberFeedMetadata(avatarStates,id,states.get(id));
+     mediaAvatars.delete(id);publicNames.delete(id);
+    }
    }
    if(pathResult.status==="rejected")throw pathResult.reason;
    const {data,error}=pathResult.value;
@@ -190,7 +193,7 @@
     rememberFeedMetadata(mediaAvatars,String(row.vatra_id),row.avatar_path);
    if(vatraId&&lookup.includes(vatraId)){
     const mine=(data||[]).find(row=>String(row.vatra_id)===vatraId);
-    window.VATRA_AVATAR?.fromPath(client,user?.email,vatraId,mine?.avatar_path||null);
+    window.VATRA_AVATAR?.fromPath(client,user?.email,vatraId,avatarStates.has(vatraId)?null:mine?.avatar_path||null);
    }
    applyAvatar(q("#feed-header-avatar"),vatraId);
   }catch(_){ }
@@ -203,7 +206,7 @@
    (String(id)===vatraId?displayName:t("Користувач VATRA","VATRA user"));
  };
  async function loadPublicNames(ids){
-  const needed=[...new Set(ids.map(String).filter(validId))].filter(id=>!publicNames.has(id));
+  const needed=[...new Set(ids.map(String).filter(validId))].filter(id=>!avatarStates.has(id));
   if(!needed.length||metadataInvalidated)return;
   const epoch=metadataEpoch,allowed=new Set(needed.slice(0,100));
   try{
@@ -211,7 +214,9 @@
     window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),needed.slice(0,100))));
    if(epoch!==metadataEpoch||metadataInvalidated)return;
    if(error)throw error;
-   for(const profile of data||[])if(allowed.has(String(profile.vatra_id)))rememberFeedMetadata(publicNames,String(profile.vatra_id),profile.display_name);
+   if(!Array.isArray(data))return;
+   for(const id of allowed)publicNames.delete(id);
+   for(const profile of data)if(allowed.has(String(profile?.vatra_id))&&!avatarStates.has(String(profile.vatra_id))&&typeof profile.display_name==="string")rememberFeedMetadata(publicNames,String(profile.vatra_id),profile.display_name);
   }catch(_){ }
  }
  async function loadSubscriptions(signal){
