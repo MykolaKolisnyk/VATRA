@@ -274,3 +274,32 @@ console.log("VATRA comment pagination: lazy allocation, fallback capture, cleanu
 }
 
 console.log("VATRA comments: foreground-only pagination, detach, BFCache and scroll fallback cleanup passed.");
+
+{
+ const start=full.indexOf(" function watchViewerCache("),end=full.indexOf("function appendAudience(",start);
+ let serial=0;const timers=new Map(),requests=[];
+ const client={rpc(name,args){return {abortSignal(signal){return new Promise(resolve=>requests.push({name,args,signal,resolve}));}};}};
+ const api=new Function("validUUID","AbortController","setTimeout","clearTimeout","COMMENT_PAGE_TTL_MS","COMMENT_PAGE_MAX",full.slice(start,end)+"return {commentThreadPage,invalidateComments,prefetchEngagement,invalidateEngagement};")(
+ value=>/^[0-9a-f-]{36}$/i.test(String(value)),AbortController,(fn,ms)=>{assert.equal(ms,12000);timers.set(++serial,fn);return serial;},id=>timers.delete(id),15000,32);
+ const a=api.commentThreadPage(client,params),b=api.commentThreadPage(client,params);
+ assert.equal(requests.length,1);api.invalidateComments(client,"person",id);
+ assert.equal(requests[0].signal.aborted,true);assert.equal((await a).error.code,"VATRA_POST_READ_CANCELLED");assert.ok((await b).error);assert.equal(timers.size,0);
+ const pages=Array.from({length:64},(_,i)=>api.commentThreadPage(client,{...params,p_offset:i}));
+ assert.equal(requests.length,65);const overflow=await api.commentThreadPage(client,{...params,p_offset:999});
+ assert.equal(overflow.error.code,"VATRA_POST_READ_BUSY");
+ for(const fn of [...timers.values()])fn();
+ assert.ok((await Promise.all(pages)).every(r=>r.error?.code==="VATRA_POST_READ_TIMEOUT"));
+ assert.equal(timers.size,0);assert.ok(requests.every(r=>r.signal.aborted));
+ const fresh=api.commentThreadPage(client,params);requests.at(-1).resolve({data:[{id,body:"new"}],error:null});
+ const result=await fresh;assert.equal(result.error,null);assert.equal(result.data[0].body,"new");assert.equal(timers.size,0);
+ const post={id,kind:"person"},old=api.prefetchEngagement(client,[post]);
+ api.invalidateEngagement(client,"person",id);
+ assert.equal(requests.at(-1).signal.aborted,true);assert.equal((await old).size,0);
+ const jobs=Array.from({length:32},(_,i)=>api.prefetchEngagement(client,[{kind:"person",id:"94fe25a7-77d5-4abf-b077-"+String(i).padStart(12,"0")}]));
+ const count=requests.length;
+ assert.equal((await api.prefetchEngagement(client,[post])).size,0);assert.equal(requests.length,count);
+ api.invalidateEngagement(client);
+ assert.ok((await Promise.all(jobs)).every(r=>r.size===0));assert.equal(timers.size,0);
+}
+
+console.log("VATRA post read caches: timeout, capacity, targeted cancellation and recovery passed.");

@@ -142,6 +142,31 @@
    clear();
   });
  }
+ // Read-only RPCs share a bounded lifetime across their cache waiters.
+ function createPostRead(operation,timeoutMs=12000){
+  const controller=typeof AbortController==="function"?new AbortController():null;
+  const entry={invalidated:false,promise:null,cancel:null};
+  let rejectCancel,timer=null;
+  const cancellation=new Promise((_,reject)=>{rejectCancel=reject;});
+  const cancel=error=>{
+   if(entry.invalidated)return;
+   entry.invalidated=true;rejectCancel(error);controller?.abort();
+  };
+  entry.cancel=()=>cancel(Object.assign(Error("Post read invalidated"),{code:"VATRA_POST_READ_CANCELLED"}));
+  if(typeof setTimeout==="function"&&typeof clearTimeout==="function")
+   timer=setTimeout(()=>cancel(Object.assign(Error("Post read timed out"),{code:"VATRA_POST_READ_TIMEOUT"})),timeoutMs);
+  let task;
+  try{task=operation(controller?.signal,entry);}catch(error){task=Promise.reject(error);}
+  entry.promise=Promise.race([task,cancellation]).finally(()=>{if(timer!==null)clearTimeout(timer);});
+  return entry;
+ }
+ function postReadSignal(query,signal){return signal&&typeof query?.abortSignal==="function"?query.abortSignal(signal):query;}
+ function clearPostReads(cache){
+  const pending=[...cache.pending.values()];
+  cache.pending.clear();cache.entries.clear();
+  for(const entry of pending)entry.cancel();
+ }
+ const COMMENT_PENDING_MAX=64,ENGAGEMENT_PENDING_MAX=32;
  const commentPageCaches=new WeakMap();
  function commentPageState(client){
   let state=commentPageCaches.get(client);
@@ -149,7 +174,7 @@
   state={entries:new Map(),pending:new Map(),generation:0};
   commentPageCaches.set(client,state);
   watchViewerCache(client,()=>{
-   state.generation++;state.entries.clear();state.pending.clear();
+   state.generation++;clearPostReads(state);
   });
   return state;
  }
@@ -157,12 +182,12 @@
   const state=client&&commentPageCaches.get(client);
   if(!state)return;
   if(!["person","group"].includes(kind)||!validUUID(postId)){
-   state.generation++;state.entries.clear();state.pending.clear();return;
+   state.generation++;clearPostReads(state);return;
   }
   const prefix=JSON.stringify([kind,postId]).slice(0,-1)+",";
   for(const key of state.entries.keys())if(key.startsWith(prefix))state.entries.delete(key);
   for(const [key,entry] of state.pending)if(key.startsWith(prefix)){
-   entry.invalidated=true;state.pending.delete(key);
+   state.pending.delete(key);entry.cancel();
   }
  }
  async function commentThreadPage(client,params){
@@ -192,13 +217,15 @@
    }
    state.entries.delete(key);
   }
-  const pending={invalidated:false,promise:(async()=>{
-   const {data,error}=await client.rpc("comment_thread-page",params);
+  if(state.pending.size>=COMMENT_PENDING_MAX)
+   return {data:null,error:Object.assign(Error("Comment reads busy"),{code:"VATRA_POST_READ_BUSY"})};
+  const pending=createPostRead(async(signal,entry)=>{
+   const {data,error}=await postReadSignal(client.rpc("comment_thread-page",params),signal);
    if(error)throw error;
-   if(state.generation!==generation)throw Error("Viewer changed");
+   if(state.generation!==generation||entry.invalidated)throw Error("Viewer changed");
    if(!Array.isArray(data))throw Error("Invalid comment page response");
-   return data;
-  })()};
+   return data.slice(0,p_limit);
+  });
   state.pending.set(key,pending);
   try{
    const rows=await pending.promise;
@@ -224,12 +251,12 @@
   const cache=engagementQueryCache.get(client);
   if(!cache)return;
   if(!["person","group"].includes(kind)||!validUUID(postId)){
-   engagementQueryCache.delete(client);return;
+   engagementQueryCache.delete(client);clearPostReads(cache);return;
   }
   const target=kind+":"+postId;
   for(const key of cache.entries.keys())if(key.split("|").includes(target))cache.entries.delete(key);
   for(const [key,entry] of cache.pending)if(key.split("|").includes(target)){
-   entry.invalidated=true;cache.pending.delete(key);
+   cache.pending.delete(key);entry.cancel();
   }
  }
  const copyEngagement=rows=>new Map([...rows].map(([key,row])=>[key,{...row}]));
@@ -264,15 +291,15 @@
    }
    cache.entries.delete(key);
   }
-  const pending={invalidated:false,promise:null};
-  pending.promise=(async()=>{
+  if(cache.pending.size>=ENGAGEMENT_PENDING_MAX)return empty;
+  const pending=createPostRead(async(signal,entry)=>{
    const result=new Map();
    for(let i=0;i<requested.length;i+=24){
-    if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
+    if(engagementQueryCache.get(client)!==cache||entry.invalidated)throw Error("Engagement invalidated");
     const batch=requested.slice(i,i+24),allowed=new Set(batch.map(post=>post.kind+":"+post.id));
-    const {data,error}=await client.rpc("post_engagement-page",{p_posts:batch});
+    const {data,error}=await postReadSignal(client.rpc("post_engagement-page",{p_posts:batch}),signal);
     if(error)throw error;
-    if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
+    if(engagementQueryCache.get(client)!==cache||entry.invalidated)throw Error("Engagement invalidated");
     if(!Array.isArray(data))throw Error("Invalid engagement response");
     for(const item of data){
      const rowKey=item?.post_kind+":"+item?.post_id;
@@ -280,7 +307,7 @@
     }
    }
    return result;
-  })();
+  });
   cache.pending.set(key,pending);
   try{
    const result=await pending.promise;
