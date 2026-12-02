@@ -20,10 +20,18 @@ async function readBody(req,signal){
  }finally{signal.removeEventListener("abort",abort);if(!done)abort();reader.releaseLock();}
 }
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,"0")).join("");
-function validData(value){
- return value&&typeof value.title==="string"&&Array.from(value.title).length<=200&&typeof value.description==="string"&&Array.from(value.description).length<=320&&(value.title||value.description)?{title:value.title,description:value.description}:null;
+function safeBase64(value,max){
+ return typeof value==="string"&&value.length>0&&value.length<=Math.ceil(max/3)*4&&value.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(value);
 }
-export function createHandler({enabled,allowedHosts,authorize,store,resolve=resolveMetadata}){
+function validData(value,images=false){
+ if(!(value&&typeof value.title==="string"&&Array.from(value.title).length<=200&&typeof value.description==="string"&&Array.from(value.description).length<=320&&(value.title||value.description)))return null;
+ const data={title:value.title,description:value.description};
+ if(images&&safeBase64(value.thumbnail,8192))data.thumbnail=value.thumbnail;
+ const src=value.sourceImage;
+ if(images&&!data.thumbnail&&src&&["image/jpeg","image/webp"].includes(src.type)&&safeBase64(src.bytes,128*1024)&&Number.isInteger(src.width)&&Number.isInteger(src.height)&&src.width>0&&src.height>0&&src.width<=2048&&src.height<=2048&&src.width*src.height<=2000000)data.sourceImage={type:src.type,bytes:src.bytes,width:src.width,height:src.height};
+ return data;
+}
+export function createHandler({enabled,allowedHosts,authorize,store,resolve=resolveMetadata,images=false}){
  return async req=>{
   if(req.headers.get("origin")!==ORIGIN)return reply(403);
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});
@@ -44,8 +52,8 @@ export function createHandler({enabled,allowedHosts,authorize,store,resolve=reso
    const cache=await store();
    if(!cache||signal.aborted)return reply(503);
    if(!await cache.reserve(user))return reply(429);
-   const key=await digest(url.href);
-   const read=async()=>{const hit=await cache.read(key);if(hit===null)return null;return {preview:validData(hit)};};
+   const key=await digest((images?"image-v1:":"text-v1:")+url.href);
+   const read=async()=>{const hit=await cache.read(key);if(hit===null)return null;return {preview:validData(hit,images)};};
    const response=data=>reply(200,{preview:data?{requestUrl:payload.url,...data}:null});
    const hit=await read();if(hit)return response(hit.preview);
    if(signal.aborted)return reply(503);
@@ -56,8 +64,8 @@ export function createHandler({enabled,allowedHosts,authorize,store,resolve=reso
     if(signal.aborted)return reply(503);
     const fresh=await resolve(url.href,{signal});
     if(signal.aborted)return reply(503);
-    const data=fresh?.requestUrl===url.href?validData(fresh):null;
-    await cache.write(key,data||{},data?600:60);
+    const data=fresh?.requestUrl===url.href?validData(fresh,images):null;
+    await cache.write(key,data||{},data&&!data.sourceImage?600:60);
     return response(data);
    }finally{try{await cache.unlock(key,lock);}catch{/* TTL releases it. */}}
   }catch{return reply(503);}

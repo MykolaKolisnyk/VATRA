@@ -83,6 +83,28 @@ for(const engine of [chromium,firefox,webkit]){
   await input.fill("https://example.com/other");
   assert.equal(await page.evaluate(()=>composerPreview.getSelection()),null);
   await page.evaluate(()=>composerPreview.dispose());
+  const images=await page.evaluate(async()=>{
+   const canvas=document.createElement("canvas");canvas.width=48;canvas.height=32;
+   const ctx=canvas.getContext("2d");ctx.fillStyle="#245fa9";ctx.fillRect(0,0,48,32);ctx.fillStyle="#ffd100";ctx.fillRect(8,8,16,16);
+   const result=[];
+   for(const type of ["image/jpeg","image/webp"]){
+    const uri=canvas.toDataURL(type);
+    if(!uri.startsWith("data:"+type+";base64,")){result.push({type,supported:false});continue;}
+    const normalized=await VATRA_LINK_PREVIEW.normalizeImage({requestUrl:"https://example.com/photo",title:"Photo",description:"",sourceImage:{type,bytes:uri.split(",")[1],width:48,height:32}},new AbortController().signal);
+    const card=VATRA_LINK_PREVIEW.mountPublished(document.querySelector("#preview"),{preview:{url:"https://example.com/photo",title:normalized.title,description:normalized.description,thumbnail:normalized.thumbnail},body:"https://example.com/photo",base:"https://vatra.example/feed"});
+    const img=card.querySelector("img");
+    if(img)await img.decode();
+    result.push({type,supported:true,thumbnail:!!normalized.thumbnail,source:!!normalized.sourceImage,src:img?.getAttribute("src")?.startsWith("data:image/png;base64,"),size:normalized.thumbnail?.length,width:img?.naturalWidth,height:img?.naturalHeight});
+   }
+   return result;
+  });
+  assert.ok(images.find(x=>x.type==="image/jpeg").supported);
+  if(engine===chromium)assert.ok(images.find(x=>x.type==="image/webp").supported);
+  for(const image of images.filter(x=>x.supported)){
+   assert.equal(image.thumbnail,true,image.type);assert.equal(image.source,false);assert.equal(image.src,true);
+   assert.ok(image.size<=10924);assert.equal(image.width,48);assert.equal(image.height,32);
+  }
+  assert.equal(await page.evaluate(()=>VATRA_LINK_PREVIEW.thumbnail("https://example.com/track.png")),null);
  }finally{await browser.close();}
 }
 console.log("VATRA link preview UI: three engines, sanitized text, cache, dismiss, retry and teardown");

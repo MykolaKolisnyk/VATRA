@@ -93,7 +93,7 @@ export function extractImageCandidate(html,pageUrl,allowedHosts){
  }
  return null;
 }
-export async function resolveMetadata(raw,{lookup=resolve4,transport=fetchPinned,timeoutMs=6500,signal:externalSignal}={}){
+export async function resolveMetadata(raw,{lookup=resolve4,transport=fetchPinned,timeoutMs=6500,signal:externalSignal,resolveImage}={}){
  const url=validateRequest(raw);if(!url)return null;
  const timer=AbortSignal.timeout(Math.max(50,Math.min(8000,timeoutMs)));
  const signal=externalSignal?AbortSignal.any([timer,externalSignal]):timer;
@@ -107,7 +107,9 @@ export async function resolveMetadata(raw,{lookup=resolve4,transport=fetchPinned
    const html=await transport(url,addresses[0],{signal});
    if(signal.aborted)return null;
    const data=extractMetadata(html);
-   return data?{requestUrl:raw,...data}:null;
+   if(!data)return null;
+   let image=null;if(typeof resolveImage==="function"&&!signal.aborted){try{image=await resolveImage({html,pageUrl:url.href,signal});}catch{}}
+   return signal.aborted?null:{requestUrl:raw,...data,...(image||{})};
   })()]);
   return result;
  }catch{return null;}

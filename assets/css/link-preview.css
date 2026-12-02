@@ -18,3 +18,6 @@
 .ui-vatra-link-preview-slot:empty{display:none}
 .ui-vatra-link-preview-slot{margin:8px 0;min-width:0}
 .vatra-link-preview-local .vatra-link-preview-description{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+
+.vatra-link-preview-image{width:min(100%,192px);max-height:108px;object-fit:contain;align-self:center;border-radius:8px;flex:none}
+.vatra-link-preview-image[hidden]{display:none}

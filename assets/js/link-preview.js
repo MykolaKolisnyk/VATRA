@@ -30,11 +30,67 @@ function candidate(body,base){
  }
  return null;
 }
+function thumbnail(value){
+ if(typeof value!=="string"||value.length>10924||value.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))return null;
+ try{
+  const raw=atob(value);if(raw.length<45||raw.length>8192||raw.slice(0,8)!=="\x89PNG\r\n\x1a\n")return null;
+  const b=Uint8Array.from(raw,c=>c.charCodeAt(0)),v=new DataView(b.buffer);
+  let pos=8,header=false,data=false;
+  while(pos+12<=b.length){
+   const size=v.getUint32(pos),end=pos+size+12,type=raw.slice(pos+4,pos+8);
+   if(end>b.length)return null;
+   if(!header){
+    if(type!=="IHDR"||size!==13)return null;
+    const w=v.getUint32(pos+8),h=v.getUint32(pos+12);
+    if(!w||!h||w>192||h>108||b[pos+16]!==8||![2,6].includes(b[pos+17])||b[pos+18]||b[pos+19]||b[pos+20])return null;
+    header=true;
+   }else if(type==="IDAT")data=true;
+   else if(type==="IEND")return data&&size===0&&end===b.length?value:null;
+   else if(data||!Object.hasOwn({sRGB:1,pHYs:9,gAMA:4,cHRM:32},type)||size!==({sRGB:1,pHYs:9,gAMA:4,cHRM:32})[type])return null;
+   pos=end;
+  }
+ }catch(_){}
+ return null;
+}
+async function normalizeImage(result,signal){
+ if(!result||signal?.aborted)return result;
+ const existing=thumbnail(result.thumbnail);
+ if(existing)return {...result,thumbnail:existing,sourceImage:undefined};
+ const src=result.sourceImage;
+ const clean={...result,thumbnail:undefined,sourceImage:undefined};
+ if(!src||!["image/jpeg","image/webp"].includes(src.type)||typeof src.bytes!=="string"||src.bytes.length>174764||src.bytes.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(src.bytes)||!Number.isInteger(src.width)||!Number.isInteger(src.height)||src.width<1||src.height<1||src.width>2048||src.height>2048||src.width*src.height>2000000||typeof createImageBitmap!=="function")return clean;
+ let bitmap;
+ try{
+  const raw=atob(src.bytes);if(raw.length>131072)return clean;
+  const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+  if(src.type==="image/jpeg"&&!(bytes[0]===255&&bytes[1]===216&&bytes.at(-2)===255&&bytes.at(-1)===217))return clean;
+  if(src.type==="image/webp"&&(raw.slice(0,4)!=="RIFF"||raw.slice(8,12)!=="WEBP"))return clean;
+  bitmap=await createImageBitmap(new Blob([bytes],{type:src.type}));
+  if(signal?.aborted||!bitmap.width||!bitmap.height||bitmap.width>2048||bitmap.height>2048||bitmap.width*bitmap.height>2000000||!(bitmap.width===src.width&&bitmap.height===src.height||bitmap.width===src.height&&bitmap.height===src.width))return clean;
+  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false});
+  if(!ctx)return clean;
+  for(const max of [192,144,112,80,56]){
+   const scale=Math.min(1,max/bitmap.width,108/bitmap.height);
+   canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+   const url=canvas.toDataURL("image/png");
+   const value=url.startsWith("data:image/png;base64,")?thumbnail(url.slice(22)):null;
+   if(value)return {...clean,thumbnail:value};
+  }
+ }catch(_){}finally{bitmap?.close();}
+ return clean;
+}
+function setThumbnail(img,value){
+ const safe=thumbnail(value);img.hidden=!safe;
+ if(safe){const src="data:image/png;base64,"+safe;if(img.getAttribute("src")!==src)img.src=src;}
+ else img.removeAttribute("src");
+}
 function metadata(result,link){
  if(!result||typeof result!=="object"||result.requestUrl!==link.requestUrl)return null;
  const title=plain(result.title,200),description=plain(result.description,320);
  if(!title&&!description)return null;
- return {url:link.destination,domain:link.domain,title,description};
+ const image=thumbnail(result.thumbnail);
+ return {url:link.destination,domain:link.domain,title,description,...(image?{thumbnail:image}:{})};
 }
 function controller({resolve,onChange,base,delay=350,timeoutMs=8000,select=candidate}){
  if(typeof resolve!=="function"||typeof onChange!=="function")throw TypeError("link preview callbacks required");
@@ -51,7 +107,7 @@ function controller({resolve,onChange,base,delay=350,timeoutMs=8000,select=candi
  }
  function remember(link,preview){
   cache.delete(link.requestUrl);
-  cache.set(link.requestUrl,{preview:{title:preview.title,description:preview.description},expires:Date.now()+CACHE_TTL});
+  cache.set(link.requestUrl,{preview:{title:preview.title,description:preview.description,...(preview.thumbnail?{thumbnail:preview.thumbnail}:{})},expires:Date.now()+CACHE_TTL});
   if(cache.size>CACHE_LIMIT)cache.delete(cache.keys().next().value);
  }
  const cancel=()=>{sequence++;if(timer!==null)clearTimeout(timer);timer=null;abort?.abort();abort=null;};
@@ -119,6 +175,7 @@ function mount(container,{input,resolve,base,locale,delay=350,onChange=()=>{},gu
  const t=labels[locale||document.documentElement.lang]||labels.uk;
  const make=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
  const card=make("section","ui-vatra-link-preview");card.hidden=true;card.setAttribute("aria-label",t[0]);
+ const image=make("img","vatra-link-preview-image");image.hidden=true;image.alt="";image.decoding="async";
  const body=make("div","ui-vatra-link-preview-body");
  const domain=make("span","vatra-link-preview-domain");
  const title=make("strong","vatra-link-preview-title");
@@ -134,6 +191,7 @@ function mount(container,{input,resolve,base,locale,delay=350,onChange=()=>{},gu
   card.hidden=event.state==="empty";
   card.dataset.state=event.state;
   snapshot=event.state==="ready"?{...event.preview}:null;
+  setThumbnail(image,snapshot?.thumbnail);if(image.hidden)image.remove();else if(image.parentNode!==card)card.prepend(image);
   domain.textContent=event.preview?.domain||event.link?.domain||"";
   title.textContent=event.preview?.title||(guarded?event.link?.domain:"")||"";
   description.textContent=event.preview?.description||(guarded&&event.link?new URL(event.link.requestUrl).pathname.slice(0,160):"");
@@ -152,7 +210,7 @@ function validatePreview(value,body,base){
  if(!value||typeof value.url!=="string"||value.url.length>4096)return null;
  const link=candidate(body,base);
  if(!link||link.destination!==value.url)return null;
- return metadata({requestUrl:link.requestUrl,title:value.title,description:value.description},link);
+ return metadata({requestUrl:link.requestUrl,title:value.title,description:value.description,thumbnail:value.thumbnail},link);
 }
 function validateSelection(value,body,base){
  const link=candidate(body,base);
@@ -169,9 +227,10 @@ function mountPublished(container,{preview,body,base}){
  if(!checked||checked.suspicious)return null;
  const make=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;if(txt!==undefined)el.textContent=txt;return el;};
  const card=make("a","ui-vatra-link-preview vatra-link-preview-published");card.href=data.url;card.target="_blank";card.rel="noopener noreferrer";
+ const image=make("img","vatra-link-preview-image");image.alt="";image.loading="lazy";image.decoding="async";setThumbnail(image,data.thumbnail);
  const content=make("div","ui-vatra-link-preview-body");
  content.append(make("span","vatra-link-preview-domain",data.domain),make("strong","vatra-link-preview-title",data.title),make("p","vatra-link-preview-description",data.description));
- card.append(content);container.append(card);return card;
+ if(!image.hidden)card.append(image);card.append(content);container.append(card);return card;
 }
 function localLink(body,base){
  const link=candidate(body,base),guard=window.VATRA_EXTERNAL_LINKS;
@@ -196,5 +255,5 @@ function attachLocal(container,{input,base}){
  input.addEventListener("input",refresh);refresh();
  return Object.freeze({refresh,reset(){card?.remove();card=null;previous=null;},dispose(){input.removeEventListener("input",refresh);card?.remove();card=null;}});
 }
-window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller,mount,validatePreview,mountPublished,validateSelection,localLink,renderLocal,attachLocal});
+window.VATRA_LINK_PREVIEW=Object.freeze({candidate,metadata,controller,mount,validatePreview,mountPublished,validateSelection,localLink,renderLocal,attachLocal,thumbnail,normalizeImage});
 })();

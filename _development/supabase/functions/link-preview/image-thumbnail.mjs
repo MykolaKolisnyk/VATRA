@@ -81,15 +81,64 @@ export function makePngThumbnail(input){
   return null;
  }catch{return null;}
 }
+const MAX_SOURCE=128*1024;
+const dimensionsOk=(w,h)=>Number.isInteger(w)&&Number.isInteger(h)&&w>0&&h>0&&w<=2048&&h<=2048&&w*h<=MAX_PIXELS;
+export function inspectCompressedImage(input){
+ if(!(input instanceof Uint8Array)||input.byteLength<12||input.byteLength>MAX_SOURCE)return null;
+ const b=Buffer.from(input.buffer,input.byteOffset,input.byteLength);
+ if(b[0]===255&&b[1]===216&&b.at(-2)===255&&b.at(-1)===217){
+  let pos=2;
+  while(pos+4<=b.length){
+   if(b[pos++]!==255)return null;
+   while(b[pos]===255)pos++;
+   const marker=b[pos++];if(marker===0xda||marker===0xd9||pos+2>b.length)return null;
+   const size=b.readUInt16BE(pos);if(size<2||pos+size>b.length)return null;
+   if(marker===0xc0||marker===0xc2){
+    if(size<8||b[pos+2]!==8)return null;
+    const height=b.readUInt16BE(pos+3),width=b.readUInt16BE(pos+5),components=b[pos+7];
+    return dimensionsOk(width,height)&&[1,3].includes(components)&&size===8+3*components?{type:"image/jpeg",width,height}:null;
+   }
+   if(marker>=0xc0&&marker<=0xcf&&![0xc4,0xc8,0xcc].includes(marker))return null;
+   pos+=size;
+  }
+ }else if(b.toString("ascii",0,4)==="RIFF"&&b.toString("ascii",8,12)==="WEBP"&&b.readUInt32LE(4)+8===b.length){
+  let pos=12,canvas=null,frame=null;
+  while(pos+8<=b.length){
+   const name=b.toString("ascii",pos,pos+4),size=b.readUInt32LE(pos+4),start=pos+8,end=start+size;
+   if(end+(size&1)>b.length)return null;
+   if(name==="ANIM"||name==="ANMF")return null;
+   if(name==="VP8X"){
+    if(canvas||frame||pos!==12||size!==10||(b[start]&0x02))return null;
+    canvas=[1+b.readUIntLE(start+4,3),1+b.readUIntLE(start+7,3)];
+   }else if(name==="VP8 "){
+    if(frame||size<10||(b[start]&1)||b[start+3]!==157||b[start+4]!==1||b[start+5]!==42)return null;
+    frame=[b.readUInt16LE(start+6)&0x3fff,b.readUInt16LE(start+8)&0x3fff];
+   }else if(name==="VP8L"){
+    if(frame||size<5||b[start]!==47)return null;
+    const bits=b.readUInt32LE(start+1);if(bits>>>29)return null;
+    frame=[1+(bits&0x3fff),1+((bits>>>14)&0x3fff)];
+   }
+   pos=end+(size&1);
+  }
+  if(pos===b.length&&frame&&(!canvas||canvas[0]===frame[0]&&canvas[1]===frame[1])&&dimensionsOk(...frame))return {type:"image/webp",width:frame[0],height:frame[1]};
+ }
+ return null;
+}
+export function imageEnvelope(input){
+ const png=makePngThumbnail(input);
+ if(png)return {thumbnail:png.bytes.toString("base64")};
+ const info=inspectCompressedImage(input);
+ return info?{sourceImage:{type:info.type,bytes:Buffer.from(input).toString("base64"),width:info.width,height:info.height}}:null;
+}
 function fetchImage(url,ip,{signal}){
  return new Promise((resolve,reject)=>{
-  const options=pinnedOptions(url,ip,signal);options.headers.Accept="image/png";
+  const options=pinnedOptions(url,ip,signal);options.headers.Accept="image/png,image/jpeg,image/webp";
   const req=request(options,res=>{
    const type=String(res.headers["content-type"]||"").split(";")[0].trim().toLowerCase(),length=Number(res.headers["content-length"]||0);
-   if(res.statusCode!==200||type!=="image/png"||length>MAX_INPUT||!["","identity"].includes(String(res.headers["content-encoding"]||"").toLowerCase())){res.destroy();resolve(null);return;}
+   if(res.statusCode!==200||!["image/png","image/jpeg","image/webp"].includes(type)||length>(type==="image/png"?MAX_INPUT:MAX_SOURCE)||!["","identity"].includes(String(res.headers["content-encoding"]||"").toLowerCase())){res.destroy();resolve(null);return;}
    let size=0,done=false;const parts=[];
    const finish=(value,error)=>{if(done)return;done=true;res.destroy();error?reject(error):resolve(value);};
-   res.on("data",part=>{size+=part.length;if(size>MAX_INPUT){finish(null);return;}parts.push(part);});
+   res.on("data",part=>{size+=part.length;if(size>(type==="image/png"?MAX_INPUT:MAX_SOURCE)){finish(null);return;}parts.push(part);});
    res.on("end",()=>finish(Buffer.concat(parts)));
    res.on("error",error=>finish(null,error));
    res.on("aborted",()=>finish(null,Error("Interrupted image")));
@@ -98,7 +147,7 @@ function fetchImage(url,ip,{signal}){
   req.on("error",reject);req.end();
  });
 }
-export async function resolveThumbnail({html,pageUrl,allowedPageHosts,allowedImageHosts,lookup=resolve4,transport=fetchImage,signal:externalSignal}){
+export async function resolveThumbnail({html,pageUrl,allowedPageHosts,allowedImageHosts,lookup=resolve4,transport=fetchImage,signal:externalSignal,envelope=false}){
  const page=validateRequest(pageUrl);
  if(!page||!allowedPageHosts?.has(page.hostname))return null;
  const candidate=extractImageCandidate(html,pageUrl,allowedImageHosts);
@@ -111,6 +160,6 @@ export async function resolveThumbnail({html,pageUrl,allowedPageHosts,allowedIma
   const ips=await lookup(url.hostname);
   if(signal.aborted||!Array.isArray(ips)||!ips.length||ips.length>16||!ips.every(publicIPv4))return null;
   const bytes=await transport(url,ips[0],{signal});
-  return signal.aborted?null:makePngThumbnail(bytes);
+  return signal.aborted?null:envelope?imageEnvelope(bytes):makePngThumbnail(bytes);
  })()]);}catch{return null;}finally{signal.removeEventListener("abort",abort);}
 }

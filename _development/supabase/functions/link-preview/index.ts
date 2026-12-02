@@ -5,8 +5,12 @@ import {createClient} from "npm:@supabase/supabase-js@2.119.0";
 import {createClient as createRedisClient} from "npm:redis@5.0.1";
 import {redisDeadline} from "../_shared/redis-deadline.ts";
 import {createHandler} from "./handler.mjs";
+import {resolveMetadata} from "./resolver.mjs";
+import {resolveThumbnail} from "./image-thumbnail.mjs";
 const enabled=Deno.env.get("LINK_PREVIEW_ENABLED")==="true"&&Deno.env.get("LINK_PREVIEW_PINNED_TRANSPORT_VERIFIED")==="true";
 const allowedHosts=new Set((Deno.env.get("LINK_PREVIEW_ALLOWED_HOSTS")||"").split(",").map(s=>s.trim().toLowerCase()).filter(Boolean));
+const allowedImageHosts=new Set((Deno.env.get("LINK_PREVIEW_ALLOWED_IMAGE_HOSTS")||"").split(",").map(s=>s.trim().toLowerCase()).filter(Boolean));
+const images=Deno.env.get("LINK_PREVIEW_IMAGES_ENABLED")==="true"&&allowedImageHosts.size>0;
 const prefix="vatra:link-preview:";
 let connection:Promise<ReturnType<typeof createRedisClient>|null>|null=null;
 async function redis(){
@@ -51,4 +55,4 @@ async function authorize(authorization:string,signal:AbortSignal){
  if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||!Number.isFinite(Date.parse(state.data.blocked_until))||Date.parse(state.data.blocked_until)>Date.now()))return null;
  return user.id;
 }
-Deno.serve(createHandler({enabled,allowedHosts,authorize,store}));
+Deno.serve(createHandler({enabled,allowedHosts,authorize,store,images,resolve:(url,options)=>resolveMetadata(url,{...options,resolveImage:images?input=>resolveThumbnail({...input,allowedPageHosts:allowedHosts,allowedImageHosts,envelope:true}):undefined})}));

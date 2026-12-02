@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {deflateSync} from "node:zlib";
 import {extractImageCandidate} from "../../supabase/functions/link-preview/resolver.mjs";
-import {makePngThumbnail,resolveThumbnail} from "../../supabase/functions/link-preview/image-thumbnail.mjs";
+import {makePngThumbnail,resolveThumbnail,inspectCompressedImage,imageEnvelope} from "../../supabase/functions/link-preview/image-thumbnail.mjs";
 const crc32=bytes=>{let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let i=0;i<8;i++)crc=crc&1?0xedb88320^(crc>>>1):crc>>>1;}return (crc^0xffffffff)>>>0;};
 const chunk=(name,data)=>{const b=Buffer.alloc(12+data.length);b.writeUInt32BE(data.length);b.write(name,4);data.copy(b,8);b.writeUInt32BE(crc32(b.subarray(4,-4)),b.length-4);return b;};
 function png(w=320,h=180,{animation=false,extra=false}={}){
@@ -35,4 +35,16 @@ test("pinned retrieval, mixed DNS blocked and missing image fallback",async()=>{
  assert.equal(await resolveThumbnail({...options,lookup:async()=>["8.8.8.8","10.0.0.1"]}),null);
  assert.equal(await resolveThumbnail({...options,allowedPageHosts:new Set(),lookup:async()=>["8.8.8.8"]}),null);
  assert.equal(fetches,0);assert.ok(await resolveThumbnail({...options,lookup:async()=>["8.8.8.8"]}));assert.equal(fetches,1);
+});
+
+test("compressed format headers, limits and no source URL in image envelope",()=>{
+ const jpeg=Buffer.from([255,216,255,192,0,17,8,0,32,0,48,3,1,17,0,2,17,0,3,17,0,255,217]);
+ assert.deepEqual(inspectCompressedImage(jpeg),{type:"image/jpeg",width:48,height:32});
+ assert.equal(imageEnvelope(jpeg).sourceImage.type,"image/jpeg");
+ const oversized=Buffer.from(jpeg);oversized[9]=16;assert.equal(inspectCompressedImage(oversized),null);
+ const webp=Buffer.alloc(26);webp.write("RIFF");webp.writeUInt32LE(18,4);webp.write("WEBPVP8L",8);webp.writeUInt32LE(5,16);webp[20]=47;webp.writeUInt32LE(47|(31<<14),21);
+ assert.deepEqual(inspectCompressedImage(webp),{type:"image/webp",width:48,height:32});
+ assert.equal(imageEnvelope(webp).sourceImage.type,"image/webp");
+ assert.ok(imageEnvelope(png()).thumbnail);
+ assert.equal(imageEnvelope(Buffer.from("<svg/>")),null);
 });
