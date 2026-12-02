@@ -960,7 +960,11 @@
    }finally{trigger.disabled=false;trigger.removeAttribute("aria-busy");}
   };
   q("#feed-compose-open").addEventListener("click",()=>void open());
-  q("#feed-create-menu-article")?.addEventListener("click",()=>location.assign(new URL("article",home).href));
+  const articleTrigger=q("#feed-create-menu-article");
+  if(articleTrigger){
+   articleTrigger.hidden=window.VATRA_FEATURES?.articleWrite?.()!==true;
+   articleTrigger.addEventListener("click",()=>{if(window.VATRA_FEATURES?.articleWrite?.()===true)location.assign(new URL("article",home).href);});
+  }
   q("#feed-compose-cancel").addEventListener("click",()=>dialog.close());
   form.addEventListener("submit",async event=>{
    event.preventDefault();

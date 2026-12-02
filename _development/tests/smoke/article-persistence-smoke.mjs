@@ -220,6 +220,12 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  plainResult={data:null,error:{code:"42501"}};assert.equal((await read("feed_posts")).error.code,"42501");
  firstError=null;plainResult={data:[{id:post,article:{title:"Article"}}],error:null};queries.length=0;
  assert.equal((await read("feed_posts")).data[0].article.title,"Article");assert.equal(queries.length,1,"Recovered schema must be used on next read");
+ window.VATRA_FEATURES={articleStorage:()=>false};queries.length=0;
+ firstError=missing;plainResult={data:[{id:post,body:"Ordinary post"}],error:null};
+ const beforeSchema=await read("feed_posts");
+ assert.deepEqual(queries,["id,body"],"Before schema activation there is no speculative article join");
+ assert.equal(beforeSchema.data[0].articleUnavailable,undefined,"Ordinary post owner actions remain available");
+ delete window.VATRA_FEATURES;
  assert.ok(source.includes("if(!header||post?.articleUnavailable)return null;"),"Unknown article metadata disables owner actions");
  assert.ok(source.includes("if(post?.articleUnavailable||articleTitle(post)||document.querySelector"),"Article excerpt cannot be edited through fallback");
  const article={id:post,kind:"person",article:{title:"<img src=x onerror=alert(1)>"},body:"ї".repeat(300)};

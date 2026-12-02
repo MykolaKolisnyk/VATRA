@@ -143,6 +143,24 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
 }
 const browser=fakeBrowser();
 assert.equal(browser.requests.length,0,"No lazy feature should download at initial load");
+const release=browser.window.VATRA_FEATURES;
+assert.equal(release.articleStorage(),false);
+assert.equal(release.articleWrite(),false);
+assert.equal(release.previewStorage(),false);
+assert.equal(release.previewMetadata(),false);
+assert.equal(release.previewFields("id,body"),"id,body");
+browser.window.VATRA_LINK_PREVIEW_ENABLED=true;browser.window.VATRA_LINK_PREVIEW_STORAGE_ENABLED=true;
+assert.equal(release.previewMetadata(),false,"Browser globals cannot accidentally enable a staged release");
+const gateSource=loader.replace("articleStorage:false,articleWrite:false,previewStorage:false,previewMetadata:false","articleStorage:false,articleWrite:true,previewStorage:false,previewMetadata:true");
+const gateWindow={};
+runInNewContext(gateSource,{window:gateWindow,document:{currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"}},URL,Promise,Error,setTimeout,clearTimeout});
+assert.equal(gateWindow.VATRA_FEATURES.articleWrite(),false,"Write depends on article schema");
+assert.equal(gateWindow.VATRA_FEATURES.previewMetadata(),false,"Metadata depends on preview schema");
+const enabledWindow={};
+runInNewContext(loader.replace("articleStorage:false,articleWrite:false,previewStorage:false,previewMetadata:false","articleStorage:true,articleWrite:true,previewStorage:true,previewMetadata:true"),{window:enabledWindow,document:{currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"}},URL,Promise,Error,setTimeout,clearTimeout});
+assert.equal(enabledWindow.VATRA_FEATURES.articleWrite(),true);
+assert.equal(enabledWindow.VATRA_FEATURES.previewMetadata(),true);
+assert.equal(enabledWindow.VATRA_FEATURES.previewFields("id,body"),"id,body,link_preview");
 const first=browser.window.VATRA_FEATURES.load("albums");
 assert.strictEqual(browser.window.VATRA_FEATURES.load("albums"),first,
  "Concurrent feature requests must share one Promise");

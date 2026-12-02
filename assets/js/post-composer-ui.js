@@ -452,7 +452,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
  const articleText=articleWords[language()]||articleWords.uk;
  const convert=make("button","vatra-post-composer-convert-article-001",articleText[0]);convert.type="button";convert.hidden=true;
  let converting=false;
- const canConvert=()=>!editing&&!!userId&&!!client&&view==="compose"&&stage==="edit"&&!!textarea.value.trim()&&!(typeof getFile==="function"&&getFile())&&!pollEnabled&&scheduleToggle.value==="now";
+ const canConvert=()=>window.VATRA_FEATURES?.articleWrite?.()===true&&!editing&&!!userId&&!!client&&view==="compose"&&stage==="edit"&&!!textarea.value.trim()&&!(typeof getFile==="function"&&getFile())&&!pollEnabled&&scheduleToggle.value==="now";
  const next=make("button","vatra-post-composer-next-001",t("Далі","Next"));
  next.type="button";
  const footerActions=make("div","vatra-post-composer-footer-actions ui-vatra-post-composer-footer-actions-001");

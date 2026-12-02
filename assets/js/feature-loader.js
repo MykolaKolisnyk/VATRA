@@ -2,6 +2,11 @@
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
 const root=new URL("../../",document.currentScript?.src||location.href);
+const release=Object.freeze({articleStorage:false,articleWrite:false,previewStorage:false,previewMetadata:false});
+const articleStorage=()=>release.articleStorage===true;
+const articleWrite=()=>articleStorage()&&release.articleWrite===true;
+const previewStorage=()=>release.previewStorage===true;
+const previewMetadata=()=>previewStorage()&&release.previewMetadata===true;
 const features=Object.freeze({
  "link-preview":{css:"assets/css/link-preview.css?rev=d58e23c74608913734e1f174f7cd59a00f349989",js:"assets/js/link-preview.js?rev=aac05aa23e20753d273b9f3c7483998c9fe6992d",key:"VATRA_LINK_PREVIEW"},
  "article-model":{js:"assets/js/article-model.js?rev=6647d28c0e3c8ca78991f61634adffbd96cb222f",key:"ARTICLE_MODEL"},
@@ -12,12 +17,12 @@ const features=Object.freeze({
  "comment-names":{js:"assets/js/public-name-cache.js?rev=4fe29730bced51e7fc1756dacb85a4eec14278d7",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},
  "comment-media":{js:"assets/js/post-media.js?rev=9f2404dab4f6398f161c7e3ab2ab0a01ab3d7ab3",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
  "comment-badges":{js:"assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec",key:"VATRA_VERIFIED",requires:["column-contract"]},
- "article-comments":{css:"assets/css/feed.css?rev=0537a524f3edc88449b3fdc3d4b0a01c80cbbaeb",js:"assets/js/post-interactions.js?rev=3ac3a7e3bc58ed401480511a3b6752784265400e",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
+ "article-comments":{css:"assets/css/feed.css?rev=0537a524f3edc88449b3fdc3d4b0a01c80cbbaeb",js:"assets/js/post-interactions.js?rev=c1d73b6af0353bc4bfc7e2306ef602d5015296e6",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=8e30c13c9839646c169b73413fcca1c6aac63d76",key:"VATRA_REPORT"},
  "form-select":{css:"assets/css/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
  albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=73679c10b9764be5b39b3c126ec4d89f02d51d1b",key:"VATRA_ALBUMS"},
  story:{css:"assets/css/story-editor.css?rev=6fa962225a37a60b3c173718dd24ff04b1546e8f",js:"assets/js/story-editor.js?rev=b148ab69d08d8b7500e8cd83d86595bc3b683279",key:"VATRA_STORY_EDITOR"},
- composer:{css:"assets/css/post-composer.css?rev=728146f1157d10c74c3bd65ba05cb19130e84b56",js:"assets/js/post-composer-ui.js?rev=4a818799d3670715e16131bb405171088525dc7c",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
+ composer:{css:"assets/css/post-composer.css?rev=728146f1157d10c74c3bd65ba05cb19130e84b56",js:"assets/js/post-composer-ui.js?rev=4d0118b57c556b15bbc414d516500597508ca41a",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
  "profile-gallery":{js:"assets/js/profile-gallery.js?rev=65c4af58a9d0a5a1e375fe172ad1174d146b1c75",key:"VATRA_PROFILE_GALLERY"},
  "cover-editor":{js:"assets/js/profile-cover-editor.js?rev=2e235c801a28160a7cd594ef8a201fe1c26eebdf",key:"VATRA_PROFILE_COVER_EDITOR"},
@@ -113,7 +118,7 @@ function linkCard(container,body,base=location.href,preview=null){
 }
 function bindLinkComposer(container,{input,client,dialog,locale}){
  let view=null,pending=null,seed=null,epoch=0,disposed=false;
- const remote=()=>window.VATRA_LINK_PREVIEW_ENABLED===true&&typeof client?.functions?.invoke==="function";
+ const remote=()=>previewMetadata()&&typeof client?.functions?.invoke==="function";
  const refresh=()=>{
   if(disposed)return;
   if(view){view.refresh();return;}
@@ -152,7 +157,6 @@ function bindLinkComposer(container,{input,client,dialog,locale}){
   dispose(){if(disposed)return;disposed=true;close();seed=null;input.removeEventListener("input",refresh);dialog.removeEventListener("close",close);}
  });
 }
-const previewStorage=()=>window.VATRA_LINK_PREVIEW_STORAGE_ENABLED===true;
 const previewFields=fields=>previewStorage()?fields+",link_preview":fields;
-window.VATRA_FEATURES=Object.freeze({load,loadStoryViewer,linkCard,bindLinkComposer,previewStorage,previewFields});
+window.VATRA_FEATURES=Object.freeze({load,loadStoryViewer,linkCard,bindLinkComposer,articleStorage,articleWrite,previewStorage,previewMetadata,previewFields});
 })();

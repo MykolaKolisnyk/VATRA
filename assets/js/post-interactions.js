@@ -67,6 +67,7 @@
  const articleProjection=(fields,projection,includeArticle=true)=>fields.select(projection)+(includeArticle?",article:articles(title)":"");
  async function articleRead(client,table,operation){
   const run=includeArticle=>window.COLUMN_CONTRACT.run(client,table,fields=>operation(fields,includeArticle));
+  if(window.VATRA_FEATURES?.articleStorage?.()===false)return run(false);
   const result=await run(true);
   if(table!=="feed_posts"||result?.error?.code!=="PGRST200"||!/^Could not find a relationship between 'feed_posts' and 'articles' in the schema cache\.?$/i.test(String(result.error.message||"")))return result;
   const fallback=await run(false);
