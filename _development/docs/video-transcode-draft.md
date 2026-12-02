@@ -33,3 +33,11 @@ Reuse a single engine response chunk without assembly. Release the virtual input
 ### Queue resource release
 
 Queued cancellation now removes the pending entry immediately and clears its File reference, rather than retaining it until preceding work completes. The active conversion remains independent; the FIFO still permits only one worker. Post, clip and story uploads validate VATRA ID before starting conversion. Synthetic tests cover cancelled batches and invalid owners; mobile measurements remain required.
+
+### Probe metadata limit
+
+Before reading ffprobe JSON into JavaScript, check that its virtual file size is an integer between 1 byte and 1 MiB. Reject mismatched length or malformed UTF-8 and fall back to transcoding instead of trusting an incomplete compatibility probe. Always release the probe file and reset the engine. The bound limits the JavaScript copy, not FFmpeg's own virtual filesystem allocation or decoder RAM. No change to licensing or real-device release gates.
+
+### Transcoded output compatibility
+
+Full transcoding now caps output frame rate at 30 fps without forcing lower-rate sources to 30, sets H.264 level 4.1, and produces stereo AAC at 48 kHz if audio is present. The input mapping selects real video rather than attached cover images. The conservative remux path still preserves eligible original encoded streams, including compatible mono audio and higher frame rates. Added a 90 fps / 5.1-channel synthetic fixture to the browser conversion suite. This is a compatibility policy, not a measured mobile performance result; no production release or codec license clearance is implied.

@@ -7,15 +7,21 @@ end $$;
 create table public.accounts(user_id uuid primary key,member_id bigint not null unique);
 create table public.account_states(member_id bigint primary key,state text,blocked_until timestamptz);
 create table public.feed_posts(id uuid primary key default gen_random_uuid(),author_id uuid not null,"author_member-id" bigint,body text,visibility text,media_items jsonb,poll jsonb);
-create table public.community_posts(id uuid primary key default gen_random_uuid(),author_id uuid not null,body text);
+create table public.community_posts(id uuid primary key default gen_random_uuid(),"author_member-id" bigint not null,body text,media_items jsonb);
 create table public."scheduled_feed-posts"(id uuid primary key default gen_random_uuid(),author_id uuid not null,"author_member-id" bigint,body text,visibility text,media_items jsonb,poll jsonb,status text default 'queued',publish_at timestamptz not null,"next_attempt-at" timestamptz,"published_post-id" uuid,updated_at timestamptz,last_error text,attempts int default 0);
 do $$ declare rel text;begin
- foreach rel in array array['feed_posts','community_posts','scheduled_feed-posts'] loop
+ foreach rel in array array['feed_posts','scheduled_feed-posts'] loop
   execute format('alter table public.%I enable row level security',rel);
   execute format('create policy own on public.%I to authenticated using (author_id=current_setting(''request.jwt.claim.sub'',true)::uuid) with check (author_id=current_setting(''request.jwt.claim.sub'',true)::uuid)',rel);
   execute format('grant select,insert,update,delete on public.%I to authenticated',rel);
  end loop;
 end $$;
+-- Match the reviewed production privilege boundary: no direct community update.
+alter table public.community_posts enable row level security;
+create policy own on public.community_posts to authenticated
+ using ("author_member-id"=current_setting('vatra_test.member_id',true)::bigint)
+ with check ("author_member-id"=current_setting('vatra_test.member_id',true)::bigint);
+grant select,insert,delete on public.community_posts to authenticated;
 CREATE OR REPLACE FUNCTION scheduler."publish_due-posts"()
  RETURNS integer
  LANGUAGE plpgsql

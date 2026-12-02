@@ -214,6 +214,44 @@ try{
  assert.equal(await page.locator(".vatra-article-media-retry").count(),0);
 
  await page.evaluate(id=>{
+  window.draftRetryIds=[];window.draftRetryDisposals=0;window.draftRetryLists=0;
+  window.ARTICLE_PERSISTENCE={
+   async list(){draftRetryLists++;return [];},
+   create(client,options){draftRetryIds.push(options.draftId);return {
+    async load(){if(draftRetryIds.length===1)throw Error("Temporary network failure");return {...ARTICLE_MODEL.fromPost("Restored body","friends",true),title:"Restored draft"};},
+    async saveDraft(){},async publish(){return id;},dispose(){draftRetryDisposals++;}
+   };}
+  };
+  window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42",draftId:id});
+ },id);
+ await page.locator(".vatra-article-draft-retry").waitFor({state:"visible"});
+ assert.equal(await page.evaluate(()=>draftRetryDisposals),1);
+ await page.locator(".vatra-article-draft-retry").click();
+ await page.locator(".vatra-article-editor-title").waitFor();
+ assert.equal(await page.locator(".vatra-article-editor-title").inputValue(),"Restored draft");
+ assert.deepEqual(await page.evaluate(()=>draftRetryIds),[id,id]);
+ assert.equal(await page.evaluate(()=>draftRetryLists),0,"Retry a direct draft instead of replacing it with the list");
+ await page.evaluate(()=>workspace.dispose());
+
+ await page.evaluate(()=>{
+  window.pageRetryOffsets=[];
+  const rows=Array.from({length:31},(_,i)=>({id:String(i),title:"Draft "+i}));
+  window.ARTICLE_PERSISTENCE={async list(client,user,options){
+   pageRetryOffsets.push(options.offset);
+   if(pageRetryOffsets.length===2)throw Error("Page failed");
+   return rows.slice(options.offset,options.offset+options.limit);
+  }};
+  window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
+ });
+ await page.locator(".vatra-article-draft-more").click();
+ await page.locator(".vatra-article-draft-retry").waitFor({state:"visible"});
+ assert.equal(await page.locator(".vatra-article-draft-item").count(),30);
+ await page.locator(".vatra-article-draft-retry").click();
+ await page.waitForFunction(()=>document.querySelectorAll(".vatra-article-draft-item").length===31);
+ assert.deepEqual(await page.evaluate(()=>pageRetryOffsets),[0,30,30]);
+ await page.evaluate(()=>workspace.dispose());
+
+ await page.evaluate(id=>{
   window.workspaceRows=[{id,title:"Чернетка"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
   window.ARTICLE_PERSISTENCE={
    async list(client,user,options){listCalls.push(options);return workspaceRows.slice(options.offset,options.offset+options.limit);},

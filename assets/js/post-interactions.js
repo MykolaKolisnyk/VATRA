@@ -1932,6 +1932,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    if(!preview.isConnected)return;
    const member=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select("display_name")
     .eq(fields.column("vatra_id"),data.author_vatra_id).maybeSingle());
+   if(!preview.isConnected)return;
    const name=!member.error&&member.data?.display_name?
     member.data.display_name:tr("Користувач VATRA","VATRA user");
    const link=make("a","vatra-post-original-link-001",name);
@@ -1940,6 +1941,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    if(!member.error&&member.data?.display_name)void window.VATRA_VERIFIED?.attach(client,link,data.author_vatra_id);
    if(kind==="group"&&data.club_id){
     const group=await client.from("communities").select("name").eq("club_id",data.club_id).maybeSingle();
+    if(!preview.isConnected)return;
     const groupLink=make("a","vatra-post-original-community-001",
      group.data?.name||tr("Спільнота VATRA","VATRA community"));
     groupLink.href=new URL("club"+data.club_id,relativeRoot()).href;

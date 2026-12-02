@@ -89,3 +89,24 @@ assert.equal(bare.destination,"HTTPS://EXAMPLE.COM");
 assert.equal(bare.requestUrl,"https://example.com/");
 assert.equal(validatePreview({url:bare.destination,title:"Actual",description:""},"Read HTTPS://EXAMPLE.COM.",base).url,bare.destination);
 console.log("VATRA link previews: conservative URL selection, tracking separation, bounded text, cancellation, dismissal and retry passed.");
+
+{
+ const {readFileSync}=await import("node:fs");
+ const source=readFileSync("assets/js/post-interactions.js","utf8");
+ const start=source.indexOf(" async function renderSharedPreview("),end=source.indexOf(" window.VATRA_POST_INTERACTIONS=",start);
+ const id="00000000-0000-4000-8000-000000000001",cards=[],reads=[];
+ let storage=true,denied=false,detach=false;
+ const make=(tag,cls,text)=>({tag,cls,text,isConnected:true,children:[],append(...children){this.children.push(...children);}});
+ let current;
+ const data={id,author_vatra_id:42,club_id:7,body:"https://example.com/story",link_preview:{url:"https://example.com/story",dismissed:true}};
+ const window={VATRA_FEATURES:{previewFields:columns=>storage?columns+",link_preview":columns,linkCard:(...args)=>cards.push(args)},COLUMN_CONTRACT:{run:async(client,table,fn)=>fn({select:s=>s,column:s=>s})}};
+ const client={from(table){return {select(columns){reads.push({table,columns});return this;},eq(){return this;},async maybeSingle(){if(table==="public_profiles"){if(detach)current.children[0].isConnected=false;return {data:{display_name:"Author"}};}if(table==="communities")return {data:{name:"Community"}};return denied?{error:{code:"42501"}}:{data:{...data,link_preview:storage?data.link_preview:undefined}};}};}};
+ const render=new Function("window","make","validUUID","tr","relativeRoot","location","articleRead","articleProjection","appendArticlePreview",source.slice(start,end)+"return renderSharedPreview;")(window,make,()=>true,s=>s,()=>"https://vatra.example/",{href:"https://vatra.example/feed"},(client,table,fn)=>window.COLUMN_CONTRACT.run(client,table,fields=>fn(fields,false)),(fields,columns)=>fields.select(columns),()=>false);
+ const run=async kind=>{current=make("main","root");await render(client,{shared_post_kind:kind,shared_post_id:id},current);};
+ await run("person");assert.equal(reads[0].table,"feed_posts");assert.ok(reads[0].columns.endsWith(",link_preview"));assert.equal(cards[0][3],data.link_preview,"Respect stored dismissal on repost");
+ await run("group");assert.equal(reads[2].table,"community_posts");assert.equal(cards.length,2);
+ storage=false;await run("person");assert.ok(!reads.at(-2).columns.includes("link_preview"));assert.equal(cards.at(-1)[3],undefined);
+ denied=true;await run("person");assert.equal(cards.length,3,"Unavailable original must not create a preview");
+ denied=false;detach=true;await run("group");assert.equal(cards.length,3,"Detached original must not mount late preview");
+}
+console.log("VATRA shared posts: stored previews, legacy reads, denied original and detached render verified.");

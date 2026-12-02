@@ -34,7 +34,11 @@ function compatibleStreams(core){
   core.setTimeout(5000);
   const result=core.ffprobe("-v","error","-protocol_whitelist","file,pipe","-i","input.bin","-show_streams","-show_format","-of","json","-o","probe.json");
   if(probeError||(result!==0&&result!==-1))return false;
-  const info=JSON.parse(new TextDecoder().decode(core.FS.readFile("probe.json")));
+  const size=core.FS.stat("probe.json").size;
+  if(!Number.isSafeInteger(size)||size<1||size>1048576)return false;
+  const probe=core.FS.readFile("probe.json");
+  if(probe.byteLength!==size)return false;
+  const info=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(probe));
   const streams=info.streams||[],v=streams.find(s=>s.codec_type==="video"),a=streams.find(s=>s.codec_type==="audio");
   const rate=String(v?.avg_frame_rate||"").split("/").map(Number),fps=rate[0]/rate[1];
   const duration=Number(info.format?.duration),bitrate=Number(v?.bit_rate);
@@ -73,7 +77,7 @@ self.onmessage=async({data:file})=>{
   const core=await createCore({mainScriptUrlOrBlob:js+"#"+btoa(JSON.stringify({wasmURL:wasm,workerURL:""}))});
   core.FS.writeFile("input.bin",new Uint8Array(await file.arrayBuffer()));
   let mode="transcode";
-  const common=["-nostdin","-protocol_whitelist","file,pipe","-i","input.bin","-map","0:v:0","-map","0:a:0?","-sn","-dn","-map_metadata","-1","-map_metadata:s","-1","-map_chapters","-1"];
+  const common=["-nostdin","-protocol_whitelist","file,pipe","-i","input.bin","-map","0:V:0","-map","0:a:0?","-sn","-dn","-map_metadata","-1","-map_metadata:s","-1","-map_chapters","-1"];
   if(compatibleStreams(core)){
    try{
     core.setTimeout(15000);
@@ -84,7 +88,7 @@ self.onmessage=async({data:file})=>{
   }
   if(mode==="transcode"){
    core.setTimeout(140000);
-   core.exec(...common,"-vf","scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-b:a","128k","-movflags","+faststart","output.mp4");
+   core.exec(...common,"-vf","scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k","-movflags","+faststart","output.mp4");
   }
   if(core.ret!==0)throw Error("conversion failed");
   try{core.FS.unlink("input.bin");}catch(_){}

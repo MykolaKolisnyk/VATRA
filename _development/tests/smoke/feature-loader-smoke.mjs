@@ -470,3 +470,38 @@ assert.deepEqual(linkBrowser.requests.map(r=>r.tag),["LINK","SCRIPT"]);
 await linkBrowser.window.VATRA_FEATURES.load("link-preview");
 assert.equal(linkBrowser.requests.length,2,"Link preview runtime is reused");
 console.log("VATRA link-preview lazy loading verified.");
+
+{
+ const start=loader.indexOf("function bindLinkComposer("),end=loader.indexOf("const previewFields=",start);
+ assert.ok(start>=0&&end>start);
+ const listeners=new Map(),input={value:"https://example.com/story",addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
+ const dialog={open:true,addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
+ const container={isConnected:true},location={href:"https://vatra.example/feed"};
+ let resolveModule,loads=0,mounts=0;
+ const load=()=>{loads++;return new Promise(resolve=>{resolveModule=resolve;});};
+ const window={VATRA_EXTERNAL_LINKS:{inspect:()=>({suspicious:false})}};
+ const bind=runInNewContext(loader.slice(start,end)+"\nbindLinkComposer",{window,location,load,URL,previewMetadata:()=>false});
+ const view=bind(container,{input,dialog,locale:"uk"});
+ const saved={url:input.value,title:"Saved title",description:"Saved description"};
+ view.restore(saved);
+ assert.equal(view.getSelection()?.title,"Saved title","Immediate draft save must preserve existing preview during lazy loading");
+ assert.equal(view.getSelection()?.domain,"example.com");
+ assert.equal(loads,1);
+ dialog.open=false;listeners.get("close")();
+ assert.equal(view.getSelection()?.title,"Saved title","Closing before load completion must not discard the saved selection");
+ resolveModule({mount(){mounts++;throw Error("Stale mount");}});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(mounts,0);
+ dialog.open=true;view.refresh();assert.equal(loads,2);
+ view.restore({url:input.value,dismissed:true});
+ assert.equal(view.getSelection()?.dismissed,true,"Immediate save preserves explicit dismissal");
+ input.value="https://example.com/different";listeners.get("input")();
+ assert.equal(view.getSelection(),null,"A changed body cannot reuse unvalidated saved metadata");
+ view.restore({url:input.value,title:"Second",description:""});
+ view.reset();assert.equal(view.getSelection(),null,"Reset discards a pending seed");
+ view.restore({url:input.value,title:"Third",description:""});
+ view.dispose();assert.equal(view.getSelection(),null);
+ resolveModule({mount(){mounts++;throw Error("Disposed mount");}});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(mounts,0);
+ assert.equal(listeners.size,0);
+}
+console.log("Link preview: saved selection survives lazy loading, stale seed, reset and disposal checks passed.");

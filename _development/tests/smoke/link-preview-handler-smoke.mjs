@@ -36,3 +36,39 @@ test("image-enabled text fallback is cached briefly without discarding the title
  assert.equal((await (await handle(req())).json()).preview.title,"Actual");
  assert.deepEqual(writes,[60]);
 });
+
+test("cancelled requests stop after budget or cache read and release any acquired lock",async()=>{
+ for(const phase of ["reserve","read","lock","late-read"]){
+  const abort=new AbortController();let reads=0,fetches=0,unlocks=0,locks=0;
+  const stop=where=>{if(phase===where)abort.abort();};
+  const store={
+   reserve:async()=>{stop("reserve");return true;},
+   read:async()=>{reads++;stop(reads===1?"read":"late-read");return reads===1&&phase==="read"?{title:"Cached",description:""}:null;},
+   lock:async()=>{locks++;stop("lock");return true;},
+   write:async()=>{assert.fail("Cancelled request must not write");},
+   unlock:async()=>{unlocks++;}
+  };
+  const handle=createHandler({enabled:true,allowedHosts:new Set(["example.com"]),authorize:async()=>"synthetic",store:async()=>store,resolve:async()=>{fetches++;}});
+  const response=await handle(new Request(req(),{signal:abort.signal}));
+  assert.equal(response.status,503,phase);
+  assert.equal(fetches,0,phase);
+  assert.equal(locks,phase==="lock"||phase==="late-read"?1:0,phase);
+  assert.equal(unlocks,locks,phase);
+  if(phase==="reserve")assert.equal(reads,0);
+  if(phase==="lock")assert.equal(reads,1);
+ }
+});
+
+test("image envelopes enforce exact decoded byte bounds, including cached results",async()=>{
+ for(const cached of [false,true]){
+  const oversized="A".repeat(Math.ceil(8192/3)*4),limit=oversized.slice(0,-1)+"=";
+  for(const [thumbnail,expected] of [[oversized,false],[limit,true]]){
+   const data={title:"Actual",description:"",thumbnail};
+   const store={reserve:async()=>true,read:async()=>cached?data:null,lock:async()=>true,write:async()=>{},unlock:async()=>{}};
+   const handle=createHandler({enabled:true,images:true,allowedHosts:new Set(["example.com"]),authorize:async()=>"synthetic",store:async()=>store,resolve:async requestUrl=>({requestUrl,...data})});
+   const result=(await (await handle(req())).json()).preview;
+   assert.equal(result.title,"Actual");
+   assert.equal(Object.hasOwn(result,"thumbnail"),expected);
+  }
+ }
+});

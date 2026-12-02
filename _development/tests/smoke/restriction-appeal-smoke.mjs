@@ -55,3 +55,22 @@ readResult={ok:true,ticket:{id,status:"pending",statement,response:null}};
 view=a.mount(host,api,{initialDraft:"Do not restore after accepted appeal",onBack:value=>{savedDraft=value;}});
 await flush();find("vatra-restriction-appeal-back-001").listeners.click();assert.equal(savedDraft,"");
 console.log("VATRA appeal: in-session draft restoration, pending submit lock and clearing accepted drafts passed");
+
+{
+ let reads=0,resolveRead;
+ const ticket={id,status:"pending",statement,response:null};
+ const api={read:async()=>{reads++;if(reads===1)return {ok:true,ticket};if(reads===2)return new Promise(resolve=>{resolveRead=resolve;});return {ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed"}};},submit:async()=>{throw Error("Unexpected submit");}};
+ const view=a.mount(host,api);await flush();
+ const refresh=()=>all(host).find(n=>n.className==="vatra-service-notice-action-001");
+ assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
+ const loading=refresh().listeners.click();
+ assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement,"Keep the last known ticket during refresh");
+ await refresh().listeners.click();assert.equal(reads,2,"Do not duplicate in-flight refresh");
+ resolveRead({ok:false});await loading;
+ assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement,"Failed refresh must retain last known status");
+ assert.ok(find("vatra-restriction-appeal-status-001").textContent);
+ await refresh().listeners.click();
+ assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+ view.destroy();
+}
+console.log("VATRA appeal: last confirmed status stays visible during failed refresh; retry remains available.");

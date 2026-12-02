@@ -56,6 +56,23 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  console.log("VATRA video: bounded engine download, integrity and redirect denial passed.");
 }
 
+{
+ const start=source.indexOf("function compatibleStreams("),end=source.indexOf("function boundedOutput(",start);
+ assert.ok(start>=0&&end>start);
+ const context={TextDecoder};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.compatible=compatibleStreams;",context);
+ const metadata=new TextEncoder().encode(JSON.stringify({streams:[{codec_type:"video",codec_name:"h264",profile:"Main",pix_fmt:"yuv420p",width:96,height:64,level:31,sample_aspect_ratio:"1:1",avg_frame_rate:"12/1",bit_rate:"100000"}],format:{duration:"1"}}));
+ let reads=0,resets=0,unlinks=0;
+ const mock=(size,bytes)=>({setLogger(){},setTimeout(){},ffprobe(){return 0;},reset(){resets++;},FS:{stat(){return {size};},readFile(){reads++;return bytes;},unlink(){unlinks++;}}});
+ for(const size of [0,-1,1048577,NaN,Infinity,1.5])assert.equal(context.compatible(mock(size,metadata)),false);
+ assert.equal(reads,0,"Invalid probe sizes must not copy or parse metadata");
+ assert.equal(context.compatible(mock(metadata.length+1,metadata)),false);
+ assert.equal(context.compatible(mock(2,new Uint8Array([255,255]))),false);
+ assert.equal(context.compatible(mock(metadata.length,metadata)),true);
+ assert.equal(reads,3);assert.equal(resets,9);assert.equal(unlinks,9);
+ console.log("VATRA video: bounded probe metadata, malformed UTF-8 and fallback cleanup verified.");
+}
+
 const files=new Map();
 for(const [name,type] of [["ffmpeg-core.js","text/javascript"],["ffmpeg-core.wasm","application/wasm"]]){
  const bytes=await readFile("node_modules/@ffmpeg/core/dist/esm/"+name);
@@ -84,10 +101,10 @@ try{
  const page=await browser.newPage();
  await page.goto("http://127.0.0.1:"+server.address().port+"/");
  assert.equal(engineRequests,0,"Conversion engine must not be fetched on page load");
- const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"]];
- for(const [ext,v,a,mode] of cases){
+ const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true]];
+ for(const [ext,v,a,mode,highRate=false] of cases){
   const input=join(temp,"input."+ext),out=join(temp,"output-"+ext+".mp4");
-  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=96x64:rate=12","-f","lavfi","-i","sine=frequency=440:sample_rate=44100","-t","1","-c:v",v,"-c:a",a,"-threads","1",...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),input],{timeout:30000});
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=96x64:rate="+(highRate?90:12),"-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100","-t","1","-c:v",v,"-c:a",a,"-threads","1",...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),input],{timeout:30000});
   const bytes=Array.from(await readFile(input));
   const result=await page.evaluate(async ({bytes,ext})=>await new Promise((resolve,reject)=>{
    const worker=new Worker("/worker.js",{type:"module"});
@@ -103,6 +120,13 @@ try{
   assert.equal(info.streams.find(x=>x.codec_type==="video")?.codec_name,"h264");
   assert.equal(info.streams.find(x=>x.codec_type==="video")?.pix_fmt,"yuv420p");
   assert.equal(info.streams.find(x=>x.codec_type==="audio")?.codec_name,"aac");
+  if(highRate){
+   const video=info.streams.find(x=>x.codec_type==="video"),audio=info.streams.find(x=>x.codec_type==="audio");
+   const [numerator,denominator]=video.avg_frame_rate.split("/").map(Number);
+   assert.ok(numerator/denominator<=30.01,"High frame rate input must be bounded during transcoding");
+   assert.ok(video.level<=41,"Transcoded video must use a compatible H.264 level");
+   assert.equal(audio.channels,2);assert.equal(Number(audio.sample_rate),48000);
+  }
   assert.ok(Number(info.format.duration)>.8&&Number(info.format.duration)<1.3);
   assert.ok(output.indexOf("moov")>0&&output.indexOf("moov")<output.indexOf("mdat"),"MP4 must have fast-start metadata");
   assert.equal(info.format.tags?.title,undefined,"Container title metadata must not survive");

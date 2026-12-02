@@ -10,14 +10,14 @@ const previewMetadata=()=>previewStorage()&&release.previewMetadata===true;
 const features=Object.freeze({
  "link-preview":{css:"assets/css/link-preview.css?rev=d58e23c74608913734e1f174f7cd59a00f349989",js:"assets/js/link-preview.js?rev=aac05aa23e20753d273b9f3c7483998c9fe6992d",key:"VATRA_LINK_PREVIEW"},
  "article-model":{js:"assets/js/article-model.js?rev=6647d28c0e3c8ca78991f61634adffbd96cb222f",key:"ARTICLE_MODEL"},
- "article-persistence":{js:"assets/js/article-persistence.js?rev=0701f28b8f21a0c3d3ff6627a2ea7396706dd697",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
- article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=01116138cd7b1b481909c963f66cfb22defebf08",key:"ARTICLE_UI",requires:["article-persistence"]},
+ "article-persistence":{js:"assets/js/article-persistence.js?rev=bc0fa8ccdd8c4e2e9b9b2e9826e5d06c5323c3c0",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
+ article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=af0efabb5aa0a1a4a366e20b43199b351bbe5df4",key:"ARTICLE_UI",requires:["article-persistence"]},
  "column-contract":{js:"assets/js/column-contract.js?rev=83afd6a5d42f6dfead1ff52fed20adf34bac29c3",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
  "comment-avatars":{js:"assets/js/avatar.js?rev=422e9e36a95aac1b1939ba3454837fb477adf5c7",key:"VATRA_AVATAR",requires:["column-contract"]},
  "comment-names":{js:"assets/js/public-name-cache.js?rev=4fe29730bced51e7fc1756dacb85a4eec14278d7",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},
  "comment-media":{js:"assets/js/post-media.js?rev=9f2404dab4f6398f161c7e3ab2ab0a01ab3d7ab3",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
  "comment-badges":{js:"assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec",key:"VATRA_VERIFIED",requires:["column-contract"]},
- "article-comments":{css:"assets/css/feed.css?rev=0537a524f3edc88449b3fdc3d4b0a01c80cbbaeb",js:"assets/js/post-interactions.js?rev=c1d73b6af0353bc4bfc7e2306ef602d5015296e6",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
+ "article-comments":{css:"assets/css/feed.css?rev=0537a524f3edc88449b3fdc3d4b0a01c80cbbaeb",js:"assets/js/post-interactions.js?rev=4923012fe80a52bf8f6a38e1445d4b5f525959d2",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=8e30c13c9839646c169b73413fcca1c6aac63d76",key:"VATRA_REPORT"},
  "form-select":{css:"assets/css/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
  albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=73679c10b9764be5b39b3c126ec4d89f02d51d1b",key:"VATRA_ALBUMS"},
@@ -117,12 +117,26 @@ function linkCard(container,body,base=location.href,preview=null){
  }).catch(()=>slot.remove());
 }
 function bindLinkComposer(container,{input,client,dialog,locale}){
- let view=null,pending=null,seed=null,epoch=0,disposed=false;
+ let view=null,pending=null,seed=null,seedBody=null,epoch=0,disposed=false;
+ const pendingSelection=()=>{
+  if(!seed||seedBody!==input.value||typeof seed.url!=="string"||seed.url.length>4096||!input.value.includes(seed.url)||!/^https:\/\//i.test(seed.url))return null;
+  const module=window.VATRA_LINK_PREVIEW;
+  if(typeof module?.validateSelection==="function")return module.validateSelection(seed,input.value,location.href);
+  let url;try{url=new URL(seed.url);}catch{return null;}
+  const checked=window.VATRA_EXTERNAL_LINKS?.inspect?.(seed.url,location.href);
+  if(url.protocol!=="https:"||url.origin===new URL(location.href).origin||url.username||url.password||url.port||!checked||checked.suspicious||!url.hostname||url.hostname.length>253)return null;
+  if(seed.dismissed===true)return {url:seed.url,dismissed:true};
+  if(typeof seed.title!=="string"||typeof seed.description!=="string"||seed.title.length>400||seed.description.length>640||Array.from(seed.title).length>200||Array.from(seed.description).length>320||!(seed.title.trim()||seed.description.trim()))return null;
+  const image=typeof seed.thumbnail==="string"&&seed.thumbnail.length>=60&&seed.thumbnail.length<=10924&&seed.thumbnail.length%4===0&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(seed.thumbnail)&&(seed.thumbnail.length<10924||seed.thumbnail.endsWith("="))?seed.thumbnail:null;
+  return {url:seed.url,domain:url.hostname,title:seed.title,description:seed.description,...(image?{thumbnail:image}:{})};
+ };
+ const clearSeed=()=>{seed=null;seedBody=null;};
  const remote=()=>previewMetadata()&&typeof client?.functions?.invoke==="function";
  const refresh=()=>{
   if(disposed)return;
   if(view){view.refresh();return;}
-  if(pending||!dialog.open||!/https:\/\//i.test(input.value))return pending;
+  if(seedBody!==null&&seedBody!==input.value)clearSeed();
+  if(pending||!dialog.open||!/https:\/\//i.test(input.value))return;
   const ticket=epoch;
   pending=load("link-preview").then(module=>{
    if(ticket!==epoch||!dialog.open||!container.isConnected)return;
@@ -134,28 +148,13 @@ function bindLinkComposer(container,{input,client,dialog,locale}){
      if(signal.aborted||result.error)return null;
      return module.normalizeImage(result.data?.preview,signal);
     }});
-   seed=null;
+   clearSeed();
   }).catch(()=>{}).finally(()=>{if(ticket===epoch)pending=null;});
-  return pending;
  };
  input.addEventListener("input",refresh);
- const close=()=>{if(dialog.open&&!disposed)return;epoch++;if(view)seed=view.getSelection()||null;view?.dispose();view=null;pending=null;};
- const selection=()=>{
-  if(disposed)return null;
-  if(view)return view.getSelection();
-  const module=window.VATRA_LINK_PREVIEW;
-  return seed&&module?.localLink(input.value,location.href)?module.validateSelection(seed,input.value,location.href):null;
- };
+ const close=()=>{if(dialog.open&&!disposed)return;epoch++;if(view){seed=view.getSelection();seedBody=seed?input.value:null;}else if(seedBody!==input.value)clearSeed();view?.dispose();view=null;pending=null;};
  dialog.addEventListener("close",close);
- return Object.freeze({refresh,restore(value){if(disposed)return;seed=value||null;if(view){view.restore(seed);seed=null;}else refresh();},getSelection:selection,
-  async settleSelection(){
-   const body=input.value,ticket=epoch;
-   if(seed&&!view&&!window.VATRA_LINK_PREVIEW)await refresh();
-   return !disposed&&epoch===ticket&&input.value===body?selection():null;
-  },
-  reset(){seed=null;if(view)view.reset();else{epoch++;pending=null;}},
-  dispose(){if(disposed)return;disposed=true;close();seed=null;input.removeEventListener("input",refresh);dialog.removeEventListener("close",close);}
- });
+ return Object.freeze({refresh,restore(value){if(disposed)return;seed=value||null;seedBody=seed?input.value:null;if(view){view.restore(seed);clearSeed();}else refresh();},getSelection(){return disposed?null:view?view.getSelection():pendingSelection();},async settleSelection(){const body=input.value,ticket=epoch;const immediate=disposed?null:view?view.getSelection():pendingSelection();if(immediate)return immediate;if(seed&&!view&&!window.VATRA_LINK_PREVIEW)await refresh();return !disposed&&epoch===ticket&&input.value===body?(view?view.getSelection():pendingSelection()):null;},reset(){clearSeed();if(view)view.reset();else{epoch++;pending=null;}},dispose(){if(disposed)return;disposed=true;close();clearSeed();input.removeEventListener("input",refresh);dialog.removeEventListener("close",close);}});
 }
 const previewFields=fields=>previewStorage()?fields+",link_preview":fields;
 window.VATRA_FEATURES=Object.freeze({load,loadStoryViewer,linkCard,bindLinkComposer,articleStorage,articleWrite,previewStorage,previewMetadata,previewFields});

@@ -28,13 +28,13 @@ function create(client,{userId,owner,draftId=null}){
  }
  async function write(payload){
   active();
-  let row;
+  let row,recovered=null;
   if(pendingWrite){
    const existing=checked(await selectDraft());active();
    if(!existing||existing.id!==id||existing.user_id!==userId)throw Error("article-draft-conflict");
    if(existing.revision!==pendingWrite.revision){
     if(existing.revision!==pendingWrite.revision+1||JSON.stringify(normalize(existing))!==JSON.stringify(pendingWrite.payload))throw Error("article-draft-conflict");
-    accept(existing);
+    recovered=accept(existing);
    }
    pendingWrite=null;
   }
@@ -43,8 +43,11 @@ function create(client,{userId,owner,draftId=null}){
    const existing=checked(await selectDraft());active();
    if(existing){
     if(existing.revision!==0||!pendingInsert||JSON.stringify(normalize(existing))!==JSON.stringify(pendingInsert))throw Error("article-draft-conflict");
-    accept(existing);
+    recovered=accept(existing);
    }
+  }
+  if(recovered&&JSON.stringify(recovered)===JSON.stringify(payload)){
+   pendingInsert=null;pendingWrite=null;pendingPublish=null;return id;
   }
   if(revision===null){
    if(id===null)id=crypto.randomUUID();
