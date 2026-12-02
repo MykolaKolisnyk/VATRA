@@ -110,6 +110,7 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
       rejectGallery=false;el.onerror?.();return;
      }
      if(el.src.includes("profile-gallery.js"))window.VATRA_PROFILE_GALLERY={mount(){}};
+     if(el.src.includes("link-preview.js"))window.VATRA_LINK_PREVIEW={mount(){}};
      if(el.src.includes("profile-cover-editor.js"))window.VATRA_PROFILE_COVER_EDITOR={mount(){}};
      if(el.src.includes("profile-avatar-editor.js")&&rejectAvatar){
       rejectAvatar=false;el.onerror?.();return;
@@ -426,3 +427,14 @@ assert.ok(avatarEditor.includes('post_origin:authorForm===')&&profile.includes('
 for(const value of ['profile_photo','profile_photo_female','profile_photo_male'])for(const code of [avatarEditor,profile,feed])assert.ok(code.includes('"'+value+'"'));
 assert.ok(profile.includes('if(originLabel)meta.append')&&feed.includes('if(post.kind==="person"&&originLabel)meta.append'));
 console.log("Profile photo post origin metadata and header rendering passed.");
+
+const linkBrowser=fakeBrowser();
+assert.equal(linkBrowser.requests.length,0);
+const linkTask=linkBrowser.window.VATRA_FEATURES.load("link-preview");
+assert.strictEqual(linkBrowser.window.VATRA_FEATURES.load("link-preview"),linkTask);
+await linkTask;
+assert.equal(linkBrowser.requests.length,2,"Link preview requests UI and CSS only on demand");
+assert.deepEqual(linkBrowser.requests.map(r=>r.tag),["LINK","SCRIPT"]);
+await linkBrowser.window.VATRA_FEATURES.load("link-preview");
+assert.equal(linkBrowser.requests.length,2,"Link preview runtime is reused");
+console.log("VATRA link-preview lazy loading verified.");
