@@ -86,14 +86,15 @@ console.log("VATRA Feed cursor cache: TTL, single-flight, RLS isolation, writes 
  const pending=ctx.read(client,key,()=>{
   calls++;return new Promise(resolve=>{complete=resolve;});
  });
- handler("SIGNED_IN",{user:{id:identity}});
+ const session={user:{id:identity},access_token:"test-token"};
+ handler("INITIAL_SESSION",session);handler("SIGNED_IN",session);
  complete({data:[row("same viewer result")],error:null});
  assert.equal((await pending).data[0].body,"same viewer result","Repeated same-account sign-in must not reject an authorized in-flight response");
  const cached=await ctx.read(client,key,()=>{calls++;return Promise.resolve({data:[],error:null});});
  assert.equal(cached.data[0].body,"same viewer result");
  assert.equal(calls,1);
  const other=ctx.read(client,key+"new",()=>new Promise(resolve=>{complete=resolve;}));
- handler("SIGNED_IN",{user:{id:"22222222-2222-4222-8222-222222222222"}});
+ handler("TOKEN_REFRESHED",{user:{id:"22222222-2222-4222-8222-222222222222"},access_token:"other-token"});
  complete({data:[row("previous viewer")],error:null});
  assert.ok((await other).error,"Actual account changes must still invalidate in-flight responses");
 }
@@ -105,7 +106,7 @@ for(const canonical of [false,true]){
  const begin=feed.indexOf(" const FEED_PAGE_TTL_MS=12_000,FEED_PAGE_MAX=16;");
  const finish=feed.indexOf(" async function loadPosts(",begin);
  assert.ok(begin>=0&&finish>begin);
- let builders=0,requests=0;
+ let builders=0,requests=0,failGroup=false;
  const rows={
   feed_posts:Array.from({length:12},(_,i)=>({id:"p"+i,author_vatra_id:"10",created_at:new Date(Date.UTC(2026,10,25,12,0,24-i*2)).toISOString()})),
   community_posts:Array.from({length:12},(_,i)=>({id:"g"+i,club_id:"20",created_at:new Date(Date.UTC(2026,10,25,12,0,23-i*2)).toISOString()}))
@@ -120,6 +121,7 @@ for(const canonical of [false,true]){
     if(canonical&&!mapped)return Promise.resolve({data:null,error:{code:"42703",message:"column "+table+".author_vatra_id does not exist"}});
     assert.equal(mapped,canonical);
     if(canonical&&table==="feed_posts"){assert.ok(projection.includes("shared_post_kind:shared_post-kind"));assert.ok(projection.includes("shared_post_id:shared_post-id"));}
+    if(failGroup&&table==="community_posts")return Promise.resolve({data:null,error:Error("Community unavailable")});
     return Promise.resolve({data:rows[table].slice(a,b+1),error:null});}};
   return q;
  }};
@@ -147,6 +149,19 @@ for(const canonical of [false,true]){
  ctx.api.invalidate();ctx.api.reset();
  await ctx.api.takePage();
  assert.equal(builders,5+extra);assert.equal(requests,5+extra,"Invalidation still fetches fresh authorized rows");
+ ctx.api.reset();ctx.api.invalidate();failGroup=true;
+ await assert.rejects(ctx.api.takePage(),/Community unavailable/);
+ failGroup=false;
+ const pending=await ctx.api.takePage({deferCommit:true});
+ assert.deepEqual(Array.from(pending.page,r=>r.id),Array.from(first,r=>r.id),"A failed source must not skip the successful source");
+ const repeated=await ctx.api.takePage({deferCommit:true});
+ assert.deepEqual(Array.from(repeated.page,r=>r.id),Array.from(first,r=>r.id),"A page discarded before visibility checks must not consume its cursor");
+ assert.equal(repeated.commit(),true);
+ assert.equal(pending.commit(),false,"An obsolete page cannot replace the committed cursor");
+ assert.deepEqual(Array.from(await ctx.api.takePage(),r=>r.id),Array.from(next,r=>r.id));
+ ctx.api.reset();
+ const stale=await ctx.api.takePage({deferCommit:true,isCurrent:()=>false});
+ assert.equal(stale.page.length,0);assert.equal(stale.commit(),false);
 }
 console.log("VATRA Feed: chronological merge, pagination, lazy query construction and invalidation passed.");
 

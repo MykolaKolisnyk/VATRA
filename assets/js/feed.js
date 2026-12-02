@@ -449,14 +449,15 @@
  function feedPageState(client){
   let state=feedPageCaches.get(client);
   if(state)return state;
-  state={entries:new Map(),pending:new Map(),generation:0,viewer:typeof user!=="undefined"?user?.id||null:null};
+  state={entries:new Map(),pending:new Map(),generation:0,viewer:typeof user!=="undefined"?user?.id||null:null,token:null,seen:false};
   feedPageCaches.set(client,state);
   if(typeof client.auth?.onAuthStateChange==="function"){
    client.auth.onAuthStateChange((event,session)=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
-    const next=session?.user?.id||null;
-    if(event==="SIGNED_IN"&&next&&next===state.viewer)return;
-    state.viewer=next;
+    const next=session?.user?.id||null,token=session?.access_token||null;
+    const initial=!state.seen&&event==="INITIAL_SESSION"&&(!state.viewer||next===state.viewer);
+    const same=state.seen&&next&&token&&next===state.viewer&&token===state.token;
+    state.seen=true;state.viewer=next;state.token=token;
+    if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
     state.generation++;state.entries.clear();state.pending.clear();
    });
   }
@@ -529,9 +530,9 @@
    t("Додайте друзів або підпишіться на спільноту. Тут будуть ваші публікації та їхні дописи.",
     "Add friends or follow a community to see their posts alongside yours.");
  };
- async function fillSource(source){
+ async function fillSource(source,isCurrent=()=>true){
   let attempts=0;
-  while(!source.done&&!source.queue.length&&attempts++<12){
+  while(isCurrent()&&!source.done&&!source.queue.length&&attempts++<12){
    const isPerson=source.kind==="person";
    const personIds=isPerson?[...friends].filter(id=>(feedFilter!=="friends"||id!==vatraId)&&!hiddenPostAuthors.has(id)):[];
    if(isPerson&&!personIds.length&&!searchTerm){source.done=true;return;}
@@ -553,7 +554,8 @@
     return query.order("created_at",{ascending:false})
      .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1);
    })));
-   if(error){if(isPerson)throw error;source.done=true;return;}
+   if(!isCurrent())return;
+   if(error)throw error;
    const raw=data||[];
    source.offset+=raw.length;
    if(raw.length<PAGE_SIZE)source.done=true;
@@ -566,22 +568,31 @@
    source.queue.push(...rows);
   }
  }
- async function takePage(){
-  const result=[];
-  for(let index=0;index<PAGE_SIZE;index++){
-   const sources=[sourceState.person,sourceState.group].filter(source=>!source.done&&!source.queue.length);
-   if(sources.length===2)await Promise.all(sources.map(fillSource));
-   else if(sources.length===1)await fillSource(sources[0]);
-   const p=sourceState.person.queue[0],g=sourceState.group.queue[0];
+ async function takePage({deferCommit=false,isCurrent=()=>true}={}){
+  const base=sourceState;
+  const working={person:{...base.person,queue:[...base.person.queue]},group:{...base.group,queue:[...base.group.queue]}};
+  const result=[],newIds=new Set();
+  for(let index=0;index<PAGE_SIZE&&isCurrent();index++){
+   const sources=[working.person,working.group].filter(source=>!source.done&&!source.queue.length);
+   if(sources.length===2)await Promise.all(sources.map(source=>fillSource(source,isCurrent)));
+   else if(sources.length===1)await fillSource(sources[0],isCurrent);
+   if(!isCurrent())break;
+   const p=working.person.queue[0],g=working.group.queue[0];
    if(!p&&!g)break;
-   const chosen=!p?sourceState.group:!g?sourceState.person:
-    comparePosts(p,g)<=0?sourceState.person:sourceState.group;
+   const chosen=!p?working.group:!g?working.person:
+    comparePosts(p,g)<=0?working.person:working.group;
    const next=chosen.queue.shift();
    const key=next.kind+":"+next.id;
-   if(renderedIds.has(key)){index--;continue;}
-   renderedIds.add(key);result.push(next);
+   if(renderedIds.has(key)||newIds.has(key)){index--;continue;}
+   newIds.add(key);result.push(next);
   }
-  return result;
+  const commit=()=>{
+   if(!isCurrent()||sourceState!==base)return false;
+   sourceState=working;for(const key of newIds)renderedIds.add(key);
+   return true;
+  };
+  if(deferCommit)return {page:result,commit};
+  commit();return result;
  }
  function scheduleFeedMetadata(cards,page,{signal,isCurrent,update,scheduler}){
   if(signal.aborted||!isCurrent())return Promise.resolve();
@@ -622,7 +633,7 @@
    if(version!==feedRequestVersion)return;
    stage="posts";
    if(!sourceState)sourceState=makeSourceState();
-   const page=await takePage();
+   const {page,commit}=await takePage({deferCommit:true,isCurrent:()=>version===feedRequestVersion});
    if(version!==feedRequestVersion)return;
    const requested=reset?new URLSearchParams(location.search).get("post"):null;
    if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
@@ -638,7 +649,7 @@
     const direct=person?{...person,kind:"person"}:group?{...group,kind:"group"}:null;
     if(direct){
      page.unshift(direct);
-     renderedIds.add(direct.kind+":"+direct.id);
+     // Commit the direct post identity with the page, after visibility checks.
     }
    }
    stage="author-visibility";
@@ -671,6 +682,8 @@
    const metadataCards=Array.from(batch.children);
    if(reset){posts.replaceChildren(batch);lastFeedScope=scope;}
    else posts.append(batch);
+   commit();
+   for(const item of page)renderedIds.add(item.kind+":"+item.id);
    void metadata.then(()=>scheduleFeedMetadata(metadataCards,page,{
     signal:metadataSignal,isCurrent:()=>version===feedRequestVersion,
     scheduler:window.VATRA_SCHEDULER,
@@ -691,7 +704,7 @@
    if(version===feedRequestVersion){
     posts.querySelectorAll(".feed-post-placeholder").forEach(el=>el.remove());
     reportFeedFailure(stage,error);
-    const retryFeed=()=>{invalidateFeedPages(client);subscriptionsLoadedAt=0;return loadPosts(true);};
+    const retryFeed=()=>{invalidateFeedPages(client);subscriptionsLoadedAt=0;return loadPosts(reset);};
     const illustrated=window.VATRA_SERVICE_NOTICE?.report(error,{session:!["PGRST301","PGRST303","bad_jwt","refresh_token_already_used"].includes(error?.code),retry:retryFeed});
     if(reset){
      visibleFeed=previousFeed||[];

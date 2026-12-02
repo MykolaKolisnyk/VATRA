@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {randomUUID,randomBytes,createHmac} from "node:crypto";
-import {execFileSync} from "node:child_process";
+import {execFileSync,spawnSync} from "node:child_process";
 import pg from "pg";
 const url=new URL(process.env.DATABASE_URL||"postgresql://invalid");
 assert.equal(url.hostname,"localhost");assert.equal(url.port,"5432");
@@ -74,19 +74,29 @@ end $function$;
  `);
  await db.query("create role social_columns_rest_authenticator login noinherit password '"+password+"'; grant anon,authenticated to social_columns_rest_authenticator");
  await db.query(await readFile("_development/supabase/social-column-batch-candidate.sql","utf8"));
- const docker=()=>execFileSync("docker",["run","--rm","-d","--network","host","--name",container,
+ const docker=()=>execFileSync("docker",["run","-d","--network","host","--name",container,
   "-e","PGRST_DB_URI=postgresql://social_columns_rest_authenticator:"+password+"@127.0.0.1:5432/vatra_test",
   "-e","PGRST_DB_SCHEMAS=public","-e","PGRST_DB_ANON_ROLE=anon","-e","PGRST_JWT_SECRET="+secret,
   "-e","PGRST_SERVER_HOST=127.0.0.1","-e","PGRST_SERVER_PORT=37656",
   "postgrest/postgrest:v14.18"],{stdio:["ignore","pipe","pipe"],timeout:120000});
  docker();started=true;
- let ready=false;
- for(let i=0;i<40;i++){
-  try{const r=await request("/post_poll_votes?limit=0",{user:bob});if(r.status===200){ready=true;break;}}
-  catch{}
+ let ready=false,lastStatus="no response";
+ const deadline=Date.now()+60000;
+ while(Date.now()<deadline){
+  try{
+   const r=await request("/post_poll_votes?limit=0",{user:bob});
+   if(r.status===200){ready=true;break;}
+   lastStatus="HTTP "+r.status+" "+JSON.stringify(r.data).slice(0,400);
+  }catch(error){lastStatus=String(error?.message||error);}
   await new Promise(resolve=>setTimeout(resolve,500));
  }
- assert.ok(ready,"Local PostgREST did not become ready");
+ if(!ready){
+  const redact=value=>String(value).replaceAll(password,"[redacted]").replaceAll(secret,"[redacted]");
+  let logs="unavailable";
+  const result=spawnSync("docker",["logs","--tail","40",container],{encoding:"utf8",timeout:10000});
+  logs=[result.stdout,result.stderr,result.error?.message].filter(Boolean).join("\n")||logs;
+  assert.fail("Local PostgREST did not become ready: "+redact(lastStatus)+"\n"+redact(logs));
+ }
  const oldVotes="/post_poll_votes",newVotes="/post_poll-votes",oldSchedules="/scheduled_feed_posts",newSchedules="/scheduled_feed-posts";
  const makePoll=async(anonymous,allow_revote=true)=>(await rows("insert into public.feed_posts(author_id,author_vatra_id,body,poll) values($1,$2,'',$3) returning id",[alice.user_id,alice.vatra_id,JSON.stringify({question:"Synthetic poll",options:["A","B"],multiple:false,anonymous,allow_revote})]))[0].id;
  const counts=async(id,expected,total)=>{
