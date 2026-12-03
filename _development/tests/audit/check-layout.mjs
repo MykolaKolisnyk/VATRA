@@ -2936,10 +2936,14 @@ assert.ok(
  liveSearchCacheScript.includes("const SITE_SEARCH_TTL_MS=8_000,SITE_SEARCH_MAX=24")&&
  liveSearchCacheScript.includes("const siteSearchCaches=new WeakMap()")&&
  liveSearchCacheScript.includes('state.entries.clear()')&&
- liveSearchCacheScript.includes('if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;')&&
- liveSearchCacheScript.includes("if(state.generation!==generation)return emptySiteSearch();")&&
+ liveSearchCacheScript.includes('if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;')&&
+ liveSearchCacheScript.includes("state.generation++")&&
+ liveSearchCacheScript.includes("for(const entry of state.pending.values())entry.controller.abort();")&&
+ liveSearchCacheScript.includes("if(state.generation!==generation||entry.controller.signal.aborted)return emptySiteSearch();")&&
  liveSearchCacheScript.includes('viewer.rpc("search_site",{p_query:phrase,p_limit:20})')&&
- liveSearchCacheScript.includes("if(cacheable&&!entry.controller.signal.aborted)")&&
+ liveSearchCacheScript.includes("if(state.pending.get(key)===entry&&cacheable)")&&
+ liveSearchCacheScript.includes("SITE_SEARCH_ACTIVE_MAX=3,SITE_SEARCH_TIMEOUT=12000,SITE_SEARCH_BACKOFF=15000")&&
+ liveSearchCacheScript.includes('if(state.active>=SITE_SEARCH_ACTIVE_MAX)throw Error("Too many active searches");')&&
  liveSearchCacheScript.includes("data[key].slice(0,20)")&&
  !liveSearchCacheScript.includes("site-search-redis"),
  "Site-wide live search must remain RLS-gated, session-scoped and bounded");
