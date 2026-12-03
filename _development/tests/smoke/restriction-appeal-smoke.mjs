@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
-const window={};runInNewContext(readFileSync("assets/js/restriction-appeal.js","utf8"),{window});
+const source=readFileSync("assets/js/restriction-appeal.js","utf8");
+const window={};runInNewContext(source,{window,AbortController,setTimeout,clearTimeout});
 const a=window.VATRA_RESTRICTION_APPEAL;
 assert.equal(a.validStatement(" ".repeat(20)),false);
 assert.equal(a.validStatement("а".repeat(20)),true);
@@ -74,3 +75,26 @@ console.log("VATRA appeal: in-session draft restoration, pending submit lock and
  view.destroy();
 }
 console.log("VATRA appeal: last confirmed status stays visible during failed refresh; retry remains available.");
+
+{
+ const clock=new Map();let next=0;
+ const window={};runInNewContext(source,{window,AbortController,setTimeout:(fn,ms)=>{assert.equal(ms,12000);clock.set(++next,fn);return next},clearTimeout:id=>clock.delete(id)});
+ const a=window.VATRA_RESTRICTION_APPEAL;
+ const ticket={id,status:"pending",statement,response:null};
+ const requests=[];
+ const api={read:({signal})=>new Promise(resolve=>requests.push({signal,resolve})),submit:async()=>{throw Error("Unexpected submit")}};
+ const expire=()=>{assert.equal(clock.size,1);[...clock.values()][0]()};
+ const action=()=>all(host).find(n=>n.className==="vatra-service-notice-action-001");
+ const view=a.mount(host,api);assert.equal(requests.length,1);expire();await flush();
+ assert.equal(requests[0].signal.aborted,true);assert.equal(clock.size,0);assert.ok(action());
+ const retry=action().listeners.click();requests[1].resolve({ok:true,ticket});await retry;
+ assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
+ requests[0].resolve({ok:true,ticket:null});await flush();assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
+ const refresh=action().listeners.click();expire();await refresh;
+ assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);assert.equal(requests[2].signal.aborted,true);
+ const nextRefresh=action().listeners.click();requests[3].resolve({ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed"}});await nextRefresh;
+ requests[2].resolve({ok:true,ticket:null});await flush();assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+ const leaving=action().listeners.click();view.destroy();await leaving;assert.equal(requests[4].signal.aborted,true);assert.equal(clock.size,0);
+ requests[4].resolve({ok:true,ticket:null});await flush();assert.equal(find("ui-vatra-restriction-appeal-001").removed,true);assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+}
+console.log("VATRA appeal: bounded read, retry, retained ticket, and disposal ignore late replies.");
