@@ -31,6 +31,10 @@ assert.ok(mount);assert.equal(mount.api.attachments,false);assert.equal(mount.op
 mount.options.onBack("Unsaved appeal text");
 nodes.find(n=>n.textContent==="Оскаржити блокування").listeners.click();
 assert.equal(mount.options.initialDraft,"Unsaved appeal text");
+const accepted={id:"00000000-0000-4000-8000-000000000001",status:"pending",statement:"Previously accepted appeal",response:null};
+mount.options.onBack("",accepted);
+nodes.find(n=>n.textContent==="Оскаржити блокування").listeners.click();
+assert.equal(mount.options.initialTicket,accepted);assert.equal(mount.options.initialDraft,"");
 const currentMount=mount;
 nodes.find(n=>n.textContent==="Оскаржити блокування").listeners.click();assert.equal(mount,currentMount);
 const controller=new AbortController();await mount.api.read({signal:controller.signal});

@@ -15,3 +15,7 @@ The staged proof uses only supported bcrypt 2a hashes; it fails closed for verif
 ## Gateway body lifetime
 
 The staged Edge Function rejects oversized advertised Content-Length before reading, retains the actual 16 KiB streamed limit, and cancels incomplete request bodies after five seconds or client abort. The reader lock and timer are released on every read path. The mock regression verifies timeout, cancellation, misleading lengths and split UTF-8 data without contacting production. This is request resource protection, not a substitute for real Auth compatibility, abuse controls, recovery or isolated deployed-gateway verification.
+
+## Confirmed ticket continuity
+
+Within one restricted notice, the browser retains the last confirmed appeal receipt in memory when navigating back to the restriction details. Refresh must not replace an accepted ticket with null, a different identity or statement, or a contradictory terminal response. Failed or contradictory refreshes preserve the last confirmed status and permit retry. Closing the notice clears the retained receipt and draft with the scoped capability. No browser persistence or additional background polling is introduced.

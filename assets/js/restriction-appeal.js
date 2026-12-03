@@ -29,7 +29,8 @@ const normalizeTicket=t=>{
  if(t.status==="pending"?t.response!=null:typeof t.response!=="string"||!t.response.trim()||Array.from(t.response.trim()).length>3000)return null;
  return {id:t.id,status:t.status,statement:t.statement,response:t.response??null};
 };
-function mount(container,api,{onBack=()=>{},initialDraft=""}={}){
+const consistentTicket=(previous,next)=>!previous||!!next&&previous.id===next.id&&previous.statement===next.statement&&(previous.status==="pending"||previous.status===next.status&&previous.response===next.response);
+function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null}={}){
  if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
  const w=words(),doc=container.ownerDocument;
  let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,submitController=null,reconcileSubmit=false,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
@@ -41,7 +42,7 @@ function mount(container,api,{onBack=()=>{},initialDraft=""}={}){
  const status=make("p","vatra-restriction-appeal-status-001","");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  const back=make("button","vatra-restriction-appeal-back-001",w.back);back.type="button";
  const destroy=()=>{if(disposed)return;disposed=true;version++;readController?.abort();readController=null;submitController?.abort();submitController=null;lastTicket=null;files=[];draft="";root.remove()};
- back.addEventListener("click",()=>{if(disposed||sending)return;const retained=draft;destroy();onBack(retained)});
+ back.addEventListener("click",()=>{if(disposed||sending)return;const retained=draft,ticket=lastTicket;destroy();onBack(retained,ticket)});
  root.append(heading,body,status,back);container.replaceChildren(root);
  function button(label,action){const b=make("button","vatra-service-notice-action-001",label);b.type="button";b.addEventListener("click",action);return b}
  async function bounded(controller,ms,task){
@@ -105,11 +106,13 @@ function mount(container,api,{onBack=()=>{},initialDraft=""}={}){
   const controller=new AbortController();readController=controller;
   try{
    const result=await bounded(controller,12000,signal=>api.read({signal}));if(disposed||request!==version)return;
-   if(result?.ok!==true||!(result.ticket===null||normalizeTicket(result.ticket)))throw Error("Invalid gateway result");
-   render(result.ticket===null?null:normalizeTicket(result.ticket));
+   const ticket=normalizeTicket(result?.ticket);
+   if(result?.ok!==true||!(result.ticket===null||ticket)||!consistentTicket(lastTicket,ticket))throw Error("Invalid gateway result");
+   render(ticket);
   }catch(_){if(!disposed&&request===version){if(lastTicket)render(lastTicket);else body.append(button(w.retry,load));status.textContent=w.failure}}
   finally{if(readController===controller)readController=null;if(request===version)busy=false}
  }
+ const retainedTicket=normalizeTicket(initialTicket);if(retainedTicket)render(retainedTicket);
  void load();return Object.freeze({destroy});
 }
 window.VATRA_RESTRICTION_APPEAL=Object.freeze({mount,validStatement,validFiles,normalizeTicket});

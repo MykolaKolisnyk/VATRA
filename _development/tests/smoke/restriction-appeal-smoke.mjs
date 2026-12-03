@@ -118,3 +118,47 @@ console.log("VATRA appeal: bounded read, retry, retained ticket, and disposal ig
  late({ok:true,ticket});await flush();assert.equal(find("ui-vatra-restriction-appeal-001").removed,true);
 }
 console.log("VATRA appeal: bounded submit, ambiguous receipt recovery, no duplicate submission and disposal passed.");
+
+{
+ const pending={id,status:"pending",statement,response:null};
+ const reviewed={...pending,status:"resolved",response:"Reviewed"};
+ const replies=[pending,null,{...pending,id:"00000000-0000-4000-8000-000000000002"},{...pending,statement:"Different statement for review"},reviewed,pending,{...reviewed,status:"rejected"},{...reviewed,response:"Different response"},reviewed];
+ let reads=0,submits=0;
+ const view=a.mount(host,{read:async()=>({ok:true,ticket:replies[reads++]}),submit:async()=>{submits++;throw Error("Unexpected submit");}});
+ await flush();
+ const refresh=()=>find("vatra-service-notice-action-001").listeners.click();
+ for(let i=0;i<3;i++){
+  await refresh();
+  assert.equal(find("vatra-restriction-appeal-input-001"),undefined,"A known appeal cannot reopen the submission form");
+  assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
+  assert.ok(find("vatra-restriction-appeal-status-001").textContent,"Contradictory receipt must be reported");
+ }
+ await refresh();
+ assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+ for(let i=0;i<3;i++){
+  await refresh();
+  assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed","Terminal receipt cannot regress or change");
+  assert.ok(find("vatra-restriction-appeal-status-001").textContent);
+ }
+ await refresh();
+ assert.equal(find("vatra-restriction-appeal-status-001").textContent,"");
+ assert.equal(reads,9);assert.equal(submits,0);
+ view.destroy();
+}
+console.log("VATRA appeal: contradictory receipts cannot reopen an accepted appeal or regress a terminal review.");
+
+{
+ const ticket={id,status:"resolved",statement,response:"Reviewed"};
+ let retainedDraft,retainedTicket,resolveRead;
+ const view=a.mount(host,{read:async()=>({ok:true,ticket}),submit:async()=>{throw Error("Unexpected submit");}},{onBack:(draft,ticket)=>{retainedDraft=draft;retainedTicket=ticket;}});
+ await flush();
+ find("vatra-restriction-appeal-back-001").listeners.click();
+ assert.equal(retainedDraft,"");assert.equal(retainedTicket.id,id);
+ const reopened=a.mount(host,{read:()=>new Promise(resolve=>{resolveRead=resolve}),submit:async()=>{throw Error("Unexpected submit");}},{initialDraft:"Obsolete draft",initialTicket:retainedTicket});
+ assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+ resolveRead({ok:true,ticket:null});await flush();
+ assert.equal(find("vatra-restriction-appeal-input-001"),undefined);
+ assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+ reopened.destroy();
+}
+console.log("VATRA appeal: accepted receipt remains scoped to the same in-memory restriction notice across navigation.");
