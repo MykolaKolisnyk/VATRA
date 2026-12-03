@@ -20,7 +20,8 @@
  const MEDIA_ACCEPT="image/jpeg,image/png,image/webp,"+VIDEO_ACCEPT;
  const isVideoInput=file=>!!file&&(/^video\//i.test(file.type||"")||((!file.type||["application/octet-stream","application/x-matroska","application/ogg","application/mp4"].includes(file.type))&&/\.(mp4|webm|mov|avi|mkv|m4v|mpeg|mpg|3gp|3g2|mts|m2ts|wmv|flv|ogv|ts|vob|asf|f4v)$/i.test(file.name||"")));
  const preparedVideos=new WeakSet();
- const sharedVideoTasks=new WeakMap();
+ const sharedVideoTasks=new WeakMap(),liveVideoTasks=new Set();
+ function cancelVideoTasks(){for(const entry of liveVideoTasks)entry.controller.abort();}
  const mediaScript=typeof document!=="undefined"?document.currentScript?.src:null;
  const videoQueue=[],VIDEO_QUEUE_LIMIT=12,VIDEO_QUEUE_TIMEOUT=180000;
  let videoRunning=false;
@@ -84,8 +85,14 @@
   const controller=new AbortController();
   entry={controller,task:null,consumers:0,settled:false};
   sharedVideoTasks.set(file,entry);
+  if(!liveVideoTasks.size&&typeof window!=="undefined")window.addEventListener?.("pagehide",cancelVideoTasks);
+  liveVideoTasks.add(entry);
   entry.task=enqueueVideo(file,controller.signal);
-  const clear=()=>{entry.settled=true;if(sharedVideoTasks.get(file)===entry)sharedVideoTasks.delete(file);};
+  const clear=()=>{
+   entry.settled=true;if(sharedVideoTasks.get(file)===entry)sharedVideoTasks.delete(file);
+   liveVideoTasks.delete(entry);
+   if(!liveVideoTasks.size&&typeof window!=="undefined")window.removeEventListener?.("pagehide",cancelVideoTasks);
+  };
   void entry.task.then(clear,clear);
   return entry;
  }
