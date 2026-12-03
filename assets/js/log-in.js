@@ -113,13 +113,21 @@ async function showLoginRestriction(error,email,password,form,attemptSignal){
  if(!permanent)row(tr("Дата розблокування","Blocked until"),date(notice.blocked_until));
  let appealView=null,appealDraft="",appealTicket=null,appealReconcile=false;
  const appeal=make("button","vatra-service-notice-action-001",tr("Оскаржити блокування","Appeal restriction"));appeal.type="button";
+ const appealStatus=make("p","vatra-login-restriction-value-001");appealStatus.hidden=true;appealStatus.setAttribute("role","status");
  appeal.addEventListener("click",()=>{
-  if(!token||appealView||!window.VATRA_RESTRICTION_APPEAL?.mount)return;
+  if(!token||appealView)return;
+  appealStatus.hidden=true;appealStatus.textContent="";
   details.hidden=true;host.hidden=false;
-  appealView=window.VATRA_RESTRICTION_APPEAL.mount(host,{read:({signal}={})=>request("read",undefined,signal),submit:({statement,signal})=>request("submit",statement,signal),attachments:false},{initialDraft:appealDraft,initialTicket:appealTicket,initialReconcile:appealReconcile,focusOnMount:true,onBack:(retained,ticket,uncertain)=>{appealDraft=typeof retained==="string"?retained:"";appealTicket=ticket??null;appealReconcile=uncertain===true;appealView=null;host.hidden=true;details.hidden=false;appeal.focus()}});
-  appealDraft="";appealTicket=null;appealReconcile=false;
+  try{
+   const mounted=window.VATRA_RESTRICTION_APPEAL?.mount?.(host,{read:({signal}={})=>request("read",undefined,signal),submit:({statement,signal})=>request("submit",statement,signal),attachments:false},{initialDraft:appealDraft,initialTicket:appealTicket,initialReconcile:appealReconcile,focusOnMount:true,onBack:(retained,ticket,uncertain)=>{appealDraft=typeof retained==="string"?retained:"";appealTicket=ticket??null;appealReconcile=uncertain===true;appealView=null;host.hidden=true;details.hidden=false;appeal.focus()}});
+   if(typeof mounted?.destroy!=="function")throw Error("Appeal unavailable");
+   appealView=mounted;appealDraft="";appealTicket=null;appealReconcile=false;
+  }catch(_){
+   appealView=null;host.replaceChildren();host.hidden=true;details.hidden=false;
+   appealStatus.textContent=tr("Не вдалося виконати дію. Спробуйте ще раз.","Unable to complete the action. Please try again.");appealStatus.hidden=false;appeal.focus();
+  }
  });
- details.append(appeal);box.append(details,host);
+ details.append(appeal,appealStatus);box.append(details,host);
  if(actions)panel.insertBefore(box,actions);else panel.append(box);
  const onPageHide=()=>{dispose();if(panel.open)panel.close();};
  const dispose=()=>{window.removeEventListener("pagehide",onPageHide);if(token){void request("revoke").catch(()=>{});token="";}appealView?.destroy();appealView=null;appealDraft="";appealTicket=null;appealReconcile=false;host.replaceChildren();details.replaceChildren();};
