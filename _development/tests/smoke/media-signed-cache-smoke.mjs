@@ -719,6 +719,11 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  const waiting1=api.prepareVideo(sameQueued,q1.signal),waiting2=api.prepareVideo(sameQueued,q2.signal);
  assert.equal(api.queuedVideoCount(),1);const queuedCancelled=Promise.allSettled([waiting1,waiting2]);q1.abort();q2.abort();await queuedCancelled;assert.equal(api.queuedVideoCount(),0);
  releaseWorker();await foreground;await new Promise(resolve=>setImmediate(resolve));assert.equal(activeWorkers,0);
+ const stoppedUpload=new AbortController(),storageBeforeCancellation=events.length;
+ const cancelledUpload=api.upload(client,7,{name:"cancel-before-upload.mov",type:"video/quicktime",size:42},{signal:stoppedUpload.signal});
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(activeWorkers,1);
+ stoppedUpload.abort();await assert.rejects(cancelledUpload,/cancelled/);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(activeWorkers,0);assert.equal(events.length,storageBeforeCancellation,"Cancelling video conversion must prevent later Storage upload");
  env.Worker=class {constructor(){activeWorkers++;}postMessage(){queueMicrotask(()=>this.onmessageerror({}));}terminate(){activeWorkers--;}};
  await assert.rejects(api.prepareVideo({name:"bad-message.mov",type:"video/quicktime",size:42}),/Video processing failed/);
  assert.equal(activeWorkers,0,"Message decoding failure must release the worker immediately");
@@ -732,6 +737,20 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  const beforeInvalid=conversions,storageBefore=events.length;
  for(const upload of [api.upload,api.uploadClip,api.uploadStory])await assert.rejects(upload(client,"invalid",{name:"invalid.mov",type:"video/quicktime",size:42}),/VATRA ID unavailable/);
  assert.equal(conversions,beforeInvalid,"Invalid owner must not start conversion");assert.equal(events.length,storageBefore,"Invalid owner must not write Storage");
+ {
+  const cancelled=new AbortController();cancelled.abort();const count=events.length;
+  for(const upload of [api.upload,api.uploadClip,api.uploadStory])await assert.rejects(upload(client,7,prepared,{signal:cancelled.signal}),/cancelled/);
+  assert.equal(events.length,count,"Cancelled input must not reach Storage");
+  let finishMain;const writes=[];
+  const slow={storage:{from:bucket=>({upload(path){writes.push([bucket,path]);return new Promise(resolve=>finishMain=resolve);}})}};
+  const controller=new AbortController();
+  env.makeImagePreview=async()=>new File(["preview"],"preview.webp",{type:"image/webp"});
+  const late=api.upload(slow,7,{type:"image/webp",size:42},{signal:controller.signal});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(writes.length,1);
+  controller.abort();finishMain({error:null});
+  const receipt=await late;assert.equal(receipt.media_path,"7/posts/01234567-89ab-4def-8123-456789abcdef.webp");assert.equal(receipt.preview_path,undefined);
+  assert.equal(writes.length,1,"Confirmed late upload returns its cleanup receipt and never starts preview upload");
+ }
  assert.equal(video.media_path,"7/posts/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(clip.media_path,"7/clips/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(api.clipPathValid(video.media_path,7),false);
