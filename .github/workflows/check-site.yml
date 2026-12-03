@@ -135,6 +135,8 @@ jobs:
           npx playwright install --with-deps chromium firefox webkit
       - name: Verify VATRA photo editor rendering and export
         run: node _development/tests/smoke/photo-editor-browser-smoke.mjs
+      - name: Verify native WebP preview generation and cancellation in Chromium
+        run: node _development/tests/smoke/media-preview-browser-smoke.mjs
       - name: Verify real video transcoding in an isolated browser
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)

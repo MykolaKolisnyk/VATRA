@@ -1044,11 +1044,11 @@ console.log("VATRA clips: two visible metadata previews, offscreen release, low-
  const api=env.api,flush=()=>new Promise(resolve=>setImmediate(resolve)),image={type:"image/webp",size:42},writes=[],removes=[];
  const client={storage:{from:bucket=>({upload(path){writes.push(path);return Promise.resolve({error:null});},remove(paths){removes.push(...paths);return Promise.resolve({error:null});}})}};
  const controller=new AbortController(),pending=api.upload(client,7,image,{signal:controller.signal});await flush();
- assert.equal(writes.length,1);assert.equal(clock.size,1);assert.equal(previewSignal,controller.signal);
- controller.abort();const receipt=await pending;assert.equal(receipt.media_path,writes[0]);assert.equal(receipt.preview_path,undefined);assert.equal(clock.size,0);
+ assert.equal(writes.length,1);assert.equal(clock.size,1);assert.notEqual(previewSignal,controller.signal);assert.equal(previewSignal.aborted,false);
+ controller.abort();assert.equal(previewSignal.aborted,true);const receipt=await pending;assert.equal(receipt.media_path,writes[0]);assert.equal(receipt.preview_path,undefined);assert.equal(clock.size,0);
  previewResolve(new File(["preview"],"preview.webp",{type:"image/webp"}));await flush();assert.equal(writes.length,1);
  const another=api.upload(client,7,image);await flush();assert.equal(clock.size,1);
- const deadline=[...clock.values()][0];assert.equal(deadline.ms,10000);deadline.fn();
+ const deadline=[...clock.values()][0];assert.equal(deadline.ms,10000);deadline.fn();assert.equal(previewSignal.aborted,true);
  assert.equal((await another).media_path,writes[1]);assert.equal(clock.size,0);
  previewResolve(new File(["preview"],"preview.webp",{type:"image/webp"}));await flush();assert.equal(writes.length,2);
  env.makeImagePreview=async()=>null;let firstDone;
