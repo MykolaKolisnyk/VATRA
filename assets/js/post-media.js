@@ -62,33 +62,42 @@
    try{worker.postMessage(file);}catch(error){finish(error);}
   });
  }
+ function sharedVideoJob(file){
+  let entry=sharedVideoTasks.get(file);
+  if(entry&&!entry.controller.signal.aborted)return entry;
+  const controller=new AbortController();
+  entry={controller,task:null,consumers:0,settled:false};
+  sharedVideoTasks.set(file,entry);
+  entry.task=enqueueVideo(file,controller.signal);
+  const clear=()=>{entry.settled=true;if(sharedVideoTasks.get(file)===entry)sharedVideoTasks.delete(file);};
+  void entry.task.then(clear,clear);
+  return entry;
+ }
  async function prepareVideo(file,signal){
   if(!isVideoInput(file)||!file.size||file.size>52428800)throw Error(tr("Виберіть відео до 50 МБ.","Choose a video up to 50 MB."));
   if(signal?.aborted)throw Error("cancelled");
   if(preparedVideos.has(file))return file;
-  let task=!signal?sharedVideoTasks.get(file):null;
-  if(!task){
-   task=enqueueVideo(file,signal);
-   if(!signal){
-    sharedVideoTasks.set(file,task);
-    const clear=()=>{if(sharedVideoTasks.get(file)===task)sharedVideoTasks.delete(file);};
-    void task.then(clear,clear);
-   }
-  }
+  const entry=sharedVideoJob(file);entry.consumers++;
   let abort;
   try{
-   if(!signal)return await task;
+   if(!signal)return await entry.task;
    const cancelled=new Promise((_,reject)=>{
     abort=()=>reject(Error("cancelled"));
     signal.addEventListener("abort",abort,{once:true});
     if(signal.aborted)abort();
    });
-   return await Promise.race([task,cancelled]);
+   return await Promise.race([entry.task,cancelled]);
   }catch(_){
    if(signal?.aborted)throw Error("cancelled");
    throw Error(tr("Не вдалося обробити відео. Спробуйте менший або інший файл.","Video processing failed. Try a smaller or different file."));
-  }finally{if(abort)signal.removeEventListener("abort",abort);}
-
+  }finally{
+   if(abort)signal.removeEventListener("abort",abort);
+   entry.consumers--;
+   if(!entry.settled&&entry.consumers===0){
+    if(sharedVideoTasks.get(file)===entry)sharedVideoTasks.delete(file);
+    entry.controller.abort();
+   }
+  }
  }
  const validId=id=>/^[1-9][0-9]{0,18}$/.test(String(id||""));
  const formatFor=file=>{

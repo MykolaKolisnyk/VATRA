@@ -647,7 +647,7 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
 
 {
  let conversions=0,activeWorkers=0,maxWorkers=0;
- const env={Map,WeakMap,WeakSet,Set,Date,URL,Promise,Number,ArrayBuffer,File,setTimeout,clearTimeout,
+ const env={Map,WeakMap,WeakSet,Set,Date,URL,Promise,Number,ArrayBuffer,File,AbortController,setTimeout,clearTimeout,
   Worker:class {constructor(){conversions++;activeWorkers++;maxWorkers=Math.max(maxWorkers,activeWorkers);}postMessage(){queueMicrotask(()=>this.onmessage({data:{bytes:new ArrayBuffer(42)}}));}terminate(){activeWorkers--; }},
   location:{origin:"https://example.test",href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en,
   crypto:{randomUUID:()=>"01234567-89ab-4def-8123-456789abcdef"}};
@@ -701,6 +701,24 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(conversions,expected,"Cancelled queued work must never start a worker");
  assert.equal(activeWorkers,0);
+ // Independent cancellation must not duplicate conversion or cancel another consumer.
+ const shared={name:"shared.mov",type:"video/quicktime",size:42},left=new AbortController(),right=new AbortController();
+ const sharedBefore=conversions,first=api.prepareVideo(shared,left.signal),second=api.prepareVideo(shared,right.signal),third=api.prepareVideo(shared);
+ assert.equal(conversions,sharedBefore+1);assert.equal(api.queuedVideoCount(),0);
+ left.abort();await assert.rejects(first,/cancelled/);assert.equal(activeWorkers,1);
+ releaseWorker();assert.equal(await second,await third);await new Promise(resolve=>setImmediate(resolve));assert.equal(activeWorkers,0);
+ const both={name:"both.mov",type:"video/quicktime",size:42},a=new AbortController(),b=new AbortController();
+ const lost1=api.prepareVideo(both,a.signal),lost2=api.prepareVideo(both,b.signal);
+ const allCancelled=Promise.allSettled([lost1,lost2]);a.abort();b.abort();
+ assert.ok((await allCancelled).every(x=>x.status==="rejected"));
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(activeWorkers,0);
+ const retryBoth=api.prepareVideo(both);releaseWorker();assert.equal((await retryBoth).type,"video/mp4");
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(activeWorkers,0);
+ const foreground=api.prepareVideo({name:"foreground.mov",type:"video/quicktime",size:42});
+ const sameQueued={name:"same-queued.mov",type:"video/quicktime",size:42},q1=new AbortController(),q2=new AbortController();
+ const waiting1=api.prepareVideo(sameQueued,q1.signal),waiting2=api.prepareVideo(sameQueued,q2.signal);
+ assert.equal(api.queuedVideoCount(),1);const queuedCancelled=Promise.allSettled([waiting1,waiting2]);q1.abort();q2.abort();await queuedCancelled;assert.equal(api.queuedVideoCount(),0);
+ releaseWorker();await foreground;await new Promise(resolve=>setImmediate(resolve));assert.equal(activeWorkers,0);
  env.Worker=class {constructor(){activeWorkers++;}postMessage(){queueMicrotask(()=>this.onmessageerror({}));}terminate(){activeWorkers--;}};
  await assert.rejects(api.prepareVideo({name:"bad-message.mov",type:"video/quicktime",size:42}),/Video processing failed/);
  assert.equal(activeWorkers,0,"Message decoding failure must release the worker immediately");
