@@ -47,6 +47,21 @@ function mediaDeadline(build,parent,ms=15000){
  const operation=Promise.resolve().then(()=>{if(signal.aborted)throw Error("Article media cancelled");return build(signal);});
  return Promise.race([operation,interrupted]).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);parent?.removeEventListener("abort",cancel);});
 }
+function articleMediaAccess(client,active){
+ const check=signal=>{if(signal?.aborted||!active())throw Error("Article media cancelled");};
+ const load=async signal=>{check(signal);const media=await window.VATRA_FEATURES.load("comment-media");check(signal);return media;};
+ const path=(item,small)=>small&&item.preview_path?item.preview_path:item.media_path;
+ return Object.freeze({
+  async resolve(item,small,signal){
+   const media=await load(signal);check(signal);
+   return media.signed(client,item.media_kind,path(item,small),900);
+  },
+  async forget(item,url,small,signal){
+   const media=await load(signal);check(signal);
+   await media.forgetFailedSignedURL(client,item.media_kind,path(item,small),url,900);
+  }
+ });
+}
 function createArticleUploadGate(upload,normalize,discard,onIdle,ms=240000){
  let current=null,closed=false;
  return Object.freeze({
@@ -145,9 +160,9 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   };
   if(typeof resolveMedia!=="function"){slot.append(make("span","vatra-article-media-status",item.media_path.split("/").pop()));return;}
   mediaDeadline(async signal=>{
-   if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL,true);
+   if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL,true,signal);
    if(signal.aborted)throw Error("Article media cancelled");
-   return resolveMedia(item,true);
+   return resolveMedia(item,true,signal);
   },controller.signal).then(value=>{
    if(!active())return;const url=new URL(value);if(url.protocol!=="https:")throw Error("Invalid media URL");sourceURL=url.href;
    element=make(item.media_kind==="image"?"img":"video","vatra-article-reader-media");
@@ -288,10 +303,10 @@ function mountReader(container,{article,owner,postId,root,author="",date="",moun
    try{
     if(typeof resolveMedia!=="function")throw Error("Media unavailable");
     const resolved=await mediaDeadline(async signal=>{
-     if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL);
+     if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL,signal);
      if(signal.aborted||disposed)throw Error("Article media cancelled");
      failedURL=null;
-     return resolveMedia(item);
+     return resolveMedia(item,signal);
     },mediaLifetime.signal);
     const url=new URL(resolved);if(url.protocol!=="https:")throw Error("Invalid media URL");
     if(disposed)return;
@@ -371,11 +386,11 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  async function load(reset=false){
   if(disposed||busy||editor)return;
   retryAction=null;
-  if(reset){offset=0;seen.clear();list.replaceChildren();}
   mode(false);lock(true);status.textContent=t[5];const ticket=++epoch,current=new AbortController();listController=current;
   try{
-   const rows=await p.list(client,userId,{limit:PAGE,offset,signal:current.signal});
-   if(disposed||epoch!==ticket)return;
+   const rows=await p.list(client,userId,{limit:PAGE,offset:reset?0:offset,signal:current.signal});
+   if(disposed||epoch!==ticket||current.signal.aborted)return;
+   if(reset){offset=0;seen.clear();list.replaceChildren();}
    for(const row of rows){
     if(seen.has(row.id))continue;seen.add(row.id);
     const item=button("vatra-article-draft-item",row.title?.trim()||t[2]);
@@ -394,7 +409,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
       try{await p.removeDraft(client,userId,row.id,row.revision,{signal:current.signal});removed=true;}
       catch(_){if(!disposed){status.textContent=d[2];reset();retryAction=()=>load(true);retry.hidden=false;}}
       finally{if(mutationController===current)mutationController=null;if(!disposed)lock(false);}
-      if(removed&&!disposed)void load(true);
+      if(removed&&!disposed){entry.remove();seen.delete(row.id);void load(true);}
      });
      entry.append(remove,confirm,cancel);
     }
@@ -414,6 +429,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    if(disposed||epoch!==ticket)return;
    converted=!!seed;
    const mediaSupport=window.VATRA_POST_MEDIA;
+   const mediaAccess=articleMediaAccess(client,()=>!disposed&&epoch===ticket);
    editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,mediaSupport,
     uploadMedia:async (file,signal)=>{
      const media=await window.VATRA_FEATURES.load("comment-media");
@@ -426,15 +442,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
      if(error||data?.user?.id!==userId)return;
      await media.removeGallery(client,[item]);
     },
-    resolveMedia:async (item,small)=>{
-     const media=await window.VATRA_FEATURES.load("comment-media");
-     if(disposed||epoch!==ticket)throw Error("Article editor closed");
-     return media.signed(client,item.media_kind,small&&item.preview_path?item.preview_path:item.media_path,900);
-    },forgetMedia:async (item,url,small)=>{
-     const media=await window.VATRA_FEATURES.load("comment-media");
-     if(disposed||epoch!==ticket)return;
-     await media.forgetFailedSignedURL(client,item.media_kind,small&&item.preview_path?item.preview_path:item.media_path,url,900);
-    },onPublished:postId=>{
+    resolveMedia:mediaAccess.resolve,forgetMedia:mediaAccess.forget,onPublished:postId=>{
     if(disposed)return;
     clearEditor();lock(false);mode(false);void load(true);onPublished(postId);
    }});
@@ -475,15 +483,10 @@ function mountPublished(container,{client,postId,root,mountComments,openComments
    const result=await p.loadPublished(client,postId,{signal:current.signal});
    if(disposed||current.signal.aborted)return;
    if(!result){status.textContent=readerUnavailable[locale]||readerUnavailable.uk;return;}
-   cleanup=mountReader(body,{...result,root,mountComments,openComments,resolveMedia:async item=>{
-    const media=await window.VATRA_FEATURES.load("comment-media");
-    if(disposed||current.signal.aborted)throw Error("Article closed");
-    return media.signed(client,item.media_kind,item.media_path,900);
-   },forgetMedia:async (item,url)=>{
-    const media=await window.VATRA_FEATURES.load("comment-media");
-    if(disposed||current.signal.aborted)return;
-    await media.forgetFailedSignedURL(client,item.media_kind,item.media_path,url,900);
-   }});status.textContent="";
+   const mediaAccess=articleMediaAccess(client,()=>!disposed&&!current.signal.aborted);
+   cleanup=mountReader(body,{...result,root,mountComments,openComments,
+    resolveMedia:(item,signal)=>mediaAccess.resolve(item,false,signal),
+    forgetMedia:(item,url,signal)=>mediaAccess.forget(item,url,false,signal)});status.textContent="";
   }catch(_){
    if(!disposed&&!current.signal.aborted){status.textContent=readerUnavailable[locale]||readerUnavailable.uk;retry.hidden=false;}
   }finally{if(controller===current){controller=null;body.removeAttribute("aria-busy");}}

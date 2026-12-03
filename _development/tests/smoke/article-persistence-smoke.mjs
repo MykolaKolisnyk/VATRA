@@ -574,3 +574,49 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  workspace.dispose();
  console.log("Article workspace: pristine manual save is awaited across Back, failed receipt and retry.");
 }
+
+{
+ const source=await readFile("assets/js/article-ui.js","utf8"),start=source.indexOf("function mediaDeadline("),end=source.indexOf("function createArticleUploadGate(",start);
+ assert.ok(start>=0&&end>start);
+ const timers=new Map(),calls=[],modules=[];let seq=0,active=true;
+ const module={signed:(...args)=>{calls.push(["sign",...args]);return "https://media.example.invalid/signed";},forgetFailedSignedURL:(...args)=>{calls.push(["forget",...args]);}};
+ const window={VATRA_FEATURES:{load:name=>{assert.equal(name,"comment-media");return new Promise(resolve=>modules.push(resolve));}}};
+ const scope={window,AbortController,setTimeout(fn,ms){assert.equal(ms,15000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);}};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.run=mediaDeadline;globalThis.make=articleMediaAccess;",scope);
+ const client={},media={media_kind:"image",media_path:"42/posts/original.png",preview_path:"42/posts/preview.webp"},access=scope.make(client,()=>active),flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const timedOut=scope.run(signal=>access.resolve(media,true,signal));await flush();
+ assert.equal(modules.length,1);[...timers.values()][0]();await assert.rejects(timedOut,/interrupted/);
+ modules.shift()(module);await flush();assert.equal(calls.length,0,"Late module must not dispatch signed URL lookup");
+ const useful=scope.run(signal=>access.resolve(media,true,signal));await flush();
+ modules.shift()(module);assert.equal(await useful,"https://media.example.invalid/signed");assert.equal(calls[0][3],media.preview_path);
+ const parent=new AbortController(),staleForget=scope.run(signal=>access.forget(media,"https://media.example.invalid/old",false,signal),parent.signal);
+ await flush();parent.abort();await assert.rejects(staleForget,/interrupted/);
+ modules.shift()(module);await flush();assert.equal(calls.length,1,"Cancelled retry must not invalidate a shared signed URL");
+ const usefulForget=scope.run(signal=>access.forget(media,"https://media.example.invalid/old",false,signal));await flush();modules.shift()(module);await usefulForget;
+ assert.equal(calls[1][0],"forget");assert.equal(calls[1][3],media.media_path);
+ const staleRoute=scope.run(signal=>access.resolve(media,false,signal));await flush();active=false;modules.shift()(module);await assert.rejects(staleRoute,/cancelled/);
+ assert.equal(calls.length,2);assert.equal(timers.size,0);await assert.rejects(scope.run(signal=>access.resolve(media,false,signal)),/cancelled/);assert.equal(modules.length,0);
+ console.log("Article media adapters: deadline and route cancellation prevent late signing and invalidation; active retry uses the correct media path.");
+}
+
+{
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ function node(tag){return {tag,children:[],events:{},value:"",textContent:"",append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(){},addEventListener(name,fn){this.events[name]=fn;},focus(){}};}
+ const host=node("main"),document={documentElement:{lang:"uk"},createElement:node,createTextNode:text=>({...node("#text"),textContent:text})};
+ const window={addEventListener(){},removeEventListener(){}};
+ const context={window,document,navigator:{onLine:true},AbortController,setTimeout,clearTimeout,URL};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),context);
+ const a={id:"first",title:"Delete",revision:1},b={id:"second",title:"Retained",revision:2},requests=[],deletes=[];
+ let calls=0;
+ window.ARTICLE_PERSISTENCE={list:async(client,user,{offset})=>{requests.push(offset);calls++;if(calls===1)return [a,b];if(calls===2)throw Error("Refresh failed");return [{...b,title:"Updated"}];},removeDraft:async(client,user,id,rev)=>deletes.push([id,rev])};
+ const walk=n=>[n,...n.children.flatMap(walk)],items=()=>walk(host).filter(n=>n.className==="vatra-article-draft-item"),find=cls=>walk(host).find(n=>n.className===cls);
+ const workspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42"});
+ await flush();assert.deepEqual(items().map(x=>x.textContent),["Delete","Retained"]);
+ find("vatra-article-draft-delete").events.click();await find("vatra-article-draft-confirm").events.click();await flush();
+ assert.deepEqual(deletes,[["first",1]]);assert.deepEqual(items().map(x=>x.textContent),["Retained"],"Confirmed deletion is removed, other verified drafts survive failed refresh");
+ assert.equal(find("vatra-article-draft-retry").hidden,false);
+ find("vatra-article-draft-retry").events.click();await flush();
+ assert.deepEqual(items().map(x=>x.textContent),["Updated"]);assert.deepEqual(requests,[0,0,0]);assert.equal(deletes.length,1);
+ workspace.dispose();
+ console.log("Article workspace: failed full refresh retains confirmed drafts, removes only the confirmed deletion, and retries without deleting again.");
+}

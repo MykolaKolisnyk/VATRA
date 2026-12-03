@@ -512,5 +512,29 @@ try{
   await commentsPage.evaluate(()=>closeComments());
   assert.equal(await commentsPage.locator("#app > *").count(),0);
  }finally{await commentsPage.close();}
+
+ await page.evaluate(id=>{
+  const image={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"};
+  window.delayedMediaTimer=window.setTimeout;
+  window.setTimeout=(fn,ms,...args)=>delayedMediaTimer(fn,ms===15000?30:ms,...args);
+  window.mediaSignCalls=[];window.mediaFeatureLoads=0;
+  const feature=new Promise(resolve=>window.finishMediaFeature=resolve);
+  window.VATRA_FEATURES={load(name){if(name!=="comment-media")throw Error("Unexpected feature");mediaFeatureLoads++;return feature;}};
+  window.ARTICLE_PERSISTENCE={loadPublished:async()=>({postId:id,owner:"42",article:{title:"Delayed media",blocks:[{type:"paragraph",text:"Text"}],cover:image,visibility:"friends",comments_enabled:false}})};
+  window.closeDelayedMedia=ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});
+ },id);
+ await page.locator(".vatra-article-media-retry").waitFor({state:"visible"});
+ await page.evaluate(async()=>{
+  finishMediaFeature({signed(client,kind,path){mediaSignCalls.push(path);return "https://media.example.invalid/photo.png";}});
+  await new Promise(resolve=>delayedMediaTimer(resolve,0));
+ });
+ assert.deepEqual(await page.evaluate(()=>mediaSignCalls),[],"An expired lazy feature load cannot sign media");
+ await page.locator(".vatra-article-media-retry").click();
+ await page.waitForFunction(()=>{const img=document.querySelector(".vatra-article-cover img");return img?.complete&&img.naturalWidth>0;});
+ assert.equal(await page.evaluate(()=>mediaFeatureLoads),2);
+ assert.equal(await page.evaluate(()=>mediaSignCalls.length),1);
+ await page.evaluate(()=>{closeDelayedMedia();window.setTimeout=delayedMediaTimer;delete window.VATRA_FEATURES;});
+ console.log("Article UI: timed-out lazy media adapter does not dispatch stale signing; retry works.");
+
  console.log("Article UI: workspace, drafts, reader comments, lazy loading, conversion and disposal passed.");
 }finally{await browser.close();}
