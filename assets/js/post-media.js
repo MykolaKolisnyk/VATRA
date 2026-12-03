@@ -269,9 +269,10 @@
    try{if(canvas){canvas.width=0;canvas.height=0;}}finally{release();}
   }
  }
- async function upload(client,id,file){
-  const format=formatFor(file);
+ async function upload(client,id,file,{signal}={}){
+  if(signal?.aborted)throw Error("cancelled");
   if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
+  const format=formatFor(file);
   const path=id+"/posts/"+crypto.randomUUID()+"."+format.ext;
 
 
@@ -281,8 +282,9 @@
   });
   if(error)throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
   const item={media_kind:format.kind,media_path:path};
+  if(signal?.aborted){void previewJob.catch(()=>{});return item;}
   const preview=await previewJob;
-  if(preview){
+  if(preview&&!signal?.aborted){
    const previewPath=id+"/posts/"+crypto.randomUUID()+".webp";
    try{
     const {error:previewError}=await client.storage.from("post-images").upload(previewPath,preview,{
@@ -293,9 +295,10 @@
   }
   return item;
  }
- async function uploadClip(client,id,file){
-  const format=formatFor(file);
+ async function uploadClip(client,id,file,{signal}={}){
+  if(signal?.aborted)throw Error("cancelled");
   if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
+  const format=formatFor(file);
   if(format.kind!=="video")throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
   const path=String(id)+"/clips/"+crypto.randomUUID().toLowerCase()+"."+format.ext;
   if(!clipPathValid(path,id))throw Error("Invalid clip media path");
@@ -305,9 +308,10 @@
   if(error)throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
   return {media_kind:"video",media_path:path};
  }
- async function uploadStory(client,id,file){
-  const format=formatFor(file);
+ async function uploadStory(client,id,file,{signal}={}){
+  if(signal?.aborted)throw Error("cancelled");
   if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
+  const format=formatFor(file);
   const path=String(id)+"/story-media/"+crypto.randomUUID().toLowerCase()+"."+format.ext;
   if(!storyPathValid(path,format.kind,String(id)))throw Error("Invalid story media path");
   const {error}=await client.storage.from("stories").upload(path,file,{

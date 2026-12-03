@@ -418,7 +418,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
     uploadMedia:async (file,signal)=>{
      const media=await window.VATRA_FEATURES.load("comment-media");
      if(disposed||epoch!==ticket||signal?.aborted)throw Error("Article editor closed");
-     return media.upload(client,String(owner),file);
+     return media.upload(client,String(owner),file,{signal});
     },
     discardMedia:async item=>{
      const media=await window.VATRA_FEATURES.load("comment-media");

@@ -710,6 +710,20 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  })}};
  const file={type:"video/mp4",size:42};
  const video=await api.upload(client,7,file),clip=await api.uploadClip(client,7,file);
+ {
+  const cancelled=new AbortController();cancelled.abort();const count=events.length;
+  for(const upload of [api.upload,api.uploadClip,api.uploadStory])await assert.rejects(upload(client,7,file,{signal:cancelled.signal}),/cancelled/);
+  assert.equal(events.length,count,"Cancelled input must not reach Storage");
+  let finishMain;const writes=[];
+  const slow={storage:{from:bucket=>({upload(path){writes.push([bucket,path]);return new Promise(resolve=>finishMain=resolve);}})}};
+  const controller=new AbortController();
+  env.makeImagePreview=async()=>new File(["preview"],"preview.webp",{type:"image/webp"});
+  const late=api.upload(slow,7,{type:"image/webp",size:42},{signal:controller.signal});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(writes.length,1);
+  controller.abort();finishMain({error:null});
+  const receipt=await late;assert.equal(receipt.media_path,"7/posts/01234567-89ab-4def-8123-456789abcdef.webp");assert.equal(receipt.preview_path,undefined);
+  assert.equal(writes.length,1,"Confirmed late upload returns its cleanup receipt and never starts preview upload");
+ }
  assert.equal(video.media_path,"7/posts/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(clip.media_path,"7/clips/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(api.clipPathValid(video.media_path,7),false);
