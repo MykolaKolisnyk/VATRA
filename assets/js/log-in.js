@@ -54,9 +54,9 @@ async function showLoginRestriction(error,email,password,form){
  const verified=result?.ok===true&&typeof result.token==="string"&&/^[0-9a-f]{64}$/.test(result.token)&&notice&&typeof notice.reason==="string"&&typeof notice.description==="string"&&Number.isFinite(Date.parse(notice.blocked_at))&&Number.isFinite(Date.parse(notice.blocked_until));
  if(!verified){feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true}
  let token=result.token;result=null;
- const request=async(action,statement)=>{
-  if(!token)return {ok:false};
-  const {data,error}=await auth.functions.invoke("vatra-restriction-access",{body:{action,token,...(typeof statement==="string"?{statement}:{})}});
+ const request=async(action,statement,signal)=>{
+  if(!token||signal?.aborted)return {ok:false};
+  const {data,error}=await auth.functions.invoke("vatra-restriction-access",{body:{action,token,...(typeof statement==="string"?{statement}:{})},...(signal?{signal}:{})});
   if(error)throw error;return data;
  };
  const panel=window.VATRA_SERVICE_NOTICE?.show("blocked",{locked:true,support:false,
@@ -81,7 +81,7 @@ async function showLoginRestriction(error,email,password,form){
  appeal.addEventListener("click",()=>{
   if(!token||appealView||!window.VATRA_RESTRICTION_APPEAL?.mount)return;
   details.hidden=true;host.hidden=false;
-  appealView=window.VATRA_RESTRICTION_APPEAL.mount(host,{read:()=>request("read"),submit:({statement})=>request("submit",statement),attachments:false},{initialDraft:appealDraft,onBack:retained=>{appealDraft=typeof retained==="string"?retained:"";appealView=null;host.hidden=true;details.hidden=false}});
+  appealView=window.VATRA_RESTRICTION_APPEAL.mount(host,{read:({signal}={})=>request("read",undefined,signal),submit:({statement,signal})=>request("submit",statement,signal),attachments:false},{initialDraft:appealDraft,onBack:retained=>{appealDraft=typeof retained==="string"?retained:"";appealView=null;host.hidden=true;details.hidden=false}});
   appealDraft="";
  });
  details.append(appeal);box.append(details,host);

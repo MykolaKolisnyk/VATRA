@@ -49,6 +49,7 @@ assert.equal(find("ui-vatra-restriction-appeal-001").removed,undefined);
 settle({ok:false});await pending;
 assert.equal(input.value,savedDraft);assert.equal(find("vatra-restriction-appeal-back-001").disabled,false);
 pending=find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
+await flush();
 settle({ok:true,ticket:{id,status:"pending",statement:savedDraft,response:null}});await pending;
 assert.equal(find("vatra-restriction-appeal-input-001"),undefined);
 find("vatra-restriction-appeal-back-001").listeners.click();assert.equal(savedDraft,"");
@@ -98,3 +99,22 @@ console.log("VATRA appeal: last confirmed status stays visible during failed ref
  requests[4].resolve({ok:true,ticket:null});await flush();assert.equal(find("ui-vatra-restriction-appeal-001").removed,true);assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
 }
 console.log("VATRA appeal: bounded read, retry, retained ticket, and disposal ignore late replies.");
+
+{
+ const clock=new Map();let seq=0,reads=0,submits=0,late,submissionSignal;
+ const window={};runInNewContext(source,{window,AbortController,setTimeout(fn,ms){assert.ok([12000,25000].includes(ms));clock.set(++seq,{fn,ms});return seq;},clearTimeout(id){clock.delete(id);}});
+ const ticket={id,status:"pending",statement,response:null};
+ let alreadySubmitted=false;
+ const api={read:async()=>{reads++;return {ok:true,ticket:alreadySubmitted?ticket:null};},submit:({signal})=>{submits++;submissionSignal=signal;return new Promise(resolve=>late=resolve);}};
+ const view=window.VATRA_RESTRICTION_APPEAL.mount(host,api,{initialDraft:statement});await flush();
+ const input=find("vatra-restriction-appeal-input-001");
+ const send=()=>find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
+ const pending=send();assert.equal(submits,1);const timer=[...clock.values()].find(x=>x.ms===25000);assert.ok(timer);timer.fn();await pending;
+ assert.equal(submissionSignal.aborted,true);assert.equal(input.value,statement);assert.equal(input.disabled,false);assert.equal(clock.size,0);
+ alreadySubmitted=true;await send();assert.equal(reads,2);assert.equal(submits,1,"Uncertain submit must read status before resending");
+ assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
+ late({ok:false});await flush();assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);view.destroy();
+ alreadySubmitted=false;const second=window.VATRA_RESTRICTION_APPEAL.mount(host,api,{initialDraft:statement});await flush();const interrupted=send();second.destroy();await interrupted;assert.equal(submissionSignal.aborted,true);assert.equal(clock.size,0);
+ late({ok:true,ticket});await flush();assert.equal(find("ui-vatra-restriction-appeal-001").removed,true);
+}
+console.log("VATRA appeal: bounded submit, ambiguous receipt recovery, no duplicate submission and disposal passed.");

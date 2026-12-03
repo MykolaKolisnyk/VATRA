@@ -32,7 +32,7 @@ const normalizeTicket=t=>{
 function mount(container,api,{onBack=()=>{},initialDraft=""}={}){
  if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
  const w=words(),doc=container.ownerDocument;
- let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
+ let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,submitController=null,reconcileSubmit=false,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
  const root=doc.createElement("section");root.className="ui-vatra-restriction-appeal-001";
  root.setAttribute("aria-labelledby","vatra-restriction-appeal-heading");
  const make=(tag,cls,value)=>{const el=doc.createElement(tag);el.className=cls;if(value!==undefined)el.textContent=value;return el};
@@ -40,10 +40,18 @@ function mount(container,api,{onBack=()=>{},initialDraft=""}={}){
  const body=make("div","ui-vatra-restriction-appeal-body-001");
  const status=make("p","vatra-restriction-appeal-status-001","");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  const back=make("button","vatra-restriction-appeal-back-001",w.back);back.type="button";
- const destroy=()=>{if(disposed)return;disposed=true;version++;readController?.abort();readController=null;lastTicket=null;files=[];draft="";root.remove()};
+ const destroy=()=>{if(disposed)return;disposed=true;version++;readController?.abort();readController=null;submitController?.abort();submitController=null;lastTicket=null;files=[];draft="";root.remove()};
  back.addEventListener("click",()=>{if(disposed||sending)return;const retained=draft;destroy();onBack(retained)});
  root.append(heading,body,status,back);container.replaceChildren(root);
  function button(label,action){const b=make("button","vatra-service-notice-action-001",label);b.type="button";b.addEventListener("click",action);return b}
+ async function bounded(controller,ms,task){
+  let timer,interrupt;
+  try{
+   const deadline=new Promise((_,reject)=>{interrupt=()=>reject(Error("Gateway interrupted"));controller.signal.addEventListener("abort",interrupt,{once:true});if(controller.signal.aborted)interrupt();else timer=setTimeout(()=>controller.abort(),ms)});
+   const operation=controller.signal.aborted?deadline:task(controller.signal);
+   return await Promise.race([operation,deadline]);
+  }finally{clearTimeout(timer);controller.signal.removeEventListener("abort",interrupt)}
+ }
  function render(ticket){
   body.replaceChildren();status.textContent="";lastTicket=ticket;
   if(ticket){
@@ -74,24 +82,33 @@ function mount(container,api,{onBack=()=>{},initialDraft=""}={}){
    event.preventDefault();if(busy||disposed||formVersion!==version)return;
    if(!validStatement(input.value)){status.textContent=w.invalid;input.focus();return}
    busy=sending=true;const request=++version;formVersion=request;back.disabled=submit.disabled=input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;
-   try{const result=await api.submit({statement:input.value.trim(),files:files.slice()});if(disposed||request!==version)return;
+   const controller=new AbortController();submitController=controller;
+   try{
+    const result=await bounded(controller,25000,async signal=>{
+     if(reconcileSubmit){
+      const existing=await api.read({signal});
+      if(signal.aborted||existing?.ok!==true||!(existing.ticket===null||normalizeTicket(existing.ticket)))throw Error("Unverified prior submission");
+      if(existing.ticket!==null)return existing;
+     }
+     if(signal.aborted)throw Error("Submission interrupted");
+     return api.submit({statement:input.value.trim(),files:files.slice(),signal});
+    });
+    if(disposed||request!==version)return;
     const ticket=normalizeTicket(result?.ticket);if(result?.ok!==true||!ticket)throw Error("Rejected");
-    files=[];draft="";render(ticket);
-   }catch(_){if(!disposed&&request===version)status.textContent=w.failure}
-   finally{if(request===version){busy=sending=false;back.disabled=submit.disabled=input.disabled=false;if(fileInput)fileInput.disabled=false}}
+    reconcileSubmit=false;files=[];draft="";render(ticket);
+   }catch(_){if(!disposed&&request===version){reconcileSubmit=true;status.textContent=w.failure}}
+   finally{if(submitController===controller)submitController=null;if(request===version){busy=sending=false;back.disabled=submit.disabled=input.disabled=false;if(fileInput)fileInput.disabled=false}}
   });
  }
  async function load(){
   if(disposed||busy)return;busy=true;const request=++version;if(!lastTicket)body.replaceChildren();status.textContent=w.loading;
   const controller=new AbortController();readController=controller;
-  let timer,interrupt;
   try{
-   const deadline=new Promise((_,reject)=>{interrupt=()=>reject(Error("Read interrupted"));controller.signal.addEventListener("abort",interrupt,{once:true});timer=setTimeout(()=>controller.abort(),12000)});
-   const result=await Promise.race([api.read({signal:controller.signal}),deadline]);if(disposed||request!==version)return;
+   const result=await bounded(controller,12000,signal=>api.read({signal}));if(disposed||request!==version)return;
    if(result?.ok!==true||!(result.ticket===null||normalizeTicket(result.ticket)))throw Error("Invalid gateway result");
    render(result.ticket===null?null:normalizeTicket(result.ticket));
   }catch(_){if(!disposed&&request===version){if(lastTicket)render(lastTicket);else body.append(button(w.retry,load));status.textContent=w.failure}}
-  finally{clearTimeout(timer);controller.signal.removeEventListener("abort",interrupt);if(readController===controller)readController=null;if(request===version)busy=false}
+  finally{if(readController===controller)readController=null;if(request===version)busy=false}
  }
  void load();return Object.freeze({destroy});
 }
