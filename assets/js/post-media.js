@@ -31,7 +31,7 @@
   if(videoRunning)return;
   const job=videoQueue.shift();if(!job)return;
   releaseVideoWait(job);
-  if(job.signal?.aborted){job.reject(Error("cancelled"));job.file=null;drainVideoQueue();return;}
+  if(job.signal?.aborted||Date.now()>=job.expires){job.reject(Error(job.signal?.aborted?"cancelled":"queue timeout"));job.file=null;drainVideoQueue();return;}
   videoRunning=true;
   const file=job.file;job.file=null;
   void convertVideo(file,job.signal).then(job.resolve,job.reject).finally(()=>{videoRunning=false;drainVideoQueue();});
@@ -40,7 +40,7 @@
   return new Promise((resolve,reject)=>{
    if(signal?.aborted){reject(Error("cancelled"));return;}
    if(videoQueue.length>=VIDEO_QUEUE_LIMIT){reject(Error("queue full"));return;}
-   const job={file,signal,resolve,reject,abort:null,timer:null};
+   const job={file,signal,resolve,reject,abort:null,timer:null,expires:Date.now()+VIDEO_QUEUE_TIMEOUT};
    const remove=error=>{const i=videoQueue.indexOf(job);if(i<0)return;videoQueue.splice(i,1);job.file=null;releaseVideoWait(job);reject(error);};
    job.abort=()=>remove(Error("cancelled"));
    videoQueue.push(job);job.timer=setTimeout(()=>remove(Error("queue timeout")),VIDEO_QUEUE_TIMEOUT);
@@ -53,18 +53,28 @@
    if(signal?.aborted){reject(Error("cancelled"));return;}
    const worker=new Worker(new URL("video-converter.js?rev=22a56d6db8121a63f74e739499e7ff3123a7709b",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
    let done=false,timer;
-   const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener("abort",abort);worker.terminate();error?reject(error):resolve(value);};
+   const expires=Date.now()+180000;
+   const finish=(error,value)=>{
+    if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener("abort",abort);
+    worker.onmessage=worker.onerror=worker.onmessageerror=null;
+    try{worker.terminate();}catch(cleanupError){if(!error)error=cleanupError;}
+    error?reject(error):resolve(value);
+   };
    const abort=()=>finish(Error("cancelled"));
    timer=setTimeout(()=>finish(Error("timeout")),180000);
    signal?.addEventListener("abort",abort,{once:true});
    worker.onerror=worker.onmessageerror=()=>finish(Error("conversion failed"));
    worker.onmessage=({data})=>{
+    if(done)return;
+    if(signal?.aborted){abort();return;}
+    if(Date.now()>=expires){finish(Error("timeout"));return;}
     try{
      if(!(data?.bytes instanceof ArrayBuffer)||!data.bytes.byteLength||data.bytes.byteLength>52428800)throw Error("conversion failed");
      const output=new File([data.bytes],(file.name||"video").replace(/\.[^.]+$/,"")+".mp4",{type:"video/mp4"});
      preparedVideos.add(output);finish(null,output);
     }catch(error){finish(error);}
    };
+   if(signal?.aborted){abort();return;}
    try{worker.postMessage(file);}catch(error){finish(error);}
   });
  }
@@ -92,7 +102,9 @@
     signal.addEventListener("abort",abort,{once:true});
     if(signal.aborted)abort();
    });
-   return await Promise.race([entry.task,cancelled]);
+   const result=await Promise.race([entry.task,cancelled]);
+   if(signal.aborted)throw Error("cancelled");
+   return result;
   }catch(_){
    if(signal?.aborted)throw Error("cancelled");
    throw Error(tr("Не вдалося обробити відео. Спробуйте менший або інший файл.","Video processing failed. Try a smaller or different file."));

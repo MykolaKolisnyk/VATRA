@@ -1155,3 +1155,37 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  assert.equal(timers.size,0);
  console.log("VATRA signed media: late initial-session isolation, immediate waiter cancellation, physical slot retention and token rotation passed.");
 }
+
+{
+ const timers=new Map(),workers=[];let now=1000,seq=0,allocations=0;
+ class CountingFile extends File{constructor(...args){super(...args);allocations++;}}
+ const env={Map,WeakMap,WeakSet,Set,Date:{now:()=>now},URL,Promise,Number,ArrayBuffer,File:CountingFile,AbortController,
+  setTimeout(fn,ms){assert.equal(ms,180000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);},
+  Worker:class{constructor(){workers.push(this);this.terminations=0;}postMessage(){}terminate(){this.terminations++;}},
+  location:{href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en};
+ const start=source.indexOf(" const formats="),end=source.indexOf(" const validId=",start);
+ assert.ok(start>=0&&end>start);
+ runInNewContext(source.slice(start,end)+"\nglobalThis.videoTest={prepareVideo,queued:()=>videoQueue.length};",env);
+ const api=env.videoTest,make=name=>({name:name+".mov",type:"video/quicktime",size:42}),flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const cancelled=new AbortController();const original=api.prepareVideo(make("cancel"),cancelled.signal);
+ const oldWorker=workers[0],late=oldWorker.onmessage;cancelled.abort();await assert.rejects(original,/cancelled/);await flush();
+ assert.equal(oldWorker.terminations,1);assert.equal(oldWorker.onmessage,null);assert.equal(oldWorker.onerror,null);assert.equal(oldWorker.onmessageerror,null);
+ late({data:{bytes:new ArrayBuffer(42)}});assert.equal(allocations,0,"A late cancelled reply cannot allocate a File");assert.equal(timers.size,0);
+ const active=api.prepareVideo(make("active"));const stale=api.prepareVideo(make("queued"));
+ const waiting=Promise.allSettled([active,stale]);assert.equal(api.queued(),1);
+ now+=180001; // Simulate a suspended tab; deadline callbacks have not executed.
+ const expiredWorker=workers[1],expiredReply=expiredWorker.onmessage;
+ expiredReply({data:{bytes:new ArrayBuffer(42)}});const outcomes=await waiting;await flush();
+ assert.ok(outcomes.every(x=>x.status==="rejected"));assert.equal(workers.length,2,"Expired queue work cannot start after the tab resumes");
+ assert.equal(api.queued(),0);assert.equal(timers.size,0);assert.equal(allocations,0);
+ const fresh=api.prepareVideo(make("fresh"));const current=workers[2],freshReply=current.onmessage;
+ freshReply({data:{bytes:new ArrayBuffer(42)}});assert.equal((await fresh).type,"video/mp4");await flush();
+ assert.equal(allocations,1);freshReply({data:{bytes:new ArrayBuffer(42)}});assert.equal(allocations,1,"A duplicate completed reply cannot allocate another File");
+ assert.equal(current.terminations,1);assert.equal(timers.size,0);
+ const error=api.prepareVideo(make("cleanup-error"));const recovery=api.prepareVideo(make("recovery"));
+ const settled=Promise.allSettled([error,recovery]);const bad=workers[3];bad.terminate=()=>{throw Error("Synthetic cleanup failure");};
+ bad.onmessageerror({});await flush();assert.equal(workers.length,5,"Cleanup exception must not deadlock the queue");
+ workers[4].onmessage({data:{bytes:new ArrayBuffer(42)}});const results=await settled;await flush();
+ assert.equal(results[0].status,"rejected");assert.equal(results[1].status,"fulfilled");assert.equal(timers.size,0);assert.equal(api.queued(),0);
+ console.log("VATRA video: absolute deadlines, ignored late replies, detached handlers, and queue recovery passed.");
+}
