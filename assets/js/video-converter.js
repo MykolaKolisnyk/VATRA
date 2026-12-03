@@ -88,7 +88,7 @@ self.onmessage=async({data:file})=>{
   }
   if(mode==="transcode"){
    core.setTimeout(140000);
-   core.exec(...common,"-vf","scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k","-movflags","+faststart","output.mp4");
+   core.exec(...common,"-vf","scale=w='max(2,trunc(min(min(iw,1280),min(ih,1280)*dar)/2)*2)':h='max(2,trunc(min(min(ih,1280),min(iw,1280)/dar)/2)*2)',setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k","-movflags","+faststart","output.mp4");
   }
   if(core.ret!==0)throw Error("conversion failed");
   try{core.FS.unlink("input.bin");}catch(_){}

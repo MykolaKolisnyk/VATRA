@@ -41,3 +41,8 @@ Before reading ffprobe JSON into JavaScript, check that its virtual file size is
 ### Transcoded output compatibility
 
 Full transcoding now caps output frame rate at 30 fps without forcing lower-rate sources to 30, sets H.264 level 4.1, and produces stereo AAC at 48 kHz if audio is present. The input mapping selects real video rather than attached cover images. The conservative remux path still preserves eligible original encoded streams, including compatible mono audio and higher frame rates. Added a 90 fps / 5.1-channel synthetic fixture to the browser conversion suite. This is a compatibility policy, not a measured mobile performance result; no production release or codec license clearance is implied.
+
+
+### Anamorphic input compatibility
+
+The full transcode scales using input display aspect ratio rather than coded width/height alone. Output remains square-pixel, even-sized and bounded to 1280 per dimension; a non-square-pixel source is fitted within its original coded bounds rather than stretched. Ordinary square-pixel input retains its prior dimensions unless scaling is needed. Native FFmpeg filter checks cover landscape, portrait and 1920×1080 inputs with three sample aspect ratios; real Chromium/WASM cases now include anamorphic landscape and portrait. Device profiling and full CI remain required.

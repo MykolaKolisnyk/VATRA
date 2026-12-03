@@ -101,11 +101,11 @@ try{
  const page=await browser.newPage();
  await page.goto("http://127.0.0.1:"+server.address().port+"/");
  assert.equal(engineRequests,0,"Conversion engine must not be fetched on page load");
- const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true]];
- for(const [ext,v,a,mode,highRate=false,portrait=false] of cases){
-  const variant=ext+(highRate?"-high-rate":portrait?"-silent-portrait":"");
+ const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true],["mov","mpeg4",null,"transcode",false,false,"4/3"],["mov","mpeg4",null,"transcode",false,true,"3/4"]];
+ for(const [ext,v,a,mode,highRate=false,portrait=false,sar=null] of cases){
+  const variant=ext+(sar?(portrait?"-anamorphic-portrait":"-anamorphic-landscape"):highRate?"-high-rate":portrait?"-silent-portrait":"");
   const input=join(temp,"input-"+variant+"."+ext),out=join(temp,"output-"+variant+".mp4");
-  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size="+(portrait?"64x96":"96x64")+":rate="+(highRate?90:12),...(a?["-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100"]:[]),"-t","1","-c:v",v,...(a?["-c:a",a]:["-an"]),"-threads","1",...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),input],{timeout:30000});
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size="+(portrait?"64x96":"96x64")+":rate="+(highRate?90:12),...(a?["-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100"]:[]),"-t","1","-c:v",v,...(a?["-c:a",a]:["-an"]),"-threads","1",...(sar?["-vf","setsar="+sar]:[]),...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),input],{timeout:30000});
   const bytes=Array.from(await readFile(input));
   const result=await page.evaluate(async ({bytes,ext})=>await new Promise((resolve,reject)=>{
    const worker=new Worker("/worker.js",{type:"module"});
@@ -122,7 +122,14 @@ try{
   assert.equal(info.streams.find(x=>x.codec_type==="video")?.pix_fmt,"yuv420p");
   if(a)assert.equal(info.streams.find(x=>x.codec_type==="audio")?.codec_name,"aac");
   else assert.equal(info.streams.some(x=>x.codec_type==="audio"),false,"Silent input must not gain an audio track");
-  if(portrait){
+  if(sar){
+   const video=info.streams.find(x=>x.codec_type==="video");
+   assert.equal(video.width,portrait?48:96,"Anamorphic video width must preserve display proportions");
+   assert.equal(video.height,portrait?96:48,"Anamorphic video height must preserve display proportions");
+   assert.equal(video.sample_aspect_ratio,"1:1");
+   assert.equal(video.display_aspect_ratio,portrait?"1:2":"2:1");
+  }
+  if(portrait&&!sar){
    const video=info.streams.find(x=>x.codec_type==="video");
    assert.equal(video.width,64,"Portrait width must be preserved");
    assert.equal(video.height,96,"Portrait height must be preserved");
