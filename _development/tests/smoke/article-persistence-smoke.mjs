@@ -704,3 +704,21 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(typeof await reopened,"function");assert.equal(mounts,1);assert.equal(timers.size,0);
  console.log("Article comment route: aborted wait releases deadline and ignores stale module result; reopen mounts exactly once.");
 }
+
+{
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ function node(tag){return {tag,children:[],events:{},value:"",textContent:"",append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(){},addEventListener(k,v){this.events[k]=v;},focus(){}};}
+ const host=node("main"),document={documentElement:{lang:"en"},createElement:node,createTextNode:text=>({...node("#text"),textContent:text})},window={addEventListener(){},removeEventListener(){}};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,document,navigator:{onLine:true},AbortController,setTimeout,clearTimeout,URL});
+ const first=Array.from({length:30},(_,i)=>({id:randomUUID(),title:"Draft "+i,revision:0})),next={id:randomUUID(),title:"Next page",revision:0},offsets=[];
+ window.ARTICLE_PERSISTENCE={list:async(client,user,{offset})=>{offsets.push(offset);return offset===0?first:[next];},create(){return {load:async()=>{throw Error("Draft temporarily unavailable");},dispose(){}};}};
+ const workspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42"});
+ const walk=n=>[n,...n.children.flatMap(walk)],find=cls=>walk(host).find(n=>n.className===cls);
+ await tick();const more=find("vatra-article-draft-more");assert.equal(more.hidden,false);
+ find("vatra-article-draft-item").events.click();await tick();
+ assert.equal(find("vatra-article-draft-retry").hidden,false);assert.equal(more.hidden,false,"A failed draft open must not remove access to later pages");
+ more.events.click();await tick();assert.deepEqual(offsets,[0,30]);assert.equal(more.hidden,true);assert.equal(find("vatra-article-draft-retry").hidden,true);
+ assert.equal(walk(host).filter(n=>n.className==="vatra-article-draft-item").length,31);
+ workspace.dispose();
+ console.log("Article workspace: failed draft open preserves pagination and retry without refetching the confirmed first page.");
+}
