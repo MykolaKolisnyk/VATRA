@@ -60,12 +60,16 @@ console.log("VATRA restricted login: wrong password hidden, details and appeal s
  const hung=run(error,"owner@example.test","SyntheticPassword",freshForm);
  assert.equal(requests.length,1);assert.equal(timers.size,1);[...timers.values()][0]();
  assert.equal(await hung,true);assert.equal(requests[0].signal.aborted,true);assert.equal(timers.size,0);assert.equal(events.size,0);assert.equal(messages.length,1);assert.equal(opened.length,0);
- requests[0].resolve({data:valid});await Promise.resolve();assert.equal(opened.length,0);
- const leaving=run(error,"owner@example.test","SyntheticPassword",freshForm);events.get("pagehide")();assert.equal(await leaving,true);assert.equal(requests[1].signal.aborted,true);assert.equal(messages.length,1);assert.equal(timers.size,0);
- requests[1].resolve({data:valid});await Promise.resolve();assert.equal(opened.length,0);
- const switching=run(error,"owner@example.test","SyntheticPassword",freshForm);hidden=true;requests[2].resolve({data:valid});assert.equal(await switching,true);assert.equal(opened.length,0);assert.equal(requests[3].body.action,"revoke");assert.equal(requests[3].timeout,10000);
+ const lateToken={...valid,token:"b".repeat(64)};
+ requests[0].resolve({data:lateToken});await Promise.resolve();assert.equal(opened.length,0);
+ assert.deepEqual(requests.at(-1).body,{action:"revoke",token:lateToken.token});assert.equal(requests.at(-1).timeout,10000);
+ const leaving=run(error,"owner@example.test","SyntheticPassword",freshForm),departed=requests.at(-1);events.get("pagehide")();assert.equal(await leaving,true);assert.equal(departed.signal.aborted,true);assert.equal(messages.length,1);assert.equal(timers.size,0);
+ const departedToken={...valid,token:"c".repeat(64)};departed.resolve({data:departedToken});await Promise.resolve();assert.equal(opened.length,0);
+ assert.deepEqual(requests.at(-1).body,{action:"revoke",token:departedToken.token});
+ const switching=run(error,"owner@example.test","SyntheticPassword",freshForm);hidden=true;requests.at(-1).resolve({data:valid});assert.equal(await switching,true);assert.equal(opened.length,0);assert.equal(requests.at(-1).body.action,"revoke");assert.equal(requests.at(-1).timeout,10000);
  const before=requests.length;assert.equal(await run(error,"owner@example.test","SyntheticPassword",freshForm),true);assert.equal(requests.length,before,"Hidden form cannot start new proof");
  hidden=false;const changed=run(error,"owner@example.test","SyntheticPassword",freshForm);emailValue="other@example.test";requests.at(-1).resolve({data:valid});assert.equal(await changed,true);assert.equal(requests.at(-1).body.action,"revoke");assert.equal(opened.length,0);
+ emailValue="owner@example.test";const malformed=run(error,"owner@example.test","SyntheticPassword",freshForm);const badToken={...valid,token:"d".repeat(64),notice:null};requests.at(-1).resolve({data:badToken});await malformed;assert.deepEqual(requests.at(-1).body,{action:"revoke",token:badToken.token});assert.equal(opened.length,0);
  assert.equal(timers.size,0);assert.equal(events.size,0);
  console.log("VATRA restricted login: timeout, pagehide abort, hidden account switch, late reply suppression and bounded revoke passed.");
 }

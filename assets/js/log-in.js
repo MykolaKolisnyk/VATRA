@@ -50,7 +50,12 @@ async function showLoginRestriction(error,email,password,form){
  const tr=(uk,en)=>{const lang=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";return lang==="en"?en:translate(uk)};
  const make=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n};
  const proofController=new AbortController(),signal=proofController.signal;
- let result,timer,onAbort,leaving=false;
+ let result,timer,onAbort,leaving=false,revokedProof=false;
+ const revokeProof=async data=>{
+  if(revokedProof||data?.ok!==true||typeof data.token!=="string"||!/^[0-9a-f]{64}$/.test(data.token))return;
+  revokedProof=true;
+  try{await auth.functions.invoke("vatra-restriction-access",{body:{action:"revoke",token:data.token},timeout:10000});}catch(_){}
+ };
  const pageHide=()=>{leaving=true;proofController.abort();};
  window.addEventListener("pagehide",pageHide,{once:true});
  try{
@@ -61,15 +66,16 @@ async function showLoginRestriction(error,email,password,form){
   });
   const pending=auth.functions.invoke("vatra-restriction-access",{body:{action:"prove",email:normalizedEmail,password},signal});
   password="";
+  void pending.then(value=>{if(signal.aborted&&!value?.error)void revokeProof(value?.data);},()=>{});
   const {data,error}=await Promise.race([pending,interrupted]);
-  if(error||signal.aborted)throw error||Error("Restriction proof interrupted");
+  if(error||signal.aborted){if(!error)void revokeProof(data);throw error||Error("Restriction proof interrupted");}
   result=data;
  }catch(_){}
  finally{password="";clearTimeout(timer);signal.removeEventListener("abort",onAbort);window.removeEventListener("pagehide",pageHide);}
  if(leaving)return true;
  const notice=result?.notice;
  const verified=result?.ok===true&&typeof result.token==="string"&&/^[0-9a-f]{64}$/.test(result.token)&&notice&&typeof notice.reason==="string"&&typeof notice.description==="string"&&Number.isFinite(Date.parse(notice.blocked_at))&&Number.isFinite(Date.parse(notice.blocked_until));
- if(!verified){if(stale())return true;feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true}
+ if(!verified){void revokeProof(result);if(stale())return true;feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true}
  let token=result.token;result=null;
  const request=async(action,statement,signal)=>{
   if(!token||signal?.aborted)return {ok:false};
