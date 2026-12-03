@@ -5,9 +5,10 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const source=readFileSync(new URL("../../../assets/js/post-media.js",import.meta.url),"utf8");
-function setup({small=false,decodeFails=false,noFallback=false,previewUploadFails=false}={}){
+function setup({small=false,decodeFails=false,noFallback=false,previewUploadFails=false,stallBitmap=false}={}){
  const uploads=[],attempts=[],releases=[];
- let count=0,bitmapClosed=0;
+ let count=0,bitmapClosed=0,timerId=0,finishBitmap;
+ const timers=new Map();
  const document={
   documentElement:{lang:"uk"},
   createElement(tag){
@@ -37,8 +38,10 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
   URL:{createObjectURL:()=>{releases.push("created");return "blob:preview";},
        revokeObjectURL:()=>releases.push("revoked")},
   Blob,
+  setTimeout(callback,delay){assert.equal(delay,10000);const id=++timerId;timers.set(id,callback);return id;},
+  clearTimeout(id){timers.delete(id);},
   crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++count).padStart(12,"0")}`},
-  createImageBitmap:decodeFails?async()=>{throw Error("bitmap unavailable");}:async()=>({
+  createImageBitmap:stallBitmap?()=>new Promise(resolve=>{finishBitmap=()=>resolve({width:1800,height:1200,close:()=>{bitmapClosed++;}});}):decodeFails?async()=>{throw Error("bitmap unavailable");}:async()=>({
    width:1800,height:1200,close:()=>{bitmapClosed++;}
   }),
   ...(noFallback?{}:{Image:FallbackImage})
@@ -49,7 +52,8 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
   return {error:previewUploadFails&&path.endsWith(".webp")?{message:"preview offline"}:null};
  }})}};
  return {
-  upload:file=>context.window.VATRA_POST_MEDIA.upload(client,"1",file),
+  upload:(file,options)=>context.window.VATRA_POST_MEDIA.upload(client,"1",file,options),
+  finishBitmap:()=>finishBitmap(),timers,expireTimers:()=>{for(const callback of [...timers.values()])callback();},
   uploads,attempts,releases,closed:()=>bitmapClosed
  };
 }
@@ -65,6 +69,7 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
  assert.ok(case1.uploads[1].size<400*1024);
  assert.equal(case1.attempts.length,2,"Retry a smaller dimension when 960px is too big");
  assert.equal(case1.closed(),1,"Close decoded image bitmap");
+ assert.equal(case1.timers.size,0,"Clear preview wait timer after success");
 }
 {
  const small=setup({small:true});
@@ -92,5 +97,22 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
  assert.match(post.media_path,/\.png$/);
  assert.equal(post.preview_path,undefined);
  assert.equal(unavailable.uploads.length,1);
+}
+for(const cancel of [false,true]){
+ const stalled=setup({stallBitmap:true});
+ const controller=new AbortController();
+ const pending=stalled.upload({type:"image/png",size:3_000_000},{signal:controller.signal});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(stalled.timers.size,1,"Bound the wait even if decoding stalls");
+ if(cancel)controller.abort();else stalled.expireTimers();
+ const post=await pending;
+ assert.match(post.media_path,/\.png$/);
+ assert.equal(post.preview_path,undefined);
+ assert.equal(stalled.uploads.length,1,"Never upload a late preview");
+ assert.equal(stalled.timers.size,0,"Clear timer on timeout or cancellation");
+ stalled.finishBitmap();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(stalled.closed(),1,"Release the decoded bitmap after late completion");
+ assert.equal(stalled.uploads.length,1);
 }
 console.log("VATRA adaptive WebP media preview checks: OK");
