@@ -46,15 +46,16 @@ for(const [file,accountAnchor,binding] of [
  const start=source.indexOf("async function data(){"),end=source.indexOf("function online(id)",start);
  assert.ok(helperStart>=0&&helperEnd>helperStart);
  assert.ok(start>=0&&end>start);
- const calls=[],pending=[];
+ const calls=[],pending=[],presenceBatches=[];
  const client={from(table){
   const chain={select(){return chain;},or(){return chain;},eq(){return chain;},order(){return chain;},limit(){
    calls.push(table);return new Promise(resolve=>pending.push(resolve));
-  },in(_key,ids){calls.push(table);return new Promise(resolve=>pending.push(()=>resolve({data:ids.map(vatra_id=>({vatra_id})),error:null})));}};
+  },in(_key,ids){calls.push(table);if(table==="profile_presence")presenceBatches.push([...ids]);return new Promise(resolve=>pending.push(()=>resolve({data:ids.map(vatra_id=>({vatra_id})),error:null})));}};
   return chain;
  }};
- const factory=new Function("client","window",`
- let me=false,ownId="1",targetId="2",rows=[],ownRelations,names,photos,accountStates,blockedNames=new Map(),presence,presenceBusy=false,presenceAvailable=false;
+ const factory=new Function("client","window","document",`
+ let me=false,ownId="1",targetId="2",rows=[],ownRelations,names,photos,accountStates,blockedNames=new Map(),presence,presenceBusy=false,presenceAvailable=false,presenceStopped=false,presenceSuspended=false,presenceController=null,presenceSignature=null;
+ const language=()=>"en";
  const counterpart=item=>String(item.recipient_id);
  const validId=id=>/^\\d+$/.test(id);
  const stateFor=item=>item.status;
@@ -65,7 +66,7 @@ for(const [file,accountAnchor,binding] of [
  const contract=await readFile("assets/js/column-contract.js","utf8");
  new Function("window",contract)(testWindow);
  assert.equal(typeof testWindow.COLUMN_CONTRACT?.run,"function");
- const api=factory(client,testWindow);
+ const api=factory(client,testWindow,{hidden:false});
  const work=api.data();
  await Promise.resolve();
  assert.deepEqual(calls,["friendships","friendships"],"Independent friend relationship queries must start together");
@@ -75,9 +76,17 @@ for(const [file,accountAnchor,binding] of [
  calls.length=0;api.setRows(Array.from({length:201},(_,i)=>({recipient_id:i+3,status:"accepted"})));
  const status=api.refreshPresence();
  await Promise.resolve();
- assert.deepEqual(calls,Array(3).fill("profile_presence"),"Presence batches must start together without additional requests");
- for(const finish of pending.splice(0))finish();
+ assert.deepEqual(calls,["profile_presence"],"Only one presence batch may start before it completes");
+ for(let i=0;i<3;i++){
+  assert.equal(pending.length,1,"Presence batches must remain sequential");
+  pending.shift()();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,Math.min(i+2,3));
+ }
  await status;assert.equal(api.getPresence().size,201);
+ assert.deepEqual(presenceBatches.map(ids=>ids.length),[100,100,1]);
+ assert.equal(new Set(presenceBatches.flat()).size,201);
+ console.log("VATRA friends: bounded sequential presence batches and complete snapshot passed.");
 }
 
 {
