@@ -62,6 +62,15 @@ assert.equal(panels[0].p.open,false);
 assert.equal(calls.at(-1).body.action,"revoke");assert.equal(calls.at(-1).timeout,10000);
 assert.deepEqual(await mount.api.read(),{ok:false});
 console.log("VATRA restricted login: wrong password hidden, details and appeal scoped to revocable capability, no mail code.");
+const originalShow=window.VATRA_SERVICE_NOTICE.show;
+window.VATRA_SERVICE_NOTICE.show=()=>{throw Error("Synthetic notice failure");};
+const beforeNoticeFailure=panels.length,previousFeedback=feedbacks.length;
+assert.equal(await fn({code:"user_banned"},"owner@example.test","SyntheticPassword",form),true);
+assert.equal(panels.length,beforeNoticeFailure);assert.equal(calls.at(-1).body.action,"revoke");
+assert.equal(calls.at(-1).timeout,10000);assert.equal(feedbacks.length,previousFeedback+1);
+window.VATRA_SERVICE_NOTICE.show=originalShow;
+console.log("VATRA restricted login: failure to display the notice revokes its capability and restores generic feedback.");
+
 
 {
  const timers=new Map(),events=new Map(),requests=[],opened=[],messages=[];let seq=0,hidden=false,emailValue="owner@example.test";

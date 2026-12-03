@@ -94,10 +94,11 @@ async function showLoginRestriction(error,email,password,form,attemptSignal){
   if(error)throw error;return data;
  };
  if(stale()){void request("revoke").catch(()=>{});token="";return true;}
- const panel=window.VATRA_SERVICE_NOTICE?.show("blocked",{locked:true,support:false,
+ let panel;
+ try{panel=window.VATRA_SERVICE_NOTICE?.show("blocked",{locked:true,support:false,
   description:tr("Доступ до Вашого акаунта обмежено адміністрацією VATRA.","VATRA administration has restricted access to your account."),
-  actionLabel:tr("Вийти","Sign out"),onAction:()=>{if(panel?.open)panel.close();}});
- if(!panel){void request("revoke").catch(()=>{});token="";return true;}
+  actionLabel:tr("Вийти","Sign out"),onAction:()=>{if(panel?.open)panel.close();}});}catch(_){}
+ if(!panel){void request("revoke").catch(()=>{});token="";if(!stale())feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true;}
  const box=make("section","ui-vatra-login-restriction-001"),actions=panel.querySelector(".ui-vatra-service-notice-actions-001");
  const details=make("div","ui-vatra-login-restriction-details-001");
  const host=make("div","ui-vatra-login-restriction-appeal-host-001");host.hidden=true;
