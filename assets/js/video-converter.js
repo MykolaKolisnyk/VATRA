@@ -26,6 +26,7 @@ async function verified(name,hash,type,maxBytes,signal){
  const response=await fetch(base+name,{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache",redirect:"error",signal});
  if(!response.ok||signal?.aborted){await response.body?.cancel().catch(()=>{});throw Error("engine unavailable");}
  const bytes=await engineBytes(response,maxBytes);
+ if(signal?.aborted)throw Error("engine unavailable");
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
  if(digest!==hash)throw Error("engine integrity");
  if(signal?.aborted)throw Error("engine unavailable");

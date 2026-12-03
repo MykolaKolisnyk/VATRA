@@ -52,6 +52,14 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.deepEqual(new Uint8Array(await (await fetch(fragmentURL)).arrayBuffer()),fragmented);URL.revokeObjectURL(fragmentURL);
 
  response=new Response(bytes);
+ const abortedDuringRead=new AbortController();let digests=0;
+ context.crypto={subtle:{digest(...args){digests++;return webcrypto.subtle.digest(...args);}}};
+ let engineReads=0;
+ response={ok:true,headers:new Headers(),body:{getReader(){return {async read(){if(++engineReads===1)return {done:false,value:bytes};abortedDuringRead.abort();return {done:true};},releaseLock(){}};}}};
+ await assert.rejects(context.verified("core.js",hash,"text/javascript",3,abortedDuringRead.signal),/engine unavailable/);
+ assert.equal(digests,0,"An engine whose peer has cancelled must not start hashing after its download completes");
+ context.crypto=webcrypto;
+ response=new Response(bytes);
  const controller=new AbortController();
  const url=await context.verified("core.js",hash,"text/javascript",3,controller.signal);
  assert.equal(fetchOptions.redirect,"error");assert.equal(fetchOptions.credentials,"omit");assert.equal(fetchOptions.signal,controller.signal);
