@@ -32,7 +32,6 @@ const offlineWords={
  fr:"Pas de connexion Internet. Les modifications restent dans l’éditeur.",it:"Nessuna connessione Internet. Le modifiche restano nell’editor.",
  ka:"ინტერნეტთან კავშირი არ არის. ცვლილებები რედაქტორში რჩება.",bg:"Няма интернет връзка. Промените остават в редактора."
 };
-// Bound UI waits without aborting other consumers of shared signed-media requests.
 function mediaDeadline(build,parent,ms=15000){
  if(parent?.aborted)return Promise.reject(Error("Article media cancelled"));
  const controller=new AbortController(),signal=controller.signal;
