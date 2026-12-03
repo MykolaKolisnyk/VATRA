@@ -37,7 +37,7 @@ let view=a.mount(host,api,{onBack:value=>{savedDraft=value;},initialDraft:"Previ
 await flush();
 let input=find("vatra-restriction-appeal-input-001");
 assert.equal(input.value,"Previously typed text");
-input.value="A longer unsent appeal statement";input.listeners.input();
+input.value="A longer unsent appeal statement"; // Browser restoration need not emit input.
 find("vatra-restriction-appeal-back-001").listeners.click();
 assert.equal(savedDraft,"A longer unsent appeal statement");
 view=a.mount(host,api,{initialDraft:savedDraft,onBack:value=>{savedDraft=value;}});
