@@ -55,3 +55,8 @@ The two pinned engine downloads share one AbortController. A network or integrit
 ### Bounded waiting queue
 
 The single-worker FIFO accepts at most 12 distinct waiting conversions in the current page. Each waiting entry has a 180-second deadline independent of the active worker's conversion deadline; timed-out or cancelled entries release their file references and timers immediately. Concurrent callers sharing the same File still share one queue entry. A rejected or expired entry can be retried after capacity is available. This is a queue-retention limit, not a measurement of FFmpeg memory or device performance.
+
+
+### Variable frame rate remux guard
+
+Remux requires both ffprobe average and nominal frame-rate fractions to be well-formed positive safe integers with a ratio at most 60. A low average alone is not enough: variable-frame-rate input can have higher-rate bursts. Uncertain rates fall back to the existing H.264 transcode. Nominal rate is a conservative metadata heuristic, not a guaranteed measured peak frame rate. Regression coverage includes malformed fractions and a real mixed-cadence synthetic H.264 fixture.

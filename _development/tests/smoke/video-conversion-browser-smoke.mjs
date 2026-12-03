@@ -62,7 +62,7 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.ok(start>=0&&end>start);
  const context={TextDecoder};
  runInNewContext(source.slice(start,end)+"\nglobalThis.compatible=compatibleStreams;",context);
- const metadata=new TextEncoder().encode(JSON.stringify({streams:[{codec_type:"video",codec_name:"h264",profile:"Main",pix_fmt:"yuv420p",width:96,height:64,level:31,sample_aspect_ratio:"1:1",avg_frame_rate:"12/1",bit_rate:"100000"}],format:{duration:"1"}}));
+ const metadata=new TextEncoder().encode(JSON.stringify({streams:[{codec_type:"video",codec_name:"h264",profile:"Main",pix_fmt:"yuv420p",width:96,height:64,level:31,sample_aspect_ratio:"1:1",avg_frame_rate:"12/1",r_frame_rate:"12/1",bit_rate:"100000"}],format:{duration:"1"}}));
  let reads=0,resets=0,unlinks=0;
  const mock=(size,bytes)=>({setLogger(){},setTimeout(){},ffprobe(){return 0;},reset(){resets++;},FS:{stat(){return {size};},readFile(){reads++;return bytes;},unlink(){unlinks++;}}});
  for(const size of [0,-1,1048577,NaN,Infinity,1.5])assert.equal(context.compatible(mock(size,metadata)),false);
@@ -72,6 +72,14 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.equal(context.compatible(mock(metadata.length,metadata)),true);
  assert.equal(reads,3);assert.equal(resets,9);assert.equal(unlinks,9);
  console.log("VATRA video: bounded probe metadata, malformed UTF-8 and fallback cleanup verified.");
+ const valid=JSON.parse(new TextDecoder().decode(metadata));
+ const checkRates=(avg,nominal)=>{
+  const bytes=new TextEncoder().encode(JSON.stringify({...valid,streams:[{...valid.streams[0],avg_frame_rate:avg,r_frame_rate:nominal}]}));
+  return context.compatible(mock(bytes.length,bytes));
+ };
+ for(const [avg,nominal] of [["12/1","90/1"],["90/1","12/1"],["12/1",undefined],["12/1","0/0"],["12/1","-12/-1"],["12/1","12/1/1"],["12/1","1e1/1"],["12/1","9007199254740992/9007199254740992"]])assert.equal(checkRates(avg,nominal),false,"Uncertain or excessive frame rate must transcode");
+ for(const rate of ["12/1","30000/1001","60000/1001","60/1"])assert.equal(checkRates(rate,rate),true);
+ console.log("VATRA video: both average and nominal frame rates must be valid and within the remux ceiling.");
 }
 
 {
@@ -124,11 +132,16 @@ try{
  const page=await browser.newPage();
  await page.goto("http://127.0.0.1:"+server.address().port+"/");
  assert.equal(engineRequests,0,"Conversion engine must not be fetched on page load");
- const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true],["mov","mpeg4",null,"transcode",false,false,"4/3"],["mov","mpeg4",null,"transcode",false,true,"3/4"]];
- for(const [ext,v,a,mode,highRate=false,portrait=false,sar=null] of cases){
-  const variant=ext+(sar?(portrait?"-anamorphic-portrait":"-anamorphic-landscape"):highRate?"-high-rate":portrait?"-silent-portrait":"");
+ const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true],["mov","mpeg4",null,"transcode",false,false,"4/3"],["mov","mpeg4",null,"transcode",false,true,"3/4"],["mp4","libx264",null,"transcode",false,false,null,true]];
+ for(const [ext,v,a,mode,highRate=false,portrait=false,sar=null,variableRate=false] of cases){
+  const variant=ext+(variableRate?"-variable-rate":sar?(portrait?"-anamorphic-portrait":"-anamorphic-landscape"):highRate?"-high-rate":portrait?"-silent-portrait":"");
   const input=join(temp,"input-"+variant+"."+ext),out=join(temp,"output-"+variant+".mp4");
-  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size="+(portrait?"64x96":"96x64")+":rate="+(highRate?90:12),...(a?["-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100"]:[]),"-t","1","-c:v",v,...(a?["-c:a",a]:["-an"]),"-threads","1",...(sar?["-vf","setsar="+sar]:[]),...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),input],{timeout:30000});
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size="+(portrait?"64x96":"96x64")+":rate="+(highRate||variableRate?90:12),...(a?["-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100"]:[]),"-t",variableRate?"2":"1","-c:v",v,...(a?["-c:a",a]:["-an"]),"-threads","1",...(sar?["-vf","setsar="+sar]:[]),...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),...(variableRate?["-vf","select='lt(n,6)+not(mod(n,9))'","-fps_mode","vfr","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1"]:[]),input],{timeout:30000});
+  const rate=value=>{const [n,d]=value.split("/").map(Number);return n/d;};
+  if(variableRate){
+   const video=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_streams","-of","json",input],{encoding:"utf8"})).streams[0];
+   assert.ok(rate(video.avg_frame_rate)<60&&rate(video.r_frame_rate)>60,"Fixture must have low average and high nominal frame rate");
+  }
   const bytes=Array.from(await readFile(input));
   const result=await page.evaluate(async ({bytes,ext})=>await new Promise((resolve,reject)=>{
    const worker=new Worker("/worker.js",{type:"module"});
@@ -165,7 +178,11 @@ try{
    assert.ok(video.level<=41,"Transcoded video must use a compatible H.264 level");
    assert.equal(audio.channels,2);assert.equal(Number(audio.sample_rate),48000);
   }
-  assert.ok(Number(info.format.duration)>.8&&Number(info.format.duration)<1.3);
+  if(variableRate){
+   const video=info.streams.find(x=>x.codec_type==="video");
+   assert.ok(rate(video.avg_frame_rate)<=30.01&&rate(video.r_frame_rate)<=30.01);
+   assert.ok(Number(info.format.duration)>1.7&&Number(info.format.duration)<2.3);
+  }else assert.ok(Number(info.format.duration)>.8&&Number(info.format.duration)<1.3);
   assert.ok(output.indexOf("moov")>0&&output.indexOf("moov")<output.indexOf("mdat"),"MP4 must have fast-start metadata");
   assert.equal(info.format.tags?.title,undefined,"Container title metadata must not survive");
   if(mode==="remux"){

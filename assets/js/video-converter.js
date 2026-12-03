@@ -52,11 +52,15 @@ function compatibleStreams(core){
   if(probe.byteLength!==size)return false;
   const info=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(probe));
   const streams=info.streams||[],v=streams.find(s=>s.codec_type==="video"),a=streams.find(s=>s.codec_type==="audio");
-  const rate=String(v?.avg_frame_rate||"").split("/").map(Number),fps=rate[0]/rate[1];
+  const boundedRate=value=>{
+   if(typeof value!=="string"||!/^\d{1,16}\/\d{1,16}$/.test(value))return false;
+   const [n,d]=value.split("/").map(Number);
+   return Number.isSafeInteger(n)&&Number.isSafeInteger(d)&&n>0&&d>0&&n/d<=60;
+  };
   const duration=Number(info.format?.duration),bitrate=Number(v?.bit_rate);
   return !!v&&v.codec_name==="h264"&&["Baseline","Constrained Baseline","Main","High"].includes(v.profile)&&
    v.pix_fmt==="yuv420p"&&v.width>0&&v.width<=1280&&v.height>0&&v.height<=1280&&v.width%2===0&&v.height%2===0&&
-   v.level>0&&v.level<=41&&v.sample_aspect_ratio==="1:1"&&Number.isFinite(fps)&&fps>0&&fps<=60&&
+   v.level>0&&v.level<=41&&v.sample_aspect_ratio==="1:1"&&boundedRate(v.avg_frame_rate)&&boundedRate(v.r_frame_rate)&&
    Number.isFinite(duration)&&duration>0&&bitrate>0&&bitrate<=4000000&&
    !v.disposition?.attached_pic&&!v.side_data_list?.length&&!v.tags?.rotate&&
    (!a||(a.codec_name==="aac"&&a.profile==="LC"&&a.channels>0&&a.channels<=2&&Number(a.sample_rate)<=48000&&Number(a.sample_rate)>0));
