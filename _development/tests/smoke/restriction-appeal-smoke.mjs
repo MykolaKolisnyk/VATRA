@@ -222,12 +222,14 @@ console.log("VATRA appeal: submit focus restored on failure and transferred to t
  await flush();
  const send=()=>find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
  const body=find("ui-vatra-restriction-appeal-body-001");
+ const latest=statement+" Updated without input event.";
+ find("vatra-restriction-appeal-input-001").value=latest;
  const pending=send();assert.equal(body.attributes["aria-busy"],"true");
  await pending;assert.equal(body.attributes["aria-busy"],"false");
  find("vatra-restriction-appeal-back-001").listeners.click();
- assert.equal(retained.initialReconcile,true);assert.equal(retained.initialDraft,statement);
+ assert.equal(retained.initialReconcile,true);assert.equal(retained.initialDraft,latest);
  view=a.mount(host,api,retained);await flush();assert.equal(reads,2);
- assert.equal(find("vatra-restriction-appeal-input-001").value,statement);
+ assert.equal(find("vatra-restriction-appeal-input-001").value,latest);
  await send();assert.equal(reads,3);assert.equal(submits,1,"A late accepted request must be reconciled after navigating back");
  assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
  view.destroy();

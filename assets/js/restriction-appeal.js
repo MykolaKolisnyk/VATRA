@@ -88,7 +88,9 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
   let formVersion=version;
   form.addEventListener("submit",async event=>{
    event.preventDefault();if(busy||disposed||formVersion!==version)return;
-   if(!validStatement(input.value)){status.textContent=w.invalid;input.focus();return}
+   draft=input.value;
+   if(!validStatement(draft)){status.textContent=w.invalid;input.focus();return}
+   const statement=draft.trim(),attachments=files.slice();
    const focused=doc.activeElement,restoreFocus=!!focused&&(focused===input||focused===submit||focused===fileInput);
    busy=sending=true;const request=++version;formVersion=request;back.disabled=submit.disabled=input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;body.setAttribute("aria-busy","true");
    const controller=new AbortController();submitController=controller;
@@ -100,7 +102,7 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
       if(existing.ticket!==null)return existing;
      }
      if(signal.aborted)throw Error("Submission interrupted");
-     return api.submit({statement:input.value.trim(),files:files.slice(),signal});
+     return api.submit({statement,files:attachments,signal});
     });
     if(disposed||request!==version)return;
     const ticket=normalizeTicket(result?.ticket);if(result?.ok!==true||!ticket)throw Error("Rejected");
