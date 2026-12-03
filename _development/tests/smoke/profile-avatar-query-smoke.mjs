@@ -254,3 +254,27 @@ console.log("VATRA avatar history: single-flight, TTL, fresh mutation lookup and
  assert.deepEqual(Array.from(await good),["9/avatar/current.webp","9/avatar/a.webp"]);assert.deepEqual([...dates],[["9/avatar/a.webp",date]]);
 }
 console.log("VATRA avatar gallery: cancellation, timeout, stale-page suppression, malformed data and complete timestamp commit passed.");
+
+{
+ const begin=profile.indexOf("function setupProfileExtraSections("),end=profile.indexOf("function setupLazyProfileGallery(",begin);
+ assert.ok(begin>=0&&end>begin);
+ const elements=new Map(),requests=[],calls=[];let auth,confirm;
+ const make=()=>({children:[],listeners:{},isConnected:true,hidden:false,style:{},dataset:{},classList:{toggle(){}},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(){},querySelector(){return make()},querySelectorAll(){return []}});
+ const q=selector=>{if(!elements.has(selector))elements.set(selector,make());return elements.get(selector)};
+ const client={auth:{onAuthStateChange(fn){auth=fn}},from(table){calls.push(table);const chain={select(){return chain},eq(){return chain},lte(){return chain},not(){return chain},order(){return chain},in(){return chain},limit(){return new Promise(resolve=>requests.push({table,resolve}))},delete(){throw Error("Unexpected mutation")}};return chain;}};
+ const window={COLUMN_CONTRACT:{run:(_client,_table,fn)=>fn({column:x=>x,select:x=>x})},VATRA_PROFILE_CONFIRM:()=>new Promise(resolve=>{confirm=resolve}),addEventListener(){}};
+ const factory=new Function("window","document","q","node","t","profileDeadline","dateText","validId","home",profile.slice(begin,end)+"return setupProfileExtraSections;");
+ factory(window,{body:{append(){}},addEventListener(){}},q,make,(_uk,en)=>en,task=>Promise.resolve(task),String,value=>/^\\d+$/.test(value),new URL("https://example.invalid/"))(client,"9","9","viewer",true);
+ const dispatch=window.VATRA_PROFILE_EXTRA_TAB,tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const settle=(table,data)=>{const idx=requests.findIndex(r=>r.table===table);assert.ok(idx>=0);requests.splice(idx,1)[0].resolve({data,error:null})};
+ dispatch("saved");assert.equal(calls.at(-1),"post_saves");
+ dispatch("archive-stories");settle("post_saves",[{post_id:"stale",post_kind:"person"}]);await tick();
+ assert.deepEqual(calls,["post_saves","stories"],"Leaving saved must prevent secondary post queries");
+ settle("stories",[{id:"old-story",body:"private",created_at:"today"}]);await tick();
+ const list=q("#profile-archive-stories-list"),row=list.children[0];assert.ok(row);
+ const deleteButton=row.children.at(-1);const pending=deleteButton.listeners.click();await tick();assert.equal(typeof confirm,"function");
+ auth("SIGNED_OUT",null);assert.equal(list.children.length,0);confirm(true);await pending;await tick();assert.deepEqual(calls,["post_saves","stories"],"Stale confirmation cannot dispatch a deletion");
+ dispatch("saved");assert.equal(calls.length,2,"Signed-out view cannot dispatch private reads");
+ auth("SIGNED_IN",{user:{id:"viewer"}});dispatch("saved");auth("INITIAL_SESSION",{user:{id:"other"}});settle("post_saves",[{post_id:"private",post_kind:"person"}]);await tick();assert.equal(calls.length,3);assert.equal(q("#profile-saved-list").children.length,0);
+ console.log("VATRA private sections: stale tab responses, account isolation and deferred deletion confirmation guard passed.");
+}

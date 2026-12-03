@@ -1544,6 +1544,14 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
  const savedTab=q("#profile-tab-saved"),archiveWrap=q("#profile-archive-wrap"),
   toggle=q("#profile-archive-toggle"),menu=q("#profile-archive-menu");
  savedTab.hidden=!isMine;archiveWrap.hidden=!isMine;
+ let sectionGeneration=0,sectionViewer=String(userId||"");
+ const activeSection=()=>{const generation=sectionGeneration;return ()=>generation===sectionGeneration&&sectionViewer===String(userId||"")&&!!sectionViewer;};
+ client.auth?.onAuthStateChange?.((event,session)=>{
+  const viewer=String(session?.user?.id||"");
+  if(event!=="SIGNED_OUT"&&viewer===sectionViewer)return;
+  sectionViewer=viewer;sectionGeneration++;
+  if(viewer!==String(userId||"")||event==="SIGNED_OUT")for(const selector of ["#profile-saved-list","#profile-archive-stories-list","#profile-archive-posts-list"])q(selector)?.replaceChildren();
+ });
  const empty=(selector,content)=>{const element=q(selector);element.textContent=content;element.hidden=false;};
  const makeRow=(list,heading,description)=>{
   const article=node("article","profile-extra-row ui-profile-extra-row-001");
@@ -1574,23 +1582,28 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
  };
  const saved=async()=>{
   if(!isMine)return;
+  const current=activeSection();if(!current())return;
   const list=q("#profile-saved-list"),note=q("#profile-saved-empty");
   list.replaceChildren();note.hidden=true;
   try{
-   const {data,error}=await window.COLUMN_CONTRACT.run(client,"post_saves",fields=>client.from("post_saves")
+   const {data,error}=await profileDeadline(window.COLUMN_CONTRACT.run(client,"post_saves",fields=>client.from("post_saves")
     .select("post_id,post_kind,saved_at").eq(fields.column("owner_vatra_id"),ownId)
-    .order("saved_at",{ascending:false}).limit(30));
+    .order("saved_at",{ascending:false}).limit(30)),12000);
+   if(!current())return;
    if(error)throw error;
    const rows=data||[];
    const persons=rows.filter(row=>row.post_kind==="person").map(row=>row.post_id);
    const groups=rows.filter(row=>row.post_kind==="group").map(row=>row.post_id);
-   const fetched=await Promise.all([
+   const fetched=await profileDeadline(Promise.all([
     persons.length?window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select("id,body,author_vatra_id,media_kind,media_path,media_items,is_clip,shared_post_kind,shared_post_id,created_at")).in("id",persons)):Promise.resolve({data:[]}),
     groups.length?window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select("id,body,author_vatra_id,club_id,media_kind,media_path,media_items,created_at")).in("id",groups)):Promise.resolve({data:[]})
-   ]);
+   ]),12000);
+   if(!current())return;
+   if(fetched.some(result=>result.error))throw fetched.find(result=>result.error).error;
    const map=new Map(fetched.flatMap((x,i)=>(x.data||[]).map(p=>[(i?"group":"person")+":"+p.id,p])));
    const all=[...map.values()];
-   const [people,communities]=await Promise.all([namedAuthors(all),namedCommunities(all.filter(x=>x.club_id))]);
+   const [people,communities]=await profileDeadline(Promise.all([namedAuthors(all),namedCommunities(all.filter(x=>x.club_id))]),4000).catch(()=>[new Map(),new Map()]);
+   if(!current())return;
    for(const save of rows){
     const post=map.get(save.post_kind+":"+save.post_id);if(!post)continue;
     const author=people.get(String(post.author_vatra_id))||t("Користувач VATRA","VATRA user");
@@ -1608,29 +1621,31 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
     const remove=node("button","vatra-profile-saved-remove-001",t("Прибрати зі збереженого","Remove from saved"));
     remove.type="button";
     remove.addEventListener("click",async()=>{
+     if(!current()||!article.isConnected)return;
      remove.disabled=true;
      const result=await window.COLUMN_CONTRACT.run(client,"post_saves",fields=>client.from("post_saves").delete().eq(fields.column("owner_vatra_id"),ownId)
       .eq("post_kind",save.post_kind).eq("post_id",save.post_id));
      if(result.error){remove.disabled=false;return;}
+     if(!current())return;
      article.remove();
      if(!list.children.length)empty("#profile-saved-empty",t("Поки нічого не збережено.","Nothing saved yet."));
     });
     article.append(a,remove);
    }
    if(!list.children.length)empty("#profile-saved-empty",t("Поки нічого не збережено.","Nothing saved yet."));
-  }catch(_){empty("#profile-saved-empty",t("Не вдалося завантажити збережене.","Could not load saved items."));}
+  }catch(_){if(current())empty("#profile-saved-empty",t("Не вдалося завантажити збережене.","Could not load saved items."));}
  };
  const archiveStoryBusy=new Set();
- let archiveStoryGeneration=0;
- client.auth?.onAuthStateChange?.(event=>{if(event!=="INITIAL_SESSION"&&event!=="TOKEN_REFRESHED")archiveStoryGeneration++;});
  const stories=async()=>{
   if(!isMine)return;
+  const current=activeSection();if(!current())return;
   const list=q("#profile-archive-stories-list"),note=q("#profile-archive-stories-empty");
   list.replaceChildren();note.hidden=true;
   try{
-   const {data,error}=await window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").select("id,body,theme,created_at,expires_at,media_kind,media_path,visibility")
+   const {data,error}=await profileDeadline(window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").select("id,body,theme,created_at,expires_at,media_kind,media_path,visibility")
     .eq(fields.column("author_vatra_id"),ownId).lte("expires_at",new Date().toISOString())
-    .order("created_at",{ascending:false}).limit(50));
+    .order("created_at",{ascending:false}).limit(50)),12000);
+   if(!current())return;
    if(error)throw error;
    for(const item of data||[]){
     const article=makeRow(list,dateText(item.created_at),item.body||
@@ -1641,6 +1656,7 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
      t("Переглянути історію","View story"));
     view.type="button";
     view.addEventListener("click",()=>{
+     if(!current()||!article.isConnected)return;
      const dialog=q("#profile-story-viewer");
      const text=q("#profile-story-viewer-text");
      q("#profile-story-viewer-heading").textContent=dateText(item.created_at);
@@ -1659,9 +1675,9 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
     const remove=node("button","vatra-profile-permanent-delete-001",t("Видалити назавжди","Delete permanently"));
     publish.type=remove.type="button";
     const execute=async(republish)=>{
-     if(archiveStoryBusy.has(item.id)||!article.isConnected)return;
+     if(!current()||archiveStoryBusy.has(item.id)||!article.isConnected)return;
      archiveStoryBusy.add(item.id);publish.disabled=remove.disabled=true;
-     const generation=archiveStoryGeneration,active=()=>generation===archiveStoryGeneration&&article.isConnected;
+     const active=()=>current()&&article.isConnected;
      let uploaded=null,inserted=false;
      try{
       if(!republish){
@@ -1698,19 +1714,22 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
     article.append(view,publish,remove);
    }
    if(!list.children.length)empty("#profile-archive-stories-empty",t("Історій в архіві ще немає.","No archived stories yet."));
-  }catch(_){empty("#profile-archive-stories-empty",t("Не вдалося завантажити архів історій.","Could not load story archive."));}
+  }catch(_){if(current())empty("#profile-archive-stories-empty",t("Не вдалося завантажити архів історій.","Could not load story archive."));}
  };
  const archivedPosts=async()=>{
   if(!isMine)return;
+  const current=activeSection();if(!current())return;
   const list=q("#profile-archive-posts-list"),note=q("#profile-archive-posts-empty");
   list.replaceChildren();note.hidden=true;
   try{
-   const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts")
+   const {data,error}=await profileDeadline(window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts")
     .select(fields.select("id,author_vatra_id,body,media_kind,media_path,media_items,shared_post_kind,shared_post_id,created_at,archived_at"))
     .eq(fields.column("author_vatra_id"),ownId).not("archived_at","is",null)
-    .order("archived_at",{ascending:false}).limit(40));
+    .order("archived_at",{ascending:false}).limit(40)),12000);
+   if(!current())return;
    if(error)throw error;
-   const people=await namedAuthors(data||[]);
+   const people=await profileDeadline(namedAuthors(data||[]),4000).catch(()=>new Map());
+   if(!current())return;
    for(const item of data||[]){
     const article=makeRow(list,people.get(String(item.author_vatra_id))||t("Моя публікація","My post"),
      item.body||t("Медіапублікація","Media post"));
@@ -1721,35 +1740,41 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
     const restore=node("button","vatra-profile-restore-post-001",t("Повернути в публікації","Restore post"));
     restore.type="button";
     restore.addEventListener("click",async()=>{
+     if(!current()||!article.isConnected)return;
      restore.disabled=true;
      const {data:updated,error:err}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update({archived_at:null})
       .eq("id",item.id).eq(fields.column("author_vatra_id"),ownId).select("id").maybeSingle());
      if(err||!updated){restore.disabled=false;return;}
+     if(!current())return;
      article.remove();
      if(!list.children.length)empty("#profile-archive-posts-empty",t("В архіві немає публікацій.","No archived posts."));
     });
     const permanent=node("button","vatra-profile-permanent-delete-001",t("Видалити назавжди","Delete permanently"));
     permanent.type="button";permanent.addEventListener("click",async()=>{
+     if(!current()||!article.isConnected)return;
      if(!await window.VATRA_PROFILE_CONFIRM({
       title:t("Видалити назавжди?","Delete permanently?"),
       description:t("Цю публікацію буде остаточно видалено з архіву.",
        "This post will be permanently deleted from your archive."),
       action:t("Видалити","Delete")
      }))return;
+     if(!current()||!article.isConnected)return;
      permanent.disabled=true;
      const {data:deleted,error:err}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").delete()
       .eq("id",item.id).eq(fields.column("author_vatra_id"),ownId).select("id"));
      if(err||!deleted?.length){permanent.disabled=false;return;}
      if(item.media_path)void window.VATRA_POST_MEDIA?.remove(client,item);
+     if(!current())return;
      article.remove();
      if(!list.children.length)empty("#profile-archive-posts-empty",t("В архіві немає публікацій.","No archived posts."));
     });
     article.append(restore,permanent);
    }
    if(!list.children.length)empty("#profile-archive-posts-empty",t("В архіві немає публікацій.","No archived posts."));
-  }catch(_){empty("#profile-archive-posts-empty",t("Не вдалося завантажити архів.","Could not load archive."));}
+  }catch(_){if(current())empty("#profile-archive-posts-empty",t("Не вдалося завантажити архів.","Could not load archive."));}
  };
  const dispatch=name=>{
+  sectionGeneration++;
   toggle?.classList.toggle("social-profile-tab-active",["archive-stories","archive-posts","archive-photos"].includes(name));
   if(name==="saved")void saved();
   if(name==="archive-stories")void stories();
