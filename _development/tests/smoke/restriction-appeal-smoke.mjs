@@ -27,7 +27,7 @@ for(const files of [null,{},[null],[{type:"image/png",size:NaN}],[{type:"image/p
 assert.throws(()=>a.mount({},{}),/Verified restriction gateway/);
 console.log("VATRA restriction appeal validation and fail-closed gateway contract passed");
 
-const mk=tag=>({tag,children:[],listeners:{},textContent:"",value:"",disabled:false,append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},setAttribute(){},addEventListener(k,fn){this.listeners[k]=fn},remove(){this.removed=true},focus(){doc.activeElement=this;}});
+const mk=tag=>({tag,children:[],listeners:{},textContent:"",value:"",disabled:false,append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},attributes:{},setAttribute(k,v){this.attributes[k]=v},addEventListener(k,fn){this.listeners[k]=fn},remove(){this.removed=true},focus(){doc.activeElement=this;}});
 const doc={createElement:mk,body:{},activeElement:null},host=mk("div");host.ownerDocument=doc;
 const all=n=>[n,...n.children.flatMap(all)],find=cls=>all(host).find(n=>n.className===cls);
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -212,3 +212,34 @@ console.log("VATRA appeal: accepted receipt remains scoped to the same in-memory
  view.destroy();doc.activeElement=null;
 }
 console.log("VATRA appeal: submit focus restored on failure and transferred to the accepted ticket without stealing external focus.");
+
+{
+ let reads=0,submits=0,retained;
+ const ticket={id,status:"pending",statement,response:null};
+ const api={read:async()=>({ok:true,ticket:++reads>=3?ticket:null}),submit:async()=>{submits++;return {ok:false};}};
+ let view=a.mount(host,api,{initialDraft:statement,focusOnMount:true,onBack:(draft,ticket,uncertain)=>{retained={initialDraft:draft,initialTicket:ticket,initialReconcile:uncertain};}});
+ assert.equal(doc.activeElement,find("vatra-restriction-appeal-heading-001"));
+ await flush();
+ const send=()=>find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
+ const body=find("ui-vatra-restriction-appeal-body-001");
+ const pending=send();assert.equal(body.attributes["aria-busy"],"true");
+ await pending;assert.equal(body.attributes["aria-busy"],"false");
+ find("vatra-restriction-appeal-back-001").listeners.click();
+ assert.equal(retained.initialReconcile,true);assert.equal(retained.initialDraft,statement);
+ view=a.mount(host,api,retained);await flush();assert.equal(reads,2);
+ assert.equal(find("vatra-restriction-appeal-input-001").value,statement);
+ await send();assert.equal(reads,3);assert.equal(submits,1,"A late accepted request must be reconciled after navigating back");
+ assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
+ view.destroy();
+}
+{
+ let readCount=0,resolveRead;
+ const view=a.mount(host,{read:()=>++readCount===1?Promise.resolve({ok:false}):new Promise(resolve=>resolveRead=resolve),submit:async()=>{throw Error("Unexpected submit");}},{focusOnMount:true});
+ await flush();
+ const retry=find("vatra-service-notice-action-001");retry.focus();
+ const loading=retry.listeners.click();doc.activeElement=doc.body;
+ resolveRead({ok:true,ticket:null});await loading;
+ assert.equal(doc.activeElement,find("vatra-restriction-appeal-input-001"),"Retry that opens the form restores focus to its input");
+ view.destroy();doc.activeElement=null;
+}
+console.log("VATRA appeal: uncertain receipt survives navigation, busy state and retry focus verified.");
