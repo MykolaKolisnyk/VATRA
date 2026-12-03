@@ -49,9 +49,11 @@
  let client=null,user=null,vatraId=null,displayName="",loading=false,refreshQueued=false,offset=0,searchTerm="",feedFilter="all";
  let feedRequestVersion=0;
  let feedMetadataController=new AbortController();
- let feedPager=null;
+ let feedPager=null,feedAuthSubscription=null;
+ const feedStartupController=new AbortController();
+ function stopFeedStartup(){feedStartupController.abort();const subscription=feedAuthSubscription;feedAuthSubscription=null;subscription?.unsubscribe();}
  window.addEventListener("pagehide",event=>{
-  if(!event.persisted){feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();cancelSubscriptions();clearFeedMetadata();cancelStoryRead();storyPreviewObserver?.disconnect();storyPreviewObserver=null;storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();}
+  if(!event.persisted){stopFeedStartup();feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();cancelSubscriptions();clearFeedMetadata();cancelStoryRead();storyPreviewObserver?.disconnect();storyPreviewObserver=null;storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();}
  });
  let pendingDeleteFlush=Promise.resolve();
  let visibleFeed=[],friends=new Set(),hiddenPostAuthors=new Set(),publicNames=new Map(),followedClubs=new Map();
@@ -1226,17 +1228,20 @@
   return feedDeadline(controller?query.abortSignal(controller.signal):query,ms,controller);
  }
  async function init(){
+  const startupSignal=feedStartupController.signal;
   try{
-   const languageReady=feedDeadline(window.VATRA_LANGUAGE?.ready,5000);
+   const languageReady=boundedFeedRead(()=>window.VATRA_LANGUAGE?.ready,{signal:startupSignal,timeoutMs:5000});
    if(!window.supabase?.createClient){
     await languageReady;
+    if(startupSignal.aborted)return;
     localizeSocial();
     showErrorAtGate(t("Не вдалося завантажити VATRA.","Could not load VATRA."));return;
    }
    client=window.supabase.createClient(PROJECT_URL,PUBLIC_KEY,{
     auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}
    });
-   const [{data,error}]=await Promise.all([feedDeadline(client.auth.getUser()),languageReady]);
+   const [{data,error}]=await Promise.all([boundedFeedRead(()=>client.auth.getUser(),{signal:startupSignal}),languageReady]);
+   if(startupSignal.aborted)return;
    localizeSocial();
    if(error||!data?.user?.id){
     if(error){
@@ -1251,15 +1256,17 @@
     window.location.replace(new URL("./",location.href).href);return;
    }
    user=data.user;
-   client.auth.onAuthStateChange?.((event,session)=>{
+   const subscription=client.auth.onAuthStateChange?.((event,session)=>{
     if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==user.id)){
-     cancelSubscriptions();vatraId=null;feedRequestVersion++;feedMetadataController.abort();feedPager?.dispose();clearFeedMetadata();
+     stopFeedStartup();cancelSubscriptions();vatraId=null;feedRequestVersion++;feedMetadataController.abort();feedPager?.dispose();clearFeedMetadata();
      cancelStoryRead();storyOpenTicket++;storyPreviewObserver?.disconnect();storyPreviewObserver=null;storySequence=[];refreshFeedStoryRings();
      globalSearchTicket++;globalSearchController?.abort();refreshQueued=false;visibleFeed=[];renderedIds.clear();sourceState=null;
      posts.replaceChildren();q("#feed-friend-stories")?.replaceChildren();q("#feed-story-view")?.close();
      q("#feed-app").hidden=true;
     }
-   });
+   })?.data?.subscription;
+   if(startupSignal.aborted){subscription?.unsubscribe();return;}
+   feedAuthSubscription=subscription;
    window.addEventListener("pagehide",()=>{if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}});
    window.addEventListener("pageshow",event=>{if(event.persisted)refreshFeedStoryRings(true);});
    document.addEventListener("visibilitychange",()=>{if(document.hidden){if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}}else refreshFeedStoryRings(true);});
@@ -1267,8 +1274,8 @@
    const parts=[metadata.first_name,metadata.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim());
    displayName=parts.join(" ")||String(metadata.full_name||"").trim()||t("Мій акаунт","My account");
    displayName=Array.from(displayName).slice(0,80).join("");
-   const profile=await feedDeadline(window.COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle()));
-   if(metadataInvalidated)return;
+   const profile=await boundedFeedRead(signal=>window.COLUMN_CONTRACT.run(client,"accounts",fields=>{if(signal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle(),signal);},{signal}),{signal:startupSignal});
+   if(startupSignal.aborted||metadataInvalidated)return;
     if(profile.error||!validId(profile.data?.vatra_id))throw profile.error||Error("Account unavailable");
    vatraId=String(profile.data.vatra_id);
    pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,vatraId));
@@ -1357,6 +1364,7 @@
    window.VATRA_ONBOARDING?.start({client,memberId:vatraId,authUserId:user.id,createdAt:user.created_at});
    void Promise.allSettled([loadPosts(true),loadStories(),loadGlobalResults()]);
   }catch(error){
+   if(startupSignal.aborted||metadataInvalidated)return;
    if(document.body.dataset.authReady!=="true"){
     showErrorAtGate(t("Не вдалося підключитися до VATRA.","Could not connect to VATRA."));
     return;
