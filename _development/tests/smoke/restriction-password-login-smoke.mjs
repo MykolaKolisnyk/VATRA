@@ -71,7 +71,33 @@ console.log("VATRA restricted login: wrong password hidden, details and appeal s
  const before=requests.length;assert.equal(await run(error,"owner@example.test","SyntheticPassword",freshForm),true);assert.equal(requests.length,before,"Hidden form cannot start new proof");
  hidden=false;const changed=run(error,"owner@example.test","SyntheticPassword",freshForm);emailValue="other@example.test";requests.at(-1).resolve({data:valid});assert.equal(await changed,true);assert.equal(requests.at(-1).body.action,"revoke");assert.equal(opened.length,0);
  emailValue="owner@example.test";const malformed=run(error,"owner@example.test","SyntheticPassword",freshForm);const badToken={...valid,token:"d".repeat(64),notice:null};requests.at(-1).resolve({data:badToken});await malformed;assert.deepEqual(requests.at(-1).body,{action:"revoke",token:badToken.token});assert.equal(opened.length,0);
+ const attempt=new AbortController(),old=run(error,"owner@example.test","SyntheticPassword",freshForm,attempt.signal),oldRequest=requests.at(-1),oldMessages=messages.length;
+ attempt.abort();
+ assert.equal(oldRequest.signal.aborted,true,"Leaving and reopening the same form must immediately cancel its old proof");
+ assert.equal(await old,true);assert.equal(timers.size,0);assert.equal(messages.length,oldMessages);
+ const abandoned={...valid,token:"e".repeat(64)};oldRequest.resolve({data:abandoned});await Promise.resolve();
+ assert.deepEqual(requests.at(-1).body,{action:"revoke",token:abandoned.token});assert.equal(opened.length,0);
+ const count=requests.length;assert.equal(await run(error,"owner@example.test","SyntheticPassword",freshForm,attempt.signal),true);assert.equal(requests.length,count,"An abandoned login attempt cannot start a proof after returning to the same form");
  assert.equal(timers.size,0);assert.equal(events.size,0);
  console.log("VATRA restricted login: timeout, pagehide abort, hidden account switch, late reply suppression and bounded revoke passed.");
 }
-assert.ok(source.includes("await authenticatePassword(remembered.email,submittedPassword,savedForm)")&&source.includes("showLoginRestriction(error,remembered.email,submittedPassword,savedForm)"),"Remembered login must prove the exact password submitted with the initial authentication");
+assert.ok(source.includes("await authenticatePassword(remembered.email,submittedPassword,savedForm)")&&source.includes("showLoginRestriction(error,remembered.email,submittedPassword,savedForm,attempt.signal)"),"Remembered login must prove the exact password submitted with the initial authentication");
+
+{
+ const begin=source.indexOf("const loginAttempts=new WeakMap();"),end=source.indexOf("function readRememberedAccount(",begin);
+ assert.ok(begin>=0&&end>begin);
+ const api=new Function(source.slice(begin,end)+"return {beginLoginAttempt,cancelLoginAttempt,finishLoginAttempt};")();
+ const form={},other={};
+ const old=api.beginLoginAttempt(form),unrelated=api.beginLoginAttempt(other);
+ api.cancelLoginAttempt(form);
+ assert.equal(old.signal.aborted,true);assert.equal(unrelated.signal.aborted,false);
+ const current=api.beginLoginAttempt(form);
+ assert.equal(api.finishLoginAttempt(form,old),false,"Old completion cannot unlock a newer login attempt");
+ assert.equal(current.signal.aborted,false);
+ assert.equal(api.finishLoginAttempt(form,current),true);
+ api.cancelLoginAttempt(form);assert.equal(current.signal.aborted,false);
+ assert.equal(api.finishLoginAttempt(other,unrelated),true);
+ assert.ok(source.includes('cancelLoginAttempt(savedForm);savedForm.reset()')&&source.includes('cancelLoginAttempt(q("#login-form"));clearSaved()')&&source.includes('cancelLoginAttempt(form);form.reset()'));
+ assert.ok(source.includes('q("#email")?.addEventListener("input",()=>cancelLoginAttempt(form))'));
+ console.log("VATRA restricted login: account-switch attempt isolation, independent forms and stale completion guard passed.");
+}

@@ -3,6 +3,15 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 window.VATRA_AUTH_ENTRY=ctx=>{
  const {q,url,translate,page,auth,replayAuthContent,busy,getMessage,captchaOptions,resetCaptcha,rememberAccount,goToFeed,clearFeedback,feedback,REMEMBERED_ACCOUNT_KEY,LOGGED_OUT_KEY}=ctx;
+const loginAttempts=new WeakMap();
+function cancelLoginAttempt(form){loginAttempts.get(form)?.abort();}
+function beginLoginAttempt(form){
+ cancelLoginAttempt(form);const attempt=new AbortController();loginAttempts.set(form,attempt);return attempt;
+}
+function finishLoginAttempt(form,attempt){
+ if(loginAttempts.get(form)!==attempt)return false;
+ loginAttempts.delete(form);return true;
+}
 function readRememberedAccount(){
  try{
   const item=JSON.parse(localStorage.getItem(REMEMBERED_ACCOUNT_KEY)||"null");
@@ -15,7 +24,7 @@ function readRememberedAccount(){
 
 function clearLoginFields(){
  const form=q("#login-form");if(!form)return;
- form.reset();
+ cancelLoginAttempt(form);form.reset();
  for(const input of form.querySelectorAll("input")){
   input.value="";
   input.dispatchEvent(new Event("input",{bubbles:true}));
@@ -36,13 +45,13 @@ async function authenticatePassword(email,password,form){
 }
 
 
-async function showLoginRestriction(error,email,password,form){
+async function showLoginRestriction(error,email,password,form,attemptSignal){
  const code=String(error?.code||""),message=String(error?.message||"").trim().toLowerCase();
  if(code!=="user_banned"&&!(code===""&&["user is banned","user is banned."].includes(message)))return false;
  const normalizedEmail=String(email||"").trim().toLowerCase();
  const stale=()=>{
   const field=form?.querySelector?.('input[type="email"]');
-  return form?.isConnected===false||!!form?.closest?.("[hidden]")||!!field&&String(field.value||"").trim().toLowerCase()!==normalizedEmail;
+  return attemptSignal?.aborted||form?.isConnected===false||!!form?.closest?.("[hidden]")||!!field&&String(field.value||"").trim().toLowerCase()!==normalizedEmail;
  };
  if(stale()){password="";return true;}
  clearFeedback();
@@ -58,7 +67,9 @@ async function showLoginRestriction(error,email,password,form){
  };
  const pageHide=()=>{leaving=true;proofController.abort();};
  window.addEventListener("pagehide",pageHide,{once:true});
+ attemptSignal?.addEventListener("abort",pageHide,{once:true});
  try{
+  if(attemptSignal?.aborted)return true;
   const interrupted=new Promise((_,reject)=>{
    onAbort=()=>reject(Error("Restriction proof interrupted"));
    signal.addEventListener("abort",onAbort,{once:true});
@@ -71,7 +82,7 @@ async function showLoginRestriction(error,email,password,form){
   if(error||signal.aborted){if(!error)void revokeProof(data);throw error||Error("Restriction proof interrupted");}
   result=data;
  }catch(_){}
- finally{password="";clearTimeout(timer);signal.removeEventListener("abort",onAbort);window.removeEventListener("pagehide",pageHide);}
+ finally{password="";clearTimeout(timer);signal.removeEventListener("abort",onAbort);window.removeEventListener("pagehide",pageHide);attemptSignal?.removeEventListener("abort",pageHide);}
  if(leaving)return true;
  const notice=result?.notice;
  const verified=result?.ok===true&&typeof result.token==="string"&&/^[0-9a-f]{64}$/.test(result.token)&&notice&&typeof notice.reason==="string"&&typeof notice.description==="string"&&Number.isFinite(Date.parse(notice.blocked_at))&&Number.isFinite(Date.parse(notice.blocked_until));
@@ -208,7 +219,7 @@ function wireRememberedAccount(){
  window.VATRA_AVATAR?.applyRemembered(q(".saved-account-avatar"),remembered.email);
  const password=q("#saved-password");
  const clearSaved=()=>{
-  savedForm.reset();password.value="";password.dispatchEvent(new Event("input",{bubbles:true}));
+  cancelLoginAttempt(savedForm);savedForm.reset();password.value="";password.dispatchEvent(new Event("input",{bubbles:true}));
  };
 
  const revealSavedContents=()=>{
@@ -217,7 +228,7 @@ function wireRememberedAccount(){
   content.classList.add("is-revealing");
  };
  const showSaved=()=>{
-  clearSaved();savedForm.hidden=true;overview.hidden=false;returnButton.hidden=true;
+  cancelLoginAttempt(q("#login-form"));clearSaved();savedForm.hidden=true;overview.hidden=false;returnButton.hidden=true;
   standard.hidden=true;back.hidden=true;panel.hidden=false;
   document.body.dataset.savedLogin="overview";
   revealSavedContents();
@@ -259,16 +270,16 @@ function wireRememberedAccount(){
   event.preventDefault();
   let submittedPassword=password.value;
   if(!submittedPassword){feedback("Введіть пароль.","error");return;}
-  busy(savedForm,true);
+  const attempt=beginLoginAttempt(savedForm);busy(savedForm,true);
   try{await authenticatePassword(remembered.email,submittedPassword,savedForm);}
   catch(error){
-   if(await showLoginRestriction(error,remembered.email,submittedPassword,savedForm))return;
+   if(attempt.signal.aborted||await showLoginRestriction(error,remembered.email,submittedPassword,savedForm,attempt.signal))return;
    const code=String(error?.code||"");
    const detail=String(error?.message||"").toLowerCase();
    const invalidPassword=code==="invalid_credentials"||detail.includes("invalid login credentials");
    feedback(invalidPassword?"Не вдалося увійти. Перевірте пароль.":getMessage(error),"error");
   }
-  finally{submittedPassword="";resetCaptcha(savedForm);busy(savedForm,false);}
+  finally{submittedPassword="";if(finishLoginAttempt(savedForm,attempt)){resetCaptcha(savedForm);busy(savedForm,false);}}
  });
  showSaved();
 }
@@ -281,14 +292,15 @@ function wireLogin(){
    const input=q(id);if(input)input.value="";
   }
  },{once:true});
+ q("#email")?.addEventListener("input",()=>cancelLoginAttempt(form));
  form.addEventListener("submit",async e=>{
   e.preventDefault();clearFeedback();
   const email=q("#email").value.trim().toLowerCase(),password=q("#password").value;
   if(!email||!password){feedback("Введіть пошту та пароль.","error");return;}
-  busy(form,true);
+  const attempt=beginLoginAttempt(form);busy(form,true);
   try{
    await authenticatePassword(email,password,form);
-  }catch(error){if(!await showLoginRestriction(error,email,password,form))feedback(getMessage(error),"error");}finally{resetCaptcha(form);busy(form,false);}
+  }catch(error){if(!attempt.signal.aborted&&!await showLoginRestriction(error,email,password,form,attempt.signal))feedback(getMessage(error),"error");}finally{if(finishLoginAttempt(form,attempt)){resetCaptcha(form);busy(form,false);}}
  });
 }
 
