@@ -51,3 +51,7 @@ The full transcode scales using input display aspect ratio rather than coded wid
 ### Failed engine download cleanup
 
 The two pinned engine downloads share one AbortController. A network or integrity error in either cancels its sibling and revokes any already-created engine Blob URL; both must complete verification before import. Successful conversions preserve the same two verified URLs and revoke them in the existing worker finally block. Synthetic tests cover both partial completion and an interrupted pending peer. The existing overall conversion deadline remains unchanged.
+
+### Bounded waiting queue
+
+The single-worker FIFO accepts at most 12 distinct waiting conversions in the current page. Each waiting entry has a 180-second deadline independent of the active worker's conversion deadline; timed-out or cancelled entries release their file references and timers immediately. Concurrent callers sharing the same File still share one queue entry. A rejected or expired entry can be retried after capacity is available. This is a queue-retention limit, not a measurement of FFmpeg memory or device performance.

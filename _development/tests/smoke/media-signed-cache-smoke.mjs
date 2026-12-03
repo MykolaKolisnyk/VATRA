@@ -976,3 +976,36 @@ console.log("VATRA album signing: queued old-session requests are rejected befor
  assert.ok(code.includes('signed(client,"video",item.media_path,900,true)'));
 }
 console.log("VATRA clips: two visible metadata previews, offscreen release, low-data policy, hidden tab and stale-result suppression passed.");
+
+{
+ const timers=new Map(),workers=[],max=12;let timerId=0,active=0;
+ const env={Map,WeakMap,WeakSet,Set,Date,URL,Promise,Number,ArrayBuffer,File,AbortController,
+  setTimeout(fn,ms){assert.equal(ms,180000);timers.set(++timerId,fn);return timerId;},
+  clearTimeout(id){timers.delete(id);},
+  Worker:class {constructor(){workers.push(this);active++;}postMessage(){}terminate(){active--;}},
+  location:{href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en};
+ const start=source.indexOf(" const formats="),end=source.indexOf(" const validId=",start);
+ assert.ok(start>=0&&end>start);
+ runInNewContext(source.slice(start,end)+"\nglobalThis.queueTest={prepareVideo,queued:()=>videoQueue.length};",env);
+ const api=env.queueTest,make=i=>({name:"queue-"+i+".mov",type:"video/quicktime",size:42}),flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const first=api.prepareVideo(make(-1));assert.equal(active,1);assert.equal(timers.size,1);
+ const files=Array.from({length:max},(_,i)=>make(i)),controllers=files.map(()=>new AbortController());
+ const pending=files.map((file,i)=>api.prepareVideo(file,controllers[i].signal));
+ const results=Promise.allSettled(pending);
+ const duplicate=api.prepareVideo(files[0]);const sharedResult=Promise.allSettled([duplicate]);
+ assert.equal(api.queued(),max);assert.equal(timers.size,max+1);
+ const overflow=make(max);await assert.rejects(api.prepareVideo(overflow),/Video processing failed/);
+ assert.equal(api.queued(),max);assert.equal(workers.length,1);
+ const [,expire]=[...timers.values()];expire();await flush();
+ assert.equal(api.queued(),max-1);assert.equal(timers.size,max);assert.equal(active,1);
+ assert.equal((await sharedResult)[0].status,"rejected");
+ const retry=api.prepareVideo(overflow);const retryResult=Promise.allSettled([retry]);
+ assert.equal(api.queued(),max);
+ controllers.slice(1).forEach(c=>c.abort());await flush();assert.equal(api.queued(),1);
+ assert.ok((await results).every(x=>x.status==="rejected"));
+ workers[0].onmessage({data:{bytes:new ArrayBuffer(42)}});await first;await flush();
+ assert.equal(workers.length,2);assert.equal(active,1);assert.equal(api.queued(),0);assert.equal(timers.size,1);
+ workers[1].onmessage({data:{bytes:new ArrayBuffer(42)}});assert.equal((await retryResult)[0].status,"fulfilled");await flush();
+ assert.equal(active,0);assert.equal(timers.size,0);
+ console.log("VATRA video queue: bounded wait, deduplicated admission, overflow retry, cancellation and worker cleanup passed.");
+}

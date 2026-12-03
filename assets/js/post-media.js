@@ -22,12 +22,15 @@
  const preparedVideos=new WeakSet();
  const sharedVideoTasks=new WeakMap();
  const mediaScript=typeof document!=="undefined"?document.currentScript?.src:null;
- const videoQueue=[];
+ const videoQueue=[],VIDEO_QUEUE_LIMIT=12,VIDEO_QUEUE_TIMEOUT=180000;
  let videoRunning=false;
+ function releaseVideoWait(job){
+  clearTimeout(job.timer);job.signal?.removeEventListener("abort",job.abort);
+ }
  function drainVideoQueue(){
   if(videoRunning)return;
   const job=videoQueue.shift();if(!job)return;
-  job.signal?.removeEventListener("abort",job.abort);
+  releaseVideoWait(job);
   if(job.signal?.aborted){job.reject(Error("cancelled"));job.file=null;drainVideoQueue();return;}
   videoRunning=true;
   const file=job.file;job.file=null;
@@ -36,9 +39,12 @@
  function enqueueVideo(file,signal){
   return new Promise((resolve,reject)=>{
    if(signal?.aborted){reject(Error("cancelled"));return;}
-   const job={file,signal,resolve,reject,abort:null};
-   job.abort=()=>{const i=videoQueue.indexOf(job);if(i<0)return;videoQueue.splice(i,1);job.file=null;signal?.removeEventListener("abort",job.abort);reject(Error("cancelled"));};
-   videoQueue.push(job);signal?.addEventListener("abort",job.abort,{once:true});
+   if(videoQueue.length>=VIDEO_QUEUE_LIMIT){reject(Error("queue full"));return;}
+   const job={file,signal,resolve,reject,abort:null,timer:null};
+   const remove=error=>{const i=videoQueue.indexOf(job);if(i<0)return;videoQueue.splice(i,1);job.file=null;releaseVideoWait(job);reject(error);};
+   job.abort=()=>remove(Error("cancelled"));
+   videoQueue.push(job);job.timer=setTimeout(()=>remove(Error("queue timeout")),VIDEO_QUEUE_TIMEOUT);
+   signal?.addEventListener("abort",job.abort,{once:true});
    if(signal?.aborted)job.abort();else drainVideoQueue();
   });
  }
