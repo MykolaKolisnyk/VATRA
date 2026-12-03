@@ -47,6 +47,13 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.equal(fetchOptions.redirect,"error");assert.equal(fetchOptions.credentials,"omit");assert.equal(fetchOptions.signal,controller.signal);
  assert.deepEqual(new Uint8Array(await (await fetch(url)).arrayBuffer()),bytes);URL.revokeObjectURL(url);
  response=new Response(bytes);await assert.rejects(context.verified("core.js","0".repeat(64),"text/javascript",3),/engine integrity/);
+ for(const status of [503,200]){
+  let dropped=false;
+  response=new Response(new ReadableStream({cancel(){dropped=true;}}),{status});
+  const request=new AbortController();if(status===200)request.abort();
+  await assert.rejects(context.verified("core.js",hash,"text/javascript",3,request.signal),/engine unavailable/);
+  assert.equal(dropped,true,"Unusable engine responses must release their body");
+ }
  for(const headers of [{"content-length":"999"},{"content-length":"invalid"}])await assert.rejects(context.engineBytes(new Response(bytes,{headers}),3),/engine size/);
  let cancelled=false;
  const stream=new ReadableStream({start(c){c.enqueue(new Uint8Array([1,2]));c.enqueue(new Uint8Array([3,4]));},cancel(){cancelled=true;}});
