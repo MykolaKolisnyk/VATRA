@@ -328,3 +328,18 @@ console.log("VATRA feed: cursor invalidation aborts pending reads and stale resu
 }
 
 console.log("VATRA feed: strict account state reads, stale avatar removal, blocked names and name refresh passed.");
+
+{
+ const begin=feed.indexOf(" function linkedFeedPostId("),end=feed.indexOf(" async function loadPosts(",begin);
+ assert.ok(begin>=0&&end>begin);
+ const {linkedFeedPostId,restrictLinkedPost,restrictedFeedAuthors}=new Function(feed.slice(begin,end)+"return {linkedFeedPostId,restrictLinkedPost,restrictedFeedAuthors};")();
+ assert.equal(linkedFeedPostId("12345678-ABCD-4000-8000-123456789ABC"),"12345678-abcd-4000-8000-123456789abc");
+ assert.equal(linkedFeedPostId("-".repeat(36)),null);assert.equal(linkedFeedPostId("not-a-post"),null);
+ const predicates=[],query={is(...args){predicates.push(args);return this;}};
+ assert.equal(restrictLinkedPost(query),query);assert.deepEqual(predicates,[["archived_at",null]]);
+ assert.throws(()=>restrictedFeedAuthors(null),/Invalid feed account state/);
+ const now=Date.parse("2026-12-03T00:00:00Z");
+ assert.deepEqual([...restrictedFeedAuthors([{vatra_id:1,state:"deleted"},{vatra_id:2,state:"blocked",blocked_until:"invalid"},{vatra_id:3,state:"blocked",blocked_until:"2026-12-02T00:00:00Z"},{vatra_id:4,state:"blocked",blocked_until:"2026-12-04T00:00:00Z"}],now)],["1","2","4"]);
+ assert.ok(feed.includes('restrictLinkedPost(client.from("feed_posts")'),"Direct linked post query excludes archived rows");
+ console.log("VATRA feed: canonical direct IDs, archived post exclusion and fail-closed malformed account states passed.");
+}

@@ -306,7 +306,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
  const body=make("div","ui-vatra-article-workspace-editor");
  head.append(heading,create,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
- const PAGE=30,seen=new Set();let offset=0,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,retryAction=null,listController=null;
+ const PAGE=30,seen=new Set();let offset=0,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,retryAction=null,listController=null,mutationController=null;
  function mode(editing){create.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
  function lock(value){busy=value;create.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
  function clearEditor(){editor?.dispose();session?.dispose();editor=session=null;converted=false;body.replaceChildren();}
@@ -331,10 +331,11 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
      cancel.addEventListener("click",()=>{reset();remove.focus();});
      confirm.addEventListener("click",async()=>{
       if(busy||disposed||editor)return;lock(true);
+      const current=new AbortController();mutationController=current;
       let removed=false;
-      try{await p.removeDraft(client,userId,row.id,row.revision);removed=true;}
+      try{await p.removeDraft(client,userId,row.id,row.revision,{signal:current.signal});removed=true;}
       catch(_){if(!disposed){status.textContent=d[2];reset();retryAction=()=>load(true);retry.hidden=false;}}
-      finally{if(!disposed)lock(false);}
+      finally{if(mutationController===current)mutationController=null;if(!disposed)lock(false);}
       if(removed&&!disposed)void load(true);
      });
      entry.append(remove,confirm,cancel);
@@ -393,7 +394,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  });
  create.addEventListener("click",()=>void open());more.addEventListener("click",()=>void load());retry.addEventListener("click",()=>{if(!disposed&&!busy)void retryAction?.();});
  mode(false);if(draftId)void open(draftId);else if(initial)void open(null,initial);else void load(true);
- return Object.freeze({dispose(){disposed=true;epoch++;retryAction=null;listController?.abort();listController=null;clearEditor();shell.remove();}});
+ return Object.freeze({dispose(){disposed=true;epoch++;retryAction=null;listController?.abort();listController=null;mutationController?.abort();mutationController=null;clearEditor();shell.remove();}});
 }
 const readerUnavailable={
  uk:"Стаття недоступна.",en:"Article unavailable.",pl:"Artykuł niedostępny.",de:"Artikel nicht verfügbar.",fr:"Article indisponible.",it:"Articolo non disponibile.",ka:"სტატია მიუწვდომელია.",bg:"Статията не е достъпна."

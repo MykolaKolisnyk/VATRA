@@ -390,3 +390,45 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const signedOut=run(true);await tick();assert.equal(signedOut.calls.length,0,"A synchronous sign-out must prevent account lookups");assert.equal(signedOut.unsubscribed(),1);assert.equal(signedOut.navigation.length,1);
  console.log("Article route lifecycle: pagehide cancels account read, late results ignored and synchronous auth teardown passed.");
 }
+
+{
+ const isolated={},timers=new Map(),requests=[],draftRows=new Map(),published=new Map();let sequence=0;
+ const clock={setTimeout(fn,ms){assert.ok([12000,20000].includes(ms));timers.set(++sequence,{fn,ms});return sequence;},clearTimeout(id){timers.delete(id);}};
+ for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window:isolated,crypto:{randomUUID},AbortController,...clock});
+ const api=isolated.ARTICLE_PERSISTENCE;
+ const stalled={from(table){
+  assert.equal(table,"article_drafts");let op="read",payload,filters=[],signal;
+  const run=()=>{
+   const row=[...draftRows.values()].find(r=>filters.every(([k,v])=>r[k]===v));
+   if(op==="read")return Promise.resolve({data:row||null});
+   return new Promise(resolve=>requests.push({op,signal,apply(){
+    if(op==="insert"){if(draftRows.has(payload.id))return {error:Error("duplicate")};const r={...payload,revision:0};draftRows.set(r.id,r);return {data:r};}
+    if(!row||!filters.every(([k,v])=>draftRows.get(row.id)?.[k]===v))return {data:null};
+    if(op==="delete"){draftRows.delete(row.id);return {data:{id:row.id}};}
+    const r={...row,...payload,revision:row.revision+1};draftRows.set(r.id,r);return {data:r};
+   },resolve}));
+  };
+  const q={select(){return q},eq(k,v){filters.push([k,v]);return q},insert(v){op="insert";payload=v;return q},update(v){op="update";payload=v;return q},delete(){op="delete";return q},abortSignal(s){signal=s;return q},single:run,maybeSingle:run};return q;
+ },rpc(name,args){
+  assert.equal(name,"publish_article-draft");let signal;
+  const q={abortSignal(s){signal=s;return q},then(resolve,reject){return new Promise(done=>requests.push({op:"publish",signal,apply(){
+   if(published.get(args.p_id)===args.p_revision)return {data:args.p_id};
+   if(draftRows.get(args.p_id)?.revision!==args.p_revision)return {error:Error("conflict")};
+   draftRows.delete(args.p_id);published.set(args.p_id,args.p_revision);return {data:args.p_id};
+  },resolve:done})).then(resolve,reject)}};return q;
+ }};
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const expire=()=>{const pending=[...timers.values()].find(x=>x.ms===20000);assert.ok(pending);pending.fn();};
+ const draft=api.create(stalled,{userId:uid,owner:"42"});
+ const first=draft.saveDraft(value("First"));await tick();const insert=requests.shift();assert.equal(insert.op,"insert");const id=draft.getId(),inserted=insert.apply();
+ expire();await assert.rejects(first,/article-write-timeout/);assert.equal(insert.signal.aborted,true);assert.equal(timers.size,0);
+ insert.resolve(inserted);await tick();assert.equal(await draft.saveDraft(value("First")),id);assert.equal(requests.length,0);assert.equal(draftRows.get(id).revision,0);
+ assert.equal(await draft.saveDraft(value("First")),id);assert.equal(requests.length,0,"Confirmed identical payload must not write again");
+ const update=draft.saveDraft(value("Updated"));await tick();const change=requests.shift();assert.equal(change.op,"update");const updated=change.apply();expire();await assert.rejects(update,/article-write-timeout/);change.resolve(updated);
+ assert.equal(await draft.saveDraft(value("Updated")),id);assert.equal(draftRows.get(id).revision,1);assert.equal(requests.length,0);
+ const publish=draft.publish(value("Updated"));await tick();const pub=requests.shift();assert.equal(pub.op,"publish");const receipt=pub.apply();expire();await assert.rejects(publish,/article-write-timeout/);pub.resolve(receipt);
+ const retry=draft.publish(value("Updated"));await tick();const again=requests.shift();assert.equal(again.op,"publish");again.resolve(again.apply());assert.equal(await retry,id);assert.equal(published.size,1);
+ const newDraft=api.create(stalled,{userId:uid,owner:"42"});const pendingWrite=newDraft.saveDraft(value("Closed"));await tick();const write=requests.shift();newDraft.dispose();await assert.rejects(pendingWrite,/article-write-cancelled/);assert.equal(write.signal.aborted,true);write.resolve({data:null});
+ const removable=randomUUID();draftRows.set(removable,{id:removable,user_id:uid,revision:0});const caller=new AbortController(),deletion=api.removeDraft(stalled,uid,removable,0,{signal:caller.signal});await tick();const remove=requests.shift();assert.equal(remove.op,"delete");caller.abort();await assert.rejects(deletion,/article-write-cancelled/);assert.equal(remove.signal.aborted,true);remove.resolve({data:null});assert.equal(timers.size,0);
+ console.log("Article write lifecycle: lost insert/update/publish receipts, timeout recovery, unchanged autosave deduplication and cancellation passed.");
+}

@@ -691,6 +691,16 @@
   }
   return Promise.allSettled(jobs);
  }
+ function linkedFeedPostId(value){
+  return typeof value==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)?value.toLowerCase():null;
+ }
+ function restrictLinkedPost(query){
+  return query.is("archived_at",null);
+ }
+ function restrictedFeedAuthors(data,now=Date.now()){
+  if(!Array.isArray(data))throw Error("Invalid feed account state response");
+  return new Set(data.filter(row=>row?.state==="deleted"||(row?.state==="blocked"&&(!row.blocked_until||!Number.isFinite(Date.parse(row.blocked_until))||Date.parse(row.blocked_until)>now))).map(row=>String(row.vatra_id)));
+ }
  async function loadPosts(reset=false){
   if(typeof metadataInvalidated!=="undefined"&&metadataInvalidated)return;
   if(reset){feedRequestVersion++;feedMetadataController.abort();feedMetadataController=new AbortController();feedPager?.resume();}
@@ -719,11 +729,11 @@
    if(!sourceState)sourceState=makeSourceState();
    const {page,commit,budgetExhausted}=await takePage({deferCommit:true,isCurrent:()=>version===feedRequestVersion,signal:metadataSignal});
    if(version!==feedRequestVersion)return;
-   const requested=reset?new URLSearchParams(location.search).get("post"):null;
-   if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
+   const requested=reset?linkedFeedPostId(new URLSearchParams(location.search).get("post")):null;
+   if(feedFilter==="all"&&requested&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     boundedFeedRead(readSignal=>(window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))).eq("id",requested).maybeSingle(),readSignal);}),{signal:metadataSignal}),
+     boundedFeedRead(readSignal=>(window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(restrictLinkedPost(client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))).eq("id",requested)),readSignal).maybeSingle();}),{signal:metadataSignal}),
      boundedFeedRead(readSignal=>window.COLUMN_CONTRACT.run(client,"community_posts",fields=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("community_posts").select(fields.select(previewProjection(clubFields))).eq("id",requested).maybeSingle(),readSignal);},{signal:readSignal}),{signal:metadataSignal})
     ]);
     if(version!==feedRequestVersion)return;
@@ -741,7 +751,7 @@
     const {data,error}=await boundedFeedRead(readSignal=>window.COLUMN_CONTRACT.run(client,"account_states",fields=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),authorIds),readSignal);},{signal:readSignal}),{signal:metadataSignal});
     if(error)throw error;
     if(version!==feedRequestVersion)return;
-    const restricted=new Set((data||[]).filter(row=>row.state==="deleted"||(row.state==="blocked"&&(!row.blocked_until||Date.parse(row.blocked_until)>Date.now()))).map(row=>String(row.vatra_id)));
+    const restricted=restrictedFeedAuthors(data);
     page.splice(0,page.length,...page.filter(post=>!restricted.has(String(post.author_vatra_id))));
     if(restricted.size){
      invalidateFeedPages(client);

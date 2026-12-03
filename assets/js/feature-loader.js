@@ -10,8 +10,8 @@ const previewMetadata=()=>previewStorage()&&release.previewMetadata===true;
 const features=Object.freeze({
  "link-preview":{css:"assets/css/link-preview.css?rev=d58e23c74608913734e1f174f7cd59a00f349989",js:"assets/js/link-preview.js?rev=aac05aa23e20753d273b9f3c7483998c9fe6992d",key:"VATRA_LINK_PREVIEW"},
  "article-model":{js:"assets/js/article-model.js?rev=0d088db3a9350ab3f66dcd785ec2d250dd840aeb",key:"ARTICLE_MODEL"},
- "article-persistence":{js:"assets/js/article-persistence.js?rev=9b9c8375bacf6ebad9f9fc6395c2eb2d77f11f91",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
- article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=f2144c5612b21bf4826bea2374a1be945101d9f3",key:"ARTICLE_UI",requires:["article-persistence"]},
+ "article-persistence":{js:"assets/js/article-persistence.js?rev=72415235360939ae958e5d73b80a52fc0c36484e",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
+ article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=7fb26438f994ee13f1e906d340e78adf537f22df",key:"ARTICLE_UI",requires:["article-persistence"]},
  "column-contract":{js:"assets/js/column-contract.js?rev=687b67d7e02464ea8bc3e585e06a1b260cbc5a6a",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
  "comment-avatars":{js:"assets/js/avatar.js?rev=57d347d394a8c15453604a9263a38c603fad532c",key:"VATRA_AVATAR",requires:["column-contract"]},
  "comment-names":{js:"assets/js/public-name-cache.js?rev=c92f0c59a72cb95bc071ace52b7595098f3e2207",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},

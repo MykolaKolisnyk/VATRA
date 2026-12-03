@@ -4,24 +4,26 @@ if(window.VATRA_HOST_ALLOWED===false)return;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const fields="id,user_id,title,blocks,cover,visibility,comments_enabled,revision,updated_at";
 const summaryFields="id,title,visibility,comments_enabled,revision,updated_at";
-const READ_TIMEOUT=12000;
+const READ_TIMEOUT=12000,WRITE_TIMEOUT=20000;
 const attachSignal=(query,signal)=>typeof query?.abortSignal==="function"?query.abortSignal(signal):query;
-function readBounded(build,signal){
- if(signal?.aborted)return Promise.reject(Error("article-read-cancelled"));
+function bounded(build,signal,kind="read",timeout=READ_TIMEOUT){
+ if(signal?.aborted)return Promise.reject(Error("article-"+kind+"-cancelled"));
  const controller=new AbortController(),local=controller.signal;
  let timer,onAbort;
  const cancel=()=>controller.abort();
  const interrupted=new Promise((_,reject)=>{
-  onAbort=()=>reject(Error("article-read-cancelled"));
+  onAbort=()=>reject(Error("article-"+kind+"-cancelled"));
   local.addEventListener("abort",onAbort,{once:true});
-  timer=setTimeout(()=>{reject(Error("article-read-timeout"));controller.abort();},READ_TIMEOUT);
+  timer=setTimeout(()=>{reject(Error("article-"+kind+"-timeout"));controller.abort();},timeout);
  });
  signal?.addEventListener("abort",cancel,{once:true});
- const query=Promise.resolve().then(()=>{if(local.aborted)throw Error("article-read-cancelled");return build(local);});
+ const query=Promise.resolve().then(()=>{if(local.aborted)throw Error("article-"+kind+"-cancelled");return build(local);});
  return Promise.race([interrupted,query]).finally(()=>{
   clearTimeout(timer);local.removeEventListener("abort",onAbort);signal?.removeEventListener("abort",cancel);
  });
 }
+const readBounded=(build,signal)=>bounded(build,signal);
+const writeBounded=(build,signal)=>bounded(build,signal,"write",WRITE_TIMEOUT);
 function create(client,{userId,owner,draftId=null}){
  const m=window.ARTICLE_MODEL;
  if(!m||!client||!uuid.test(userId)||!/^[1-9][0-9]{0,18}$/.test(String(owner))||(draftId!==null&&!uuid.test(draftId)))throw Error("article-session");
@@ -66,17 +68,17 @@ function create(client,{userId,owner,draftId=null}){
     recovered=accept(existing);
    }
   }
-  if(recovered&&JSON.stringify(recovered)===JSON.stringify(payload)){
+  if((recovered&&JSON.stringify(recovered)===JSON.stringify(payload))||(!pendingInsert&&!pendingWrite&&!pendingPublish&&confirmedSnapshot===JSON.stringify(payload))){
    pendingInsert=null;pendingWrite=null;pendingPublish=null;return id;
   }
   if(revision===null){
    if(id===null)id=crypto.randomUUID();
    pendingInsert=payload;
-   row=checked(await client.from("article_drafts").insert({id,user_id:userId,...payload}).select(fields).single());
+   row=checked(await writeBounded(signal=>attachSignal(client.from("article_drafts").insert({id,user_id:userId,...payload}).select(fields),signal).single(),lifetime.signal));
   }else{
    pendingWrite={revision,payload};
-   row=checked(await client.from("article_drafts").update(payload).eq("id",id).eq("user_id",userId).eq("revision",revision).select(fields).maybeSingle());
-   if(!row){pendingWrite=null;throw Error("article-draft-conflict");}
+   row=checked(await writeBounded(signal=>attachSignal(client.from("article_drafts").update(payload).eq("id",id).eq("user_id",userId).eq("revision",revision).select(fields),signal).maybeSingle(),lifetime.signal));
+   if(!row)throw Error("article-draft-conflict");
   }
   accept(row);pendingInsert=null;pendingWrite=null;pendingPublish=null;return id;
  }
@@ -89,7 +91,8 @@ function create(client,{userId,owner,draftId=null}){
     if(revision===null||pendingInsert||pendingWrite||confirmedSnapshot!==snapshot)await write(payload);
     active();pendingPublish={revision,snapshot};
    }
-   const postId=checked(await client.rpc("publish_article-draft",{p_id:id,p_revision:pendingPublish.revision}));
+   const postId=checked(await writeBounded(signal=>attachSignal(client.rpc("publish_article-draft",{p_id:id,p_revision:pendingPublish.revision}),signal),lifetime.signal));
+   active();
    if(typeof postId!=="string"||postId!==id)throw Error("article-publish-response");
    consumed=true;pendingPublish=null;return postId;
   });},
@@ -102,9 +105,9 @@ async function list(client,userId,{limit=30,offset=0,signal}={}){
  const {data,error}=await readBounded(local=>attachSignal(client.from("article_drafts").select(summaryFields).eq("user_id",userId).order("updated_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+limit-1),local),signal);
  if(error)throw error;return data||[];
 }
-async function removeDraft(client,userId,draftId,revision){
+async function removeDraft(client,userId,draftId,revision,{signal}={}){
  if(!client||typeof userId!=="string"||!uuid.test(userId)||typeof draftId!=="string"||!uuid.test(draftId)||!Number.isSafeInteger(revision)||revision<0)throw Error("article-delete-options");
- const {data,error}=await client.from("article_drafts").delete().eq("id",draftId).eq("user_id",userId).eq("revision",revision).select("id").maybeSingle();
+ const {data,error}=await writeBounded(local=>attachSignal(client.from("article_drafts").delete().eq("id",draftId).eq("user_id",userId).eq("revision",revision).select("id"),local).maybeSingle(),signal);
  if(error)throw error;
  if(data?.id!==draftId)throw Error("article-draft-conflict");
  return true;
