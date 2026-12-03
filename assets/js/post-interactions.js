@@ -1671,9 +1671,16 @@ function appendAudience(container,level,isGroup=false){
   more.addEventListener("click",()=>void loadComments(false));
   async function publishComment(){
    hideMenus();
-   const body=input.value.trim(),file=chosenFile;
+   const originalText=input.value,body=originalText.trim(),file=chosenFile;
    if(commentsLocked||submitting||cropping||(!body&&!file)||body.length>2000||!validId(ownId))return;
-   submitting=true;updateSend();let uploaded=null,committed=false;
+   const viewer=commentPageState(client),generation=viewer.generation;
+   const sameViewer=()=>viewer.generation===generation;
+   const controller=new AbortController(),leaving=()=>controller.abort();
+   const mounted=()=>sameViewer()&&shell.isConnected;
+   const active=()=>mounted()&&!controller.signal.aborted;
+   if(!active())return;
+   window.addEventListener("pagehide",leaving,{once:true});
+   submitting=true;updateSend();let uploaded=null,committed=false,writeStarted=false,definiteFailure=false;
    try{
     const payload={post_kind:kind,post_id:post.id,
      author_id:userId,author_vatra_id:ownId,body};
@@ -1682,7 +1689,8 @@ function appendAudience(container,level,isGroup=false){
     if(file){
      const bucket=file.kind==="image"?"post-images":"videos";
      let media=file.file,ext=file.ext;
-     if(file.kind==="video"){feedback(tr("Обробка відео…","Processing video…"));media=await window.VATRA_POST_MEDIA.prepareVideo(media);ext="mp4";}
+     if(file.kind==="video"){feedback(tr("Обробка відео…","Processing video…"));media=await window.VATRA_POST_MEDIA.prepareVideo(media,controller.signal);ext="mp4";}
+     if(!active())throw Error("Comment submission interrupted");
      const filename=crypto.randomUUID()+"."+ext;
      const path=ownId+"/comments/"+filename;
      const {error}=await client.storage.from(bucket).upload(path,media,{
@@ -1692,11 +1700,18 @@ function appendAudience(container,level,isGroup=false){
      uploaded={bucket,path};
      payload.media_kind=file.kind;payload.media_path=path;
     }
-    const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)));
-    if(result.error)throw result.error;
+    if(!active())throw Error("Comment submission interrupted");
+    const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>{
+     if(!active())throw Error("Comment submission interrupted");
+     writeStarted=true;return client.from("post_comments").insert(fields.payload(payload));
+    });
+    if(result.error){definiteFailure=typeof result.error.code==="string"&&/^(22|23|42|P0)[0-9A-Z]{3}$/.test(result.error.code);throw result.error;}
     committed=true;
-    invalidateEngagement(client,kind,post.id);invalidateComments(client,kind,post.id);
-    input.value="";chosenFile=null;fileInput.value="";attachmentPreview.hidden=true;stopReply();
+    if(sameViewer()){invalidateEngagement(client,kind,post.id);invalidateComments(client,kind,post.id);}
+    if(!active())return;
+    if(input.value===originalText)input.value="";
+    if(chosenFile===file){chosenFile=null;fileInput.value="";attachmentPreview.hidden=true;}
+    if(replyTarget===target)stopReply();
     updateSend();
     if(target&&rootReplies.has(target.id)){
      void rootReplies.get(target.id).expand(true);
@@ -1704,14 +1719,15 @@ function appendAudience(container,level,isGroup=false){
     void refreshSocial();feedback(tr("Коментар опубліковано.","Comment published."));
    }catch(_){
     if(!committed){
-     if(uploaded)try{await client.storage.from(uploaded.bucket).remove([uploaded.path]);}catch(_){}
+     // A lost insert response may mean that a comment already references this file.
+     if(uploaded&&sameViewer()&&(!writeStarted||definiteFailure))try{await client.storage.from(uploaded.bucket).remove([uploaded.path]);}catch(_){}
+     if(!active())return;
      feedback(tr("Не вдалося опублікувати коментар. Спробуйте ще раз.",
       "Could not post comment. Please retry."),true);
-    }else{
-
+    }else if(active()){
      feedback(tr("Коментар опубліковано.","Comment published."));
     }
-   }finally{submitting=false;updateSend();}
+   }finally{window.removeEventListener("pagehide",leaving);submitting=false;if(mounted())updateSend();}
   }
   form.addEventListener("submit",event=>{event.preventDefault();void publishComment();});
 

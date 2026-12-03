@@ -1189,3 +1189,68 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  assert.equal(results[0].status,"rejected");assert.equal(results[1].status,"fulfilled");assert.equal(timers.size,0);assert.equal(api.queued(),0);
  console.log("VATRA video: absolute deadlines, ignored late replies, detached handlers, and queue recovery passed.");
 }
+
+{
+ const code=await readFile("assets/js/post-interactions.js","utf8");
+ const begin=code.indexOf("  async function publishComment(){"),end=code.indexOf('\n  form.addEventListener("submit"',begin);
+ assert.ok(begin>=0&&end>begin);
+ const videoEnabled=code.slice(begin,end).includes("prepareVideo(");
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ function fixture(fileKind="image"){
+  const events=[],listeners=new Map(),viewer={generation:0},shell={isConnected:true},commentEvents=new AbortController();
+  const file={kind:fileKind,ext:fileKind==="video"?"webm":"webp",file:{type:fileKind==="video"?"video/webm":"image/webp"}};
+  const input={value:"Original comment"},fileInput={value:"selected"},attachmentPreview={hidden:false},uploads=[],inserts=[],conversions=[],contractWait=[];
+  let deferredContract=false;
+  const client={storage:{from:bucket=>({upload:(path,media)=>new Promise(resolve=>uploads.push({bucket,path,media,resolve})),remove:async paths=>{events.push(["remove",bucket,...paths]);return {error:null};}})},from:table=>({insert:payload=>new Promise(resolve=>inserts.push({table,payload,resolve}))})};
+  const window={addEventListener(name,fn){listeners.set(name,fn);},removeEventListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name);},
+   VATRA_POST_MEDIA:{prepareVideo:(file,signal)=>new Promise(resolve=>conversions.push({file,signal,resolve}))},
+   COLUMN_CONTRACT:{run:async(client,table,build)=>{if(deferredContract)await new Promise(resolve=>contractWait.push(resolve));return build({payload:value=>value});}}};
+  const scope={window,client,viewer,shell,commentEvents,AbortController,crypto:{randomUUID:()=>"00000000-0000-4000-8000-000000000001"},input,fileInput,attachmentPreview,chosenFile:file,
+   replyTarget:null,commentsLocked:false,submitting:false,cropping:false,kind:"person",post:{id:"post"},ownId:"42",userId:"user",
+   hideMenus(){},validId:()=>true,commentPageState:()=>viewer,tr:(uk,en)=>en,feedback:(...a)=>events.push(["feedback",...a]),
+   updateSend(){},invalidateEngagement:()=>events.push(["invalidate-engagement"]),invalidateComments:()=>events.push(["invalidate-comments"]),
+   stopReply(){scope.replyTarget=null;},rootReplies:new Map(),loadComments:()=>events.push(["reload"]),refreshSocial:()=>events.push(["refresh"])};
+  runInNewContext(code.slice(begin,end)+"\nglobalThis.publish=publishComment;",scope);
+  return {scope,events,listeners,viewer,shell,commentEvents,uploads,inserts,conversions,contractWait,deferContract(){deferredContract=true;}};
+ }
+ const removed=f=>f.events.filter(x=>x[0]==="remove").length;
+ {
+  const f=fixture(),pending=f.scope.publish();assert.equal(f.uploads.length,1);
+  f.shell.isConnected=false;f.commentEvents.abort();f.uploads[0].resolve({error:null});await pending;
+  assert.equal(f.inserts.length,0,"Closing a route must prevent late comment insert");assert.equal(removed(f),1,"Confirmed unreferenced upload must be cleaned");assert.equal(f.listeners.size,0);
+ }
+ {
+  const f=fixture(),pending=f.scope.publish();f.viewer.generation++;f.uploads[0].resolve({error:null});await pending;
+  assert.equal(f.inserts.length,0);assert.equal(removed(f),0,"Never dispatch cleanup using a different viewer's session");
+ }
+ {
+  const f=fixture();f.deferContract();const pending=f.scope.publish();f.uploads[0].resolve({error:null});await flush();
+  assert.equal(f.contractWait.length,1);f.shell.isConnected=false;f.contractWait[0]();await pending;
+  assert.equal(f.inserts.length,0);assert.equal(removed(f),1,"Deferred column adapter must also check the route before issuing insert");
+ }
+ for(const error of [{message:"Lost response"},{code:"NETWORK",message:"Offline"},{code:"42501",message:"Permission denied"}]){
+  const f=fixture(),pending=f.scope.publish();f.uploads[0].resolve({error:null});await flush();assert.equal(f.inserts.length,1);
+  f.inserts[0].resolve({error});await pending;
+  assert.equal(removed(f),error.code==="42501"?1:0,"Only a definite SQL rejection permits deleting a confirmed upload");
+  assert.equal(f.scope.input.value,"Original comment");assert.equal(f.listeners.size,0);
+ }
+ {
+  const f=fixture(),pending=f.scope.publish();f.uploads[0].resolve({error:null});await flush();
+  f.scope.input.value="New unsent comment";f.scope.chosenFile={kind:"image",file:{type:"image/png"}};f.scope.replyTarget={id:"next"};
+  f.inserts[0].resolve({error:null});await pending;
+  assert.equal(f.scope.input.value,"New unsent comment");assert.equal(f.scope.chosenFile.file.type,"image/png");assert.equal(f.scope.replyTarget.id,"next");
+  assert.equal(removed(f),0);assert.equal(f.events.filter(e=>e[0]==="reload").length,1);
+ }
+ {
+  const f=fixture(),pending=f.scope.publish();f.uploads[0].resolve({error:null});await flush();
+  f.commentEvents.abort();f.shell.isConnected=false;f.inserts[0].resolve({error:null});await pending;
+  assert.equal(removed(f),0,"Accepted comment must retain its media after route disposal");assert.equal(f.events.filter(e=>e[0]==="reload").length,0);
+ }
+ if(videoEnabled){
+  const f=fixture("video"),pending=f.scope.publish();assert.equal(f.conversions.length,1);
+  f.listeners.get("pagehide")();assert.equal(f.conversions[0].signal.aborted,true);
+  f.conversions[0].resolve({type:"video/mp4"});await pending;
+  assert.equal(f.uploads.length,0,"Late video conversion cannot upload after pagehide");assert.equal(f.inserts.length,0);
+ }
+ console.log("VATRA comment submission: route/session cancellation, ambiguous receipt safety, confirmed cleanup, and newer composer edits passed.");
+}
