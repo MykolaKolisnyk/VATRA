@@ -89,6 +89,7 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null}=
   form.addEventListener("submit",async event=>{
    event.preventDefault();if(busy||disposed||formVersion!==version)return;
    if(!validStatement(input.value)){status.textContent=w.invalid;input.focus();return}
+   const focused=doc.activeElement,restoreFocus=!!focused&&(focused===input||focused===submit||focused===fileInput);
    busy=sending=true;const request=++version;formVersion=request;back.disabled=submit.disabled=input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;
    const controller=new AbortController();submitController=controller;
    try{
@@ -105,7 +106,15 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null}=
     const ticket=normalizeTicket(result?.ticket);if(result?.ok!==true||!ticket)throw Error("Rejected");
     reconcileSubmit=false;files=[];draft="";render(ticket);
    }catch(_){if(!disposed&&request===version){reconcileSubmit=true;status.textContent=w.failure}}
-   finally{if(submitController===controller)submitController=null;if(request===version){busy=sending=false;back.disabled=submit.disabled=input.disabled=false;if(fileInput)fileInput.disabled=false}}
+   finally{
+    if(submitController===controller)submitController=null;
+    if(request===version){
+     busy=sending=false;back.disabled=submit.disabled=input.disabled=false;if(fileInput)fileInput.disabled=false;
+     if(restoreFocus&&(!doc.activeElement||doc.activeElement===doc.body||doc.activeElement===focused)){
+      const target=lastTicket?action:focused;target?.focus();
+     }
+    }
+   }
   });
  }
  async function load(){

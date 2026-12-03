@@ -27,8 +27,8 @@ for(const files of [null,{},[null],[{type:"image/png",size:NaN}],[{type:"image/p
 assert.throws(()=>a.mount({},{}),/Verified restriction gateway/);
 console.log("VATRA restriction appeal validation and fail-closed gateway contract passed");
 
-const mk=tag=>({tag,children:[],listeners:{},textContent:"",value:"",disabled:false,append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},setAttribute(){},addEventListener(k,fn){this.listeners[k]=fn},remove(){this.removed=true},focus(){}});
-const doc={createElement:mk},host=mk("div");host.ownerDocument=doc;
+const mk=tag=>({tag,children:[],listeners:{},textContent:"",value:"",disabled:false,append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},setAttribute(){},addEventListener(k,fn){this.listeners[k]=fn},remove(){this.removed=true},focus(){doc.activeElement=this;}});
+const doc={createElement:mk,body:{},activeElement:null},host=mk("div");host.ownerDocument=doc;
 const all=n=>[n,...n.children.flatMap(all)],find=cls=>all(host).find(n=>n.className===cls);
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 let savedDraft=null,settle,readResult={ok:true,ticket:null},submits=0;
@@ -183,3 +183,32 @@ console.log("VATRA appeal: accepted receipt remains scoped to the same in-memory
  doc.activeElement=null;view.destroy();
  console.log("VATRA appeal: bounded text, in-flight refresh disabling and unchanged ticket DOM retention passed.");
 }
+
+{
+ let finish,submits=0;
+ const ticket={id,status:"pending",statement,response:null};
+ const view=a.mount(host,{read:async()=>({ok:true,ticket:null}),submit:()=>{submits++;return new Promise(resolve=>finish=resolve);}},{initialDraft:statement});
+ await flush();
+ const send=()=>find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
+ const submit=find("vatra-service-notice-action-001");
+ submit.focus();let pending=send();doc.activeElement=doc.body;
+ finish({ok:false});await pending;
+ assert.equal(doc.activeElement,submit,"Restore keyboard focus after failed submit");
+ assert.equal(submit.disabled,false);
+ submit.focus();pending=send();await flush();doc.activeElement=doc.body;
+ finish({ok:true,ticket});await pending;
+ const refresh=find("vatra-service-notice-action-001");
+ assert.notEqual(refresh,submit);assert.equal(doc.activeElement,refresh,"Focus the accepted appeal status control");
+ assert.equal(submits,2);view.destroy();
+}
+{
+ let finish;
+ const view=a.mount(host,{read:async()=>({ok:true,ticket:null}),submit:()=>new Promise(resolve=>finish=resolve)},{initialDraft:statement});
+ await flush();
+ const submit=find("vatra-service-notice-action-001"),outside=mk("button");
+ submit.focus();const pending=find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
+ outside.focus();finish({ok:true,ticket:{id,status:"pending",statement,response:null}});await pending;
+ assert.equal(doc.activeElement,outside,"Never steal focus when the user moved elsewhere");
+ view.destroy();doc.activeElement=null;
+}
+console.log("VATRA appeal: submit focus restored on failure and transferred to the accepted ticket without stealing external focus.");
