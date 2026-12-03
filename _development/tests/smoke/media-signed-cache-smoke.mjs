@@ -1123,3 +1123,35 @@ console.log("VATRA media: queue deadline, deduplicated timeout, retry and sessio
  for(let i=0;i<12;i++)await Promise.resolve();assert.equal(state.active,0);assert.equal(timers.size,0);
 }
 console.log("VATRA media: bounded admission and FIFO priority ordering passed.");
+
+{
+ const pending=[],timers=new Map();let serial=0,handler,calls=0;
+ const isolated={Map,WeakMap,Set,Date,URL,Promise,Number,location:{origin:"https://example.test"},setTimeout:fn=>{timers.set(++serial,fn);return serial},clearTimeout:id=>timers.delete(id),bucketFor:()=> "post-images"};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.test={signed};",isolated);
+ const client={auth:{onAuthStateChange(fn){handler=fn}},storage:{from:()=>({createSignedUrl(path){calls++;return new Promise(resolve=>pending.push({path,resolve}))}})}};
+ const session=(id,token)=>({user:{id},access_token:token});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const complete=(request,token)=>request.resolve({data:{signedUrl:host+"/storage/v1/object/sign/post-images/"+request.path+"?token="+token},error:null});
+ const old=Array.from({length:5},(_,i)=>isolated.test.signed(client,"image","9/posts/a"+i+".jpg",300));
+ const settled=Promise.allSettled(old);
+ await tick();assert.equal(calls,4);handler("INITIAL_SESSION",session("old","a"));
+ handler("TOKEN_REFRESHED",session("old","a"));
+ assert.equal(timers.size,5,"Four dispatch timers and one queued deadline");
+ handler("INITIAL_SESSION",session("new","b"));
+ assert.equal(timers.size,4,"Session rotation clears the queued deadline");
+ const results=await settled;assert.ok(results.every(x=>x.status==="rejected"&&/Session changed/.test(x.reason.message)));
+ const next=isolated.test.signed(client,"image","9/posts/a0.jpg",300);
+ await tick();assert.equal(calls,4,"Old underlying work keeps occupied slots until it settles or times out");
+ complete(pending.shift(),"old");await tick();assert.equal(calls,5);
+ const current=pending.pop();complete(current,"new");assert.match(await next,/token=new$/);
+ for(const item of pending.splice(0))complete(item,"old");
+ await tick();assert.equal(timers.size,0);
+ assert.match(await isolated.test.signed(client,"image","9/posts/a0.jpg",300),/token=new$/);assert.equal(calls,5);
+ handler("TOKEN_REFRESHED",session("new","b"));
+ assert.match(await isolated.test.signed(client,"image","9/posts/a0.jpg",300),/token=new$/);assert.equal(calls,5);
+ handler("TOKEN_REFRESHED",session("new","c"));
+ const fresh=isolated.test.signed(client,"image","9/posts/a0.jpg",300);await tick();assert.equal(calls,6);
+ complete(pending.shift(),"fresh");assert.match(await fresh,/token=fresh$/);
+ assert.equal(timers.size,0);
+ console.log("VATRA signed media: late initial-session isolation, immediate waiter cancellation, physical slot retention and token rotation passed.");
+}

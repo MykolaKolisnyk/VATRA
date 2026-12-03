@@ -485,20 +485,22 @@
  function signedCacheFor(client){
   let state=signedURLCaches.get(client);
   if(state)return state;
-  state={signedURLs:new Map(),singlePending:new Map(),bulkPending:new Map(),previewBatches:new Map(),version:0,active:0,queue:[],viewer:null,token:null};
+  state={signedURLs:new Map(),singlePending:new Map(),bulkPending:new Map(),previewBatches:new Map(),version:0,active:0,activeCancels:new Set(),queue:[],viewer:null,token:null,authSeen:false};
   signedURLCaches.set(client,state);
   if(typeof client.auth?.onAuthStateChange==="function"){
    client.auth.onAuthStateChange((event,session)=>{
     const viewer=session?.user?.id||null,token=session?.access_token||null;
-    if(event==="INITIAL_SESSION"){state.viewer=viewer;state.token=token;return;}
-    if(event==="SIGNED_IN"&&viewer&&token&&viewer===state.viewer&&token===state.token)return;
-    state.viewer=viewer;state.token=token;
+    const initial=!state.authSeen&&event==="INITIAL_SESSION";
+    const same=state.authSeen&&viewer&&token&&viewer===state.viewer&&token===state.token;
+    state.authSeen=true;state.viewer=viewer;state.token=token;
+    if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
     state.version++;
     state.signedURLs.clear();
     state.singlePending.clear();
     state.bulkPending.clear();
     state.previewBatches.clear();
     for(const queued of state.queue.splice(0))queued.cancel();
+    for(const cancel of state.activeCancels)cancel();
    });
   }
   return state;
@@ -531,10 +533,11 @@
     clearWait();
     if(state.version!==version){reject(Error("Session changed while signing media"));return;}
     state.active++;
+    state.activeCancels.add(start.cancel);
     let timer;
     const deadline=new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error("Media signing timed out")),SIGN_TIMEOUT);});
     Promise.race([Promise.resolve().then(()=>{if(state.version!==version)throw Error("Session changed while signing media");return task();}),deadline]).then(resolve,reject).finally(()=>{
-     clearTimeout(timer);state.active--;
+     clearTimeout(timer);state.activeCancels.delete(start.cancel);state.active--;
      while(state.active<SIGN_LIMIT&&state.queue.length)state.queue.shift()();
     });
    };
