@@ -651,3 +651,56 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(writes.length,6);assert.equal(listeners.has("online"),false);assert.equal(listeners.has("beforeunload"),false);
  console.log("Article autosave: reconnect during pending write, latest edit, one retry, no publish retry, and teardown passed.");
 }
+
+{
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ function node(tag){return {tag,children:[],events:{},attrs:new Map(),hidden:false,textContent:"",append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(k,v){this.attrs.set(k,v);},removeAttribute(k){this.attrs.delete(k);},addEventListener(k,v){this.events[k]=v;},click(){return this.events.click?.();}};}
+ const host=node("main"),window={},document={documentElement:{lang:"en"},createElement:node};
+ const scope={window,document,URL,AbortController,setTimeout,clearTimeout,queueMicrotask};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),scope);
+ const requests=[],visibility=[],destroyed=[];
+ const destroy=window.ARTICLE_UI.mountReader(host,{owner:"42",postId:post,root:"https://example.com/VATRA/",article:{...value("Reader"),comments_enabled:true},mountComments(panel,id,{signal}){
+  return new Promise((resolve,reject)=>requests.push({signal,resolve,reject}));
+ }});
+ const walk=n=>[n,...n.children.flatMap(walk)],find=cls=>walk(host).find(n=>n.className===cls);
+ const toggle=find("vatra-article-comments-toggle"),panel=find("ui-vatra-article-comments-panel");
+ assert.equal(requests.length,0);
+ const first=toggle.click();await tick();assert.equal(requests.length,1);assert.equal(panel.attrs.get("aria-busy"),"true");
+ await toggle.click();assert.equal(requests[0].signal.aborted,true);assert.equal(panel.hidden,true);assert.equal(panel.attrs.has("aria-busy"),false);
+ const second=toggle.click();await tick();assert.equal(requests.length,2);
+ requests[0].resolve(()=>destroyed.push("old"));await first;assert.deepEqual(destroyed,["old"]);assert.equal(panel.attrs.get("aria-busy"),"true");
+ requests[1].reject(Error("Current mount failed"));await second;assert.equal(panel.textContent,"Comments unavailable.");assert.equal(panel.attrs.has("aria-busy"),false);
+ await toggle.click();const third=toggle.click();await tick();
+ const active=()=>destroyed.push("active");active.setVisible=value=>visibility.push(value);
+ requests[2].resolve(active);await third;assert.deepEqual(visibility,[true]);
+ await toggle.click();await toggle.click();assert.deepEqual(visibility,[true,false,true]);assert.equal(requests.length,3);
+ destroy();assert.deepEqual(destroyed,["old","active"]);
+ const late=window.ARTICLE_UI.mountReader(host,{owner:"42",postId:post,root:"https://example.com/VATRA/",article:{...value("Reader"),comments_enabled:true},mountComments(panel,id,{signal}){return new Promise(resolve=>requests.push({signal,resolve}));}});
+ const pending=find("vatra-article-comments-toggle").click();await tick();late();assert.equal(requests[3].signal.aborted,true);
+ requests[3].resolve(()=>destroyed.push("late"));await pending;assert.deepEqual(destroyed,["old","active","late"]);
+ console.log("Article reader comments: close during lazy mount, immediate reopen, stale cleanup, retry and disposal passed.");
+}
+
+{
+ const tick=()=>new Promise(resolve=>setImmediate(resolve)),timers=new Map(),modules=[];let seq=0,mountComments,mounts=0;
+ const elements=new Map(["#vatra-article-app","#vatra-article-status","#vatra-article-home"].map(k=>[k,{textContent:"",hidden:false,replaceChildren(){}}]));
+ const client={auth:{getUser:async()=>({data:{user:{id:uid,email_confirmed_at:"yes"}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},from(table){
+  const q={select(){return q;},eq(){return q;},abortSignal(){return q;},async maybeSingle(){return {data:table==="accounts"?{member_id:42}:{state:"active"}};}};return q;
+ }};
+ const window={VATRA_HOST_ALLOWED:true,VATRA_LANGUAGE:{ready:Promise.resolve(),locale:"en"},supabase:{createClient:()=>client},addEventListener(){},VATRA_FEATURES:{articleStorage:()=>true,load(name){
+  if(name==="article")return Promise.resolve({mountRoute(app,options){mountComments=options.mountComments;return ()=>{};}});
+  assert.equal(name,"article-comments");return new Promise(resolve=>modules.push(resolve));
+ }}};
+ runInNewContext(await readFile("assets/js/article-route.js","utf8"),{window,document:{querySelector:k=>elements.get(k),documentElement:{lang:"en"}},location:{href:"https://example.com/VATRA/article?id="+post},URL,AbortController,setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq;},clearTimeout(id){timers.delete(id);}});
+ await tick();assert.equal(typeof mountComments,"function");assert.equal(timers.size,0);
+ const panel={isConnected:true},context={owner:"77",article:{title:"Reader",comments_enabled:true}},controller=new AbortController();
+ const module={mount(){mounts++;return ()=>{};}};
+ const pending=mountComments(panel,post,{...context,signal:controller.signal});
+ await tick();assert.equal(modules.length,1);assert.equal(timers.size,1);
+ controller.abort();await assert.rejects(pending,/closed/);assert.equal(timers.size,0);
+ modules.shift()(module);await tick();assert.equal(mounts,0,"A hidden reader must not mount comments after the shared module resolves");
+ await mountComments(panel,post,{...context,signal:controller.signal});assert.equal(modules.length,0,"Do not dispatch an already cancelled mount");
+ const reopened=mountComments(panel,post,context);await tick();modules.shift()(module);
+ assert.equal(typeof await reopened,"function");assert.equal(mounts,1);assert.equal(timers.size,0);
+ console.log("Article comment route: aborted wait releases deadline and ignores stale module result; reopen mounts exactly once.");
+}

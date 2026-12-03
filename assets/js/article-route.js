@@ -6,16 +6,17 @@ const project="https://cxrcycxrlkufozomsxcs.supabase.co",key="sb_publishable_oKy
 const words={uk:["До стрічки","Завантаження…","Статті недоступні. Спробуйте пізніше."],en:["Back to feed","Loading…","Articles unavailable. Try again later."],pl:["Wróć do aktualności","Wczytywanie…","Artykuły niedostępne. Spróbuj później."],de:["Zum Feed","Wird geladen…","Artikel nicht verfügbar. Versuche es später erneut."],fr:["Retour au fil","Chargement…","Articles indisponibles. Réessayez plus tard."],it:["Torna al feed","Caricamento…","Articoli non disponibili. Riprova più tardi."],ka:["არხზე დაბრუნება","იტვირთება…","სტატიები მიუწვდომელია. მოგვიანებით სცადეთ."],bg:["Към емисията","Зареждане…","Статиите не са достъпни. Опитайте по-късно."]};
 let dispose=null,subscription=null,closed=false,client=null;
 const lifetime=new AbortController();
-function deadline(task,ms=15000,controller=null){
+function deadline(task,ms=15000,controller=null,parent=null){
  let timer,onAbort;
  const signal=lifetime.signal;
  const interrupted=new Promise((_,reject)=>{
   onAbort=()=>{reject(Error("Article route closed"));controller?.abort();};
   signal.addEventListener("abort",onAbort,{once:true});
-  if(signal.aborted)onAbort();
+  parent?.addEventListener("abort",onAbort,{once:true});
+  if(signal.aborted||parent?.aborted)onAbort();
   else timer=setTimeout(()=>{reject(Error("Article request timed out"));controller?.abort();},ms);
  });
- return Promise.race([Promise.resolve(task),interrupted]).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);});
+ return Promise.race([Promise.resolve(task),interrupted]).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);parent?.removeEventListener("abort",onAbort);});
 }
 function accountRead(query){
  const controller=new AbortController();
@@ -50,9 +51,10 @@ async function init(){
   if(closed)return;
   if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||!Number.isFinite(Date.parse(state.data.blocked_until))||Date.parse(state.data.blocked_until)>Date.now()))throw Error("Article account restricted");
   const module=await deadline(window.VATRA_FEATURES.load("article"),45000);if(closed)return;
-  const mountComments=async(panel,postId,{owner:author,article})=>{
-   const interactions=await deadline(window.VATRA_FEATURES.load("article-comments"),45000);
-   if(closed||!panel.isConnected)return ()=>{};
+  const mountComments=async(panel,postId,{owner:author,article,signal})=>{
+   if(closed||signal?.aborted||!panel.isConnected)return ()=>{};
+   const interactions=await deadline(window.VATRA_FEATURES.load("article-comments"),45000,null,signal);
+   if(closed||signal?.aborted||!panel.isConnected)return ()=>{};
    if(article.comments_enabled!==true)throw Error("Article comments disabled");
    const destroy=interactions.mount(client,{id:postId,kind:"person",author_vatra_id:author,article:{title:article.title},comments_enabled:true},panel,{ownId:owner,userId,inlineComments:true,commentsOnly:true});
    if(typeof destroy!=="function")throw Error("Article comments unavailable");
