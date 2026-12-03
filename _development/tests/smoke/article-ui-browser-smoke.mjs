@@ -438,17 +438,26 @@ try{
  await page.evaluate(()=>workspace.dispose());
  assert.equal(await page.locator(".vatra-article-workspace").count(),0);
  await page.evaluate(id=>{
-  window.readerRequests=0;window.readerSignal=null;window.readerResolve=null;
+  window.readerRequests=0;window.readerSignal=null;window.readerResolve=null;window.nameResolve=null;window.nameBindings=[];
+  window.VATRA_FEATURES={load(name){if(name!=="comment-names")throw Error("Unexpected module");return Promise.resolve({
+   bindViewer(client,viewer){nameBindings.push(viewer);},get(client,ids){if(ids.join(",")!=="42")throw Error("Unexpected author");return new Promise(resolve=>nameResolve=resolve);}
+  });}};
   window.ARTICLE_PERSISTENCE={loadPublished(client,postId,{signal}){readerRequests++;readerSignal=signal;if(readerRequests===1)return Promise.reject(Error("Offline"));return new Promise(resolve=>{readerResolve=resolve;});}};
-  window.closeReader=ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});
+  window.closeReader=ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},userId:"reader",postId:id,root:"https://example.com/VATRA/"});
  },id);
  await page.locator(".vatra-article-draft-retry").waitFor({state:"visible"});
  await page.locator(".vatra-article-draft-retry").click();
  await page.waitForFunction(()=>readerRequests===2&&readerResolve!==null);
- await page.evaluate(id=>readerResolve({postId:id,owner:"42",article:{title:"Published article",blocks:[{type:"paragraph",text:"Full article body"}],cover:null,visibility:"friends",comments_enabled:false}}),id);
+ await page.evaluate(id=>readerResolve({postId:id,owner:"42",createdAt:"2026-12-02T12:00:00Z",article:{title:"Published article",blocks:[{type:"paragraph",text:"Full article body"}],cover:null,visibility:"friends",comments_enabled:false}}),id);
  await page.locator(".vatra-article-reader-title").waitFor();
  assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"Published article");
  assert.equal(await page.locator(".vatra-article-reader-paragraph").textContent(),"Full article body");
+ await page.waitForFunction(()=>nameResolve!==null);
+ const dateText=await page.locator(".vatra-article-reader-byline").textContent();
+ assert.ok(dateText.includes("2026"));assert.deepEqual(await page.evaluate(()=>nameBindings),["reader"]);
+ await page.evaluate(()=>nameResolve({data:[{vatra_id:42,display_name:"Автор VATRA"}],error:null}));
+ await page.waitForFunction(()=>document.querySelector(".vatra-article-reader-byline").textContent.startsWith("Автор VATRA · "));
+ assert.equal(await page.locator(".vatra-article-reader-byline").textContent(),"Автор VATRA · "+dateText);
  assert.equal(await page.locator(".vatra-article-comments-toggle").count(),0);
  await page.evaluate(id=>{closeReader();closeReader=ARTICLE_UI.mountPublished(document.querySelector("#app"),{client:{},postId:id,root:"https://example.com/VATRA/"});},id);
  await page.waitForFunction(()=>readerRequests===3);

@@ -294,14 +294,15 @@ console.log("Article write receipts: exact snapshot and revision validation, saf
  console.log("Article list: malformed, duplicate, oversized and out-of-contract draft summaries rejected before rendering.");
 }
 const controller=new AbortController();
-let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
+let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,created_at:"2026-12-02T12:00:00Z",visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){
  assert.equal(table,"articles");reads++;
- const q={select(fields){assert.equal(fields,"post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.ok(signal instanceof AbortSignal);assert.equal(signal.aborted,false);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
+ const q={select(fields){assert.equal(fields,"post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled,created_at)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.ok(signal instanceof AbortSignal);assert.equal(signal.aborted,false);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
  return q;
 }};
 const published=await loadPublished(readerClient,post.toUpperCase(),{signal:controller.signal});
-assert.equal(published.postId,post);assert.equal(published.owner,"42");assert.equal(published.article.blocks[0].text,"Full text");assert.equal(published.article.comments_enabled,false);assert.equal(published.article.visibility,"friends");
+assert.equal(published.postId,post);assert.equal(published.owner,"42");assert.equal(published.createdAt,"2026-12-02T12:00:00Z");assert.equal(published.article.blocks[0].text,"Full text");assert.equal(published.article.comments_enabled,false);assert.equal(published.article.visibility,"friends");
+publishedRow.parent.created_at="invalid";assert.equal((await loadPublished(readerClient,post)).createdAt,null);
 publishedRow={...publishedRow,parent:null};assert.equal(await loadPublished(readerClient,post),null);
 publishedRow=null;assert.equal(await loadPublished(readerClient,post),null);
 readError=new Error("Network unavailable");await assert.rejects(loadPublished(readerClient,post),/Network unavailable/);
@@ -679,6 +680,26 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const pending=find("vatra-article-comments-toggle").click();await tick();late();assert.equal(requests[3].signal.aborted,true);
  requests[3].resolve(()=>destroyed.push("late"));await pending;assert.deepEqual(destroyed,["old","active","late"]);
  console.log("Article reader comments: close during lazy mount, immediate reopen, stale cleanup, retry and disposal passed.");
+ const client={},names=[],bindings=[],lookups=[];
+ window.ARTICLE_PERSISTENCE={loadPublished:async()=>({postId:post,owner:"42",createdAt:"2026-12-02T12:00:00Z",article:{...value("Reader"),comments_enabled:false}})};
+ window.VATRA_FEATURES={load(name){assert.equal(name,"comment-names");names.push(name);return Promise.resolve({
+  bindViewer(c,id){assert.equal(c,client);bindings.push(id);},
+  get(c,ids){assert.equal(c,client);assert.equal(ids.length,1);assert.equal(ids[0],"42");return new Promise(resolve=>lookups.push(resolve));}
+ });}};
+ const options={client,userId:uid,root:"https://example.com/VATRA/",url:"https://example.com/VATRA/article?id="+post};
+ const unmount=window.ARTICLE_UI.mountRoute(host,options);await tick();
+ const byline=find("vatra-article-reader-byline"),date=byline.textContent;
+ assert.ok(date.includes("2026"),"Publication date is visible before the author lookup finishes");
+ assert.equal(find("vatra-article-reader-title").textContent,"Reader");
+ assert.deepEqual(names,["comment-names"]);assert.deepEqual(bindings,[uid]);assert.equal(lookups.length,1);
+ lookups[0]({data:[{vatra_id:7,display_name:"Wrong"},{vatra_id:42,display_name:"VATRA Author"}],error:null});await tick();
+ assert.equal(byline.textContent,"VATRA Author · "+date);unmount();
+ const close=window.ARTICLE_UI.mountRoute(host,options);await tick();const stale=find("vatra-article-reader-byline");close();
+ lookups[1]({data:[{vatra_id:42,display_name:"Stale"}],error:null});await tick();assert.equal(stale.textContent,date);
+ const reject=window.ARTICLE_UI.mountRoute(host,options);await tick();lookups[2]({data:[],error:Error("Name unavailable")});await tick();
+ assert.equal(find("vatra-article-reader-byline").textContent,date);reject();
+ console.log("Article metadata: date, lazy public name, account binding, wrong-author filtering and disposal passed.");
+
 }
 
 {
