@@ -185,12 +185,13 @@ console.log("VATRA Feed audience: whole-read deadline, cancellation, no follow-u
  const stateWait=deferred(),pathWait=deferred(),started=[];
  const mediaAvatars=new Map(),avatarStates=new Map();
  const avatarContext={client:{},vatraId:"10",user:{email:"test@example.invalid"},
-  validId:id=>/^[1-9][0-9]*$/.test(id),mediaAvatars,avatarStates,
+  validId:id=>/^[1-9][0-9]*$/.test(id),mediaAvatars,avatarStates,publicNames:new Map([["20","Blocked name"]]),
+  metadataEpoch:0,metadataInvalidated:false,
   window:{VATRA_AVATAR:{
    states(){started.push("states");return stateWait.promise;},
    paths(){started.push("paths");return pathWait.promise;}
   }},applyAvatar(){},q(){return null;},Promise,Map,Set,Array,String};
- runInNewContext(source.slice(begin,end)+"\nglobalThis.load=loadAvatars;",avatarContext);
+ runInNewContext(source.slice(source.indexOf(" function rememberFeedMetadata("),source.indexOf(" function clearFeedMetadata("))+source.slice(begin,end)+"\nglobalThis.load=loadAvatars;",avatarContext);
  const pending=avatarContext.load(["20","30"]);
  assert.deepEqual(started,["states","paths"],"Avatar metadata requests must start together");
  pathWait.resolve(ok([{vatra_id:"20",avatar_path:"20/avatar/a.webp"},{vatra_id:"30",avatar_path:"30/avatar/b.webp"}]));
@@ -200,8 +201,20 @@ console.log("VATRA Feed audience: whole-read deadline, cancellation, no follow-u
  await pending;
  assert.equal(avatarStates.get("20"),"blocked");
  assert.equal(mediaAvatars.has("20"),false);
+ assert.equal(avatarContext.publicNames.has("20"),false,"Blocked author name must be evicted");
  assert.equal(mediaAvatars.get("30"),"30/avatar/b.webp");
- console.log("VATRA avatar metadata: overlapping requests and blocked-avatar safety passed.");
+ // A new viewer must not inherit the old viewer's still-pending metadata.
+ const lateState=deferred(),latePath=deferred();
+ avatarContext.window.VATRA_AVATAR.states=()=>lateState.promise;
+ avatarContext.window.VATRA_AVATAR.paths=()=>latePath.promise;
+ const staleLoad=avatarContext.load(["40"]);
+ avatarContext.metadataEpoch++;
+ avatarContext.metadataInvalidated=true;
+ lateState.resolve(new Map());
+ latePath.resolve(ok([{vatra_id:"40",avatar_path:"40/avatar/stale.webp"}]));
+ await staleLoad;
+ assert.equal(mediaAvatars.has("40"),false,"Do not commit avatar data after account invalidation");
+ console.log("VATRA avatar metadata: overlapping requests, blocked-avatar safety and stale session protection passed.");
 }
 
 // A feature failure must not discard the entire successfully retrieved Feed page.
