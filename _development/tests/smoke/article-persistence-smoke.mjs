@@ -3,7 +3,7 @@ import {readFile} from "node:fs/promises";
 import {runInNewContext} from "node:vm";
 import {randomUUID} from "node:crypto";
 const window={};
-for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,crypto:{randomUUID}});
+for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,crypto:{randomUUID},AbortController,setTimeout,clearTimeout});
 const {create,list,removeDraft,loadPublished,convertPost}=window.ARTICLE_PERSISTENCE;
 const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),receipts=new Map(),calls=[];
 let failPublish=false,losePublishResponse=false,insertFailure=null,updateFailure=null;
@@ -243,7 +243,7 @@ const controller=new AbortController();
 let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){
  assert.equal(table,"articles");reads++;
- const q={select(fields){assert.equal(fields,"post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.equal(signal,controller.signal);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
+ const q={select(fields){assert.equal(fields,"post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)");return q;},eq(field,value){assert.equal(field,"post_id");assert.equal(value,post);return q;},abortSignal(signal){assert.ok(signal instanceof AbortSignal);assert.equal(signal.aborted,false);return q;},async maybeSingle(){return {data:publishedRow,error:readError};}};
  return q;
 }};
 const published=await loadPublished(readerClient,post.toUpperCase(),{signal:controller.signal});
@@ -328,4 +328,65 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const media=await loadPublished(readerClient,post);
  assert.equal(media.article.cover.media_path,item.media_path);assert.equal(media.article.blocks[0].caption,"Photo");
  console.log("Article persistence: cover, preview, media blocks and draft restoration verified.");
+}
+
+{
+ const isolated={};
+ const timers=new Map();let serial=0;
+ const clock={setTimeout(fn,ms){assert.equal(ms,12000);const key=++serial;timers.set(key,fn);return key;},clearTimeout(key){timers.delete(key);}};
+ for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window:isolated,crypto:{randomUUID},AbortController,...clock});
+ const api=isolated.ARTICLE_PERSISTENCE,requests=[];
+ const stalled={from(table){
+  const request={table,signal:null};requests.push(request);
+  let finish;const pending=new Promise(resolve=>{finish=resolve;});request.finish=finish;
+  const q={select(){return q;},eq(){return q;},order(){return q;},range(){return q;},abortSignal(signal){request.signal=signal;return q;},maybeSingle(){return pending;},then(resolve,reject){return pending.then(resolve,reject);}};
+  return q;
+ }};
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const caller=new AbortController();
+ const listing=api.list(stalled,uid,{signal:caller.signal});await tick();
+ assert.equal(requests.length,1);assert.equal(timers.size,1);
+ caller.abort();await assert.rejects(listing,/article-read-cancelled/);
+ assert.equal(requests[0].signal.aborted,true);assert.equal(timers.size,0);
+ requests[0].finish({data:[],error:null});await tick();
+ await assert.rejects(api.list(stalled,uid,{signal:caller.signal}),/article-read-cancelled/);
+ assert.equal(requests.length,1,"Do not start a query with an already aborted signal");
+ const published=api.loadPublished(stalled,post);await tick();
+ assert.equal(requests[1].table,"articles");
+ [...timers.values()][0]();
+ await assert.rejects(published,/article-read-timeout/);
+ assert.equal(requests[1].signal.aborted,true);assert.equal(timers.size,0);
+ requests[1].finish({data:publishedRow,error:null});await tick();
+ const retry=api.list(stalled,uid);await tick();
+ requests[2].finish({data:[],error:null});assert.equal((await retry).length,0);assert.equal(timers.size,0);
+ const draft=api.create(stalled,{userId:uid,owner:"42",draftId:post});
+ const loading=draft.load();await tick();assert.equal(requests[3].table,"article_drafts");
+ draft.dispose();await assert.rejects(loading,/article-read-cancelled/);
+ assert.equal(requests[3].signal.aborted,true);assert.equal(timers.size,0);
+ requests[3].finish({data:{id:post,user_id:uid,...value("Late"),revision:0},error:null});await tick();
+ await assert.rejects(draft.saveDraft(value("Do not write after disposal")),/closed/);
+ assert.equal(requests.length,4);
+ console.log("Article read lifecycle: timeout, caller cancellation, disposed draft, late result isolation and retry passed.");
+}
+
+{
+ const script=await readFile("assets/js/article-route.js","utf8");
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const routeId=post;
+ const run=(immediateSignout=false)=>{
+  const elements=new Map(["#vatra-article-app","#vatra-article-status","#vatra-article-home"].map(key=>[key,{textContent:"",hidden:false,replaceChildren(){}}]));
+  const listeners=new Map(),calls=[],navigation=[];let signal,resolveAccount,unsubscribed=0;
+  const client={auth:{getUser:async()=>({data:{user:{id:uid,email_confirmed_at:"yes"}},error:null}),onAuthStateChange(fn){if(immediateSignout)fn("SIGNED_OUT",null);return {data:{subscription:{unsubscribe(){unsubscribed++;}}}};}},from(table){
+   calls.push(table);const q={select(){return q;},eq(){return q;},abortSignal(value){signal=value;return q;},maybeSingle(){return new Promise(done=>{resolveAccount=done;});}};return q;
+  }};
+  const win={VATRA_HOST_ALLOWED:true,VATRA_LANGUAGE:{ready:Promise.resolve(),locale:"uk"},supabase:{createClient:()=>client},VATRA_FEATURES:{articleStorage:()=>true,load:()=>{throw Error("No feature load expected");}},addEventListener(name,fn){listeners.set(name,fn);}};
+  const location={href:"https://example.com/VATRA/article?id="+routeId,replace(url){navigation.push(url);}};
+  runInNewContext(script,{window:win,document:{querySelector:key=>elements.get(key),documentElement:{lang:"uk"}},location,URL,AbortController,setTimeout,clearTimeout});
+  return {listeners,calls,navigation,signal:()=>signal,finish:()=>resolveAccount?.({data:{member_id:42},error:null}),unsubscribed:()=>unsubscribed};
+ };
+ const active=run();await tick();assert.deepEqual(active.calls,["accounts"]);
+ active.listeners.get("pagehide")();assert.equal(active.signal().aborted,true);
+ active.finish();await tick();assert.deepEqual(active.calls,["accounts"],"Do not read account state after route disposal");assert.equal(active.unsubscribed(),1);
+ const signedOut=run(true);await tick();assert.equal(signedOut.calls.length,0,"A synchronous sign-out must prevent account lookups");assert.equal(signedOut.unsubscribed(),1);assert.equal(signedOut.navigation.length,1);
+ console.log("Article route lifecycle: pagehide cancels account read, late results ignored and synchronous auth teardown passed.");
 }

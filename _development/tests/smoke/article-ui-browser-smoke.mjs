@@ -265,6 +265,18 @@ try{
  assert.deepEqual(await page.evaluate(()=>pageRetryOffsets),[0,30,30]);
  await page.evaluate(()=>workspace.dispose());
 
+ await page.evaluate(()=>{
+  window.pendingListSignal=null;window.finishPendingList=null;
+  window.ARTICLE_PERSISTENCE={list(client,user,{signal}){pendingListSignal=signal;return new Promise(resolve=>{finishPendingList=resolve;});}};
+  window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
+ });
+ await page.waitForFunction(()=>pendingListSignal&&finishPendingList);
+ await page.evaluate(()=>workspace.dispose());
+ assert.equal(await page.evaluate(()=>pendingListSignal.aborted),true,"Disposing a workspace cancels its pending list read");
+ await page.evaluate(()=>finishPendingList([{id:"late",title:"Late draft"}]));
+ assert.equal(await page.locator(".vatra-article-workspace").count(),0,"Late list results must not remount the workspace");
+
+
  await page.evaluate(id=>{
   window.workspaceRows=[{id,title:"Чернетка"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
   window.ARTICLE_PERSISTENCE={

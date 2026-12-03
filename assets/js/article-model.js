@@ -67,9 +67,18 @@ function normalize(article,owner,{publish=false}={}){
 function preview(article,owner){
  const valid=normalize(article,owner);
  const firstImage=valid.blocks.find(b=>b.type==="media"&&b.media.media_kind==="image")?.media||null;
- const excerpt=valid.blocks.filter(b=>textTypes.has(b.type)).map(b=>b.text).join(" ").replace(/\s+/g," ").trim();
- const chars=Array.from(excerpt);
- return {title:valid.title,image:valid.cover||firstImage,excerpt:chars.length>PREVIEW_LIMIT?chars.slice(0,PREVIEW_LIMIT-1).join("").trimEnd()+"…":excerpt};
+ const chars=[];let gap=false;
+ excerpt:for(const block of valid.blocks){
+  if(!textTypes.has(block.type))continue;
+  for(const char of block.text){
+   if(/\s/u.test(char)){gap=chars.length>0;continue;}
+   if(gap){chars.push(" ");gap=false;}
+   chars.push(char);
+   if(chars.length>PREVIEW_LIMIT)break excerpt;
+  }
+  gap=chars.length>0;
+ }
+ return {title:valid.title,image:valid.cover||firstImage,excerpt:chars.length>PREVIEW_LIMIT?chars.slice(0,PREVIEW_LIMIT-1).join("").trimEnd()+"…":chars.join("")};
 }
 function permalink(id,root){
  if(typeof id!=="string"||!uuid.test(id))throw Error("article-id");

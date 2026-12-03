@@ -4,13 +4,32 @@ if(window.VATRA_HOST_ALLOWED===false)return;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const fields="id,user_id,title,blocks,cover,visibility,comments_enabled,revision,updated_at";
 const summaryFields="id,title,visibility,comments_enabled,revision,updated_at";
+const READ_TIMEOUT=12000;
+const attachSignal=(query,signal)=>typeof query?.abortSignal==="function"?query.abortSignal(signal):query;
+function readBounded(build,signal){
+ if(signal?.aborted)return Promise.reject(Error("article-read-cancelled"));
+ const controller=new AbortController(),local=controller.signal;
+ let timer,onAbort;
+ const cancel=()=>controller.abort();
+ const interrupted=new Promise((_,reject)=>{
+  onAbort=()=>reject(Error("article-read-cancelled"));
+  local.addEventListener("abort",onAbort,{once:true});
+  timer=setTimeout(()=>{reject(Error("article-read-timeout"));controller.abort();},READ_TIMEOUT);
+ });
+ signal?.addEventListener("abort",cancel,{once:true});
+ const query=Promise.resolve().then(()=>{if(local.aborted)throw Error("article-read-cancelled");return build(local);});
+ return Promise.race([interrupted,query]).finally(()=>{
+  clearTimeout(timer);local.removeEventListener("abort",onAbort);signal?.removeEventListener("abort",cancel);
+ });
+}
 function create(client,{userId,owner,draftId=null}){
  const m=window.ARTICLE_MODEL;
  if(!m||!client||!uuid.test(userId)||!/^[1-9][0-9]{0,18}$/.test(String(owner))||(draftId!==null&&!uuid.test(draftId)))throw Error("article-session");
  let id=draftId,revision=null,confirmedSnapshot=null,closed=false,consumed=false,tail=Promise.resolve(),pendingInsert=null,pendingWrite=null,pendingPublish=null;
+ const lifetime=new AbortController();
  const active=()=>{if(closed||consumed)throw Error("article-session-closed");};
  const checked=result=>{if(result.error)throw result.error;return result.data;};
- const selectDraft=()=>client.from("article_drafts").select(fields).eq("id",id).eq("user_id",userId).maybeSingle();
+ const selectDraft=()=>readBounded(signal=>attachSignal(client.from("article_drafts").select(fields).eq("id",id).eq("user_id",userId),signal).maybeSingle(),lifetime.signal);
  const serialize=work=>{const run=tail.then(()=>{active();return work();});tail=run.catch(()=>{});return run;};
  const normalize=(value,publish=false)=>m.normalize(value,owner,{publish});
  function accept(row){
@@ -75,12 +94,12 @@ function create(client,{userId,owner,draftId=null}){
    consumed=true;pendingPublish=null;return postId;
   });},
   getId:()=>id,
-  dispose(){closed=true;}
+  dispose(){closed=true;lifetime.abort();}
  });
 }
-async function list(client,userId,{limit=30,offset=0}={}){
+async function list(client,userId,{limit=30,offset=0,signal}={}){
  if(!client||!uuid.test(userId)||!Number.isInteger(limit)||limit<1||limit>50||!Number.isInteger(offset)||offset<0||offset>10000)throw Error("article-list-options");
- const {data,error}=await client.from("article_drafts").select(summaryFields).eq("user_id",userId).order("updated_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+limit-1);
+ const {data,error}=await readBounded(local=>attachSignal(client.from("article_drafts").select(summaryFields).eq("user_id",userId).order("updated_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+limit-1),local),signal);
  if(error)throw error;return data||[];
 }
 async function removeDraft(client,userId,draftId,revision){
@@ -94,9 +113,7 @@ async function loadPublished(client,postId,{signal}={}){
  const m=window.ARTICLE_MODEL;
  if(!m||!client||typeof postId!=="string"||!uuid.test(postId))throw Error("article-id");
  const id=postId.toLowerCase();
- let query=client.from("articles").select("post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)").eq("post_id",id);
- if(signal)query=query.abortSignal(signal);
- const {data,error}=await query.maybeSingle();
+ const {data,error}=await readBounded(local=>attachSignal(client.from("articles").select("post_id,title,blocks,cover,parent:feed_posts!inner(id,author_member_id:author_member-id,visibility,comments_enabled)").eq("post_id",id),local).maybeSingle(),signal);
  if(error)throw error;
  if(!data||data.post_id!==id||data.parent?.id!==id)return null;
  const owner=data.parent.author_member_id;

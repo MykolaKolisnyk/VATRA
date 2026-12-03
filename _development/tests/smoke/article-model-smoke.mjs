@@ -43,3 +43,26 @@ assert.throws(()=>m.normalize({...article,blocks:Array.from({length:13},(_,i)=>d
 assert.throws(()=>m.normalize({...article,blocks:Array.from({length:5},(_,i)=>distinct(i,"video"))},"42"),/article-media-limit/);
 assert.equal(m.normalize({...article,blocks:Array.from({length:12},(_,i)=>distinct(i))},"42").blocks.length,12);
 console.log("Article media: private gallery formats, preview ownership, duplicate safety and existing gallery limits verified.");
+
+{
+ const reference=blocks=>{
+  const normalized=blocks.filter(b=>["paragraph","heading","quote","list"].includes(b.type)).map(b=>b.text).join(" ").replace(/\s+/g," ").trim();
+  const chars=Array.from(normalized);
+  return chars.length>m.PREVIEW_LIMIT?chars.slice(0,m.PREVIEW_LIMIT-1).join("").trimEnd()+"…":normalized;
+ };
+ const scenarios=[
+  ["   ","\n\t",""],["  Привіт ","🔥\u00a0  світ","\n"],["a".repeat(279),"b"],["a".repeat(278),"🔥"],["🔥".repeat(280)],["🔥".repeat(281)],["a".repeat(279)+" "],["a".repeat(279)+" ", " b"],[" \n".repeat(99990)+"hello"],["a".repeat(199999)+"🔥"]
+ ];
+ for(const parts of scenarios){
+  const blocks=parts.map((text,i)=>({type:i%2?"quote":"paragraph",text}));
+  if(parts.length>1)blocks.splice(1,0,{type:"media",media:image});
+  assert.equal(m.preview({...article,blocks},"42").excerpt,reference(blocks));
+ }
+ let random=19;
+ for(let i=0;i<120;i++){
+  const parts=Array.from({length:i%7+1},()=>Array.from({length:i*3+1},()=>{random=(random*48271)%2147483647;return ["а","😀"," ","\t","\n","\u00a0","x"][random%7];}).join(""));
+  const blocks=parts.map(text=>({type:"paragraph",text}));
+  assert.equal(m.preview({...article,blocks},"42").excerpt,reference(blocks));
+ }
+ console.log("Article excerpt: bounded Unicode preview, whitespace and 120 parity fixtures passed.");
+}

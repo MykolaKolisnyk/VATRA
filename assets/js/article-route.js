@@ -5,8 +5,23 @@ const root=new URL("./",location.href),app=document.querySelector("#vatra-articl
 const project="https://cxrcycxrlkufozomsxcs.supabase.co",key="sb_publishable_oKypZDxi8PP1oxSylfh5wQ_H6HxeM-i";
 const words={uk:["До стрічки","Завантаження…","Статті недоступні. Спробуйте пізніше."],en:["Back to feed","Loading…","Articles unavailable. Try again later."],pl:["Wróć do aktualności","Wczytywanie…","Artykuły niedostępne. Spróbuj później."],de:["Zum Feed","Wird geladen…","Artikel nicht verfügbar. Versuche es später erneut."],fr:["Retour au fil","Chargement…","Articles indisponibles. Réessayez plus tard."],it:["Torna al feed","Caricamento…","Articoli non disponibili. Riprova più tardi."],ka:["არხზე დაბრუნება","იტვირთება…","სტატიები მიუწვდომელია. მოგვიანებით სცადეთ."],bg:["Към емисията","Зареждане…","Статиите не са достъпни. Опитайте по-късно."]};
 let dispose=null,subscription=null,closed=false,client=null;
-function deadline(task,ms=15000){let timer;return Promise.race([Promise.resolve(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Article request timed out")),ms);})]).finally(()=>clearTimeout(timer));}
-function cleanup(){closed=true;dispose?.();dispose=null;subscription?.unsubscribe?.();subscription=null;}
+const lifetime=new AbortController();
+function deadline(task,ms=15000,controller=null){
+ let timer,onAbort;
+ const signal=lifetime.signal;
+ const interrupted=new Promise((_,reject)=>{
+  onAbort=()=>{reject(Error("Article route closed"));controller?.abort();};
+  signal.addEventListener("abort",onAbort,{once:true});
+  if(signal.aborted)onAbort();
+  else timer=setTimeout(()=>{reject(Error("Article request timed out"));controller?.abort();},ms);
+ });
+ return Promise.race([Promise.resolve(task),interrupted]).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);});
+}
+function accountRead(query){
+ const controller=new AbortController();
+ return deadline((typeof query?.abortSignal==="function"?query.abortSignal(controller.signal):query).maybeSingle(),15000,controller);
+}
+function cleanup(){if(closed)return;closed=true;lifetime.abort();dispose?.();dispose=null;subscription?.unsubscribe?.();subscription=null;}
 window.addEventListener("pagehide",cleanup,{once:true});
 window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
 async function init(){
@@ -23,12 +38,13 @@ async function init(){
   if(error){if(error.name==="AuthSessionMissingError"||["session_expired","session_not_found","refresh_token_not_found","user_not_found"].includes(error.code)){location.replace(root.href);return;}throw error;}
   if(!data?.user?.id||!data.user.email_confirmed_at){location.replace(root.href);return;}
   const userId=data.user.id;
-  subscription=client.auth.onAuthStateChange?.((event,session)=>{if(event==="SIGNED_OUT"||session?.user?.id&&session.user.id!==userId){cleanup();app.replaceChildren();location.replace(root.href);}})?.data?.subscription;
-  const account=await deadline(client.from("accounts").select("member_id").eq("user_id",userId).maybeSingle());
+  const created=client.auth.onAuthStateChange?.((event,session)=>{if(event==="SIGNED_OUT"||session?.user?.id&&session.user.id!==userId){cleanup();app.replaceChildren();location.replace(root.href);}})?.data?.subscription;
+  if(closed){created?.unsubscribe?.();return;}subscription=created;
+  const account=await accountRead(client.from("accounts").select("member_id").eq("user_id",userId));
   if(closed)return;
   if(account.error||!(/^[1-9][0-9]{0,18}$/.test(String(account.data?.member_id||""))))throw Error("Article account unavailable");
   const owner=String(account.data.member_id);
-  const state=await deadline(client.from("account_states").select("state,blocked_until").eq("member_id",owner).maybeSingle());
+  const state=await accountRead(client.from("account_states").select("state,blocked_until").eq("member_id",owner));
   if(closed)return;
   if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||Date.parse(state.data.blocked_until)>Date.now()))throw Error("Article account restricted");
   const module=await deadline(window.VATRA_FEATURES.load("article"),45000);if(closed)return;
