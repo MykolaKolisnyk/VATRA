@@ -188,3 +188,38 @@ console.log("VATRA profile media: bounded 205-friend batching, deleted/blocked a
  assert.ok(profile.includes("await listAvatarGallery(true)"),"Deletion must not use a cached file listing");
 }
 console.log("VATRA avatar history: single-flight, TTL, fresh mutation lookup and stale-response isolation passed.");
+
+{
+ const begin=profile.indexOf(" const avatarCommentPages=new Map()"),end=profile.indexOf(" const linkedPhotoSearch=",begin);
+ assert.ok(begin>=0&&end>begin);
+ const timers=new Map(),requests=[];let handler,sequence=0,now=1000;
+ const context={AbortController,Date:{now:()=>now},setTimeout:(fn,ms)=>{assert.equal(ms,12000);timers.set(++sequence,fn);return sequence},clearTimeout:id=>timers.delete(id),userId:"viewer",targetId:"9",activityTicket:0,lastAvatarCommentKey:"old",photoCommentOffset:12,photoCommentHasMore:true,photoCommentLoading:true,photoCommentSentinel:{},commentList:{replaceChildren(){this.cleared=true},setAttribute(){}},client:{auth:{onAuthStateChange(fn){handler=fn}},rpc(name,args){assert.equal(name,"avatar_comment-page");assert.equal(args.p_limit,12);return {abortSignal(signal){return new Promise(resolve=>requests.push({signal,args,resolve}))}}}}};
+ runInNewContext(profile.slice(begin,end)+"\nglobalThis.api={avatarCommentPage,clearAvatarCommentCache,cache:avatarCommentPages,pending:avatarCommentPending};",context);
+ const {avatarCommentPage:read,clearAvatarCommentCache:clear}=context.api;
+ const row=body=>({id:"one",body}),complete=(r,data,error=null)=>r.resolve({data,error});
+ const session=(id,token)=>({user:{id},access_token:token});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const a=read("9/avatar/a.webp","newest",0),b=read("9/avatar/a.webp","newest",0);
+ await tick();assert.equal(requests.length,1);
+ handler("INITIAL_SESSION",session("viewer","a"));handler("TOKEN_REFRESHED",session("viewer","a"));
+ complete(requests.shift(),[row("current")]);
+ const first=await a,second=await b;first[0].body="changed";assert.equal(second[0].body,"current");
+ assert.equal((await read("9/avatar/a.webp","newest",0))[0].body,"current");
+ now+=12001;const expired=read("9/avatar/a.webp","newest",0);await tick();complete(requests.shift(),[row("fresh")]);assert.equal((await expired)[0].body,"fresh");
+ const old=read("9/avatar/b.webp","newest",0),stale=assert.rejects(old,/invalidated/);await tick();const oldReq=requests.shift();
+ clear();await stale;assert.equal(oldReq.signal.aborted,true);complete(oldReq,[row("old")]);await tick();
+ const hung=read("9/avatar/b.webp","newest",0),timed=assert.rejects(hung,/timed out/);await tick();const hungReq=requests.shift();assert.equal(timers.size,1);[...timers.values()][0]();await timed;assert.equal(hungReq.signal.aborted,true);assert.equal(timers.size,0);
+ const retry=read("9/avatar/b.webp","newest",0);await tick();complete(requests.shift(),[row("retry")]);assert.equal((await retry)[0].body,"retry");
+ const reads=Array.from({length:12},(_,i)=>read("9/avatar/c.webp","newest",i));const settled=Promise.allSettled(reads);
+ await tick();assert.equal(requests.length,12);await assert.rejects(read("9/avatar/c.webp","newest",99),/busy/);
+ handler("INITIAL_SESSION",session("other","b"));const canceled=await settled;assert.ok(canceled.every(x=>x.status==="rejected"));assert.ok(requests.every(x=>x.signal.aborted));assert.equal(timers.size,0);
+ await assert.rejects(read("9/avatar/a.webp","newest",0),/Session changed/);
+ assert.equal(context.commentList.cleared,true);assert.equal(context.photoCommentLoading,false);assert.equal(context.photoCommentSentinel.hidden,true);
+ requests.splice(0).forEach(r=>complete(r,[row("private")]));await tick();assert.equal(context.api.cache.size,0);
+ handler("SIGNED_IN",session("viewer","c"));
+ const fresh=read("9/avatar/a.webp","newest",0);await tick();complete(requests.shift(),[row("new")]);assert.equal((await fresh)[0].body,"new");
+ assert.equal(timers.size,0);
+ assert.ok(profile.includes("commentList.replaceChildren(...fresh);")&&!profile.includes("commentList.replaceChildren(...fresh,...older)"));
+ assert.ok(profile.includes("const offset=append?photoCommentOffset:0")&&profile.includes("photoCommentOffset=offset+rows.length"));
+ console.log("VATRA avatar comments: bounded read, single-flight, TTL, mutation and session cancellation, late initial-session and confirmed refresh passed.");
+}

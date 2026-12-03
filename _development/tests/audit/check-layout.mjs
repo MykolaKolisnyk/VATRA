@@ -1167,7 +1167,8 @@ assert.ok(dynamicPostClasses.includes('ui-vatra-post-action-path-')&&
 assert.ok(interactionsScript.includes('vatra-post-share-dialog')&&
  interactionsScript.includes('vatra-post-comments-count-001')&&
  interactionsScript.includes('vatra-post-shares-count-001')&&
- interactionsScript.includes('p_limit:pageSize+1')&&
+ interactionsScript.includes('p_limit:requestedSize+1')&&
+ interactionsScript.includes('Math.min(11,Math.max(pageSize,offset))')&&
  !interactionsScript.includes('vatra-post-compact-comments')&&
  interactionsScript.includes('navigator.clipboard.writeText(permalink(post))')&&
  profileExtraScript.includes('displaySavedMedia(article,post)')&&
@@ -2491,9 +2492,12 @@ assert.ok(
  systemFeedCss.includes('width:100vw;height:100dvh;')&&
  systemFeedCss.includes('.vatra-post-media-caption-001{')&&
  profileScript.includes('lastAvatarCommentKey=key;')&&
- profileScript.includes('commentList.replaceChildren(...fresh,...older)')&&
+ profileScript.includes('commentList.replaceChildren(...fresh)')&&
+ profileScript.includes('photoCommentOffset=offset+rows.length')&&
  profileScript.includes('const avatarCommentPages=new Map()')&&
- interactionsScript.includes('entries.replaceChildren(...fresh,...remaining)')&&
+ interactionsScript.includes('entries.replaceChildren(...fresh)')&&
+ interactionsScript.includes('commentRefreshSize(pageSize,commentOffset,reset&&keepVisible)')&&
+ interactionsScript.includes('commentOffset=offset+rows.length')&&
  interactionsScript.includes('void loadComments(true,true)')&&
  feedScript.includes('let previousFeed=keepExisting?[...visibleFeed]:null;')&&
  feedScript.includes('if(previousFeed)previousFeed=previousFeed.filter(post=>!affected.has(post.kind+":"+post.id));')&&
