@@ -19,13 +19,25 @@ async function engineBytes(response,maxBytes){
  }catch(error){await reader.cancel().catch(()=>{});throw error;}
  finally{reader.releaseLock();}
 }
-async function verified(name,hash,type,maxBytes){
- const response=await fetch(base+name,{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache",redirect:"error"});
+async function verified(name,hash,type,maxBytes,signal){
+ const response=await fetch(base+name,{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache",redirect:"error",signal});
  if(!response.ok)throw Error("engine unavailable");
  const bytes=await engineBytes(response,maxBytes);
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
  if(digest!==hash)throw Error("engine integrity");
+ if(signal?.aborted)throw Error("engine unavailable");
  return URL.createObjectURL(new Blob([bytes],{type}));
+}
+async function loadEngine(){
+ const controller=new AbortController();
+ const load=(...args)=>verified(...args,controller.signal).catch(error=>{controller.abort();throw error;});
+ const engine=await Promise.allSettled([
+   load("ffmpeg-core.js","67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3","text/javascript",2097152),
+   load("ffmpeg-core.wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7","application/wasm",41943040)
+ ]);
+ if(engine.every(item=>item.status==="fulfilled"))return engine.map(item=>item.value);
+ for(const item of engine)if(item.status==="fulfilled")URL.revokeObjectURL(item.value);
+ throw Error("engine unavailable");
 }
 function compatibleStreams(core){
  try{
@@ -66,13 +78,7 @@ self.onmessage=async({data:file})=>{
  let js,wasm;
  try{
   if(!(file instanceof Blob)||!file.size||file.size>limit)throw Error("input limit");
-  const engine=await Promise.allSettled([
-   verified("ffmpeg-core.js","67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3","text/javascript",2097152),
-   verified("ffmpeg-core.wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7","application/wasm",41943040)
-  ]);
-  js=engine[0].status==="fulfilled"?engine[0].value:null;
-  wasm=engine[1].status==="fulfilled"?engine[1].value:null;
-  if(!js||!wasm)throw Error("engine unavailable");
+  [js,wasm]=await loadEngine();
   const {default:createCore}=await import(js);
   const core=await createCore({mainScriptUrlOrBlob:js+"#"+btoa(JSON.stringify({wasmURL:wasm,workerURL:""}))});
   core.FS.writeFile("input.bin",new Uint8Array(await file.arrayBuffer()));

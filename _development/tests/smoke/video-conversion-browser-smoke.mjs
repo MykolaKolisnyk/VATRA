@@ -42,8 +42,9 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  const singleStream=new ReadableStream({start(c){c.enqueue(single);c.close();}});
  assert.equal(await context.engineBytes(new Response(singleStream),3),single,"One engine chunk needs no assembly copy");
  response=new Response(bytes);
- const url=await context.verified("core.js",hash,"text/javascript",3);
- assert.equal(fetchOptions.redirect,"error");assert.equal(fetchOptions.credentials,"omit");
+ const controller=new AbortController();
+ const url=await context.verified("core.js",hash,"text/javascript",3,controller.signal);
+ assert.equal(fetchOptions.redirect,"error");assert.equal(fetchOptions.credentials,"omit");assert.equal(fetchOptions.signal,controller.signal);
  assert.deepEqual(new Uint8Array(await (await fetch(url)).arrayBuffer()),bytes);URL.revokeObjectURL(url);
  response=new Response(bytes);await assert.rejects(context.verified("core.js","0".repeat(64),"text/javascript",3),/engine integrity/);
  for(const headers of [{"content-length":"999"},{"content-length":"invalid"}])await assert.rejects(context.engineBytes(new Response(bytes,{headers}),3),/engine size/);
@@ -71,6 +72,28 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.equal(context.compatible(mock(metadata.length,metadata)),true);
  assert.equal(reads,3);assert.equal(resets,9);assert.equal(unlinks,9);
  console.log("VATRA video: bounded probe metadata, malformed UTF-8 and fallback cleanup verified.");
+}
+
+{
+ const start=source.indexOf("async function loadEngine("),end=source.indexOf("function compatibleStreams(",start);
+ assert.ok(start>=0&&end>start);
+ const calls=[],revoked=[];let mode="success";
+ const context={AbortController,URL:{revokeObjectURL:url=>revoked.push(url)},verified:(name,_hash,_type,_size,signal)=>{
+  calls.push({name,signal});
+  if(mode==="success")return Promise.resolve("blob:"+name);
+  if(mode==="wasm-fails"&&name.endsWith(".js"))return Promise.resolve("blob:"+name);
+  if(mode==="wasm-fails")return Promise.reject(Error("bad digest"));
+  if(name.endsWith(".js"))return Promise.reject(Error("bad download"));
+  return new Promise((_,reject)=>{if(signal.aborted)reject(Error("aborted"));else signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});});
+ }};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.load=loadEngine;",context);
+ assert.deepEqual(Array.from(await context.load()),["blob:ffmpeg-core.js","blob:ffmpeg-core.wasm"]);
+ assert.equal(calls[0].signal,calls[1].signal);assert.equal(calls[0].signal.aborted,false);assert.deepEqual(revoked,[]);
+ mode="wasm-fails";calls.length=0;await assert.rejects(context.load(),/engine unavailable/);
+ assert.deepEqual(revoked,["blob:ffmpeg-core.js"]);assert.equal(calls[0].signal.aborted,true);
+ mode="js-fails";calls.length=0;await assert.rejects(context.load(),/engine unavailable/);
+ assert.equal(calls.length,2);assert.equal(calls[1].signal.aborted,true,"Failed JS must cancel pending WASM download");
+ console.log("VATRA video: failed engine dependency aborts peer download and revokes partial resources.");
 }
 
 const files=new Map();
