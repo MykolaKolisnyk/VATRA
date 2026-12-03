@@ -470,3 +470,23 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(await scope.run(()=>42),42);assert.equal(timers.size,0);
  console.log("Article media UI deadline: independent cancellation, no deferred signing after disposal, timeout and retry passed.");
 }
+
+{
+ const source=await readFile("assets/js/article-ui.js","utf8"),start=source.indexOf("function createArticleUploadGate("),end=source.indexOf("function mountEditor(",start);
+ assert.ok(start>=0&&end>start);
+ const timers=new Map(),uploads=[],discarded=[];let seq=0,idle=0;
+ const scope={AbortController,setTimeout(fn,ms){assert.equal(ms,240000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id)}};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.make=createArticleUploadGate;",scope);
+ const gate=scope.make((file,signal)=>new Promise((resolve,reject)=>uploads.push({file,signal,resolve,reject})),x=>x,item=>discarded.push(item),()=>idle++);
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const first=gate.start("first");await flush();assert.equal(gate.busy(),true);assert.equal(uploads.length,1);
+ [...timers.values()][0]();await assert.rejects(first,/interrupted/);assert.equal(uploads[0].signal.aborted,true);assert.equal(gate.busy(),true);assert.equal(timers.size,0);
+ await assert.rejects(gate.start("duplicate"),/unavailable/);assert.equal(uploads.length,1);
+ uploads[0].resolve("late");await flush();assert.equal(gate.busy(),false);assert.deepEqual(discarded,["late"]);assert.equal(idle,1);
+ const retry=gate.start("retry");await flush();uploads[1].resolve("valid");assert.equal(await retry,"valid");assert.equal(gate.busy(),false);assert.equal(timers.size,0);
+ const leaving=gate.start("leaving");await flush();gate.dispose();await assert.rejects(leaving,/interrupted/);assert.equal(uploads[2].signal.aborted,true);uploads[2].resolve("closed");await flush();assert.deepEqual(discarded,["late","closed"]);
+ await assert.rejects(gate.start("closed"),/unavailable/);
+ const fresh=scope.make(()=>{throw Error("Must not start")},x=>x,()=>{},()=>{});
+ const stopped=fresh.start("no dispatch");fresh.dispose();await assert.rejects(stopped,/interrupted/);await flush();assert.equal(fresh.busy(),false);assert.equal(timers.size,0);
+ console.log("Article upload gate: bounded UI wait, physical single-flight, late cleanup, retry and cancellation passed.");
+}

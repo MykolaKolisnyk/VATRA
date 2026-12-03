@@ -91,6 +91,26 @@ try{
  await page.waitForFunction(()=>lateDiscarded.length===1);
  assert.equal(await page.evaluate(()=>lateDiscarded[0]),"42/posts/00000000-0000-4000-8000-000000000098.webp","Closed editor discards a late successful upload without saving a draft");
  await page.evaluate(id=>{
+  window.uploadTimeoutCalls=0;window.timedOutDiscarded=[];window.timeoutDrafts=[];window.realUploadTimer=window.setTimeout;
+  window.setTimeout=(fn,ms,...args)=>realUploadTimer(fn,ms===240000?30:ms,...args);
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async value=>timeoutDrafts.push(value),publish:async()=>id,
+   uploadMedia:(file,signal)=>{uploadTimeoutCalls++;window.uploadSignal=signal;return new Promise(resolve=>window.finishTimedUpload=resolve);},
+   discardMedia:async item=>timedOutDiscarded.push(item.media_path)
+  });
+ },id);
+ await page.locator(".vatra-article-cover-file").setInputFiles({name:"hung.webp",mimeType:"image/webp",buffer:Buffer.from("fixture")});
+ await page.waitForFunction(()=>uploadTimeoutCalls===1&&uploadSignal.aborted);
+ await page.waitForFunction(()=>!document.querySelector(".ui-vatra-article-editor-fields").disabled);
+ assert.equal(await page.locator(".vatra-article-cover-choose").isDisabled(),true,"Pending physical upload prevents a duplicate");
+ await page.locator(".vatra-article-editor-title").fill("Safe draft");
+ await page.locator(".vatra-article-save-draft").click();
+ await page.waitForFunction(()=>timeoutDrafts.length===1);
+ assert.equal(await page.evaluate(()=>timeoutDrafts[0].title),"Safe draft");assert.equal(await page.evaluate(()=>timeoutDrafts[0].cover),null);
+ await page.evaluate(()=>finishTimedUpload({media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000091.webp"}));
+ await page.waitForFunction(()=>timedOutDiscarded.length===1&&!document.querySelector(".vatra-article-cover-choose").disabled);
+ assert.equal(await page.evaluate(()=>editor.read().cover),null);
+ await page.evaluate(()=>{editor.dispose();window.setTimeout=realUploadTimer;});
+ await page.evaluate(id=>{
   editor.dispose();window.unsavedFailure=false;
   window.leaveBlocked=()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true}));
   window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Text","friends",true),saveDraft:async()=>{if(unsavedFailure)throw Error("Offline");},publish:async()=>id});

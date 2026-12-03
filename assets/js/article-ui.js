@@ -47,6 +47,31 @@ function mediaDeadline(build,parent,ms=15000){
  const operation=Promise.resolve().then(()=>{if(signal.aborted)throw Error("Article media cancelled");return build(signal);});
  return Promise.race([operation,interrupted]).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);parent?.removeEventListener("abort",cancel);});
 }
+function createArticleUploadGate(upload,normalize,discard,onIdle,ms=240000){
+ let current=null,closed=false;
+ return Object.freeze({
+  busy:()=>current!==null,
+  start(file){
+   if(closed||current)return Promise.reject(Error("Article media upload unavailable"));
+   const controller=new AbortController(),signal=controller.signal,record={controller};
+   current=record;
+   let timer,onAbort;
+   const interrupted=new Promise((_,reject)=>{
+    onAbort=()=>reject(Error("Article media upload interrupted"));
+    signal.addEventListener("abort",onAbort,{once:true});timer=setTimeout(()=>controller.abort(),ms);
+   });
+   const operation=Promise.resolve().then(()=>{
+    if(signal.aborted)throw Error("Article media upload cancelled");
+    return upload(file,signal);
+   }).then(normalize).then(item=>{
+    if(closed||signal.aborted){discard(item);throw Error("Article media upload cancelled");}
+    return item;
+   }).finally(()=>{if(current===record){current=null;onIdle();}});
+   return Promise.race([operation,interrupted]).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);});
+  },
+  dispose(){closed=true;current?.controller.abort();}
+ });
+}
 function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},uploadMedia,resolveMedia,forgetMedia,discardMedia,mediaSupport}){
  const m=model(),t=labels(),locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang,mt=editorMediaWords[locale]||editorMediaWords.uk;
  const offline=()=>navigator.onLine===false,offlineMessage=offlineWords[locale]||offlineWords.uk;
@@ -93,6 +118,10 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  function discardFresh(item){
   if(typeof discardMedia==="function")void Promise.resolve().then(()=>discardMedia(item)).catch(()=>{});
  }
+ const normalizeUpload=uploaded=>m.normalize({title:"",blocks:[{type:"media",media:uploaded,caption:""}],cover:null,visibility:"only_me",comments_enabled:true},owner).blocks[0].media;
+ const uploadGate=createArticleUploadGate((file,signal)=>uploadMedia(file,signal),normalizeUpload,item=>{
+  if(!currentMedia().some(value=>value.media_path===item.media_path))discardFresh(item);
+ },()=>{if(!disposed&&!published)refresh();});
  function discardUnused(item){
   if(!item||!uncommittedMedia.has(item.media_path)||currentMedia().some(value=>value.media_path===item.media_path))return;
   const uploaded=uncommittedMedia.get(item.media_path);uncommittedMedia.delete(item.media_path);
@@ -145,7 +174,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   return {count:items.size,videos:[...items.values()].filter(item=>item.media_kind==="video").length};
  };
  async function pick(file,isCover){
-  if(!file||disposed||busy||published||typeof uploadMedia!=="function")return;
+  if(!file||disposed||busy||published||uploadGate.busy()||typeof uploadMedia!=="function")return;
   if(offline()){status.textContent=offlineMessage;return;}
   const isImage=["image/jpeg","image/png","image/webp"].includes(file.type),isVideo=!isImage&&(typeof mediaSupport?.isVideoInput==="function"?mediaSupport.isVideoInput(file):["video/mp4","video/webm"].includes(file.type));
   if(!file.size||(!isImage&&!isVideo)||(isCover&&!isImage)||file.size>(isImage?31457280:52428800)){status.textContent=mt[6];return;}
@@ -155,13 +184,12 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   busy=true;fields.disabled=true;syncLeaveGuard();clearTimeout(timer);status.textContent=mt[5];
   try{
    if(pending)await pending;if(disposed)return;
-   const uploaded=await uploadMedia(file);
-   const item=m.normalize({title:"",blocks:[{type:"media",media:uploaded,caption:""}],cover:null,visibility:"only_me",comments_enabled:true},owner).blocks[0].media;
+   const item=await uploadGate.start(file);
    const fresh=!currentMedia().some(value=>value.media_path===item.media_path);
    if(disposed){if(fresh)discardFresh(item);return;}
    if(fresh)uncommittedMedia.set(item.media_path,item);
    const current=read(),block={type:"media",media:item,caption:""};
-   const checked=m.normalize({...current,cover:isCover?uploaded:current.cover,blocks:isCover?current.blocks:[...current.blocks,block]},owner);
+   const checked=m.normalize({...current,cover:isCover?item:current.cover,blocks:isCover?current.blocks:[...current.blocks,block]},owner);
    const before=cover;
    if(isCover){cover=checked.cover;paintCover();discardUnused(before);}else insert(checked.blocks.at(-1),true);
    refresh();changed();
@@ -176,8 +204,8 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   updateCounter();
   rows.forEach((r,i)=>{r.up.disabled=i===0;r.down.disabled=i===rows.length-1;r.remove.disabled=rows.length===1&&!r.media;});
   add.disabled=rows.length>=m.BLOCK_LIMIT;
-  addMedia.disabled=rows.length>=m.BLOCK_LIMIT||galleryCount().count>=12;
-  coverChoose.disabled=galleryCount(true).count>=12;
+  addMedia.disabled=uploadGate.busy()||rows.length>=m.BLOCK_LIMIT||galleryCount().count>=12;
+  coverChoose.disabled=uploadGate.busy()||galleryCount(true).count>=12;
  }
  function changed(){
   if(disposed||published)return;
@@ -233,7 +261,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   }catch(_){if(!disposed&&!published)status.textContent=t[18];}
   finally{busy=false;syncLeaveGuard();if(!disposed&&!published)fields.disabled=false;}
  });
- return Object.freeze({read,save:persist,setMediaSupport,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();for(const item of uncommittedMedia.values())discardFresh(item);uncommittedMedia.clear();form.remove();}});
+ return Object.freeze({read,save:persist,setMediaSupport,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;uploadGate.dispose();setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();for(const item of uncommittedMedia.values())discardFresh(item);uncommittedMedia.clear();form.remove();}});
 }
 const mediaWords={uk:["Медіа недоступне.","Повторити"],en:["Media unavailable.","Retry"],pl:["Multimedia niedostępne.","Ponów"],de:["Medium nicht verfügbar.","Erneut versuchen"],fr:["Média indisponible.","Réessayer"],it:["Contenuto multimediale non disponibile.","Riprova"],ka:["მედია მიუწვდომელია.","ხელახლა ცდა"],bg:["Медията е недостъпна.","Опитай отново"]};
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false,resolveMedia,forgetMedia}){
@@ -387,9 +415,9 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    converted=!!seed;
    const mediaSupport=window.VATRA_POST_MEDIA;
    editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,mediaSupport,
-    uploadMedia:async file=>{
+    uploadMedia:async (file,signal)=>{
      const media=await window.VATRA_FEATURES.load("comment-media");
-     if(disposed||epoch!==ticket)throw Error("Article editor closed");
+     if(disposed||epoch!==ticket||signal?.aborted)throw Error("Article editor closed");
      return media.upload(client,String(owner),file);
     },
     discardMedia:async item=>{
