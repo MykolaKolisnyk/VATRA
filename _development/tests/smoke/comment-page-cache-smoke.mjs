@@ -178,7 +178,7 @@ console.log("VATRA comments: targeted mutation invalidation, pending reader isol
  const a=full.indexOf("    let replyOffset=0,"),b=full.indexOf("    expand.hidden=replyCount===0;label();",a);
  assert.ok(a>=0&&b>a);
  const make=()=>({hidden:true,disabled:false,rows:[],addEventListener(){},replaceChildren(){this.rows=[];},append(row){this.rows.push(row);}});
- const viewer={generation:0},requests=[],scope={commentsOnly:true,commentEvents:{signal:{aborted:false}},commentPageState:()=>viewer,tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),optionalPostRead:operation=>operation(),postReadSignal:query=>query,userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
+ const viewer={generation:0},requests=[],scope={card:{isConnected:true},panel:{isConnected:true,hidden:false},commentsOnly:true,commentEvents:{signal:{aborted:false}},commentPageState:()=>viewer,tr:a=>a,expand:make(),repliesList:make(),moreReplies:make(),commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),optionalPostRead:operation=>operation(),postReadSignal:query=>query,userId:"viewer",renderComment:row=>row.id,feedback:()=>{},rootReplies:new Map(),initialReplyCount:3};
  runInNewContext(full.slice(a,b)+"\nglobalThis.api={setOpen,loadReplies};",scope);
  const first=scope.api.setOpen(true);
  await scope.api.setOpen(false);
@@ -217,6 +217,11 @@ console.log("VATRA comments: targeted mutation invalidation, pending reader isol
  assert.equal(authorReads,0,"Disposed article must not start metadata requests");
  assert.equal(likeReads,1,"Disposed article must not start likes requests");
  assert.equal(scope.repliesList.rows.length,0,"Disposed article cannot render late replies");
+ scope.commentEvents.signal.aborted=false;
+ const detached=scope.api.loadReplies(true);scope.card.isConnected=false;
+ requests.shift()({data:[{id:"detached"}],error:null});await detached;
+ assert.equal(authorReads,0,"Removed root cannot start reply metadata requests");
+ assert.equal(scope.repliesList.rows.length,0);
 }
 console.log("VATRA replies: collapse during read and queued refresh passed.");
 
@@ -326,7 +331,7 @@ console.log("VATRA comment metadata: optional deadline, partial author data, res
  const a=full.indexOf("    let replyOffset=0,"),b=full.indexOf("    expand.hidden=replyCount===0;label();",a);
  const make=()=>({hidden:true,disabled:false,rows:[],handlers:{},addEventListener(n,fn){this.handlers[n]=fn;},replaceChildren(){this.rows=[];},append(row){this.rows.push(row);}});
  const expand=make(),repliesList=make(),moreReplies=make(),rootReplies=new Map(),requests=[];
- const scope={commentsOnly:false,commentPageState:()=>({generation:0}),tr:a=>a,expand,repliesList,moreReplies,commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),optionalPostRead:operation=>operation(),postReadSignal:q=>q,userId:"viewer",renderComment:row=>row.id,feedback(){},rootReplies,initialReplyCount:null};
+ const scope={card:{isConnected:true},panel:{isConnected:true,hidden:false},commentsOnly:false,commentPageState:()=>({generation:0}),tr:a=>a,expand,repliesList,moreReplies,commentThreadPage:()=>new Promise(resolve=>requests.push(resolve)),client:{from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},kind:"person",post:{id},commentSort:"newest",item:{id:"parent"},replySize:2,authorMap:async()=>({}),optionalPostRead:operation=>operation(),postReadSignal:q=>q,userId:"viewer",renderComment:row=>row.id,feedback(){},rootReplies,initialReplyCount:null};
  const api=new Function(...Object.keys(scope),full.slice(a,b)+"expand.hidden=replyCount===0;label();return {setOpen,loadReplies};")(...Object.values(scope));
  assert.equal(expand.hidden,false,"Unknown count must allow opening replies");
  assert.equal(expand.textContent,"Показати ще відповіді");
@@ -342,3 +347,33 @@ assert.ok(full.includes("panel.append(entries,sentinel,more,form)"));
 assert.ok(full.includes("canLoadMore&&!busy&&!retryComments"));
 
 console.log("VATRA comment retry: unknown counts, partial recovery and manual pagination controls passed.");
+
+{
+ const begin=full.indexOf("  async function loadComments("),end=full.indexOf("  const pager=createCommentPager(",begin);
+ assert.ok(begin>=0&&end>begin);
+ const helpers=full.slice(full.indexOf(" const commentRefreshSize="),full.indexOf(" const commentPageCaches="));
+ const make=()=>({children:[],hidden:false,isConnected:true,disabled:false,dataset:{},setAttribute(){},append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n)}},replaceChildren(...nodes){for(const n of this.children)n.parent=null;this.children=[];this.append(...nodes)},querySelector(sel){return this.children.find(n=>"#"+n.id===sel)},querySelectorAll(){return this.children.filter(n=>n.dataset?.commentId)}});
+ const entries=make(),panel=make(),requests=[],viewer={generation:0},rootReplies=new Map(),commentSnapshots=new WeakMap(),status=[];
+ const scope={entries,panel,more:make(),sentinel:make(),rootReplies,commentSnapshots,commentPageState:()=>viewer,client:{rpc:async()=>({data:[],error:null}),from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},post:{id},kind:"person",commentsOnly:false,commentSort:"newest",pageSize:6,userId:"viewer",tr:a=>a,commentThreadPage:(_client,params)=>new Promise(resolve=>requests.push({params,resolve})),authorMap:async()=>({}),optionalPostRead:operation=>operation(),postReadSignal:query=>query,location:{search:""},URLSearchParams,CSS:{escape:value=>value},validUUID:env.validUUID,feedback:(...args)=>status.push(args),emptyPhotoComments:()=>({dataset:{},empty:true})};
+ scope.renderComment=(row)=>{const card={id:"node-"+row.id,dataset:{commentId:row.id},body:row.body,remove(){this.parent.children=this.parent.children.filter(n=>n!==this)}};commentSnapshots.set(card,scope.signature(row));rootReplies.set(row.id,{setCount(){},setLike(count,liked,known){card.like={count,liked,known}}});return card};
+ runInNewContext(helpers+"\nlet busy=false,pendingReset=false,pendingKeep=false,ticket=0,retryComments=false,retryReset=false,canLoadMore=false,commentOffset=0;\n"+full.slice(begin,end)+"\nglobalThis.api={loadComments,offset:()=>commentOffset};globalThis.signature=commentRowSignature;globalThis.size=commentRefreshSize;",scope);
+ const row=(n,body="body "+n)=>({id:"comment-"+n,body,likes:n});
+ const complete=(rows,error=null)=>{assert.ok(requests.length);requests.shift().resolve({data:rows,error})};
+ let pending=scope.api.loadComments(true);assert.equal(requests[0].params.p_limit,7);complete(Array.from({length:7},(_,i)=>row(i)));await pending;
+ const kept=entries.children[0];assert.equal(scope.api.offset(),6);
+ pending=scope.api.loadComments(false);assert.equal(requests[0].params.p_offset,6);complete(Array.from({length:7},(_,i)=>row(i+6)));await pending;
+ assert.equal(scope.api.offset(),12);assert.equal(entries.children.length,12);
+ pending=scope.api.loadComments(true,true);assert.equal(requests[0].params.p_offset,0);assert.equal(requests[0].params.p_limit,12);
+ complete(null,Error("unavailable"));await pending;
+ assert.equal(entries.children.length,12);assert.equal(scope.api.offset(),12,"Failed refresh preserves confirmed cursor");
+ pending=scope.api.loadComments(true,true);assert.equal(requests[0].params.p_limit,12);
+ complete([row(0),row(2,"edited"),row(13)]);await pending;
+ assert.deepEqual(entries.children.map(n=>n.dataset.commentId),["comment-0","comment-2","comment-13"]);
+ assert.equal(entries.children[0],kept,"Unchanged row retains its node");assert.equal(entries.children[1].body,"edited");
+ assert.equal(kept.like.count,0);assert.equal(kept.like.known,true);
+ assert.equal(rootReplies.size,3);assert.equal(scope.api.offset(),3);assert.equal(scope.more.hidden,true);
+ assert.equal(scope.size(4,72,true),11);assert.equal(scope.size(4,0,true),4);assert.equal(scope.size(6,72,false),6);
+ pending=scope.api.loadComments(true,true);complete([]);await pending;
+ assert.equal(entries.children.length,1);assert.equal(entries.children[0].empty,true);assert.equal(rootReplies.size,0);
+ console.log("VATRA comment refresh: authoritative bounded visible window, retry preservation, stale removal, edited rows and cursor passed.");
+}

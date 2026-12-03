@@ -174,6 +174,8 @@
   for(const entry of pending)entry.cancel();
  }
  const COMMENT_PENDING_MAX=64,ENGAGEMENT_PENDING_MAX=32;
+ const commentRefreshSize=(pageSize,offset,keepVisible)=>keepVisible?Math.min(11,Math.max(pageSize,offset)):pageSize;
+ const commentRowSignature=row=>JSON.stringify([row.id,row.author_vatra_id,row.author_id,row.body,row.media_kind,row.media_path,row.moderation_status,row.created_at,row.parent_comment_id]);
  const commentPageCaches=new WeakMap();
  function commentPageState(client){
   let state=commentPageCaches.get(client);
@@ -1300,7 +1302,7 @@ function appendAudience(container,level,isGroup=false){
   const replySize=3;
   let canLoadMore=false,retryComments=false,retryReset=false;
   let commentOffset=0,busy=false,ticket=0,pendingReset=false,pendingKeep=false,replyTarget=null,chosenFile=null,pickerVersion=0,cropVersion=0,cropping=false,submitting=false;
-  const rootReplies=new Map();
+  const rootReplies=new Map(),commentSnapshots=new WeakMap();
   const stopReply=()=>{
    replyTarget=null;replying.hidden=true;replyingText.textContent="";
   };
@@ -1478,6 +1480,7 @@ function appendAudience(container,level,isGroup=false){
    const name=people.names.get(id)||tr("Користувач VATRA","VATRA user");
    const card=make("article","vatra-post-comment ui-vatra-post-comment-001 vatra-media-comment-row-001");
    card.id="vatra-comment-"+item.id;card.dataset.commentId=item.id;
+   commentSnapshots.set(card,commentRowSignature(item));
    if(isReply)card.classList.add("is-reply");
    const avatar=make("a","vatra-comment-avatar ui-vatra-comment-avatar-001");
    avatar.href=new URL("id"+id,relativeRoot()).href;
@@ -1525,7 +1528,7 @@ function appendAudience(container,level,isGroup=false){
        const {data,error}=await client.from("post_comments").update({body:value})
         .eq("id",item.id).eq("author_id",userId).select("body").maybeSingle();
        if(error||!data)throw error||Error("Comment edit not confirmed");
-       item.body=data.body;body.textContent=String(data.body||"");invalidateComments(client,kind,post.id);
+       item.body=data.body;body.textContent=String(data.body||"");commentSnapshots.set(card,commentRowSignature(item));invalidateComments(client,kind,post.id);
        restore();
       }catch(_){
        const note=make("span","vatra-comment-edit-error-001",
@@ -1656,7 +1659,7 @@ function appendAudience(container,level,isGroup=false){
      if(working){if(reset)replyReload=true;return;}
      working=true;moreReplies.disabled=true;
      const viewer=commentPageState(client),generation=viewer.generation;
-     const viewerCurrent=()=>viewer.generation===generation&&(!commentsOnly||!commentEvents.signal.aborted);
+     const viewerCurrent=()=>viewer.generation===generation&&card.isConnected&&panel.isConnected&&!panel.hidden&&(!commentsOnly||!commentEvents.signal.aborted);
      if(reset){replyOffset=0;replyHasMore=false;replyLoaded=false;moreReplies.hidden=true;repliesList.replaceChildren();}
      replyFailed=false;moreReplies.textContent=tr("Показати ще відповіді","Show more replies");
      try{
@@ -1696,7 +1699,7 @@ function appendAudience(container,level,isGroup=false){
     };
     expand.addEventListener("click",()=>void setOpen(!open));
     moreReplies.addEventListener("click",()=>void loadReplies(!replyLoaded));
-    rootReplies.set(item.id,{setCount(count){if(count!==null){replyCount=count;label();expand.hidden=replyCount===0&&!open;}},expand:async reload=>{
+    rootReplies.set(item.id,{setLike(count,liked,known){if(known&&!likeComment.disabled){likeCount=Math.max(0,Number(count)||0);ownLiked=liked;likeNeedsRefresh=false;renderLike();}},setCount(count){if(count!==null){replyCount=count;label();expand.hidden=replyCount===0&&!open;}},expand:async reload=>{
      if(replyCount!==null)replyCount=Math.max(replyCount+1,1);expand.hidden=false;await setOpen(true,reload);
     }});
 
@@ -1734,22 +1737,22 @@ function appendAudience(container,level,isGroup=false){
    const viewerCurrent=()=>viewer.generation===generation&&panel.isConnected&&!panel.hidden&&(!commentsOnly||!commentEvents.signal.aborted);
    retryComments=false;more.textContent=tr("Завантажити ще коментарі","Load more comments");
    if(reset){canLoadMore=false;sentinel.hidden=true;}
+   const offset=reset?0:commentOffset,requestedSize=commentRefreshSize(pageSize,commentOffset,reset&&keepVisible);
    const previousRows=reset&&keepVisible?
     new Map([...entries.children].filter(el=>el.dataset?.commentId)
      .map(el=>[el.dataset.commentId,el])):new Map();
    if(reset){
-    commentOffset=0;
     if(!keepVisible){entries.replaceChildren();rootReplies.clear();}
     more.hidden=true;
    }
    try{
     const {data,error}=await commentThreadPage(client,{
      p_kind:kind,p_post_id:post.id,p_sort:commentSort,
-     p_parent:null,p_offset:commentOffset,p_limit:pageSize+1
+     p_parent:null,p_offset:offset,p_limit:requestedSize+1
     });
     if(error)throw error;
     if(token!==ticket||!viewerCurrent())return;
-    const rows=(data||[]).slice(0,pageSize),ids=rows.map(x=>x.id);
+    const rows=(data||[]).slice(0,requestedSize),ids=rows.map(x=>x.id);
 
 
     const [people,replyResult,likes]=await Promise.all([
@@ -1768,20 +1771,19 @@ function appendAudience(container,level,isGroup=false){
     const mine=new Set((!likes?.error&&Array.isArray(likes?.data)?likes.data:[]).map(x=>x?.comment_id).filter(id=>ids.includes(id)));
     if(token!==ticket||!viewerCurrent())return;
     const fresh=[];
-    const seen=new Set();
+    const seen=new Set(),likesKnown=!likes?.error&&Array.isArray(likes?.data);
     for(const item of rows){
-     const key=String(item.id);seen.add(key);
+     const key=String(item.id);if(seen.has(key))continue;seen.add(key);
      const replyCount=countsKnown?(replyCounts.get(item.id)??0):null;
      const existing=previousRows.get(key);
-     if(existing)rootReplies.get(item.id)?.setCount(replyCount);
-     fresh.push(existing||renderComment(item,people,mine,item.id,false,replyCount,!likes?.error&&Array.isArray(likes?.data)));
+     if(existing&&commentSnapshots.get(existing)===commentRowSignature(item)){
+      const controls=rootReplies.get(item.id);
+      controls?.setCount(replyCount);controls?.setLike(item.likes,mine.has(item.id),likesKnown);
+      fresh.push(existing);
+     }else fresh.push(renderComment(item,people,mine,item.id,false,replyCount,likesKnown));
     }
     if(reset&&keepVisible){
-
-
-     const remaining=rows.length?[...previousRows].filter(([id])=>!seen.has(id))
-      .map(([,node])=>node):[];
-     entries.replaceChildren(...fresh,...remaining);
+     entries.replaceChildren(...fresh);
      if(!rows.length){
       rootReplies.clear();
       entries.append(emptyPhotoComments());
@@ -1792,8 +1794,8 @@ function appendAudience(container,level,isGroup=false){
       if(!entries.querySelector("#"+CSS.escape(node.id)))entries.append(node);
      }
     }
-    commentOffset+=rows.length;
-    canLoadMore=(data||[]).length>pageSize;
+    commentOffset=offset+rows.length;
+    canLoadMore=(data||[]).length>requestedSize;
     sentinel.hidden=!canLoadMore;more.hidden=!canLoadMore;
     const visibleComments=new Set();
     for(const node of entries.querySelectorAll("[data-comment-id]")){
