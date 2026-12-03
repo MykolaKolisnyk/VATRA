@@ -135,6 +135,8 @@ jobs:
           npx playwright install --with-deps chromium firefox webkit
       - name: Verify VATRA photo editor rendering and export
         run: node _development/tests/smoke/photo-editor-browser-smoke.mjs
+      - name: Verify native WebP preview generation and cancellation in Chromium
+        run: node _development/tests/smoke/media-preview-browser-smoke.mjs
       - name: Verify article content model and preview contract
         run: node _development/tests/smoke/article-model-smoke.mjs
       - name: Verify staged authenticated article persistence adapter

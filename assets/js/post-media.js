@@ -224,6 +224,23 @@
 
 
 
+ function previewPhase(job,signal,disposeLate=()=>{}){
+  if(!signal)return job;
+  return new Promise((resolve,reject)=>{
+   let stopped=false;
+   const stop=()=>{stopped=true;signal.removeEventListener("abort",stop);resolve(null);};
+   signal.addEventListener("abort",stop,{once:true});
+   if(signal.aborted)stop();
+   Promise.resolve(job).then(value=>{
+    signal.removeEventListener("abort",stop);
+    if(stopped){try{disposeLate(value);}catch(_){}}
+    else resolve(value);
+   },error=>{
+    signal.removeEventListener("abort",stop);
+    if(!stopped)reject(error);
+   });
+  });
+ }
  async function makeImagePreview(file,signal){
 
   if(signal?.aborted||!file||file.size<256*1024)return null;
@@ -231,7 +248,7 @@
   try{
    if(typeof createImageBitmap==="function"){
     try{
-     image=await createImageBitmap(file);
+     image=await previewPhase(createImageBitmap(file),signal,bitmap=>bitmap?.close?.());
      if(!image?.width||!image?.height){image?.close?.();image=null;}
      else release=()=>image.close?.();
     }catch(_){ }
@@ -240,18 +257,22 @@
    if(!image){
     if(typeof Image!=="function"||typeof URL==="undefined"||
        typeof URL.createObjectURL!=="function")return null;
-    const objectURL=URL.createObjectURL(file),fallback=new Image();
-    try{
-     if(typeof fallback.decode==="function"){
-      fallback.src=objectURL;
-      await fallback.decode();
-     }else{
-      await new Promise((resolve,reject)=>{
-       fallback.onload=resolve;fallback.onerror=reject;fallback.src=objectURL;
-      });
-     }
-     image=fallback;release=()=>URL.revokeObjectURL(objectURL);
-    }catch(_){URL.revokeObjectURL(objectURL);return null;}
+    const objectURL=URL.createObjectURL(file);
+    let fallback=null;
+    release=()=>{
+     try{if(fallback){fallback.onload=fallback.onerror=null;fallback.removeAttribute?.("src");}}
+     finally{URL.revokeObjectURL(objectURL);}
+    };
+    fallback=new Image();
+    if(typeof fallback.decode==="function"){
+     fallback.src=objectURL;
+     await previewPhase(fallback.decode(),signal);
+    }else{
+     await previewPhase(new Promise((resolve,reject)=>{
+      fallback.onload=resolve;fallback.onerror=reject;fallback.src=objectURL;
+     }),signal);
+    }
+    image=fallback;
    }
    if(signal?.aborted)return null;
    const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
@@ -268,7 +289,7 @@
     if(!context)return null;
     context.drawImage(image,0,0,canvas.width,canvas.height);
     let blob;
-    try{blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality));}
+    try{blob=await previewPhase(new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality)),signal);}
     catch(_){continue;}
     if(signal?.aborted)return null;
     if(blob?.type==="image/webp"&&blob.size<=400*1024&&blob.size<file.size*0.8)
@@ -287,36 +308,49 @@
   const path=id+"/posts/"+crypto.randomUUID()+"."+format.ext;
 
 
-  const previewJob=format.kind==="image"?makeImagePreview(file,signal).catch(()=>null):Promise.resolve(null);
-  const {error}=await client.storage.from(format.bucket).upload(path,file,{
-   contentType:file.type,cacheControl:"3600",upsert:false
-  });
-  if(error)throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
-  const item={media_kind:format.kind,media_path:path};
-  if(signal?.aborted){void previewJob.catch(()=>{});return item;}
-  const preview=await waitImagePreview(previewJob,signal);
-  if(preview&&!signal?.aborted){
-   const previewPath=id+"/posts/"+crypto.randomUUID()+".webp";
-   try{
-    const {error:previewError}=await client.storage.from("post-images").upload(previewPath,preview,{
-     contentType:"image/webp",cacheControl:"3600",upsert:false
-    });
-    if(!previewError)item.preview_path=previewPath;
-   }catch(_){ }
+  const previewController=format.kind==="image"?new AbortController():null;
+  const stopPreview=()=>previewController?.abort();
+  if(previewController){
+   signal?.addEventListener("abort",stopPreview,{once:true});
+   if(signal?.aborted)stopPreview();
   }
-  return item;
+  const previewJob=previewController?
+   waitImagePreview(makeImagePreview(file,previewController.signal).catch(()=>null),previewController):Promise.resolve(null);
+  try{
+   const {error}=await client.storage.from(format.bucket).upload(path,file,{
+    contentType:file.type,cacheControl:"3600",upsert:false
+   });
+   if(error)throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
+   const item={media_kind:format.kind,media_path:path};
+   if(signal?.aborted)return item;
+   const preview=await previewJob;
+   if(preview&&!signal?.aborted){
+    const previewPath=id+"/posts/"+crypto.randomUUID()+".webp";
+    try{
+     const {error:previewError}=await client.storage.from("post-images").upload(previewPath,preview,{
+      contentType:"image/webp",cacheControl:"3600",upsert:false
+     });
+     if(!previewError)item.preview_path=previewPath;
+    }catch(_){ }
+   }
+   return item;
+  }finally{
+   stopPreview();
+   if(previewController)signal?.removeEventListener("abort",stopPreview);
+  }
  }
- async function waitImagePreview(job,signal){
-  if(signal?.aborted)return null;
+ async function waitImagePreview(job,controller){
+  const signal=controller.signal;
+  if(signal.aborted)return null;
   let timer,cancel;
   const stopped=new Promise(resolve=>{
    cancel=()=>resolve(null);
-   signal?.addEventListener("abort",cancel,{once:true});
-   if(signal?.aborted)cancel();
-   else timer=setTimeout(cancel,10000);
+   signal.addEventListener("abort",cancel,{once:true});
+   if(signal.aborted)cancel();
+   else timer=setTimeout(()=>controller.abort(),10000);
   });
   try{return await Promise.race([job,stopped]);}
-  finally{clearTimeout(timer);signal?.removeEventListener("abort",cancel);}
+  finally{clearTimeout(timer);signal.removeEventListener("abort",cancel);}
  }
  async function uploadClip(client,id,file,{signal}={}){
   if(signal?.aborted)throw Error("cancelled");
