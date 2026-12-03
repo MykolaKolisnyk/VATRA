@@ -7,9 +7,9 @@ const calls=[],feedbacks=[],panels=[];let reply={ok:false},mount;
 const mk=tag=>({tag,className:"",textContent:"",children:[],listeners:{},hidden:false,open:true,append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},addEventListener(k,f){this.listeners[k]=f},dispatchEvent(){},querySelector(){return null},close(){this.open=false;this.listeners.close?.()}});
 const document={createElement:mk,documentElement:{lang:"uk"}};
 const window={VATRA_LANGUAGE:{locale:"uk"},VATRA_SERVICE_NOTICE:{show(kind,opts){const p=mk("dialog");panels.push({kind,opts,p});return p;}},VATRA_RESTRICTION_APPEAL:{mount(host,api,options){mount={host,api,options};return {destroy(){}}}},addEventListener(){},removeEventListener(){}};
-const auth={functions:{invoke:async (name,{body,signal})=>{calls.push({name,body,signal});return {data:body.action==="prove"?reply:{ok:true,ticket:null}}}}};
+const auth={functions:{invoke:async (name,{body,signal,timeout})=>{calls.push({name,body,signal,timeout});return {data:body.action==="prove"?reply:{ok:true,ticket:null}}}}};
 const input={value:"SyntheticPassword",dispatchEvent(){}},form={querySelectorAll:()=>[input]};
-const fn=new Function("auth","window","document","translate","clearFeedback","feedback","Event","setTimeout","clearTimeout","setInterval","clearInterval",source.slice(start,end)+"\nreturn showLoginRestriction;")(auth,window,document,x=>x,()=>{},x=>feedbacks.push(x),class{},()=>{throw Error("Unexpected restricted-access timeout")},()=>{},()=>{throw Error("Unexpected restricted-access interval")},()=>{});
+const fn=new Function("auth","window","document","translate","clearFeedback","feedback","Event","setTimeout","clearTimeout","setInterval","clearInterval",source.slice(start,end)+"\nreturn showLoginRestriction;")(auth,window,document,x=>x,()=>{},x=>feedbacks.push(x),class{},setTimeout,clearTimeout,()=>{throw Error("Unexpected restricted-access interval")},()=>{});
 assert.equal(await fn({code:"invalid_credentials"},"owner@example.test","SyntheticPassword",form),false);
 assert.equal(calls.length,0);
 assert.equal(await fn({code:"user_banned"},"owner@example.test","Wrong",form),true);
@@ -42,6 +42,27 @@ assert.deepEqual(calls.at(-1).body,{action:"submit",token:"a".repeat(64),stateme
 controller.abort();const before=calls.length;assert.deepEqual(await mount.api.read({signal:controller.signal}),{ok:false});assert.equal(calls.length,before);
 panels[0].opts.onAction();
 assert.equal(panels[0].p.open,false);
-assert.equal(calls.at(-1).body.action,"revoke");
+assert.equal(calls.at(-1).body.action,"revoke");assert.equal(calls.at(-1).timeout,10000);
 assert.deepEqual(await mount.api.read(),{ok:false});
 console.log("VATRA restricted login: wrong password hidden, details and appeal scoped to revocable capability, no mail code.");
+
+{
+ const timers=new Map(),events=new Map(),requests=[],opened=[],messages=[];let seq=0,hidden=false,emailValue="owner@example.test";
+ const freshForm={isConnected:true,closest:()=>hidden?{}:null,querySelector:()=>({value:emailValue}),querySelectorAll:()=>[{value:"SyntheticPassword",dispatchEvent(){}}]};
+ const win={VATRA_LANGUAGE:{locale:"uk"},VATRA_SERVICE_NOTICE:{show(){opened.push(true);throw Error("Stale panel must not open");}},addEventListener(k,fn){events.set(k,fn)},removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k)}};
+ const api={functions:{invoke(name,options){const request={...options,name};requests.push(request);if(options.body.action==="revoke")return Promise.resolve({data:{ok:true}});return new Promise(resolve=>request.resolve=resolve);}}};
+ const run=new Function("auth","window","document","translate","clearFeedback","feedback","Event","setTimeout","clearTimeout",source.slice(start,end)+"\nreturn showLoginRestriction;")(api,win,document,x=>x,()=>{},x=>messages.push(x),class{},(fn,ms)=>{assert.equal(ms,15000);timers.set(++seq,fn);return seq;},id=>timers.delete(id));
+ const error={code:"user_banned"},valid={ok:true,token:"a".repeat(64),notice:{reason:"Synthetic",description:"Synthetic",blocked_at:"2026-11-30T00:00:00Z",blocked_until:"2026-12-07T00:00:00Z"}};
+ const hung=run(error,"owner@example.test","SyntheticPassword",freshForm);
+ assert.equal(requests.length,1);assert.equal(timers.size,1);[...timers.values()][0]();
+ assert.equal(await hung,true);assert.equal(requests[0].signal.aborted,true);assert.equal(timers.size,0);assert.equal(events.size,0);assert.equal(messages.length,1);assert.equal(opened.length,0);
+ requests[0].resolve({data:valid});await Promise.resolve();assert.equal(opened.length,0);
+ const leaving=run(error,"owner@example.test","SyntheticPassword",freshForm);events.get("pagehide")();assert.equal(await leaving,true);assert.equal(requests[1].signal.aborted,true);assert.equal(messages.length,1);assert.equal(timers.size,0);
+ requests[1].resolve({data:valid});await Promise.resolve();assert.equal(opened.length,0);
+ const switching=run(error,"owner@example.test","SyntheticPassword",freshForm);hidden=true;requests[2].resolve({data:valid});assert.equal(await switching,true);assert.equal(opened.length,0);assert.equal(requests[3].body.action,"revoke");assert.equal(requests[3].timeout,10000);
+ const before=requests.length;assert.equal(await run(error,"owner@example.test","SyntheticPassword",freshForm),true);assert.equal(requests.length,before,"Hidden form cannot start new proof");
+ hidden=false;const changed=run(error,"owner@example.test","SyntheticPassword",freshForm);emailValue="other@example.test";requests.at(-1).resolve({data:valid});assert.equal(await changed,true);assert.equal(requests.at(-1).body.action,"revoke");assert.equal(opened.length,0);
+ assert.equal(timers.size,0);assert.equal(events.size,0);
+ console.log("VATRA restricted login: timeout, pagehide abort, hidden account switch, late reply suppression and bounded revoke passed.");
+}
+assert.ok(source.includes("await authenticatePassword(remembered.email,submittedPassword,savedForm)")&&source.includes("showLoginRestriction(error,remembered.email,submittedPassword,savedForm)"),"Remembered login must prove the exact password submitted with the initial authentication");

@@ -39,26 +39,44 @@ async function authenticatePassword(email,password,form){
 async function showLoginRestriction(error,email,password,form){
  const code=String(error?.code||""),message=String(error?.message||"").trim().toLowerCase();
  if(code!=="user_banned"&&!(code===""&&["user is banned","user is banned."].includes(message)))return false;
+ const normalizedEmail=String(email||"").trim().toLowerCase();
+ const stale=()=>{
+  const field=form?.querySelector?.('input[type="email"]');
+  return form?.isConnected===false||!!form?.closest?.("[hidden]")||!!field&&String(field.value||"").trim().toLowerCase()!==normalizedEmail;
+ };
+ if(stale()){password="";return true;}
  clearFeedback();
  for(const field of form?.querySelectorAll('input[type="password"]')||[]){field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));}
  const tr=(uk,en)=>{const lang=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";return lang==="en"?en:translate(uk)};
  const make=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n};
- let result;
+ const proofController=new AbortController(),signal=proofController.signal;
+ let result,timer,onAbort,leaving=false;
+ const pageHide=()=>{leaving=true;proofController.abort();};
+ window.addEventListener("pagehide",pageHide,{once:true});
  try{
-  const {data,error}=await auth.functions.invoke("vatra-restriction-access",{body:{action:"prove",email:String(email||"").trim().toLowerCase(),password}});
-  if(error)throw error;
+  const interrupted=new Promise((_,reject)=>{
+   onAbort=()=>reject(Error("Restriction proof interrupted"));
+   signal.addEventListener("abort",onAbort,{once:true});
+   timer=setTimeout(()=>proofController.abort(),15000);
+  });
+  const pending=auth.functions.invoke("vatra-restriction-access",{body:{action:"prove",email:normalizedEmail,password},signal});
+  password="";
+  const {data,error}=await Promise.race([pending,interrupted]);
+  if(error||signal.aborted)throw error||Error("Restriction proof interrupted");
   result=data;
  }catch(_){}
- password="";
+ finally{password="";clearTimeout(timer);signal.removeEventListener("abort",onAbort);window.removeEventListener("pagehide",pageHide);}
+ if(leaving)return true;
  const notice=result?.notice;
  const verified=result?.ok===true&&typeof result.token==="string"&&/^[0-9a-f]{64}$/.test(result.token)&&notice&&typeof notice.reason==="string"&&typeof notice.description==="string"&&Number.isFinite(Date.parse(notice.blocked_at))&&Number.isFinite(Date.parse(notice.blocked_until));
- if(!verified){feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true}
+ if(!verified){if(stale())return true;feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true}
  let token=result.token;result=null;
  const request=async(action,statement,signal)=>{
   if(!token||signal?.aborted)return {ok:false};
-  const {data,error}=await auth.functions.invoke("vatra-restriction-access",{body:{action,token,...(typeof statement==="string"?{statement}:{})},...(signal?{signal}:{})});
+  const {data,error}=await auth.functions.invoke("vatra-restriction-access",{body:{action,token,...(typeof statement==="string"?{statement}:{})},...(signal?{signal}:{timeout:10000})});
   if(error)throw error;return data;
  };
+ if(stale()){void request("revoke").catch(()=>{});token="";return true;}
  const panel=window.VATRA_SERVICE_NOTICE?.show("blocked",{locked:true,support:false,
   description:tr("Доступ до Вашого акаунта обмежено адміністрацією VATRA.","VATRA administration has restricted access to your account."),
   actionLabel:tr("Вийти","Sign out"),onAction:()=>{if(panel?.open)panel.close();}});
@@ -233,17 +251,18 @@ function wireRememberedAccount(){
  });
  savedForm.addEventListener("submit",async event=>{
   event.preventDefault();
-  if(!password.value){feedback("Введіть пароль.","error");return;}
+  let submittedPassword=password.value;
+  if(!submittedPassword){feedback("Введіть пароль.","error");return;}
   busy(savedForm,true);
-  try{await authenticatePassword(remembered.email,password.value,savedForm);}
+  try{await authenticatePassword(remembered.email,submittedPassword,savedForm);}
   catch(error){
-   if(await showLoginRestriction(error,remembered.email,password.value,savedForm))return;
+   if(await showLoginRestriction(error,remembered.email,submittedPassword,savedForm))return;
    const code=String(error?.code||"");
    const detail=String(error?.message||"").toLowerCase();
    const invalidPassword=code==="invalid_credentials"||detail.includes("invalid login credentials");
    feedback(invalidPassword?"Не вдалося увійти. Перевірте пароль.":getMessage(error),"error");
   }
-  finally{resetCaptcha(savedForm);busy(savedForm,false);}
+  finally{submittedPassword="";resetCaptcha(savedForm);busy(savedForm,false);}
  });
  showSaved();
 }
