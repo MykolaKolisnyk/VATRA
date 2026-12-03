@@ -1301,6 +1301,7 @@ function appendAudience(container,level,isGroup=false){
   const pageSize=window.matchMedia?.("(max-width: 640px)")?.matches?4:6;
   const replySize=3;
   let canLoadMore=false,retryComments=false,retryReset=false;
+  let lastLinkedComment=null;
   let commentOffset=0,busy=false,ticket=0,pendingReset=false,pendingKeep=false,replyTarget=null,chosenFile=null,pickerVersion=0,cropVersion=0,cropping=false,submitting=false;
   const rootReplies=new Map(),commentSnapshots=new WeakMap();
   const stopReply=()=>{
@@ -1803,16 +1804,17 @@ function appendAudience(container,level,isGroup=false){
      else visibleComments.add(node.dataset.commentId);
     }
     for(const id of rootReplies.keys())if(!visibleComments.has(String(id)))rootReplies.delete(id);
-    const deepComment=new URLSearchParams(location.search).get("comment");
-    if(reset&&validUUID(deepComment)&&
-      new URLSearchParams(location.search).get(commentsOnly?"id":"post")?.toLowerCase()===post.id.toLowerCase()){
-     let target=document.getElementById("vatra-comment-"+deepComment);
+    const linkParams=new URLSearchParams(location.search),deepComment=linkParams.get("comment")?.toLowerCase();
+    const linked=validUUID(deepComment)&&linkParams.get(commentsOnly?"id":"post")?.toLowerCase()===post.id.toLowerCase();
+    if(!linked)lastLinkedComment=null;
+    if(reset&&linked){
+     let target=entries.querySelector("#"+CSS.escape("vatra-comment-"+deepComment));
      if(!target)try{
       const result=await optionalPostRead(signal=>window.COLUMN_CONTRACT.run(client,"post_comments",fields=>postReadSignal(client.from("post_comments")
        .select(fields.select("id,post_kind,post_id,author_vatra_id,author_id,body,media_kind,media_path,moderation_status,created_at,parent_comment_id"))
        .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle(),signal),{signal}));
       const found=result.data;
-      if(!result.error&&found&&token===ticket&&viewerCurrent()&&panel.isConnected){
+      if(!result.error&&found&&String(found.id).toLowerCase()===deepComment&&String(found.post_id).toLowerCase()===post.id.toLowerCase()&&found.post_kind===kind&&token===ticket&&viewerCurrent()&&panel.isConnected){
        const people=await authorMap(client,[found]);
        if(token===ticket&&viewerCurrent()){
         const ownLike=await optionalPostRead(signal=>postReadSignal(client.from("post_comment-likes")
@@ -1820,14 +1822,14 @@ function appendAudience(container,level,isGroup=false){
         if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),
           found.parent_comment_id||found.id,!!found.parent_comment_id,null,false);
-         target.classList.add("is-linked-comment");entries.prepend(target);
+         target.classList.add("is-linked-comment");if(rows.length)entries.prepend(target);else entries.replaceChildren(target);
         }
        }
       }
      }catch(_){}
      if(target&&token===ticket&&viewerCurrent()){
       target.classList.add("is-linked-comment");
-      target.scrollIntoView({block:"center",behavior:"auto"});
+      if(lastLinkedComment!==deepComment){lastLinkedComment=deepComment;target.scrollIntoView({block:"center",behavior:"auto"});}
      }
     }
     if(token===ticket&&viewerCurrent())feedback("");

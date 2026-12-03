@@ -355,8 +355,8 @@ console.log("VATRA comment retry: unknown counts, partial recovery and manual pa
  const make=()=>({children:[],hidden:false,isConnected:true,disabled:false,dataset:{},setAttribute(){},append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n)}},replaceChildren(...nodes){for(const n of this.children)n.parent=null;this.children=[];this.append(...nodes)},querySelector(sel){return this.children.find(n=>"#"+n.id===sel)},querySelectorAll(){return this.children.filter(n=>n.dataset?.commentId)}});
  const entries=make(),panel=make(),requests=[],viewer={generation:0},rootReplies=new Map(),commentSnapshots=new WeakMap(),status=[];
  const scope={entries,panel,more:make(),sentinel:make(),rootReplies,commentSnapshots,commentPageState:()=>viewer,client:{rpc:async()=>({data:[],error:null}),from:()=>({select:()=>({in:()=>({eq:async()=>({data:[],error:null})})})})},post:{id},kind:"person",commentsOnly:false,commentSort:"newest",pageSize:6,userId:"viewer",tr:a=>a,commentThreadPage:(_client,params)=>new Promise(resolve=>requests.push({params,resolve})),authorMap:async()=>({}),optionalPostRead:operation=>operation(),postReadSignal:query=>query,location:{search:""},URLSearchParams,CSS:{escape:value=>value},validUUID:env.validUUID,feedback:(...args)=>status.push(args),emptyPhotoComments:()=>({dataset:{},empty:true})};
- scope.renderComment=(row)=>{const card={id:"node-"+row.id,dataset:{commentId:row.id},body:row.body,remove(){this.parent.children=this.parent.children.filter(n=>n!==this)}};commentSnapshots.set(card,scope.signature(row));rootReplies.set(row.id,{setCount(){},setLike(count,liked,known){card.like={count,liked,known}}});return card};
- runInNewContext(helpers+"\nlet busy=false,pendingReset=false,pendingKeep=false,ticket=0,retryComments=false,retryReset=false,canLoadMore=false,commentOffset=0;\n"+full.slice(begin,end)+"\nglobalThis.api={loadComments,offset:()=>commentOffset};globalThis.signature=commentRowSignature;globalThis.size=commentRefreshSize;",scope);
+ scope.renderComment=(row)=>{const card={id:"vatra-comment-"+row.id,dataset:{commentId:row.id},body:row.body,scrolls:0,classList:{add(){}},scrollIntoView(){this.scrolls++;},remove(){this.parent.children=this.parent.children.filter(n=>n!==this)}};commentSnapshots.set(card,scope.signature(row));rootReplies.set(row.id,{setCount(){},setLike(count,liked,known){card.like={count,liked,known}}});return card};
+ runInNewContext(helpers+"\nlet busy=false,pendingReset=false,pendingKeep=false,ticket=0,retryComments=false,retryReset=false,canLoadMore=false,commentOffset=0,lastLinkedComment=null;\n"+full.slice(begin,end)+"\nglobalThis.api={loadComments,offset:()=>commentOffset};globalThis.signature=commentRowSignature;globalThis.size=commentRefreshSize;",scope);
  const row=(n,body="body "+n)=>({id:"comment-"+n,body,likes:n});
  const complete=(rows,error=null)=>{assert.ok(requests.length);requests.shift().resolve({data:rows,error})};
  let pending=scope.api.loadComments(true);assert.equal(requests[0].params.p_limit,7);complete(Array.from({length:7},(_,i)=>row(i)));await pending;
@@ -375,6 +375,34 @@ console.log("VATRA comment retry: unknown counts, partial recovery and manual pa
  assert.equal(scope.size(4,72,true),11);assert.equal(scope.size(4,0,true),4);assert.equal(scope.size(6,72,false),6);
  pending=scope.api.loadComments(true,true);complete([]);await pending;
  assert.equal(entries.children.length,1);assert.equal(entries.children[0].empty,true);assert.equal(rootReplies.size,0);
+
+ const linked="abcdefab-1234-4321-abcd-abcdefabcdef",linkedRow={id:linked,body:"Linked",likes:0};
+ const foreign={scrolls:0,classList:{add(){}},scrollIntoView(){this.scrolls++;}};
+ scope.document={getElementById:()=>foreign};
+ scope.location.search="?post="+id+"&comment="+linked.toUpperCase();
+ pending=scope.api.loadComments(true);complete([linkedRow]);await pending;
+ const local=entries.children[0];assert.equal(local.scrolls,1,"Uppercase permalink must scroll only the in-panel comment");
+ assert.equal(foreign.scrolls,0,"Never scroll another comment panel");
+ pending=scope.api.loadComments(true,true);complete([linkedRow]);await pending;
+ assert.equal(local.scrolls,1,"Background refresh must not repeat the initial permalink scroll");
+ const another="12345678-1234-4321-abcd-abcdefabcdef",exact={id:another,post_id:id,post_kind:"person",body:"Direct comment",likes:0};
+ let returned={...exact,post_id:"55555555-1234-4321-abcd-abcdefabcdef"};
+ const originalFrom=scope.client.from;
+ scope.client.from=table=>table==="post_comments"?{select(){return this;},eq(){return this;},async maybeSingle(){return {data:returned,error:null};}}:table==="post_comment-likes"?{select(){return this;},in(){return this;},eq(){return this;},async maybeSingle(){return {data:null,error:null};},then(resolve){resolve({data:[],error:null});}}:originalFrom(table);
+ scope.window={COLUMN_CONTRACT:{run:(_client,_table,operation)=>operation({select:value=>value})}};
+ scope.commentsOnly=true;scope.commentEvents={signal:{aborted:false}};scope.location.search="?id="+id+"&comment="+another;
+ pending=scope.api.loadComments(true);complete([]);await pending;
+ assert.equal(entries.children[0].empty,true,"Reject a direct comment belonging to a different post");
+ returned={...exact,post_kind:"group"};
+ pending=scope.api.loadComments(true);complete([]);await pending;assert.equal(entries.children[0].empty,true,"Reject a comment belonging to a different type");
+ returned={...exact,id:linked};
+ pending=scope.api.loadComments(true);complete([]);await pending;assert.equal(entries.children[0].empty,true,"Reject a different comment ID");
+ returned=exact;
+ pending=scope.api.loadComments(true);complete([]);await pending;
+ assert.equal(entries.children.length,1);assert.equal(entries.children[0].dataset.commentId,another);
+ assert.equal(entries.children[0].scrolls,1,"Directly loaded article comment replaces the empty placeholder");
+
+ console.log("VATRA linked comment: canonical UUID, panel scope and one-time scrolling passed.");
  console.log("VATRA comment refresh: authoritative bounded visible window, retry preservation, stale removal, edited rows and cursor passed.");
 }
 
