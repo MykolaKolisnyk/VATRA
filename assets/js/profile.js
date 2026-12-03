@@ -1621,14 +1621,18 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
     const remove=node("button","vatra-profile-saved-remove-001",t("Прибрати зі збереженого","Remove from saved"));
     remove.type="button";
     remove.addEventListener("click",async()=>{
-     if(!current()||!article.isConnected)return;
+     if(!current()||!article.isConnected||remove.disabled)return;
      remove.disabled=true;
-     const result=await window.COLUMN_CONTRACT.run(client,"post_saves",fields=>client.from("post_saves").delete().eq(fields.column("owner_vatra_id"),ownId)
-      .eq("post_kind",save.post_kind).eq("post_id",save.post_id));
-     if(result.error){remove.disabled=false;return;}
-     if(!current())return;
-     article.remove();
-     if(!list.children.length)empty("#profile-saved-empty",t("Поки нічого не збережено.","Nothing saved yet."));
+     try{
+      const result=await window.COLUMN_CONTRACT.run(client,"post_saves",fields=>client.from("post_saves").delete().eq(fields.column("owner_vatra_id"),ownId)
+       .eq("post_kind",save.post_kind).eq("post_id",save.post_id));
+      if(result.error)throw result.error;
+      if(!current()||!article.isConnected)return;
+      article.remove();
+      if(!list.children.length)empty("#profile-saved-empty",t("Поки нічого не збережено.","Nothing saved yet."));
+     }catch(_){
+      if(current()&&article.isConnected)window.VATRA_TOAST?.show?.(t("Не вдалося виконати дію.","Could not complete the action."),"error");
+     }finally{remove.disabled=false;}
     });
     article.append(a,remove);
    }
@@ -1716,6 +1720,7 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
    if(!list.children.length)empty("#profile-archive-stories-empty",t("Історій в архіві ще немає.","No archived stories yet."));
   }catch(_){if(current())empty("#profile-archive-stories-empty",t("Не вдалося завантажити архів історій.","Could not load story archive."));}
  };
+ const archivePostBusy=new Set();
  const archivedPosts=async()=>{
   if(!isMine)return;
   const current=activeSection();if(!current())return;
@@ -1739,35 +1744,35 @@ function setupProfileExtraSections(client,ownId,targetId,userId,isMine){
     displayShared(article,item);
     const restore=node("button","vatra-profile-restore-post-001",t("Повернути в публікації","Restore post"));
     restore.type="button";
-    restore.addEventListener("click",async()=>{
-     if(!current()||!article.isConnected)return;
-     restore.disabled=true;
-     const {data:updated,error:err}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update({archived_at:null})
-      .eq("id",item.id).eq(fields.column("author_vatra_id"),ownId).select("id").maybeSingle());
-     if(err||!updated){restore.disabled=false;return;}
-     if(!current())return;
-     article.remove();
-     if(!list.children.length)empty("#profile-archive-posts-empty",t("В архіві немає публікацій.","No archived posts."));
-    });
     const permanent=node("button","vatra-profile-permanent-delete-001",t("Видалити назавжди","Delete permanently"));
-    permanent.type="button";permanent.addEventListener("click",async()=>{
-     if(!current()||!article.isConnected)return;
-     if(!await window.VATRA_PROFILE_CONFIRM({
-      title:t("Видалити назавжди?","Delete permanently?"),
-      description:t("Цю публікацію буде остаточно видалено з архіву.",
-       "This post will be permanently deleted from your archive."),
-      action:t("Видалити","Delete")
-     }))return;
-     if(!current()||!article.isConnected)return;
-     permanent.disabled=true;
-     const {data:deleted,error:err}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").delete()
-      .eq("id",item.id).eq(fields.column("author_vatra_id"),ownId).select("id"));
-     if(err||!deleted?.length){permanent.disabled=false;return;}
-     if(item.media_path)void window.VATRA_POST_MEDIA?.remove(client,item);
-     if(!current())return;
-     article.remove();
-     if(!list.children.length)empty("#profile-archive-posts-empty",t("В архіві немає публікацій.","No archived posts."));
-    });
+    permanent.type="button";
+    const changeArchive=async(deleting)=>{
+     if(!current()||!article.isConnected||archivePostBusy.has(item.id))return;
+     archivePostBusy.add(item.id);restore.disabled=permanent.disabled=true;
+     const active=()=>current()&&article.isConnected;
+     try{
+      if(deleting&&!await window.VATRA_PROFILE_CONFIRM({
+       title:t("Видалити назавжди?","Delete permanently?"),
+       description:t("Цю публікацію буде остаточно видалено з архіву.","This post will be permanently deleted from your archive."),
+       action:t("Видалити","Delete")
+      }))return;
+      if(!active())return;
+      const {data:changed,error:err}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>{
+       const query=client.from("feed_posts");
+       return (deleting?query.delete():query.update({archived_at:null}))
+        .eq("id",item.id).eq(fields.column("author_vatra_id"),ownId).not("archived_at","is",null).select("id");
+      });
+      if(err||!changed?.some(row=>row.id===item.id))throw Error("Archive change failed");
+      if(deleting&&item.media_path)try{await window.VATRA_POST_MEDIA?.remove(client,item);}catch(_){}
+      if(!active())return;
+      article.remove();
+      if(!list.children.length)empty("#profile-archive-posts-empty",t("В архіві немає публікацій.","No archived posts."));
+     }catch(_){
+      if(active())window.VATRA_TOAST?.show?.(t("Не вдалося виконати дію.","Could not complete the action."),"error");
+     }finally{archivePostBusy.delete(item.id);restore.disabled=permanent.disabled=false;}
+    };
+    restore.addEventListener("click",()=>void changeArchive(false));
+    permanent.addEventListener("click",()=>void changeArchive(true));
     article.append(restore,permanent);
    }
    if(!list.children.length)empty("#profile-archive-posts-empty",t("В архіві немає публікацій.","No archived posts."));

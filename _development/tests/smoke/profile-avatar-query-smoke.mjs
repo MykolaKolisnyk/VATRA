@@ -278,3 +278,27 @@ console.log("VATRA avatar gallery: cancellation, timeout, stale-page suppression
  auth("SIGNED_IN",{user:{id:"viewer"}});dispatch("saved");auth("INITIAL_SESSION",{user:{id:"other"}});settle("post_saves",[{post_id:"private",post_kind:"person"}]);await tick();assert.equal(calls.length,3);assert.equal(q("#profile-saved-list").children.length,0);
  console.log("VATRA private sections: stale tab responses, account isolation and deferred deletion confirmation guard passed.");
 }
+
+{
+ const begin=profile.indexOf("function setupProfileExtraSections("),end=profile.indexOf("function setupLazyProfileGallery(",begin);
+ const elements=new Map(),mutations=[],filters=[],toasts=[];let confirmation,confirmCount=0;
+ const make=()=>({children:[],listeners:{},isConnected:true,hidden:false,disabled:false,style:{},dataset:{},classList:{toggle(){}},append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n)}},remove(){this.parent.children=this.parent.children.filter(x=>x!==this);this.isConnected=false},replaceChildren(){this.children=[]},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(){},querySelectorAll(){return []}});
+ const q=s=>{if(!elements.has(s))elements.set(s,make());return elements.get(s)};
+ const item={id:"post",author_vatra_id:"9",body:"archived",created_at:"today"},client={auth:{onAuthStateChange(){}},from(table){
+  assert.equal(table,"feed_posts");let operation;
+  const chain={select(){if(operation)return new Promise((resolve,reject)=>mutations.push({operation,resolve,reject}));return chain},eq(){return chain},not(...args){filters.push(args);return chain},order(){return chain},limit(){return Promise.resolve({data:[item],error:null})},update(){operation="restore";return chain},delete(){operation="delete";return chain}};return chain;
+ }};
+ const window={COLUMN_CONTRACT:{run:(_c,_t,fn)=>fn({column:x=>x,select:x=>x})},VATRA_PUBLIC_NAMES:{get:async()=>({data:[]})},VATRA_PROFILE_CONFIRM:()=>{confirmCount++;return new Promise(resolve=>confirmation=resolve)},VATRA_TOAST:{show:(...args)=>toasts.push(args)},addEventListener(){}};
+ new Function("window","document","q","node","t","profileDeadline","dateText","validId","home",profile.slice(begin,end)+"return setupProfileExtraSections;")(window,{body:{append(){}},addEventListener(){}},q,make,(_uk,en)=>en,task=>Promise.resolve(task),String,x=>/^\\d+$/.test(x),new URL("https://example.invalid/"))(client,"9","9","viewer",true);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ window.VATRA_PROFILE_EXTRA_TAB("archive-posts");await tick();
+ const row=q("#profile-archive-posts-list").children[0],restore=row.children.at(-2),remove=row.children.at(-1);
+ remove.listeners.click();remove.listeners.click();restore.listeners.click();assert.equal(confirmCount,1);assert.equal(mutations.length,0);assert.equal(restore.disabled,true);
+ confirmation(false);await tick();assert.equal(restore.disabled,false);assert.equal(remove.disabled,false);
+ restore.listeners.click();remove.listeners.click();assert.equal(mutations.length,1);assert.equal(mutations[0].operation,"restore");
+ mutations.shift().reject(Error("offline"));await tick();assert.equal(toasts.length,1);assert.equal(restore.disabled,false);assert.equal(remove.disabled,false);
+ remove.listeners.click();confirmation(true);await tick();assert.equal(mutations[0].operation,"delete");assert.deepEqual(filters.at(-1),["archived_at","is",null]);
+ mutations.shift().resolve({data:[],error:null});await tick();assert.equal(row.isConnected,true);assert.equal(toasts.length,2);assert.equal(remove.disabled,false);
+ restore.listeners.click();mutations.shift().resolve({data:[{id:"post"}],error:null});await tick();assert.equal(row.isConnected,false);
+ console.log("VATRA archived posts: mutually exclusive mutations, rejected request recovery, archived-only predicate and verified mutation receipt passed.");
+}
