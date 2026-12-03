@@ -8,6 +8,7 @@ assert.equal(a.validStatement(" ".repeat(20)),false);
 assert.equal(a.validStatement("а".repeat(20)),true);
 assert.equal(a.validStatement("а".repeat(3001)),false);
 assert.equal(a.validStatement("😀".repeat(3000)),true);
+assert.equal(a.validStatement(" ".repeat(6001)+"valid appeal statement"),false);
 assert.equal(a.validFiles([{type:"image/png",size:1024}]),true);
 assert.equal(a.validFiles([{type:"image/svg+xml",size:1024}]),false);
 assert.equal(a.validFiles([{type:"image/png",size:6*1024*1024}]),false);
@@ -20,6 +21,7 @@ assert.equal(a.normalizeTicket({id,status:"pending",statement:"short"}),null);
 assert.equal(a.normalizeTicket({id,status:"pending",statement,response:"unexpected"}),null);
 assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:null}),null);
 assert.equal(a.normalizeTicket({id,status:"rejected",statement,response:"x".repeat(3001)}),null);
+assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:" ".repeat(6001)+"Reviewed"}),null);
 assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:"Reviewed",private_data:"ignored"}).private_data,undefined);
 for(const files of [null,{},[null],[{type:"image/png",size:NaN}],[{type:"image/png",size:1.5}]])assert.equal(a.validFiles(files),false);
 assert.throws(()=>a.mount({},{}),/Verified restriction gateway/);
@@ -162,3 +164,22 @@ console.log("VATRA appeal: contradictory receipts cannot reopen an accepted appe
  reopened.destroy();
 }
 console.log("VATRA appeal: accepted receipt remains scoped to the same in-memory restriction notice across navigation.");
+
+{
+ const initial={id,status:"pending",statement,response:null};
+ let calls=0,finish;
+ const view=a.mount(host,{read:()=>{calls++;return calls===1?Promise.resolve({ok:true,ticket:initial}):new Promise(resolve=>{finish=resolve;});},submit:async()=>{throw Error("unexpected");}});
+ await flush();
+ const action=find("vatra-service-notice-action-001");
+ doc.activeElement=action;
+ let refreshing=action.listeners.click();assert.equal(action.disabled,true);
+ finish({ok:true,ticket:{...initial}});await refreshing;
+ assert.equal(find("vatra-service-notice-action-001"),action,"Identical receipt should not recreate the DOM or lose focus");
+ assert.equal(action.disabled,false);
+ refreshing=action.listeners.click();finish({ok:false});await refreshing;
+ assert.equal(find("vatra-service-notice-action-001"),action);assert.equal(action.disabled,false);
+ const next=action.listeners.click();finish({ok:true,ticket:{...initial,status:"resolved",response:"Reviewed"}});await next;
+ assert.notEqual(find("vatra-service-notice-action-001"),action);assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+ doc.activeElement=null;view.destroy();
+ console.log("VATRA appeal: bounded text, in-flight refresh disabling and unchanged ticket DOM retention passed.");
+}

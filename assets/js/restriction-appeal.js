@@ -22,18 +22,23 @@ const words=()=>({
  refresh:tr("Оновити статус","Refresh status"),
  statement:tr("Ваше звернення","Your appeal")
 });
-const validStatement=s=>typeof s==="string"&&[...s.trim()].length>=20&&[...s.trim()].length<=3000;
+const boundedText=(value,min)=>{
+ if(typeof value!=="string"||value.length>6000)return false;
+ let count=0;for(const _ of value.trim())if(++count>3000)return false;
+ return count>=min;
+};
+const validStatement=s=>boundedText(s,20);
 const validFiles=files=>Array.isArray(files)&&files.length<=3&&files.every(f=>f&&["image/jpeg","image/png","image/webp"].includes(f.type)&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=5*1024*1024);
 const normalizeTicket=t=>{
  if(!t||typeof t.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(t.id)||!["pending","resolved","rejected"].includes(t.status)||!validStatement(t.statement))return null;
- if(t.status==="pending"?t.response!=null:typeof t.response!=="string"||!t.response.trim()||Array.from(t.response.trim()).length>3000)return null;
+ if(t.status==="pending"?t.response!=null:!boundedText(t.response,1))return null;
  return {id:t.id,status:t.status,statement:t.statement,response:t.response??null};
 };
 const consistentTicket=(previous,next)=>!previous||!!next&&previous.id===next.id&&previous.statement===next.statement&&(previous.status==="pending"||previous.status===next.status&&previous.response===next.response);
 function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null}={}){
  if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
  const w=words(),doc=container.ownerDocument;
- let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,submitController=null,reconcileSubmit=false,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
+ let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,submitController=null,reconcileSubmit=false,action=null,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
  const root=doc.createElement("section");root.className="ui-vatra-restriction-appeal-001";
  root.setAttribute("aria-labelledby","vatra-restriction-appeal-heading");
  const make=(tag,cls,value)=>{const el=doc.createElement(tag);el.className=cls;if(value!==undefined)el.textContent=value;return el};
@@ -54,14 +59,16 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null}=
   }finally{clearTimeout(timer);controller.signal.removeEventListener("abort",interrupt)}
  }
  function render(ticket){
-  body.replaceChildren();status.textContent="";lastTicket=ticket;
+  status.textContent="";
+  if(ticket&&lastTicket&&consistentTicket(lastTicket,ticket)&&lastTicket.status===ticket.status&&lastTicket.response===ticket.response)return;
+  body.replaceChildren();action=null;lastTicket=ticket;
   if(ticket){
    draft="";files=[];
    const state=make("h3","vatra-restriction-appeal-state-001",w[ticket.status]);
    const copy=make("p","vatra-restriction-appeal-statement-001",ticket.statement);
    body.append(state,make("h4","vatra-restriction-appeal-label-001",w.statement),copy);
    if(typeof ticket.response==="string"&&ticket.response.trim())body.append(make("h4","vatra-restriction-appeal-label-001",w.reply),make("p","vatra-restriction-appeal-response-001",ticket.response));
-   body.append(button(w.refresh,load));return;
+   action=button(w.refresh,load);body.append(action);return;
   }
   const form=make("form","ui-vatra-restriction-appeal-form-001");
   const label=make("label","vatra-restriction-appeal-label-001",w.label);
@@ -102,15 +109,17 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null}=
   });
  }
  async function load(){
-  if(disposed||busy)return;busy=true;const request=++version;if(!lastTicket)body.replaceChildren();status.textContent=w.loading;
+  if(disposed||busy)return;busy=true;const request=++version,trigger=action,restoreFocus=!!trigger&&doc.activeElement===trigger;
+  if(trigger)trigger.disabled=true;
+  if(!lastTicket){body.replaceChildren();action=null;}status.textContent=w.loading;body.setAttribute("aria-busy","true");
   const controller=new AbortController();readController=controller;
   try{
    const result=await bounded(controller,12000,signal=>api.read({signal}));if(disposed||request!==version)return;
    const ticket=normalizeTicket(result?.ticket);
    if(result?.ok!==true||!(result.ticket===null||ticket)||!consistentTicket(lastTicket,ticket))throw Error("Invalid gateway result");
    render(ticket);
-  }catch(_){if(!disposed&&request===version){if(lastTicket)render(lastTicket);else body.append(button(w.retry,load));status.textContent=w.failure}}
-  finally{if(readController===controller)readController=null;if(request===version)busy=false}
+  }catch(_){if(!disposed&&request===version){if(lastTicket)render(lastTicket);else{action=button(w.retry,load);body.append(action);}status.textContent=w.failure}}
+  finally{if(readController===controller)readController=null;if(request===version){busy=false;body.setAttribute("aria-busy","false");if(action){action.disabled=false;if(restoreFocus&&action!==trigger&&(!doc.activeElement||doc.activeElement===doc.body||doc.activeElement===trigger))action.focus();}}}
  }
  const retainedTicket=normalizeTicket(initialTicket);if(retainedTicket)render(retainedTicket);
  void load();return Object.freeze({destroy});
