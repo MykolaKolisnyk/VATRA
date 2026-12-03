@@ -150,7 +150,6 @@
    clear();
   });
  }
- // Read-only RPCs share a bounded lifetime across their cache waiters.
  function createPostRead(operation,timeoutMs=12000){
   const controller=typeof AbortController==="function"?new AbortController():null;
   const entry={invalidated:false,promise:null,cancel:null};
@@ -1054,7 +1053,6 @@ function appendAudience(container,level,isGroup=false){
    throw Error("Comment like state unavailable");
   return {liked:!!mine.data,count:total.count};
  }
- // Construct expensive per-post share controls only after explicit activation.
  function createLazyPostSection(build){
   let value;
   return ()=>value??=build();
@@ -2187,8 +2185,6 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     tr("Ця публікація недоступна.","This post is unavailable.")));
   }
   };
-  // A feed fragment may not be connected yet; the shared observer already
-  // handles mount deadlines and removal, and falls back on older browsers.
   if(defer&&typeof IntersectionObserver==="function"){
    observeEngagementOnce(preview,[load]);return;
   }

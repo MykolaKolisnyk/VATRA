@@ -1,7 +1,6 @@
 (()=>{
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
-// Page-local successful reads only; membership-sensitive keys never cross viewers.
 function createDirectoryReader({now=()=>Date.now(),startTimer=setTimeout,stopTimer=clearTimeout}={}){
  const cache=new Map();let active=null,retryAt=0;
  const copy=value=>({data:value.data.map(row=>({...row})),error:null});
@@ -61,8 +60,6 @@ function createDirectoryReader({now=()=>Date.now(),startTimer=setTimeout,stopTim
  }
  return Object.freeze({read,seed,cancel,clear});
 }
-// Bound bootstrap reads independently so an optional membership/preview request
-// cannot keep the directory loading forever. Only idempotent reads use this.
 async function boundedDirectoryRead(operation,{signal,startTimer=setTimeout,stopTimer=clearTimeout}={}){
  const cancelled=()=>Object.assign(Error("Community bootstrap cancelled"),{code:"VATRA_DIRECTORY_CANCELLED"});
  if(signal?.aborted)throw cancelled();
@@ -82,7 +79,6 @@ async function boundedDirectoryRead(operation,{signal,startTimer=setTimeout,stop
  finally{stopTimer(timer);signal?.removeEventListener("abort",onAbort);}
 }
 const withDirectorySignal=(query,signal)=>typeof query.abortSignal==="function"?query.abortSignal(signal):query;
-// Retain recent directory rows plus up to six existing membership previews.
 function rememberDirectoryClubs(cache,rows,preferredIds=[],limit=256){
  for(const club of rows){
   const id=String(club?.club_id??"");
@@ -157,7 +153,6 @@ async function openDirectory(client,ownId,userId){
  if(search&&term)search.value=term;
  const directoryReader=createDirectoryReader();
  const scopeKey=(mode,category,keyword)=>JSON.stringify([String(userId),mode,category,keyword]);
- // Install cancellation before the first asynchronous read, not after rendering.
  const bootstrap=new AbortController(),bootstrapEvents=new AbortController();
  const bootstrapOptions={signal:bootstrap.signal};
  let bootstrapAuth;

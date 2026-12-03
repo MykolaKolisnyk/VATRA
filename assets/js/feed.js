@@ -655,7 +655,6 @@
    if(sources.length===2)await Promise.all(sources.map(source=>fillSource(source,isCurrent,budget,signal)));
    else if(sources.length===1)await fillSource(sources[0],isCurrent,budget,signal);
    if(!isCurrent())break;
-   // A source with unknown next row cannot be skipped: preserve merge order.
    if([working.person,working.group].some(source=>!source.done&&!source.queue.length))break;
    const p=working.person.queue[0],g=working.group.queue[0];
    if(!p&&!g)break;
@@ -732,7 +731,6 @@
     const direct=person?{...person,kind:"person"}:group?{...group,kind:"group"}:null;
     if(direct){
      page.unshift(direct);
-     // Commit the direct post identity with the page, after visibility checks.
     }
    }
    stage="author-visibility";
@@ -787,7 +785,6 @@
    }));
    const outstanding=[sourceState.person,sourceState.group].some(x=>x.queue.length||!x.done);
    more.hidden=!outstanding;
-   // A sparse/duplicate-only page must not create an automatic request loop.
    if(outstanding&&(!page.length||budgetExhausted))feedPager?.fail();else feedPager?.resume();
    displayEmpty(outstanding);
    if(requested){
@@ -870,7 +867,6 @@
   const root=q("#feed-posts");
   if(!root)return;
   if(force||changed.size){
-   // A post can temporarily move into the comment dialog.
    const roots=new Set([root,q(".vatra-post-comment-dialog")]);
    for(const surface of roots){
     if(!surface)continue;

@@ -1319,7 +1319,6 @@ let photoActionGeneration=0;
    if(entries.length>1&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){event.preventDefault();step(event.key==="ArrowLeft"?-1:1);}
   },{signal:controller.signal});
  }
- // Observe only playing inline videos. Fullscreen/PiP retain explicit user intent.
  function createInlinePlaybackLifecycle(doc,win,{Intersection=win.IntersectionObserver,Mutation=win.MutationObserver}={}){
   const active=new Set();
   let observer=null,mountObserver=null,bound=false;
@@ -1356,7 +1355,6 @@ let photoActionGeneration=0;
    if(!video.isConnected){pause(video,{force:true,release:true});return;}
    if(presentation(video))return;
    if(hidden()){pause(video);return;}
-   // Fullscreen/PiP geometry may be stale. Ask for a fresh intersection.
    if(observer){observer.unobserve(video);observer.observe(video);}
    else if(typeof video.getBoundingClientRect==="function"){
     const rect=video.getBoundingClientRect(),width=win.innerWidth,height=win.innerHeight;

@@ -63,8 +63,6 @@ async function runContract(client,table,operation,{signal}={}){
   mask=next;
  }
 }
-// Opt-in deadline for idempotent reads only. Existing writes keep their
-// original contract, and schema compatibility retries share one deadline.
 async function run(client,table,operation,{signal,timeoutMs}={}){
  if(!Number.isFinite(timeoutMs)||timeoutMs<=0||typeof AbortController!=="function"||typeof setTimeout!=="function"||typeof clearTimeout!=="function")
   return runContract(client,table,operation,{signal});
