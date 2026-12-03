@@ -1939,7 +1939,6 @@ function appendAudience(container,level,isGroup=false){
     void refreshSocial();feedback(tr("Коментар опубліковано.","Comment published."));
    }catch(_){
     if(!committed){
-     // A lost insert response may mean that a comment already references this file.
      if(uploaded&&sameViewer()&&(!writeStarted||definiteFailure))try{await client.storage.from(uploaded.bucket).remove([uploaded.path]);}catch(_){}
      if(!active())return;
      feedback(tr("Не вдалося опублікувати коментар. Спробуйте ще раз.",
