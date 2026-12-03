@@ -900,11 +900,12 @@ console.log("VATRA album thumbnails: shared observer, four/two concurrency, deta
  const api=new Function("client","BUCKET","userId","location","queueMicrotask","setTimeout","clearTimeout",code.slice(start,end)+"return {signedUrl};")(client,"album-photos",viewer,{origin:host},queueMicrotask,setTimeout,clearTimeout);
  const pending=Promise.allSettled(Array.from({length:70},(_,i)=>api.signedUrl("7/albums/photo-"+i+".webp")));
  await Promise.resolve();assert.equal(batches,1);
- listener("SIGNED_OUT",null);finish();
+ listener("SIGNED_OUT",null);
  const results=await pending;assert.ok(results.every(result=>result.status==="rejected"));
  assert.equal(batches,1,"Do not send remaining old-session signing batches");
  const next=api.signedUrl("8/albums/fresh.webp");
- await Promise.resolve();assert.equal(batches,2);finish();assert.ok(await next);
+ await Promise.resolve();assert.equal(batches,1,"New account cannot overlap an old signing batch");
+ finish();await new Promise(resolve=>setImmediate(resolve));assert.equal(batches,2);finish();assert.ok(await next);
 }
 console.log("VATRA album signing: queued old-session requests are rejected before network dispatch.");
 
@@ -1050,4 +1051,28 @@ console.log("VATRA inline media: presentation exit rechecks hidden state and vie
  complete(pending.shift(),"fresh");assert.match(await fresh,/token=fresh$/);
  assert.equal(timers.size,0);
  console.log("VATRA signed media: late initial-session isolation, immediate waiter cancellation, physical slot retention and token rotation passed.");
+}
+
+{
+ const code=await readFile("assets/js/photo-albums.js","utf8");
+ const begin=code.indexOf("  const signed=new Map(),pendingSignatures=new Map();"),end=code.indexOf("  function discardSignature(",begin);
+ let now=1000,calls=0,handler;const requests=[];
+ const paths=["7/albums/valid.webp","7/albums/duplicate.webp","7/albums/third.webp"];
+ const url=(path,token)=>host+"/storage/v1/object/sign/album-photos/"+path+"?token="+token;
+ const client={auth:{onAuthStateChange(fn){handler=fn}},storage:{from:()=>({createSignedUrls(paths){calls++;return new Promise(resolve=>requests.push({paths:[...paths],resolve}))}})}};
+ const api=new Function("client","BUCKET","userId","location","queueMicrotask","setTimeout","clearTimeout","Date",code.slice(begin,end)+"return {signedUrl};")(client,"album-photos","viewer",{origin:host},queueMicrotask,setTimeout,clearTimeout,{now:()=>now});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const first=Promise.allSettled(paths.slice(0,2).map(api.signedUrl));
+ await tick();assert.equal(calls,1);
+ const third=api.signedUrl(paths[2]);await tick();assert.equal(calls,1,"Only one album signing batch may run");
+ now+=10000;requests.shift().resolve({data:[{path:paths[1],signedUrl:url(paths[1],"bad1")},{path:paths[0],signedUrl:url(paths[0],"good")},{path:paths[1],signedUrl:url(paths[1],"bad2")},{path:paths[2],signedUrl:url(paths[2],"unrequested")}],error:null});
+ const items=await first;assert.equal(items[0].value,url(paths[0],"good"));assert.equal(items[1].status,"rejected");
+ await tick();assert.equal(calls,2);assert.deepEqual(requests[0].paths,[paths[2]]);
+ requests.shift().resolve({data:[{path:paths[2],signedUrl:url(paths[2],"third")}],error:null});assert.equal(await third,url(paths[2],"third"));
+ now=100999;assert.equal(await api.signedUrl(paths[0]),url(paths[0],"good"));assert.equal(calls,2);
+ now=101000;const renewed=api.signedUrl(paths[0]);await tick();assert.equal(calls,3,"Expiry is measured from request start");
+ requests.shift().resolve({data:[{path:paths[0],signedUrl:url(paths[0],"fresh")}],error:null});assert.equal(await renewed,url(paths[0],"fresh"));
+ const retry=api.signedUrl(paths[1]);await tick();assert.equal(calls,4);requests.shift().resolve({data:[{path:paths[1],signedUrl:url(paths[1],"retry")}],error:null});assert.equal(await retry,url(paths[1],"retry"));
+ handler("SIGNED_OUT",null);
+ console.log("VATRA album signing: serial batches, strict path identity and conservative expiry passed.");
 }
