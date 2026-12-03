@@ -34,11 +34,12 @@ function create(client,{userId,owner,draftId=null}){
  const selectDraft=()=>readBounded(signal=>attachSignal(client.from("article_drafts").select(fields).eq("id",id).eq("user_id",userId),signal).maybeSingle(),lifetime.signal);
  const serialize=work=>{const run=tail.then(()=>{active();return work();});tail=run.catch(()=>{});return run;};
  const normalize=(value,publish=false)=>m.normalize(value,owner,{publish});
- function accept(row){
+ function accept(row,expectedRevision=null,expectedSnapshot=null){
   active();
   if(!row||row.id!==id||row.user_id!==userId||!Number.isSafeInteger(row.revision)||row.revision<0)throw Error("article-draft-unavailable");
   const normalized=m.normalize({...row,cover:row.cover??null},owner);
   const snapshot=JSON.stringify(normalized);
+  if(expectedRevision!==null&&(row.revision!==expectedRevision||snapshot!==expectedSnapshot))throw Error("article-draft-receipt");
   revision=row.revision;confirmedSnapshot=snapshot;
   return normalized;
  }
@@ -57,7 +58,7 @@ function create(client,{userId,owner,draftId=null}){
    if(existing.revision!==pendingWrite.revision){
     if(existing.revision!==pendingWrite.revision+1||JSON.stringify(normalize(existing))!==JSON.stringify(pendingWrite.payload))throw Error("article-draft-conflict");
     recovered=accept(existing);
-   }
+   }else if(JSON.stringify(normalize(existing))!==confirmedSnapshot)throw Error("article-draft-conflict");
    pendingWrite=null;
   }
   if(id!==null&&revision===null){
@@ -80,7 +81,7 @@ function create(client,{userId,owner,draftId=null}){
    row=checked(await writeBounded(signal=>attachSignal(client.from("article_drafts").update(payload).eq("id",id).eq("user_id",userId).eq("revision",revision).select(fields),signal).maybeSingle(),lifetime.signal));
    if(!row)throw Error("article-draft-conflict");
   }
-  accept(row);pendingInsert=null;pendingWrite=null;pendingPublish=null;return id;
+  accept(row,pendingWrite?pendingWrite.revision+1:0,JSON.stringify(payload));pendingInsert=null;pendingWrite=null;pendingPublish=null;return id;
  }
  return Object.freeze({
   load:()=>serialize(load),

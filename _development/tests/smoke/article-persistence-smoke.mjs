@@ -6,7 +6,7 @@ const window={};
 for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,crypto:{randomUUID},AbortController,setTimeout,clearTimeout});
 const {create,list,removeDraft,loadPublished,convertPost}=window.ARTICLE_PERSISTENCE;
 const uid=randomUUID(),other=randomUUID(),post=randomUUID(),rows=new Map(),receipts=new Map(),calls=[];
-let failPublish=false,losePublishResponse=false,insertFailure=null,updateFailure=null;
+let failPublish=false,losePublishResponse=false,insertFailure=null,updateFailure=null,alterReceipt=null;
 const client={
  from(table){
   assert.equal(table,"article_drafts");
@@ -22,6 +22,7 @@ const client={
      if(insertFailure==="before"){insertFailure=null;throw Error("Network interrupted before insert");}
      const row={...payload,revision:0};rows.set(row.id,row);
      if(insertFailure==="after"){insertFailure=null;return {error:Error("Response lost after insert")};}
+     if(alterReceipt){const changed=alterReceipt(row);alterReceipt=null;return {data:changed};}
      return {data:row};
     }
     const row=[...rows.values()].find(r=>filters.every(([k,v])=>r[k]===v));
@@ -31,6 +32,7 @@ const client={
      if(updateFailure==="before"){updateFailure=null;throw Error("Network interrupted before update");}
      const next={...row,...payload,revision:row.revision+1};rows.set(next.id,next);
      if(updateFailure==="after"){updateFailure=null;return {error:Error("Response lost after update")};}
+     if(alterReceipt){const changed=alterReceipt(next);alterReceipt=null;return {data:changed};}
      return {data:next};
     }
     return {data:row};
@@ -239,6 +241,45 @@ for(const failure of ["before","after"]){
  assert.equal(rows.get(stableId).revision,2);
  recovery.dispose();
 }
+for(const operation of ["insert","update"]){
+ for(const alter of [r=>({...r,revision:r.revision+1}),r=>({...r,title:"Wrong receipt"}),r=>({...r,comments_enabled:!r.comments_enabled})]){
+  const recovery=create(client,{userId:uid,owner:"42"});
+  if(operation==="update")await recovery.saveDraft(value("Before"));
+  const intended=value("Exact write receipt");
+  alterReceipt=alter;
+  await assert.rejects(recovery.saveDraft(intended),/article-draft-receipt/);
+  const stableId=recovery.getId(),start=calls.length;
+  assert.equal(rows.get(stableId).title,intended.title);
+  assert.equal(await recovery.saveDraft(intended),stableId);
+  assert.equal(calls.slice(start).filter(c=>c.op==="insert"||c.op==="update").length,0,"Reconcile the exact committed draft, not the misleading write receipt");
+  assert.equal(rows.get(stableId).revision,operation==="insert"?0:1);
+  recovery.dispose();
+ }
+}
+{
+ const session=create(client,{userId:uid,owner:"42"}),payload=value("Publish exact revision");
+ alterReceipt=r=>({...r,visibility:"public"});
+ await assert.rejects(session.publish(payload),/article-draft-receipt/);
+ const stableId=session.getId();assert.equal(receipts.has(stableId),false,"Never publish after an unverified write receipt");
+ assert.equal(rows.get(stableId).visibility,"friends");
+ assert.equal(await session.publish(payload),stableId);
+ assert.equal(receipts.get(stableId),0);
+ session.dispose();
+}
+{
+ const session=create(client,{userId:uid,owner:"42"}),stableId=await session.saveDraft(value("Confirmed content"));
+ updateFailure="before";
+ await assert.rejects(session.saveDraft(value("Uncertain write")),/Network interrupted/);
+ const original=rows.get(stableId);rows.set(stableId,{...original,title:"Different content at same revision"});
+ const start=calls.length;
+ await assert.rejects(session.saveDraft(value("Must not overwrite")),/article-draft-conflict/);
+ assert.equal(calls.slice(start).filter(c=>c.op==="update").length,0);
+ assert.equal(rows.get(stableId).title,"Different content at same revision");
+ rows.set(stableId,original);
+ assert.equal(await session.saveDraft(value("Now safe")),stableId);
+ session.dispose();
+}
+console.log("Article write receipts: exact snapshot and revision validation, safe reconciliation, no unverified publication passed.");
 const controller=new AbortController();
 let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){
