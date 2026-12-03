@@ -2308,12 +2308,12 @@ assert.ok(
  !postInteractionFields.includes('.eq("parent_comment_id",item.id)') &&
  postInteractionFields.includes('p_parent:item.id') &&
  postInteractionFields.includes('payload.parent_comment_id=target.id') &&
- postInteractionFields.includes('window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)))') &&
+ /window\.COLUMN_CONTRACT\.run\(client,"post_comments",fields=>\{\s*if\(!active\(\)\)throw Error\("Comment submission interrupted"\);\s*writeStarted=true;return client\.from\("post_comments"\)\.insert\(fields\.payload\(payload\)\);\s*\}\)/.test(postInteractionFields) &&
  postInteractionFields.includes('form.append(ownPortrait,composer)') &&
  postInteractionFields.includes('make("div","vatra-post-comment-emoji-panel') &&
  postInteractionFields.includes('make("div","vatra-post-comment-attach-menu') &&
  postInteractionFields.includes('client.storage.from(bucket).upload(path,media') &&
- postInteractionFields.includes('media=await window.VATRA_POST_MEDIA.prepareVideo(media)') &&
+ postInteractionFields.includes('media=await window.VATRA_POST_MEDIA.prepareVideo(media,controller.signal)') &&
  postInteractionFields.includes('contentType:media.type') &&
  postInteractionFields.includes('client.storage.from(bucket).createSignedUrl(path,300)') &&
  commentsStyle.includes("body.feed-page .vatra-comment-reply-list") &&
