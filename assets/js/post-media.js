@@ -314,9 +314,9 @@
 
 
 
- async function makeImagePreview(file){
+ async function makeImagePreview(file,signal){
 
-  if(!file||file.size<256*1024)return null;
+  if(signal?.aborted||!file||file.size<256*1024)return null;
   let image=null,release=()=>{};
   try{
    if(typeof createImageBitmap==="function"){
@@ -326,6 +326,7 @@
      else release=()=>image.close?.();
     }catch(_){ }
    }
+   if(signal?.aborted)return null;
    if(!image){
     if(typeof Image!=="function"||typeof URL==="undefined"||
        typeof URL.createObjectURL!=="function")return null;
@@ -342,11 +343,13 @@
      image=fallback;release=()=>URL.revokeObjectURL(objectURL);
     }catch(_){URL.revokeObjectURL(objectURL);return null;}
    }
+   if(signal?.aborted)return null;
    const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
    if(!width||!height)return null;
 
 
    for(const [longEdge,quality] of [[960,0.75],[768,0.66],[640,0.58],[480,0.5]]){
+    if(signal?.aborted)return null;
     const scale=Math.min(1,longEdge/Math.max(width,height));
     const canvas=document.createElement("canvas");
     canvas.width=Math.max(1,Math.round(width*scale));
@@ -357,6 +360,7 @@
     let blob;
     try{blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality));}
     catch(_){continue;}
+    if(signal?.aborted)return null;
     if(blob?.type==="image/webp"&&blob.size<=400*1024&&blob.size<file.size*0.8)
      return blob;
    }
@@ -373,14 +377,14 @@
   const path=id+"/posts/"+crypto.randomUUID()+"."+format.ext;
 
 
-  const previewJob=format.kind==="image"?makeImagePreview(file):Promise.resolve(null);
+  const previewJob=format.kind==="image"?makeImagePreview(file,signal).catch(()=>null):Promise.resolve(null);
   const {error}=await client.storage.from(format.bucket).upload(path,file,{
    contentType:file.type,cacheControl:"3600",upsert:false
   });
   if(error)throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
   const item={media_kind:format.kind,media_path:path};
   if(signal?.aborted){void previewJob.catch(()=>{});return item;}
-  const preview=await previewJob;
+  const preview=await waitImagePreview(previewJob,signal);
   if(preview&&!signal?.aborted){
    const previewPath=id+"/posts/"+crypto.randomUUID()+".webp";
    try{
@@ -391,6 +395,18 @@
    }catch(_){ }
   }
   return item;
+ }
+ async function waitImagePreview(job,signal){
+  if(signal?.aborted)return null;
+  let timer,cancel;
+  const stopped=new Promise(resolve=>{
+   cancel=()=>resolve(null);
+   signal?.addEventListener("abort",cancel,{once:true});
+   if(signal?.aborted)cancel();
+   else timer=setTimeout(cancel,10000);
+  });
+  try{return await Promise.race([job,stopped]);}
+  finally{clearTimeout(timer);signal?.removeEventListener("abort",cancel);}
  }
  async function uploadClip(client,id,file,{signal}={}){
   if(signal?.aborted)throw Error("cancelled");

@@ -1029,3 +1029,37 @@ console.log("VATRA clips: two visible metadata previews, offscreen release, low-
  assert.equal((await ok).length,3);assert.equal(cleanups.length,2);
  console.log("VATRA gallery: sibling cancellation, confirmed receipt cleanup, pre-abort, no extra batch and recovery passed.");
 }
+
+{
+ const part=(a,b)=>{const x=source.indexOf(a),y=source.indexOf(b,x);assert.ok(x>=0&&y>x);return source.slice(x,y);};
+ let serial=0,workers=[],activeWorkers=0,clock=new Map(),timerId=0,previewResolve,previewSignal;
+ const env={AbortController,Map,WeakMap,WeakSet,Set,ArrayBuffer,File,Date,URL,Promise,Number,
+  location:{href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en,
+  crypto:{randomUUID:()=>"00000000-0000-4000-8000-"+String(++serial).padStart(12,"0")},
+  setTimeout(fn,ms){clock.set(++timerId,{fn,ms});return timerId;},clearTimeout(id){clock.delete(id);},
+  Worker:class{constructor(){workers.push(this);activeWorkers++;}postMessage(){}terminate(){activeWorkers--;}},
+  makeImagePreview(file,signal){previewSignal=signal;return new Promise(resolve=>{previewResolve=resolve;});}
+ };
+ runInNewContext(part(" const formats="," function linkifyHashtags(")+part(" const GALLERY_LIMIT="," function bindGalleryPicker(")+part(" async function removeGallery("," function bindPicker(")+part(" async function upload(client,"," const signedURLCaches=")+"\nglobalThis.api={upload,uploadGallery};",env);
+ const api=env.api,flush=()=>new Promise(resolve=>setImmediate(resolve)),image={type:"image/webp",size:42},writes=[],removes=[];
+ const client={storage:{from:bucket=>({upload(path){writes.push(path);return Promise.resolve({error:null});},remove(paths){removes.push(...paths);return Promise.resolve({error:null});}})}};
+ const controller=new AbortController(),pending=api.upload(client,7,image,{signal:controller.signal});await flush();
+ assert.equal(writes.length,1);assert.equal(clock.size,1);assert.equal(previewSignal,controller.signal);
+ controller.abort();const receipt=await pending;assert.equal(receipt.media_path,writes[0]);assert.equal(receipt.preview_path,undefined);assert.equal(clock.size,0);
+ previewResolve(new File(["preview"],"preview.webp",{type:"image/webp"}));await flush();assert.equal(writes.length,1);
+ const another=api.upload(client,7,image);await flush();assert.equal(clock.size,1);
+ const deadline=[...clock.values()][0];assert.equal(deadline.ms,10000);deadline.fn();
+ assert.equal((await another).media_path,writes[1]);assert.equal(clock.size,0);
+ previewResolve(new File(["preview"],"preview.webp",{type:"image/webp"}));await flush();assert.equal(writes.length,2);
+ env.makeImagePreview=async()=>null;let firstDone;
+ const batchClient={storage:{from:bucket=>({upload(path){writes.push(path);if(!firstDone)return new Promise(resolve=>{firstDone=()=>resolve({error:null});});return Promise.resolve({error:Error("failed")});},remove(paths){removes.push(...paths);return Promise.resolve({error:null});}})}};
+ const batch=api.uploadGallery(batchClient,7,[image,image,image]);const failed=Promise.allSettled([batch]);await flush();assert.equal(writes.length,4);
+ firstDone();assert.equal((await failed)[0].status,"rejected");assert.equal(writes.length,4);assert.deepEqual(removes,[writes[2]]);
+ if(source.includes("function prepareVideo(")){
+  const failImage={storage:{from:bucket=>({upload(path){writes.push(path);return Promise.resolve({error:Error("failed")});},remove(paths){removes.push(...paths);return Promise.resolve({error:null});}})}};
+  const video={type:"video/quicktime",name:"phone.mov",size:42};
+  await assert.rejects(api.uploadGallery(failImage,7,[video,image]));
+  await flush();assert.equal(activeWorkers,0);assert.equal(workers.length,1);assert.equal(writes.length,5,"Cancelled sibling conversion must never dispatch video Storage");
+ }
+ console.log("VATRA media: real gallery rollback, bounded preview wait, late receipt cleanup and worker cancellation verified.");
+}
