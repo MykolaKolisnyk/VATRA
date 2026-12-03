@@ -41,6 +41,16 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  const single=new Uint8Array([4,5,6]);
  const singleStream=new ReadableStream({start(c){c.enqueue(single);c.close();}});
  assert.equal(await context.engineBytes(new Response(singleStream),3),single,"One engine chunk needs no assembly copy");
+ const emptyFragments=new ReadableStream({start(c){c.enqueue(new Uint8Array(0));c.enqueue(single);c.enqueue(new Uint8Array(0));c.close();}});
+ assert.equal(await context.engineBytes(new Response(emptyFragments),3),single,"Empty stream fragments must not force a copy");
+ const fragmented=Uint8Array.from({length:13001},(_,i)=>i%251);
+ const chunks=new ReadableStream({start(c){for(let i=0;i<fragmented.length;i+=17)c.enqueue(fragmented.subarray(i,i+17));c.close();}});
+ const assembled=await context.engineBytes(new Response(chunks),14000);
+ assert.deepEqual(assembled,fragmented);assert.ok(assembled.buffer.byteLength<=14000);
+ response=new Response(new ReadableStream({start(c){for(let i=0;i<fragmented.length;i+=19)c.enqueue(fragmented.subarray(i,i+19));c.close();}}));
+ const fragmentURL=await context.verified("core.js",createHash("sha256").update(fragmented).digest("hex"),"text/javascript",14000);
+ assert.deepEqual(new Uint8Array(await (await fetch(fragmentURL)).arrayBuffer()),fragmented);URL.revokeObjectURL(fragmentURL);
+
  response=new Response(bytes);
  const controller=new AbortController();
  const url=await context.verified("core.js",hash,"text/javascript",3,controller.signal);

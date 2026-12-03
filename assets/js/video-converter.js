@@ -3,19 +3,22 @@ async function engineBytes(response,maxBytes){
  const length=response.headers.get("content-length");
  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>maxBytes)){await response.body?.cancel().catch(()=>{});throw Error("engine size");}
  if(!response.body)throw Error("engine unavailable");
- const reader=response.body.getReader(),chunks=[];
- let size=0;
+ const reader=response.body.getReader();
+ let bytes=null,size=0;
  try{
   while(true){
    const {done,value}=await reader.read();if(done)break;
-   size+=value.byteLength;if(size>maxBytes)throw Error("engine size");
-   chunks.push(value);
+   if(!value.byteLength)continue;
+   const needed=size+value.byteLength;if(needed>maxBytes)throw Error("engine size");
+   if(!bytes){bytes=value;size=needed;continue;}
+   if(needed>bytes.byteLength){
+    const next=new Uint8Array(Math.min(maxBytes,Math.max(needed,65536,bytes.byteLength*2)));
+    next.set(bytes.subarray(0,size));bytes=next;
+   }
+   bytes.set(value,size);size=needed;
   }
   if(!size)throw Error("engine size");
-  if(chunks.length===1)return chunks[0];
-  const bytes=new Uint8Array(size);let offset=0;
-  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
-  return bytes;
+  return size===bytes.byteLength?bytes:bytes.subarray(0,size);
  }catch(error){await reader.cancel().catch(()=>{});throw error;}
  finally{reader.releaseLock();}
 }
