@@ -518,10 +518,17 @@
   while(signedURLs.size>256)signedURLs.delete(signedURLs.keys().next().value);
  };
  let firstImages=0;
- const SIGN_LIMIT=4,SIGN_TIMEOUT=12000;
+ const SIGN_LIMIT=4,SIGN_TIMEOUT=12000,SIGN_QUEUE_TIMEOUT=12000,SIGN_QUEUE_LIMIT=512;
  function scheduleSigning(state,version,task,priority=false){
   return new Promise((resolve,reject)=>{
+   if(state.version!==version){reject(Error("Session changed while signing media"));return;}
+   if(state.active>=SIGN_LIMIT&&state.queue.length>=(priority?SIGN_QUEUE_LIMIT:SIGN_QUEUE_LIMIT-32)){
+    reject(Object.assign(Error("Media signing queue is full"),{code:"VATRA_MEDIA_QUEUE_FULL"}));return;
+   }
+   let queueTimer;
+   const clearWait=()=>{clearTimeout(queueTimer);queueTimer=undefined;};
    const start=()=>{
+    clearWait();
     if(state.version!==version){reject(Error("Session changed while signing media"));return;}
     state.active++;
     let timer;
@@ -531,8 +538,21 @@
      while(state.active<SIGN_LIMIT&&state.queue.length)state.queue.shift()();
     });
    };
-   start.cancel=()=>reject(Error("Session changed while signing media"));
-   if(state.active<SIGN_LIMIT)start();else if(priority)state.queue.unshift(start);else state.queue.push(start);
+   start.cancel=()=>{clearWait();reject(Error("Session changed while signing media"));};
+   start.priority=priority;
+   if(state.active<SIGN_LIMIT)start();
+   else{
+    if(priority){
+     const position=state.queue.findIndex(job=>!job.priority);
+     state.queue.splice(position<0?state.queue.length:position,0,start);
+    }else state.queue.push(start);
+    queueTimer=setTimeout(()=>{
+     const index=state.queue.indexOf(start);
+     if(index<0)return;
+     state.queue.splice(index,1);clearWait();
+     reject(Error("Media signing queue timed out"));
+    },SIGN_QUEUE_TIMEOUT);
+   }
   });
  }
 

@@ -1063,3 +1063,63 @@ console.log("VATRA clips: two visible metadata previews, offscreen release, low-
  }
  console.log("VATRA media: real gallery rollback, bounded preview wait, late receipt cleanup and worker cancellation verified.");
 }
+
+// Queue timeouts must release undispatched work, not merely hide its late response.
+{
+ const timers=new Map();let timerId=0,auth,requests=[];
+ const isolated={Map,WeakMap,Set,Date,URL,Promise,Number,location:{origin:"https://example.test"},
+  setTimeout:fn=>{timers.set(++timerId,fn);return timerId;},clearTimeout:id=>timers.delete(id),
+  bucketFor:()=>"post-images"};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.test={signed,signedCacheFor};",isolated);
+ const {signed:sign,signedCacheFor:cache}=isolated.test;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},storage:{from:()=>({createSignedUrl(path){
+  return new Promise(resolve=>requests.push({path,finish:()=>resolve({data:{signedUrl:host+"/"+path+"?token=queue"},error:null})}));
+ }})}};
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const active=Array.from({length:4},(_,i)=>sign(client,"image","9/posts/active-"+i+".jpg",300));
+ await flush();assert.equal(requests.length,4);
+ const path="9/posts/expired-queue.jpg",queued=sign(client,"image",path,300);
+ const shared=sign(client,"image",path,300);
+ const rejected=Promise.allSettled([queued,shared]);
+ assert.equal(cache(client).queue.length,1,"Shared waiters use one queue entry");
+ const [expiry]=[...timers.keys()].slice(-1);timers.get(expiry)();
+ const results=await rejected;
+ assert.ok(results.every(r=>r.status==="rejected"&&/queue timed out/.test(r.reason.message)));
+ assert.equal(cache(client).queue.length,0);assert.equal(cache(client).singlePending.has("300:image:"+path),false);
+ assert.equal(requests.length,4,"Expired queue entry must not reach Storage");
+ const retried=sign(client,"image",path,300);
+ const retryTimer=[...timers.keys()].at(-1);
+ requests[0].finish();await flush();
+ assert.equal(requests.length,5);assert.equal(requests[4].path,path);assert.equal(timers.has(retryTimer),false);
+ requests[4].finish();await retried;
+ const later="9/posts/cancel-queue.jpg";
+ const occupying=sign(client,"image","9/posts/occupying.jpg",300);await flush();
+ const blocked=sign(client,"image",later,300),blockedResult=Promise.allSettled([blocked]);
+ const cancelTimer=[...timers.keys()].at(-1);assert.equal(cache(client).queue.length,1);
+ const oldResults=Promise.allSettled([...active,occupying]);
+ auth("SIGNED_OUT",null);assert.equal(cache(client).queue.length,0);assert.equal(timers.has(cancelTimer),false);
+ assert.equal((await blockedResult)[0].status,"rejected");
+ requests.forEach(r=>r.finish());await oldResults;await flush();
+ assert.equal(timers.size,0,"All queue and dispatch timers must be released");
+ assert.ok(!requests.some(r=>r.path===later));
+}
+console.log("VATRA media: queue deadline, deduplicated timeout, retry and session cleanup passed.");
+
+// Backpressure preserves four slots and FIFO order for explicit priority.
+{
+ const begin=source.indexOf(" const SIGN_LIMIT="),end=source.indexOf(" async function preSignGallery",begin);
+ const timers=new Map();let serial=0;
+ const schedule=new Function("setTimeout","clearTimeout",source.slice(begin,end)+"return scheduleSigning;")(fn=>{timers.set(++serial,fn);return serial;},id=>timers.delete(id));
+ const state={version:0,active:0,activeCancels:new Set(),queue:[]},started=[],resolves=[];
+ const make=(label,priority=false)=>schedule(state,0,()=>{started.push(label);return new Promise(r=>resolves.push(r));},priority);
+ const jobs=Array.from({length:484},(_,i)=>make(i));
+ await assert.rejects(make("overflow"),{code:"VATRA_MEDIA_QUEUE_FULL"});
+ const first=make("priority1",true),second=make("priority2",true);
+ await Promise.resolve();assert.equal(started.length,4);assert.equal(state.queue.length,482);
+ resolves[0]();for(let i=0;i<12;i++)await Promise.resolve();assert.equal(started[4],"priority1");
+ resolves[1]();for(let i=0;i<12;i++)await Promise.resolve();assert.equal(started[5],"priority2");
+ const all=Promise.allSettled([...jobs,first,second]);state.version++;
+ for(const queued of state.queue.splice(0))queued.cancel();resolves.forEach(r=>r());await all;
+ for(let i=0;i<12;i++)await Promise.resolve();assert.equal(state.active,0);assert.equal(timers.size,0);
+}
+console.log("VATRA media: bounded admission and FIFO priority ordering passed.");
