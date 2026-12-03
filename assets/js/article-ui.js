@@ -32,7 +32,23 @@ const offlineWords={
  fr:"Pas de connexion Internet. Les modifications restent dans l’éditeur.",it:"Nessuna connessione Internet. Le modifiche restano nell’editor.",
  ka:"ინტერნეტთან კავშირი არ არის. ცვლილებები რედაქტორში რჩება.",bg:"Няма интернет връзка. Промените остават в редактора."
 };
-function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},uploadMedia,resolveMedia,discardMedia,mediaSupport}){
+// Bound UI waits without aborting other consumers of shared signed-media requests.
+function mediaDeadline(build,parent,ms=15000){
+ if(parent?.aborted)return Promise.reject(Error("Article media cancelled"));
+ const controller=new AbortController(),signal=controller.signal;
+ let timer,onAbort;
+ const cancel=()=>controller.abort();
+ const interrupted=new Promise((_,reject)=>{
+  onAbort=()=>reject(Error("Article media interrupted"));
+  signal.addEventListener("abort",onAbort,{once:true});
+  timer=setTimeout(cancel,ms);
+ });
+ parent?.addEventListener("abort",cancel,{once:true});
+ if(parent?.aborted)cancel();
+ const operation=Promise.resolve().then(()=>{if(signal.aborted)throw Error("Article media cancelled");return build(signal);});
+ return Promise.race([operation,interrupted]).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);parent?.removeEventListener("abort",cancel);});
+}
+function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},uploadMedia,resolveMedia,forgetMedia,discardMedia,mediaSupport}){
  const m=model(),t=labels(),locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang,mt=editorMediaWords[locale]||editorMediaWords.uk;
  const offline=()=>navigator.onLine===false,offlineMessage=offlineWords[locale]||offlineWords.uk;
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
@@ -86,17 +102,29 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  function clearPreview(slot){
   previews.get(slot)?.();previews.delete(slot);slot.replaceChildren();
  }
- function preview(slot,item,alt=""){
+ function preview(slot,item,alt="",failedURL=null){
   clearPreview(slot);if(!item)return;
-  let active=true,element=null;
-  previews.set(slot,()=>{active=false;if(element){if(element.tagName==="VIDEO"){element.pause();element.removeAttribute("src");element.load();}else element.removeAttribute("src");}});
-  const error=()=>{if(active&&!disposed){slot.replaceChildren(make("span","vatra-article-media-status",mediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]?.[0]||mediaWords.uk[0]));}};
+  const controller=new AbortController();let element=null,unbind=null,sourceURL=null;
+  const active=()=>!controller.signal.aborted&&!disposed;
+  previews.set(slot,()=>{controller.abort();unbind?.();unbind=null;if(element){if(element.tagName==="VIDEO"){element.pause();element.removeAttribute("src");element.load();}else element.removeAttribute("src");}});
+  const error=()=>{
+   if(!active())return;
+   clearPreview(slot);
+   const words=mediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||mediaWords.uk;
+   const retry=button("vatra-article-media-retry",words[1]);
+   retry.addEventListener("click",()=>{if(!disposed&&slot.contains(retry))preview(slot,item,alt,sourceURL||failedURL);});
+   slot.append(make("span","vatra-article-media-status",words[0]),retry);
+  };
   if(typeof resolveMedia!=="function"){slot.append(make("span","vatra-article-media-status",item.media_path.split("/").pop()));return;}
-  Promise.resolve().then(()=>resolveMedia(item,true)).then(value=>{
-   if(!active||disposed)return;const url=new URL(value);if(url.protocol!=="https:")throw Error("Invalid media URL");
+  mediaDeadline(async signal=>{
+   if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL,true);
+   if(signal.aborted)throw Error("Article media cancelled");
+   return resolveMedia(item,true);
+  },controller.signal).then(value=>{
+   if(!active())return;const url=new URL(value);if(url.protocol!=="https:")throw Error("Invalid media URL");sourceURL=url.href;
    element=make(item.media_kind==="image"?"img":"video","vatra-article-reader-media");
    if(item.media_kind==="image"){element.alt=alt;element.loading="lazy";element.decoding="async";}else{element.controls=true;element.playsInline=true;element.preload="none";}
-   element.addEventListener("error",error,{once:true});slot.replaceChildren(element);element.src=url.href;
+   element.addEventListener("error",error,{once:true});unbind=()=>element.removeEventListener("error",error);slot.replaceChildren(element);element.src=url.href;
   }).catch(error);
  }
  function paintCover(){coverRemove.hidden=!cover;coverSlot.hidden=!cover;preview(coverSlot,cover,mt[0]);}
@@ -212,7 +240,7 @@ const mediaWords={uk:["Медіа недоступне.","Повторити"],e
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false,resolveMedia,forgetMedia}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:true});m.permalink(postId,root);
  const mt=mediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||mediaWords.uk;
- let disposed=false;const mediaNodes=[],loaders=new Map();
+ let disposed=false;const mediaNodes=[],loaders=new Map(),mediaLifetime=new AbortController();
  const observer=typeof IntersectionObserver==="function"?new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);void loaders.get(entry.target)?.();}
  },{rootMargin:"250px"}):null;
@@ -232,10 +260,13 @@ function mountReader(container,{article,owner,postId,root,author="",date="",moun
    if(disposed||busy)return;busy=true;slot.replaceChildren(status);status.textContent="";
    try{
     if(typeof resolveMedia!=="function")throw Error("Media unavailable");
-    if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL);
-    if(disposed)return;
-    failedURL=null;
-    const url=new URL(await resolveMedia(item));if(url.protocol!=="https:")throw Error("Invalid media URL");
+    const resolved=await mediaDeadline(async signal=>{
+     if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL);
+     if(signal.aborted||disposed)throw Error("Article media cancelled");
+     failedURL=null;
+     return resolveMedia(item);
+    },mediaLifetime.signal);
+    const url=new URL(resolved);if(url.protocol!=="https:")throw Error("Invalid media URL");
     if(disposed)return;
     media=make(item.media_kind==="image"?"img":"video","vatra-article-reader-media");
     if(item.media_kind==="image"){media.loading="lazy";media.decoding="async";media.alt=cover?data.title:"";}
@@ -275,7 +306,7 @@ function mountReader(container,{article,owner,postId,root,author="",date="",moun
  }
  container.replaceChildren(shell);
  for(const [fig,load] of loaders){if(observer)observer.observe(fig);else void load();}
- return ()=>{disposed=true;observer?.disconnect();loaders.clear();for(const clear of mediaNodes)clear();cleanup?.();shell.remove();};
+ return ()=>{disposed=true;mediaLifetime.abort();observer?.disconnect();loaders.clear();for(const clear of mediaNodes)clear();cleanup?.();shell.remove();};
 }
 function mountPreview(container,{id,root,title,excerpt}){
  const url=model().permalink(id,root);
@@ -372,6 +403,10 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
      const media=await window.VATRA_FEATURES.load("comment-media");
      if(disposed||epoch!==ticket)throw Error("Article editor closed");
      return media.signed(client,item.media_kind,small&&item.preview_path?item.preview_path:item.media_path,900);
+    },forgetMedia:async (item,url,small)=>{
+     const media=await window.VATRA_FEATURES.load("comment-media");
+     if(disposed||epoch!==ticket)return;
+     await media.forgetFailedSignedURL(client,item.media_kind,small&&item.preview_path?item.preview_path:item.media_path,url,900);
     },onPublished:postId=>{
     if(disposed)return;
     clearEditor();lock(false);mode(false);void load(true);onPublished(postId);

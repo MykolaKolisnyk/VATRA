@@ -432,3 +432,41 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const removable=randomUUID();draftRows.set(removable,{id:removable,user_id:uid,revision:0});const caller=new AbortController(),deletion=api.removeDraft(stalled,uid,removable,0,{signal:caller.signal});await tick();const remove=requests.shift();assert.equal(remove.op,"delete");caller.abort();await assert.rejects(deletion,/article-write-cancelled/);assert.equal(remove.signal.aborted,true);remove.resolve({data:null});assert.equal(timers.size,0);
  console.log("Article write lifecycle: lost insert/update/publish receipts, timeout recovery, unchanged autosave deduplication and cancellation passed.");
 }
+
+{
+ const source=await readFile("assets/js/article-route.js","utf8"),tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const setup=({ready=new Promise(()=>{}),path="article?id="+post,state=null}={})=>{
+  const timers=new Map(),reads=[],listeners=new Map();let seq=0,auth=0,mounts=0;
+  const elements=new Map(["#vatra-article-app","#vatra-article-status","#vatra-article-home"].map(k=>[k,{textContent:"",hidden:false,replaceChildren(){}}]));
+  const client={auth:{async getUser(){auth++;return {data:{user:{id:uid,email_confirmed_at:"yes"}}}},onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}}}},from(table){
+   reads.push(table);const q={select(){return q},eq(){return q},abortSignal(){return q},async maybeSingle(){return {data:table==="accounts"?{member_id:42}:state,error:null}}};return q;
+  }};
+  const window={VATRA_HOST_ALLOWED:true,VATRA_LANGUAGE:{ready,locale:"en"},supabase:{createClient:()=>client},VATRA_FEATURES:{articleStorage:()=>true,articleWrite:()=>true,async load(){return {mountRoute(){mounts++;return ()=>{};}}}},addEventListener(k,v){listeners.set(k,v)}};
+  runInNewContext(source,{window,document:{querySelector:k=>elements.get(k),documentElement:{lang:"uk"}},location:{href:"https://example.com/VATRA/"+path,replace(){}},URL,AbortController,setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq},clearTimeout(id){timers.delete(id)}});
+  return {timers,reads,listeners,elements,counts:()=>[auth,mounts],expire(ms){const t=[...timers.values()].find(x=>x.ms===ms);assert.ok(t);t.fn();}};
+ };
+ const hung=setup();await tick();assert.deepEqual(hung.counts(),[0,0]);hung.expire(5000);await tick();assert.deepEqual(hung.counts(),[1,1]);assert.equal(hung.timers.size,0);
+ const invalid=setup({ready:Promise.resolve(),path:"article?id=invalid"});await tick();assert.deepEqual(invalid.counts(),[0,0]);assert.match(invalid.elements.get("#vatra-article-status").textContent,/unavailable/i);
+ const malformed=setup({ready:Promise.resolve(),state:{state:"blocked",blocked_until:"invalid"}});await tick();assert.deepEqual(malformed.counts(),[1,0]);assert.equal(malformed.timers.size,0);
+ const rejected=setup({ready:Promise.reject(Error("Language offline"))});await tick();assert.deepEqual(rejected.counts(),[1,1]);assert.equal(rejected.timers.size,0);
+ const closed=setup();closed.listeners.get("pagehide")();await tick();assert.deepEqual(closed.counts(),[0,0]);assert.equal(closed.timers.size,0);
+ console.log("Article route: bounded language startup, invalid links, malformed restrictions, and disposal passed.");
+}
+
+{
+ const source=await readFile("assets/js/article-ui.js","utf8"),start=source.indexOf("function mediaDeadline("),end=source.indexOf("function mountEditor(",start);
+ assert.ok(start>=0&&end>start);
+ const timers=new Map();let seq=0,calls=0;
+ const scope={AbortController,setTimeout(fn,ms){assert.equal(ms,15000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id)}};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.run=mediaDeadline;",scope);
+ const first=new AbortController(),second=new AbortController();let finish,signal1,signal2;
+ const shared=new Promise(resolve=>finish=resolve);
+ const a=scope.run(signal=>{calls++;signal1=signal;return shared;},first.signal),b=scope.run(signal=>{calls++;signal2=signal;return shared;},second.signal);
+ await Promise.resolve();first.abort();await assert.rejects(a,/interrupted/);assert.equal(signal1.aborted,true);assert.equal(signal2.aborted,false);
+ finish("signed");assert.equal(await b,"signed");assert.equal(timers.size,0);assert.equal(calls,2);
+ const leaving=new AbortController(),closed=scope.run(()=>{calls++;},leaving.signal);leaving.abort();await assert.rejects(closed,/interrupted/);assert.equal(calls,2,"A disposed preview must never dispatch signing");
+ let stale;const pending=scope.run(signal=>{stale=signal;return new Promise(()=>{});});
+ await Promise.resolve();[...timers.values()][0]();await assert.rejects(pending,/interrupted/);assert.equal(stale.aborted,true);assert.equal(timers.size,0);
+ assert.equal(await scope.run(()=>42),42);assert.equal(timers.size,0);
+ console.log("Article media UI deadline: independent cancellation, no deferred signing after disposal, timeout and retry passed.");
+}

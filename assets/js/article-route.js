@@ -25,13 +25,15 @@ function cleanup(){if(closed)return;closed=true;lifetime.abort();dispose?.();dis
 window.addEventListener("pagehide",cleanup,{once:true});
 window.addEventListener("pageshow",event=>{if(event.persisted)location.reload();});
 async function init(){
- await window.VATRA_LANGUAGE?.ready;
+ await deadline(window.VATRA_LANGUAGE?.ready,5000).catch(()=>{});
  if(closed)return;
  const t=words[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||words.uk;home.textContent=t[0];status.textContent=t[1];
  try{
   if(!window.supabase?.createClient||!window.VATRA_FEATURES?.load)throw Error("Article dependencies unavailable");
   const params=new URL(location.href).searchParams;
-  const readable=params.getAll("id").length===1&&params.getAll("draft").length===0;
+  const ids=params.getAll("id"),drafts=params.getAll("draft"),comments=params.getAll("comment"),uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  if(ids.length+drafts.length>1||comments.length>1||comments.length&&ids.length!==1||[...ids,...drafts,...comments].some(id=>!uuid.test(id)))throw Error("Invalid article route");
+  const readable=ids.length===1;
   if(window.VATRA_FEATURES.articleStorage?.()!==true||!readable&&window.VATRA_FEATURES.articleWrite?.()!==true)throw Error("Article release unavailable");
   client=window.supabase.createClient(project,key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}});
   const {data,error}=await deadline(client.auth.getUser());if(closed)return;
@@ -46,7 +48,7 @@ async function init(){
   const owner=String(account.data.member_id);
   const state=await accountRead(client.from("account_states").select("state,blocked_until").eq("member_id",owner));
   if(closed)return;
-  if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||Date.parse(state.data.blocked_until)>Date.now()))throw Error("Article account restricted");
+  if(state.error||state.data?.state==="deleted"||state.data?.state==="blocked"&&(!state.data.blocked_until||!Number.isFinite(Date.parse(state.data.blocked_until))||Date.parse(state.data.blocked_until)>Date.now()))throw Error("Article account restricted");
   const module=await deadline(window.VATRA_FEATURES.load("article"),45000);if(closed)return;
   const mountComments=async(panel,postId,{owner:author,article})=>{
    const interactions=await deadline(window.VATRA_FEATURES.load("article-comments"),45000);

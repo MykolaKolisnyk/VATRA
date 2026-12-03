@@ -227,6 +227,42 @@ try{
  await page.evaluate(()=>{window.failedElement=document.querySelector(".vatra-article-cover img");retryReader();failedElement.dispatchEvent(new Event("error"));});
  assert.equal(await page.locator(".vatra-article-media-retry").count(),0);
 
+ // A removed editor must never begin a deferred media lookup.
+ await page.evaluate(id=>{
+  const image={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"};
+  window.cancelledPreviewCalls=0;
+  const editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:{...ARTICLE_MODEL.fromPost("Body","friends",true),cover:image},saveDraft:async()=>{},publish:async()=>id,resolveMedia:async()=>{cancelledPreviewCalls++;return "https://media.example.invalid/photo.png";}});
+  editor.dispose();
+ },id);
+ assert.equal(await page.evaluate(()=>cancelledPreviewCalls),0);
+ await page.evaluate(id=>{
+  const image={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"};
+  window.editorPreviewReads=0;window.editorPreviewForgot=[];
+  window.retryEditor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:{...ARTICLE_MODEL.fromPost("Body","friends",true),cover:image},saveDraft:async()=>{},publish:async()=>id,
+   resolveMedia:async()=>{editorPreviewReads++;return "https://media.example.invalid/"+(editorPreviewForgot.length?"photo.png":"broken.png");},
+   forgetMedia:async(item,url,small)=>editorPreviewForgot.push({path:item.media_path,url,small})
+  });
+ },id);
+ await page.locator(".vatra-article-media-retry").waitFor();
+ await page.locator(".vatra-article-media-retry").click();
+ await page.waitForFunction(()=>{const img=document.querySelector(".ui-vatra-article-cover-preview img");return img?.complete&&img.naturalWidth>0;});
+ assert.equal(await page.evaluate(()=>editorPreviewReads),2);
+ assert.deepEqual(await page.evaluate(()=>editorPreviewForgot),[{path:"42/posts/00000000-0000-4000-8000-000000000010.webp",url:"https://media.example.invalid/broken.png",small:true}]);
+ await page.evaluate(()=>retryEditor.dispose());
+
+ await page.evaluate(id=>{
+  const image={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"};
+  window.realSetTimeout=window.setTimeout;window.setTimeout=(fn,ms,...args)=>realSetTimeout(fn,ms===15000?30:ms,...args);
+  window.hungPreviewReads=0;window.hungPreview=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"Timeout",blocks:[{type:"paragraph",text:"Body"}],cover:image,visibility:"only_me",comments_enabled:false},
+   resolveMedia:()=>{hungPreviewReads++;return hungPreviewReads===1?new Promise(resolve=>window.finishHungPreview=resolve):Promise.resolve("https://media.example.invalid/photo.png");}
+  });
+ },id);
+ await page.locator(".vatra-article-media-retry").waitFor();await page.locator(".vatra-article-media-retry").click();
+ await page.waitForFunction(()=>{const img=document.querySelector(".vatra-article-cover img");return img?.complete&&img.naturalWidth>0;});
+ await page.evaluate(()=>finishHungPreview("https://media.example.invalid/late.png"));
+ assert.equal(await page.locator(".vatra-article-cover img").getAttribute("src"),"https://media.example.invalid/photo.png");
+ assert.equal(await page.evaluate(()=>hungPreviewReads),2);
+ await page.evaluate(()=>{hungPreview();window.setTimeout=realSetTimeout;});
  await page.evaluate(id=>{
   window.draftRetryIds=[];window.draftRetryDisposals=0;window.draftRetryLists=0;
   window.ARTICLE_PERSISTENCE={
