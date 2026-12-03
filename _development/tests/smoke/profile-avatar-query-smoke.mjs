@@ -159,7 +159,7 @@ console.log("VATRA profile media: bounded 205-friend batching, deleted/blocked a
  const begin=profile.indexOf("function createAvatarGalleryLoader(");
  const finish=profile.indexOf("async function setupProfileMedia(",begin);
  assert.ok(begin>=0&&finish>begin);
- const env={};
+ const env={AbortController,setTimeout,clearTimeout};
  runInNewContext(profile.slice(begin,finish)+"\nglobalThis.makeLoader=createAvatarGalleryLoader;",env);
  let calls=0,clock=1000,resolveRead;
  const loader=env.makeLoader(()=>{calls++;return new Promise(resolve=>{resolveRead=resolve;});},()=>clock);
@@ -223,3 +223,34 @@ console.log("VATRA avatar history: single-flight, TTL, fresh mutation lookup and
  assert.ok(profile.includes("const offset=append?photoCommentOffset:0")&&profile.includes("photoCommentOffset=offset+rows.length"));
  console.log("VATRA avatar comments: bounded read, single-flight, TTL, mutation and session cancellation, late initial-session and confirmed refresh passed.");
 }
+
+{
+ const begin=profile.indexOf("function createAvatarGalleryLoader("),end=profile.indexOf("async function setupProfileMedia(",begin);
+ const timers=new Map();let serial=0;
+ const env={AbortController,setTimeout:(fn,ms)=>{assert.equal(ms,15000);timers.set(++serial,fn);return serial},clearTimeout:id=>timers.delete(id)};
+ runInNewContext(profile.slice(begin,end)+"\nglobalThis.makeLoader=createAvatarGalleryLoader;",env);
+ const requests=[],loader=env.makeLoader(signal=>new Promise(resolve=>requests.push({signal,resolve})));
+ const a=loader.get(),b=loader.get(),settled=Promise.allSettled([a,b]);await Promise.resolve();assert.equal(requests.length,1);
+ const old=requests.shift();loader.invalidate();const outcomes=await settled;assert.ok(outcomes.every(x=>x.status==="rejected"));assert.equal(old.signal.aborted,true);assert.equal(timers.size,0);
+ const fresh=loader.get(),bad=assert.rejects(fresh,/timed out/);await Promise.resolve();const hung=requests.shift();[...timers.values()][0]();await bad;assert.equal(hung.signal.aborted,true);assert.equal(timers.size,0);
+ const retry=loader.get();await Promise.resolve();requests.shift().resolve(["fresh"]);
+ assert.deepEqual(Array.from(await retry),["fresh"]);old.resolve(["obsolete"]);hung.resolve(["late"]);await Promise.resolve();
+ assert.deepEqual(Array.from(await loader.get()),["fresh"]);assert.equal(timers.size,0);
+ const malformed=loader.get(true),invalid=assert.rejects(malformed,/unavailable/);await Promise.resolve();requests.shift().resolve(null);await invalid;
+ const valid=loader.get();await Promise.resolve();requests.shift().resolve(["verified"]);assert.deepEqual(Array.from(await valid),["verified"]);
+}
+{
+ const begin=profile.indexOf(" const readAvatarGallery=async(signal)=>"),end=profile.indexOf(" let storyOpenTicket=",begin);
+ const date="2026-11-30T12:00:00.000Z",dates=new Map([["old","old-date"]]),requests=[];
+ const scope={saved:{avatar_path:"9/avatar/current.webp"},targetId:"9",galleryDates:dates,getPublicPath:path=>path,client:{storage:{from(){return {list(_folder,options){return new Promise(resolve=>requests.push({offset:options.offset,resolve}))}}}}}};
+ runInNewContext(profile.slice(begin,end)+"\nglobalThis.read=readAvatarGallery;",scope);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const controller=new AbortController(),read=scope.read(controller.signal),stale=assert.rejects(read,/changed/);
+ assert.equal(requests.length,1);requests.shift().resolve({data:Array.from({length:100},(_,i)=>({name:i+".webp",created_at:date})),error:null});
+ await tick();assert.equal(requests.length,1);assert.equal(requests[0].offset,100);controller.abort();requests.shift().resolve({data:[],error:null});await stale;
+ assert.deepEqual([...dates],[["old","old-date"]],"Canceled partial listing must not write timestamps");
+ const invalidRead=scope.read(new AbortController().signal),invalid=assert.rejects(invalidRead,/unavailable/);requests.shift().resolve({data:null,error:null});await invalid;assert.deepEqual([...dates],[["old","old-date"]]);
+ const good=scope.read(new AbortController().signal);requests.shift().resolve({data:[{name:"a.webp",created_at:date},{name:"a-original.webp",created_at:date},{name:"bad.txt"},{name:"a.webp",created_at:date}],error:null});
+ assert.deepEqual(Array.from(await good),["9/avatar/current.webp","9/avatar/a.webp"]);assert.deepEqual([...dates],[["9/avatar/a.webp",date]]);
+}
+console.log("VATRA avatar gallery: cancellation, timeout, stale-page suppression, malformed data and complete timestamp commit passed.");

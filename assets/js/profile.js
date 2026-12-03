@@ -2640,20 +2640,28 @@ function setupProfilePresence(client,targetId,ownId,signupGender){
 
 function createAvatarGalleryLoader(read,now=Date.now){
  let cached=null,pending=null,epoch=0;
- const invalidate=()=>{epoch++;cached=null;pending=null;};
+ const invalidate=()=>{epoch++;cached=null;const request=pending;pending=null;request?.cancel(Error("Avatar gallery changed"));};
  const get=(fresh=false)=>{
   if(!fresh&&cached&&now()<cached.expires)return Promise.resolve([...cached.paths]);
-  if(!fresh&&pending)return pending.then(paths=>[...paths]);
+  if(!fresh&&pending){const version=pending.version;return pending.promise.then(paths=>{if(epoch!==version)throw Error("Avatar gallery changed");return [...paths];});}
   if(fresh)invalidate();
-  const version=epoch;
-  let request;
-  request=Promise.resolve().then(read).then(paths=>{
-   if(epoch!==version)throw Error("Avatar gallery changed");
+  const version=epoch,controller=new AbortController();
+  let timer,interrupt;
+  const cancellation=new Promise((_,reject)=>{interrupt=reject;});
+  const request={version,promise:null,cancel:error=>{interrupt(error);controller.abort();}};
+  timer=setTimeout(()=>request.cancel(Error("Avatar gallery timed out")),15000);
+  const task=Promise.resolve().then(()=>{
+   if(controller.signal.aborted)throw Error("Avatar gallery changed");
+   return read(controller.signal);
+  });
+  request.promise=Promise.race([task,cancellation]).then(paths=>{
+   if(epoch!==version||controller.signal.aborted)throw Error("Avatar gallery changed");
+   if(!Array.isArray(paths))throw Error("Avatar gallery unavailable");
    cached={paths:[...paths],expires:now()+15000};
    return paths;
-  }).finally(()=>{if(pending===request)pending=null;});
+  }).finally(()=>{clearTimeout(timer);if(pending===request)pending=null;});
   pending=request;
-  return request.then(paths=>[...paths]);
+  return request.promise.then(paths=>{if(epoch!==version)throw Error("Avatar gallery changed");return [...paths];});
  };
  return {get,invalidate};
 }
@@ -3232,16 +3240,20 @@ async function setupProfileMedia(client,ownId,targetId,isMine,userId,ownerEmail,
  for(const emoji of ["😀","😂","😍","🥰","❤️","👍","🔥","👏","😊","😢","😮","🤔","🎉","🙌","💙","💛","✨","🙏","😎","🤝","😅","😁","🫶","💯"]){const b=node("button","vatra-profile-photo-emoji-001",emoji);b.type="button";b.addEventListener("click",()=>{const start=commentInput.selectionStart??commentInput.value.length,end=commentInput.selectionEnd??start;if(commentInput.value.length-(end-start)+emoji.length>2000)return;commentInput.setRangeText(emoji,start,end,"end");commentInput.focus();commentInput.dispatchEvent(new Event("input"));setEmojiOpen(false);});emojiPanel.append(b);}
  mediaDialog.addEventListener("click",e=>{if(!emojiPanel.hidden&&!emojiPanel.contains(e.target)&&!emojiToggle.contains(e.target))setEmojiOpen(false);});
  mediaDialog.addEventListener("close",resetPhotoComposer);
- const readAvatarGallery=async()=>{
-  const current=saved?.avatar_path,folder=targetId+"/avatar",bucket=client.storage.from("avatars"),files=[];
+ const readAvatarGallery=async(signal)=>{
+  const current=saved?.avatar_path,folder=targetId+"/avatar",bucket=client.storage.from("avatars"),files=[],dates=new Map();
   if(typeof bucket.list!=="function")return current?[current]:[];
   for(let offset=0;offset<2000;offset+=100){
+   if(signal.aborted)throw Error("Avatar gallery changed");
    const {data,error}=await bucket.list(folder,{limit:100,offset,sortBy:{column:"created_at",order:"desc"}});
-   if(error)throw error;if(!Array.isArray(data))break;
-   for(const item of data)if(/^[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(item.name||"")&&!/-original\.(?:jpe?g|png|webp)$/i.test(item.name||"")){const path=folder+"/"+item.name;files.push(path);if(Number.isFinite(Date.parse(item.created_at)))galleryDates.set(path,item.created_at);}
+   if(signal.aborted)throw Error("Avatar gallery changed");
+   if(error)throw error;if(!Array.isArray(data))throw Error("Avatar gallery unavailable");
+   for(const item of data)if(/^[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(item?.name||"")&&!/-original\.(?:jpe?g|png|webp)$/i.test(item.name||"")){const path=folder+"/"+item.name;files.push(path);if(Number.isFinite(Date.parse(item.created_at)))dates.set(path,item.created_at);}
    if(data.length<100)break;
   }
-  return [...new Set([...(current?[current]:[]),...files])].filter(path=>getPublicPath(path,"avatar"));
+  const paths=[...new Set([...(current?[current]:[]),...files])].filter(path=>getPublicPath(path,"avatar"));
+  galleryDates.clear();for(const [path,date] of dates)galleryDates.set(path,date);
+  return paths;
  };
  let storyOpenTicket=0;
  const avatarGalleryLoader=createAvatarGalleryLoader(readAvatarGallery);
