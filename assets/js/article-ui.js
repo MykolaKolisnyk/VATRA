@@ -261,7 +261,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   }catch(_){if(!disposed&&!published)status.textContent=t[18];}
   finally{busy=false;syncLeaveGuard();if(!disposed&&!published)fields.disabled=false;}
  });
- return Object.freeze({read,save:persist,setMediaSupport,hasChanges:()=>revision!==0,canLeave:()=>!busy&&!published,dispose(){disposed=true;uploadGate.dispose();setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();for(const item of uncommittedMedia.values())discardFresh(item);uncommittedMedia.clear();form.remove();}});
+ return Object.freeze({read,save:persist,setMediaSupport,hasChanges:()=>revision!==0||attemptedSave,canLeave:()=>!busy&&!published,dispose(){disposed=true;uploadGate.dispose();setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();for(const item of uncommittedMedia.values())discardFresh(item);uncommittedMedia.clear();form.remove();}});
 }
 const mediaWords={uk:["Медіа недоступне.","Повторити"],en:["Media unavailable.","Retry"],pl:["Multimedia niedostępne.","Ponów"],de:["Medium nicht verfügbar.","Erneut versuchen"],fr:["Média indisponible.","Réessayer"],it:["Contenuto multimediale non disponibile.","Riprova"],ka:["მედია მიუწვდომელია.","ხელახლა ცდა"],bg:["Медията е недостъпна.","Опитай отново"]};
 function mountReader(container,{article,owner,postId,root,author="",date="",mountComments,openComments=false,resolveMedia,forgetMedia}){

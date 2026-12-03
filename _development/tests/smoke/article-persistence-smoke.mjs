@@ -490,3 +490,33 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const stopped=fresh.start("no dispatch");fresh.dispose();await assert.rejects(stopped,/interrupted/);await flush();assert.equal(fresh.busy(),false);assert.equal(timers.size,0);
  console.log("Article upload gate: bounded UI wait, physical single-flight, late cleanup, retry and cancellation passed.");
 }
+
+{
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ function node(tag){
+  return {tag,children:[],events:{},value:"",textContent:"",append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(){},addEventListener(name,fn){this.events[name]=fn;},focus(){}};
+ }
+ const host=node("main"),document={documentElement:{lang:"uk"},createElement:node,createTextNode:text=>({...node("#text"),textContent:text})};
+ const window={addEventListener(){},removeEventListener(){}};
+ const context={window,document,navigator:{onLine:true},AbortController,setTimeout,clearTimeout,URL};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),context);
+ let writes=0,disposals=0,rows=[],finish;
+ window.ARTICLE_PERSISTENCE={list:async()=>rows,create(){return {
+  load:async()=>window.ARTICLE_MODEL.fromPost("","only_me",true),
+  saveDraft:()=>{writes++;return new Promise((resolve,reject)=>{finish=ok=>{if(ok){rows=[{id:post,title:""}];resolve(post);}else reject(Error("Lost receipt"));};});},
+  publish:async()=>post,dispose(){disposals++;}
+ };}};
+ const walk=n=>[n,...n.children.flatMap(walk)];
+ const find=cls=>walk(host).find(n=>n.className===cls);
+ const workspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42"});
+ await flush();find("vatra-article-workspace-create").events.click();await flush();
+ find("vatra-article-save-draft").events.click();await flush();assert.equal(writes,1);
+ const back=find("vatra-article-workspace-back"),first=back.events.click();await flush();
+ assert.equal(back.disabled,true);assert.equal(disposals,0);
+ finish(false);await first;assert.equal(disposals,0);assert.ok(find("vatra-article-editor-title"));
+ const retry=back.events.click();await flush();assert.equal(writes,2);
+ finish(true);await retry;await flush();
+ assert.equal(disposals,1);assert.equal(writes,2);assert.ok(find("vatra-article-draft-item"));
+ workspace.dispose();
+ console.log("Article workspace: pristine manual save is awaited across Back, failed receipt and retry.");
+}

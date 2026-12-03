@@ -366,6 +366,34 @@ try{
  assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).blocks[0].text),"Перенесений допис");
  assert.equal(await page.evaluate(()=>workspaceWrites.at(-1).comments_enabled),false);
  await page.evaluate(()=>workspace.dispose());
+
+ await page.evaluate(id=>{
+  window.blankWrites=0;window.blankDisposals=0;window.blankRows=[];window.finishBlankSave=null;
+  window.ARTICLE_PERSISTENCE={list:async()=>blankRows,create(){return {
+   load:async()=>ARTICLE_MODEL.fromPost("","only_me",true),
+   saveDraft:()=>{blankWrites++;return new Promise((resolve,reject)=>{window.finishBlankSave=ok=>{if(ok){blankRows=[{id,title:""}];resolve(id);}else reject(Error("Lost receipt"));};});},
+   publish:async()=>id,dispose(){blankDisposals++;}
+  };}};
+  window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
+ },id);
+ await page.locator(".vatra-article-workspace-create").click();
+ await page.locator(".vatra-article-save-draft").click();
+ await page.waitForFunction(()=>blankWrites===1);
+ await page.locator(".vatra-article-workspace-back").click();
+ assert.equal(await page.locator(".vatra-article-workspace-back").isDisabled(),true);
+ assert.equal(await page.evaluate(()=>blankDisposals),0,"Do not dispose a pristine editor while an explicitly requested save is pending");
+ await page.evaluate(()=>finishBlankSave(false));
+ await page.waitForFunction(()=>document.querySelector(".vatra-article-workspace-status").textContent.includes("не вдалося"));
+ assert.equal(await page.locator(".vatra-article-editor-title").isVisible(),true);
+ assert.equal(await page.evaluate(()=>blankDisposals),0,"Failed save must preserve the pristine editor");
+ await page.locator(".vatra-article-workspace-back").click();
+ await page.waitForFunction(()=>blankWrites===2);
+ await page.evaluate(()=>finishBlankSave(true));
+ await page.locator(".vatra-article-draft-item").waitFor();
+ assert.equal(await page.evaluate(()=>blankDisposals),1);
+ assert.equal(await page.evaluate(()=>blankWrites),2,"Back must await the current receipt without duplicate writes");
+ await page.evaluate(()=>workspace.dispose());
+ console.log("Article workspace: manual pristine draft save survives Back, ambiguous failure and retry.");
  await page.evaluate(id=>{
   window.deleteRows=[{id,title:"Delete me",revision:3}];window.deleteCalls=[];window.deleteFail=false;
   window.ARTICLE_PERSISTENCE={list:async()=>deleteRows,async removeDraft(client,userId,draftId,revision){deleteCalls.push({userId,draftId,revision});if(deleteFail)throw Error("Conflict");deleteRows=[];}};
