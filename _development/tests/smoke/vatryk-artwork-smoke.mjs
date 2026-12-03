@@ -44,8 +44,9 @@ assert.equal(classify({code:"VATRA_FEED_TIMEOUT"}),"503");
 assert.equal(classify({status:500,code:"57014",message:"canceling statement due to statement timeout"}),"503");
 assert.equal(classify({status:500,code:"57014",message:"canceling statement due to user request"}),"500");
 assert.ok(feedRuntime.includes('loader.hidden=false;loader.dataset.loadingError="true"')&&
- feedRuntime.includes('await Promise.all([feedDeadline(client.auth.getUser()),languageReady])')&&
- feedRuntime.includes('const languageReady=feedDeadline(window.VATRA_LANGUAGE?.ready,5000)')&&
+ feedRuntime.includes('await Promise.all([boundedFeedRead(()=>client.auth.getUser(),{signal:startupSignal}),languageReady])')&&
+ feedRuntime.includes('const languageReady=boundedFeedRead(()=>window.VATRA_LANGUAGE?.ready,{signal:startupSignal,timeoutMs:5000})')&&
+ feedRuntime.includes('if(startupSignal.aborted||metadataInvalidated)return;')&&
  feedRuntime.includes('if(profile.error||!validId(profile.data?.vatra_id))'),
  "Feed startup must expose retry after bounded requests without bypassing authentication");
 const begin=feedRuntime.indexOf(" function feedDeadline("),end=feedRuntime.indexOf(" async function init(){",begin);

@@ -1366,6 +1366,7 @@
   }catch(error){
    if(startupSignal.aborted||metadataInvalidated)return;
    if(document.body.dataset.authReady!=="true"){
+    stopFeedStartup();
     showErrorAtGate(t("Не вдалося підключитися до VATRA.","Could not connect to VATRA."));
     return;
    }

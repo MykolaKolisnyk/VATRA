@@ -166,5 +166,15 @@ console.log("VATRA startup: bounded three-way delete recovery, single-flight and
   const f=fixture(),pending=f.api.init();await tick();f.resolveAuth();await tick();f.resolveAccount();assert.equal(await pending,"7");assert.equal(f.timers.size,0);
   f.hide(false);assert.equal(f.unsubscribed,1);
  }
- console.log("VATRA feed startup: pagehide, BFCache, synchronous sign-out, account cancellation and late replies passed.");
+ {
+  const f=fixture(),pending=f.api.init();await tick();assert.equal(f.timers.size,1);[...f.timers.values()][0]();await pending;
+  assert.equal(f.window.errors,1);assert.equal(f.calls,0);assert.equal(f.timers.size,0);
+  f.resolveAuth();await tick();assert.equal(f.calls,0);assert.equal(f.window.localized,0);
+ }
+ {
+  const f=fixture(),pending=f.api.init();await tick();f.resolveAuth();await tick();assert.equal(f.timers.size,1);[...f.timers.values()][0]();await pending;
+  assert.equal(f.accountSignal.aborted,true);assert.equal(f.window.errors,1);assert.equal(f.unsubscribed,1);assert.equal(f.timers.size,0);
+  f.resolveAccount();await tick();assert.equal(f.api.getId(),undefined);f.hide(false);assert.equal(f.unsubscribed,1);
+ }
+ console.log("VATRA feed startup: pagehide, BFCache, synchronous sign-out, account cancellation, deadlines and late replies passed.");
 }
