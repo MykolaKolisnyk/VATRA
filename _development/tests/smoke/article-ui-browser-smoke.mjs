@@ -174,6 +174,24 @@ try{
  assert.equal(await page.evaluate(()=>reconnectWrites.length),4,"Disposed editor cannot retry");
 
  await page.evaluate(id=>{
+  window.earlyReconnectWrites=[];window.earlyReconnectFinishes=[];
+  window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Body","friends",true),saveDraft:value=>new Promise((resolve,reject)=>{earlyReconnectWrites.push(value.title);earlyReconnectFinishes.push({resolve,reject});}),publish:async()=>id});
+ },id);
+ await page.locator(".vatra-article-editor-title").fill("First pending edit");
+ await page.evaluate(()=>{window.earlySave=editor.save();});
+ await page.waitForFunction(()=>earlyReconnectWrites.length===1);
+ await page.evaluate(()=>{window.dispatchEvent(new Event("online"));window.dispatchEvent(new Event("online"));});
+ await page.locator(".vatra-article-editor-title").fill("Newest pending edit");
+ await page.evaluate(()=>earlyReconnectFinishes[0].reject(Error("Late failed response")));
+ await page.waitForFunction(()=>earlyReconnectWrites.length===2);
+ assert.deepEqual(await page.evaluate(()=>earlyReconnectWrites),["First pending edit","Newest pending edit"]);
+ await page.evaluate(()=>earlyReconnectFinishes[1].resolve());
+ assert.equal(await page.evaluate(()=>earlySave),true);
+ assert.equal(await page.evaluate(()=>leaveBlocked()),false);
+ await page.evaluate(()=>{window.dispatchEvent(new Event("online"));editor.dispose();});
+ assert.equal(await page.evaluate(()=>earlyReconnectWrites.length),2);
+
+ await page.evaluate(id=>{
   window.offlineWrites=[];window.offlineUploads=0;window.offlinePublishes=0;
   window.isOffline=true;Object.defineProperty(navigator,"onLine",{configurable:true,get:()=>!isOffline});
   window.editor=ARTICLE_UI.mountEditor(document.querySelector("#app"),{owner:"42",initial:ARTICLE_MODEL.fromPost("Body","friends",true),saveDraft:async value=>offlineWrites.push(value.title),publish:async()=>{offlinePublishes++;return id;},uploadMedia:async()=>{offlineUploads++;throw Error("Should not upload");}});

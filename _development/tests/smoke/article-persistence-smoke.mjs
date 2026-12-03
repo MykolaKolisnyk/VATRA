@@ -620,3 +620,34 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  workspace.dispose();
  console.log("Article workspace: failed full refresh retains confirmed drafts, removes only the confirmed deletion, and retries without deleting again.");
 }
+
+{
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ function node(tag){return {tag,children:[],events:{},value:"",textContent:"",append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(){},addEventListener(name,fn){this.events[name]=fn;},focus(){}};}
+ const host=node("main"),listeners=new Map(),document={documentElement:{lang:"uk"},createElement:node,createTextNode:text=>({...node("#text"),textContent:text})};
+ const window={addEventListener(name,fn){listeners.set(name,fn);},removeEventListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name);}};
+ const navigator={onLine:true},context={window,document,navigator,AbortController,setTimeout,clearTimeout,URL};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),context);
+ const walk=n=>[n,...n.children.flatMap(walk)],find=cls=>walk(host).find(n=>n.className===cls);
+ const writes=[];let publishes=0;
+ const editor=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:window.ARTICLE_MODEL.fromPost("Body","friends",true),saveDraft:value=>new Promise((resolve,reject)=>writes.push({value,resolve,reject})),publish:async()=>{publishes++;throw Error("Uncertain publication");}});
+ const title=find("vatra-article-editor-title"),edit=value=>{title.value=value;title.events.input();};
+ const online=()=>listeners.get("online")?.();
+ edit("First edit");const first=editor.save();await flush();assert.equal(writes.length,1);
+ navigator.onLine=false;online();navigator.onLine=true;online();online();
+ edit("Latest edit");writes[0].reject(Error("Old network failure"));await flush();
+ assert.equal(writes.length,2,"Online event before the response must trigger a single retry");
+ assert.equal(writes[1].value.title,"Latest edit");writes[1].resolve(post);assert.equal(await first,true);
+ assert.equal(listeners.has("online"),false);assert.equal(listeners.has("beforeunload"),false);
+ edit("Another edit");const second=editor.save();await flush();online();writes[2].resolve(post);await second;await flush();
+ assert.equal(writes.length,3,"A successful in-flight save must not be repeated");
+ edit("Fails twice");const third=editor.save();await flush();online();online();writes[3].reject(Error("first"));await flush();
+ assert.equal(writes.length,5);writes[4].reject(Error("second"));assert.equal(await third,false);await flush();
+ assert.equal(writes.length,5,"No automatic retry loop without another reconnect");
+ assert.equal(listeners.has("beforeunload"),true);
+ const publish=find("vatra-article-editor").events.submit({preventDefault(){}});
+ await publish;online();await flush();assert.equal(publishes,1);assert.equal(writes.length,5,"Reconnect never repeats an uncertain publication");
+ edit("Dispose during save");const leaving=editor.save();await flush();online();editor.dispose();writes[5].reject(Error("Closed"));await leaving;await flush();
+ assert.equal(writes.length,6);assert.equal(listeners.has("online"),false);assert.equal(listeners.has("beforeunload"),false);
+ console.log("Article autosave: reconnect during pending write, latest edit, one retry, no publish retry, and teardown passed.");
+}

@@ -123,7 +123,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const counter=make("output","vatra-article-counter");
  footer.append(audienceLabel,commentLabel,counter,draft,submit);
  fields.append(title,coverPanel,blocks,tools,footer);form.append(head,fields);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,cover=input.cover;
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,reconnectedDuringSave=false,cover=input.cover;
  const previews=new Map(),uncommittedMedia=new Map();
  setMediaSupport(mediaSupport);
  const currentMedia=()=>[cover,...rows.map(r=>r.media)].filter(Boolean);
@@ -175,7 +175,8 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const beforeLeave=event=>{if(needsProtection()){event.preventDefault();event.returnValue="";}};
  function syncLeaveGuard(){const needed=needsProtection();if(needed===leaveGuard)return;leaveGuard=needed;if(needed)window.addEventListener("beforeunload",beforeLeave);else window.removeEventListener("beforeunload",beforeLeave);}
  const onReconnect=()=>{
-  if(disposed||published||busy||pending||!reconnectGuard||offline())return;
+  if(disposed||published||busy||!reconnectGuard||offline())return;
+  if(pending){reconnectedDuringSave=true;return;}
   if(revision===savedRevision){setReconnect(false);return;}
   void persist();
  };
@@ -254,12 +255,13 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   if(pending){const waitingFor=pendingRevision;await pending;if(disposed||busy||published)return false;if(revision===savedRevision)return true;return revision!==waitingFor?persist():false;}
   let payload;try{payload=read();}catch(_){setReconnect(false);status.textContent=t[19];return false;}
   if(offline()){setReconnect(true);status.textContent=offlineMessage;return false;}
-  const ticket=revision;pendingRevision=ticket;setReconnect(false);markAttempt(payload);
+  const ticket=revision;pendingRevision=ticket;reconnectedDuringSave=false;let retryAfterReconnect=false;setReconnect(true);markAttempt(payload);
   pending=Promise.resolve().then(()=>saveDraft(payload)).then(()=>{
-   if(!disposed){savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];}
+   if(!disposed){setReconnect(false);savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];}
    return true;
-  },()=>{if(!disposed&&!published&&!busy){setReconnect(true);if(ticket===revision)status.textContent=t[18];}return false;}).finally(()=>{pending=null;pendingRevision=-1;});
+  },()=>{if(!disposed&&!published&&!busy){retryAfterReconnect=reconnectedDuringSave;setReconnect(true);if(ticket===revision)status.textContent=t[18];}return false;}).finally(()=>{pending=null;pendingRevision=-1;reconnectedDuringSave=false;});
   const ok=await pending;
+  if(!ok&&retryAfterReconnect&&!disposed&&!published&&!busy&&!offline())return persist();
   return ok&&!disposed&&ticket===revision;
  }
  draft.addEventListener("click",()=>void persist());
