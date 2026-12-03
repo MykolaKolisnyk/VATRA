@@ -104,7 +104,14 @@ function create(client,{userId,owner,draftId=null}){
 async function list(client,userId,{limit=30,offset=0,signal}={}){
  if(!client||!uuid.test(userId)||!Number.isInteger(limit)||limit<1||limit>50||!Number.isInteger(offset)||offset<0||offset>10000)throw Error("article-list-options");
  const {data,error}=await readBounded(local=>attachSignal(client.from("article_drafts").select(summaryFields).eq("user_id",userId).order("updated_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+limit-1),local),signal);
- if(error)throw error;return data||[];
+ if(error)throw error;
+ if(!Array.isArray(data)||data.length>limit)throw Error("article-list-response");
+ const seen=new Set();
+ for(const row of data){
+  if(!row||typeof row.id!=="string"||!uuid.test(row.id)||seen.has(row.id.toLowerCase())||typeof row.title!=="string"||row.title.length>400||Array.from(row.title).length>200||!["public","friends","only_me"].includes(row.visibility)||typeof row.comments_enabled!=="boolean"||!Number.isSafeInteger(row.revision)||row.revision<0)throw Error("article-list-response");
+  seen.add(row.id.toLowerCase());
+ }
+ return data;
 }
 async function removeDraft(client,userId,draftId,revision,{signal}={}){
  if(!client||typeof userId!=="string"||!uuid.test(userId)||typeof draftId!=="string"||!uuid.test(draftId)||!Number.isSafeInteger(revision)||revision<0)throw Error("article-delete-options");

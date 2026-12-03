@@ -280,6 +280,19 @@ for(const operation of ["insert","update"]){
  session.dispose();
 }
 console.log("Article write receipts: exact snapshot and revision validation, safe reconciliation, no unverified publication passed.");
+{
+ const good={id:randomUUID(),title:"Valid draft",visibility:"friends",comments_enabled:false,revision:0};
+ let response=[good],requests=0;
+ const listClient={from(){requests++;const q={select(){return q;},eq(){return q;},order(){return q;},range(){return q;},then(resolve){return Promise.resolve({data:response}).then(resolve);}};return q;}};
+ assert.equal((await list(listClient,uid,{limit:1}))[0].id,good.id);
+ for(const malformed of [null,{},[good,good],[good,{...good,id:good.id.toUpperCase()}],[{...good,id:"not-a-uuid"}],[{...good,title:"😀".repeat(201)}],[{...good,visibility:"unknown"}],[{...good,comments_enabled:0}],[{...good,revision:-1}],[{...good,revision:1.5}]]){
+  response=malformed;await assert.rejects(list(listClient,uid,{limit:2}),/article-list-response/);
+ }
+ response=[good,{...good,id:randomUUID()}];await assert.rejects(list(listClient,uid,{limit:1}),/article-list-response/);
+ response=[];assert.equal((await list(listClient,uid)).length,0);
+ assert.ok(requests>0);
+ console.log("Article list: malformed, duplicate, oversized and out-of-contract draft summaries rejected before rendering.");
+}
 const controller=new AbortController();
 let publishedRow={post_id:post,title:"Published",blocks:[{type:"paragraph",text:"Full text"}],parent:{id:post,author_member_id:42,visibility:"friends",comments_enabled:false}},reads=0,readError=null;
 const readerClient={from(table){

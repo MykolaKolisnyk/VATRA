@@ -1090,3 +1090,23 @@ console.log("VATRA inline media: presentation exit rechecks hidden state and vie
  handler("SIGNED_OUT",null);
  console.log("VATRA album signing: serial batches, strict path identity and conservative expiry passed.");
 }
+
+{
+ const start=source.indexOf(" async function uploadGallery("),end=source.indexOf(" function bindPicker(",start);
+ assert.ok(start>=0&&end>start);
+ const calls=[],cleanups=[];
+ const env={AbortController,validateGallery:()=>{},upload:(client,id,file,{signal})=>new Promise((resolve,reject)=>calls.push({file,signal,resolve,reject})),removeGallery:async(client,items)=>cleanups.push([...items])};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.gallery=uploadGallery;",env);
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const initial=new AbortController();initial.abort();await assert.rejects(env.gallery({},7,["a"],{signal:initial.signal}),/cancelled/);assert.equal(calls.length,0);
+ const failed=env.gallery({},7,["a","b","c"]);const outcome=Promise.allSettled([failed]);
+ assert.equal(calls.length,2);calls[1].reject(Error("first failure"));await flush();assert.equal(calls[0].signal.aborted,true);
+ calls[0].resolve({media_path:"confirmed-a"});assert.equal((await outcome)[0].reason.message,"first failure");
+ assert.equal(calls.length,2);assert.equal(cleanups[0][0].media_path,"confirmed-a");
+ const controller=new AbortController(),cancelled=env.gallery({},7,["d","e","f"],{signal:controller.signal});const cancelledOutcome=Promise.allSettled([cancelled]);
+ controller.abort();assert.equal(calls[2].signal.aborted,true);calls[2].resolve({media_path:"confirmed-d"});calls[3].resolve({media_path:"confirmed-e"});
+ assert.equal((await cancelledOutcome)[0].status,"rejected");assert.equal(calls.length,4);assert.deepEqual(cleanups[1].map(x=>x.media_path),["confirmed-d","confirmed-e"]);
+ const ok=env.gallery({},7,["g","h","i"]);calls[4].resolve({media_path:"g"});calls[5].resolve({media_path:"h"});await flush();calls[6].resolve({media_path:"i"});
+ assert.equal((await ok).length,3);assert.equal(cleanups.length,2);
+ console.log("VATRA gallery: sibling cancellation, confirmed receipt cleanup, pre-abort, no extra batch and recovery passed.");
+}
