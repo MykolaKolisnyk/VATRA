@@ -26,6 +26,7 @@ try{
  assert.equal(await counter.textContent(),(Array.from("Оригінал\n  без втрат").length+Array.from("Другий блок").length)+" / 200000");
  await page.locator(".vatra-article-block-kind").nth(1).selectOption("quote");
  await page.locator(".vatra-article-block-up").nth(1).click();
+ assert.equal(await page.locator(".vatra-article-block-text").first().evaluate(el=>el===document.activeElement),true,"Keep keyboard focus in the moved block at the top boundary");
  assert.equal(await page.locator(".vatra-article-block-text").first().inputValue(),"Другий блок");
  await page.locator(".vatra-article-save-draft").click();
  await page.waitForFunction(()=>saved.length>0);

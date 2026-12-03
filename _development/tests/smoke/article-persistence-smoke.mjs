@@ -743,3 +743,17 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  workspace.dispose();
  console.log("Article workspace: failed draft open preserves pagination and retry without refetching the confirmed first page.");
 }
+
+{
+ let focused;
+ function node(tag){return {tag,children:[],events:{},value:"",textContent:"",disabled:false,append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},before(other){other.remove();this.parent.children.splice(this.parent.children.indexOf(this),0,other);other.parent=this.parent;},after(other){other.remove();this.parent.children.splice(this.parent.children.indexOf(this)+1,0,other);other.parent=this.parent;},setAttribute(){},addEventListener(name,fn){this.events[name]=fn;},focus(){if(!this.disabled)focused=this;}};}
+ const host=node("main"),document={documentElement:{lang:"en"},createElement:node,createTextNode:text=>({...node("#text"),textContent:text})},window={addEventListener(){},removeEventListener(){}};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,document,navigator:{onLine:true},AbortController,setTimeout,clearTimeout,URL});
+ const editor=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:{...value("Reordering"),blocks:[{type:"paragraph",text:"One"},{type:"paragraph",text:"Two"},{type:"paragraph",text:"Three"}]},saveDraft:async()=>{},publish:async()=>post});
+ const walk=n=>[n,...n.children.flatMap(walk)],findAll=cls=>walk(host).filter(n=>n.className===cls);
+ const up=findAll("vatra-article-block-up")[1],second=findAll("vatra-article-block-text")[1],down=findAll("vatra-article-block-down")[1];
+ focused=null;up.events.click();assert.equal(editor.read().blocks[0].text,"Two");assert.equal(focused,second,"Moving to the first position must focus the moved block instead of its disabled button");
+ down.events.click();assert.equal(editor.read().blocks[1].text,"Two");assert.equal(focused,down,"Keep the move control focused while another move remains possible");
+ focused=null;down.events.click();assert.equal(editor.read().blocks[2].text,"Two");assert.equal(focused,second,"Moving to the last position must focus the moved block");
+ editor.dispose();console.log("Article reorder: keyboard focus survives both boundaries and interior moves.");
+}
