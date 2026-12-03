@@ -253,24 +253,31 @@
   ]);
   return results.every(result=>result.status==="fulfilled"&&!result.value?.error);
  }
- async function uploadGallery(client,id,files){
+ async function uploadGallery(client,id,files,{signal}={}){
+  if(signal?.aborted)throw Error("cancelled");
   validateGallery(files);
-  const uploaded=[];
+  const uploaded=[],controller=new AbortController(),local=controller.signal;
+  const cancel=()=>controller.abort();
+  signal?.addEventListener("abort",cancel,{once:true});
+  if(signal?.aborted)cancel();
   try{
-
-
    for(let offset=0;offset<files.length;offset+=2){
+    if(local.aborted)throw Error("cancelled");
     const batch=files.slice(offset,offset+2);
-    const results=await Promise.allSettled(batch.map(file=>upload(client,id,file)));
+    let failure=null;
+    const results=await Promise.allSettled(batch.map(file=>upload(client,id,file,{signal:local}).catch(error=>{
+     if(!failure)failure=error;
+     controller.abort();throw error;
+    })));
     for(const result of results)if(result.status==="fulfilled")uploaded.push(result.value);
-    const failure=results.find(result=>result.status==="rejected");
-    if(failure)throw failure.reason;
+    if(failure)throw failure;
+    if(local.aborted)throw Error("cancelled");
    }
    return uploaded;
   }catch(error){
    await removeGallery(client,uploaded);
    throw error;
-  }
+  }finally{signal?.removeEventListener("abort",cancel);}
  }
  function bindPicker(ids){
   const input=document.querySelector(ids.input),choose=document.querySelector(ids.choose);
