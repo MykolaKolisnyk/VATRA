@@ -77,6 +77,7 @@ function compatibleStreams(core){
  }catch(_){return false;}
  finally{core.setLogger(()=>{});core.reset();try{core.FS.unlink("probe.json");}catch(_){}}
 }
+function outputArgs(maxBytes=limit){return ["-fs",String(maxBytes+1048576),"-movflags","+faststart","output.mp4"];}
 function boundedOutput(core){
  const size=core.FS.stat("output.mp4").size;
  if(!Number.isSafeInteger(size)||size<1||size>limit)throw Error("output limit");
@@ -101,14 +102,14 @@ self.onmessage=async({data:file})=>{
   if(compatibleStreams(core)){
    try{
     core.setTimeout(15000);
-    core.exec(...common,"-c","copy","-movflags","+faststart","output.mp4");
+    core.exec(...common,"-c","copy",...outputArgs());
     if(core.ret===0){const bytes=core.FS.stat("output.mp4").size;if(bytes>0&&bytes<=limit)mode="remux";}
    }catch(_){}
    if(mode!=="remux"){core.reset();try{core.FS.unlink("output.mp4");}catch(_){}}
   }
   if(mode==="transcode"){
    core.setTimeout(140000);
-   core.exec(...common,"-vf","scale=w='max(2,trunc(min(min(iw,1280),min(ih,1280)*dar)/2)*2)':h='max(2,trunc(min(min(ih,1280),min(iw,1280)/dar)/2)*2)',setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k","-movflags","+faststart","output.mp4");
+   core.exec(...common,"-vf","scale=w='max(2,trunc(min(min(iw,1280),min(ih,1280)*dar)/2)*2)':h='max(2,trunc(min(min(ih,1280),min(iw,1280)/dar)/2)*2)',setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k",...outputArgs());
   }
   if(core.ret!==0)throw Error("conversion failed");
   try{core.FS.unlink("input.bin");}catch(_){}

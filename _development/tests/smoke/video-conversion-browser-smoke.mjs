@@ -9,10 +9,10 @@ import {chromium} from "playwright";
 import {runInNewContext} from "node:vm";
 const source=await readFile("assets/js/video-converter.js","utf8");
 {
- const start=source.indexOf("function boundedOutput("),end=source.indexOf("self.onmessage=",start);
+ const start=source.indexOf("function outputArgs("),end=source.indexOf("self.onmessage=",start);
  assert.ok(start>=0&&end>start);
  const context={limit:52428800,ArrayBuffer};
- runInNewContext(source.slice(start,end)+"\nglobalThis.readOutput=boundedOutput;globalThis.transferOutput=transferableOutput;",context);
+ runInNewContext(source.slice(start,end)+"\nglobalThis.readOutput=boundedOutput;globalThis.transferOutput=transferableOutput;globalThis.outputArgs=outputArgs;",context);
  let reads=0;
  const fixture=(size,bytes)=>({FS:{stat(path){assert.equal(path,"output.mp4");return {size};},readFile(path){assert.equal(path,"output.mp4");reads++;return bytes;}}});
  for(const size of [0,-1,52428801,NaN,Infinity,1.5])assert.throws(()=>context.readOutput(fixture(size,new Uint8Array(0))),/output limit/);
@@ -28,7 +28,22 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.deepEqual(new Uint8Array(isolated),new Uint8Array([1,2]),"Never transfer bytes outside the view");
  const shared=new Uint8Array(new SharedArrayBuffer(2));shared.set([7,8]);
  assert.deepEqual(new Uint8Array(context.transferOutput(shared)),new Uint8Array([7,8]));
- console.log("VATRA video: bounded output and exact transferable buffer verified.");
+ assert.deepEqual(Array.from(context.outputArgs()),["-fs","53477376","-movflags","+faststart","output.mp4"]);
+ assert.ok(source.includes('core.exec(...common,"-c","copy",...outputArgs())'));
+ assert.ok(source.includes('"-b:a","128k",...outputArgs())'));
+ const nativeTemp=await mkdtemp(join(tmpdir(),"vatra-video-budget-"));
+ try{
+  const path=join(nativeTemp,"capped.mp4"),budget=65536;
+  const args=Array.from(context.outputArgs(budget));args[args.length-1]=path;
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=30","-t","12","-c:v","libx264","-preset","ultrafast","-crf","18","-threads","1","-an",...args],{timeout:30000});
+  const info=JSON.parse(execFileSync("ffprobe",["-v","error","-show_entries","format=duration,size","-of","json",path],{encoding:"utf8"})).format;
+  assert.ok(Number(info.duration)<11,"Fixture must exercise the encoder size guard");
+  assert.ok(Number(info.size)>budget,"Guard leaves rejection headroom instead of accepting a truncated success");
+  context.limit=budget;const before=reads;
+  assert.throws(()=>context.readOutput(fixture(Number(info.size),new Uint8Array(0))),/output limit/);
+  assert.equal(reads,before,"Capped oversized file must not be copied to JS");
+ }finally{await rm(nativeTemp,{recursive:true,force:true});}
+ console.log("VATRA video: soft encoder output guard, strict receipt cap, native truncation rejection and exact transferable buffer verified.");
 }
 
 {
