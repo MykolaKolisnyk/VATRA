@@ -37,3 +37,7 @@ A cancelled/expired RPC transport or body read returns 408; malformed or failed 
 ## Exact receipt chronology and private UI teardown
 
 Gateway and appeal UI require ISO timestamp receipts with timezone and up to six fractional digits. Compare the full microsecond timestamps without rounding through a JS Date. The frontend retains the confirmed creation timestamp and the immutable terminal review timestamp, rejecting contradictory receipts even within the same millisecond. On replacement or closure, clear detached statement and response text nodes as well as the form. No appeal data is persisted locally.
+
+## Restriction notice and stale view isolation
+
+The login notice independently checks ISO proof chronology at microsecond precision and rejects invalid Unicode. On close it clears private reason, description and date nodes. An appeal mount owns a generation-scoped request and back callback, so a detached view cannot read or submit using the capability of a newer view or overwrite recovered draft state.

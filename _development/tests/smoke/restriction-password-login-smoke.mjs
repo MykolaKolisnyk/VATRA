@@ -28,10 +28,14 @@ assert.ok(nodes.some(n=>n.textContent==="7 дн."));
 assert.ok(!nodes.some(n=>n.textContent.includes("код на пошту")));
 nodes.find(n=>n.textContent==="Оскаржити блокування").listeners.click();
 assert.ok(mount);assert.equal(mount.api.attachments,false);assert.equal(mount.options.initialDraft,"");assert.equal(mount.options.focusOnMount,true);assert.equal(mount.options.initialReconcile,false);
+const priorBack=mount.options.onBack,priorApi=mount.api;
 mount.options.onBack("Unsaved appeal text",null,true);
 assert.equal(document.activeElement,nodes.find(n=>n.textContent==="Оскаржити блокування"));
 nodes.find(n=>n.textContent==="Оскаржити блокування").listeners.click();
 assert.equal(mount.options.initialDraft,"Unsaved appeal text");assert.equal(mount.options.initialReconcile,true);
+priorBack("Stale detached draft",null,false);
+const staleCalls=calls.length;assert.deepEqual(await priorApi.read(),{ok:false});assert.deepEqual(await priorApi.submit({statement:"Stale private appeal"}),{ok:false});assert.equal(calls.length,staleCalls);
+assert.equal(nodes.find(n=>n.className==="ui-vatra-login-restriction-details-001").hidden,true);
 const accepted={id:"00000000-0000-4000-8000-000000000001",status:"pending",statement:"Previously accepted appeal",response:null,created_at:"2026-12-01T10:00:00Z",reviewed_at:null};
 mount.options.onBack("",accepted);
 nodes.find(n=>n.textContent==="Оскаржити блокування").listeners.click();
@@ -61,6 +65,9 @@ panels[0].opts.onAction();
 assert.equal(panels[0].p.open,false);
 assert.equal(calls.at(-1).body.action,"revoke");assert.equal(calls.at(-1).timeout,10000);
 assert.deepEqual(await mount.api.read(),{ok:false});
+assert.ok(nodes.filter(n=>n.className==="vatra-login-restriction-value-001").every(n=>n.textContent===""),"Detached restriction details must be scrubbed");
+currentMount.options.onBack("Late private draft",accepted,true);
+assert.equal(calls.at(-1).body.action,"revoke");
 console.log("VATRA restricted login: wrong password hidden, details and appeal scoped to revocable capability, no mail code.");
 const originalShow=window.VATRA_SERVICE_NOTICE.show;
 window.VATRA_SERVICE_NOTICE.show=()=>{throw Error("Synthetic notice failure");};
@@ -94,6 +101,9 @@ console.log("VATRA restricted login: failure to display the notice revokes its c
  emailValue="owner@example.test";const malformed=run(error,"owner@example.test","SyntheticPassword",freshForm);const badToken={...valid,token:"d".repeat(64),notice:null};requests.at(-1).resolve({data:badToken});await malformed;assert.deepEqual(requests.at(-1).body,{action:"revoke",token:badToken.token});assert.equal(opened.length,0);
  const badDates=run(error,"owner@example.test","SyntheticPassword",freshForm),badDateToken={...valid,token:"1".repeat(64),notice:{...valid.notice,blocked_until:"2026-11-29T00:00:00Z"}};
  requests.at(-1).resolve({data:badDateToken});await badDates;assert.deepEqual(requests.at(-1).body,{action:"revoke",token:badDateToken.token});assert.equal(opened.length,0);
+ for(const notice of [{...valid.notice,reason:"Invalid\u0000reason"},{...valid.notice,blocked_at:"2026-12-01T00:00:00.123457Z",blocked_until:"2026-12-01T00:00:00.123456Z"},{...valid.notice,blocked_at:"2026-12-01"}]){
+  const invalid=run(error,"owner@example.test","SyntheticPassword",freshForm);requests.at(-1).resolve({data:{...valid,notice}});await invalid;assert.equal(requests.at(-1).body.action,"revoke");assert.equal(opened.length,0);
+ }
  const attempt=new AbortController(),old=run(error,"owner@example.test","SyntheticPassword",freshForm,attempt.signal),oldRequest=requests.at(-1),oldMessages=messages.length;
  attempt.abort();
  assert.equal(oldRequest.signal.aborted,true,"Leaving and reopening the same form must immediately cancel its old proof");
