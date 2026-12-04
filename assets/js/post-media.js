@@ -58,7 +58,7 @@
   return new Promise((resolve,reject)=>{
    if(signal?.aborted){reject(Error("cancelled"));return;}
    const expires=Date.now()+180000;
-   const worker=new Worker(new URL("video-converter.js?rev=7e111aa5b90d42fa5984a90a3520eee52270fbe8",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
+   const worker=new Worker(new URL("video-converter.js?rev=79a37e8a46419e32587be0c7820210a2380f6f24",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
    let done=false,timer;
    const finish=(error,value)=>{
     if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener("abort",abort);

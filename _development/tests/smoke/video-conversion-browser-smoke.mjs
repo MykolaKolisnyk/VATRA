@@ -145,6 +145,8 @@ const rotateFixture=(input,output)=>execFileSync("ffmpeg",["-hide_banner","-logl
  const outputVideo={...video,nb_frames:"12"},outputInfo={streams:[outputVideo],format:{duration:"1",format_name:"mov,mp4,m4a,3gp,3g2,mj2"}};
  const outputCheck=(info,input)=>{const bytes=new TextEncoder().encode(JSON.stringify(info));return context.validOutput(mock(bytes.length,bytes),input);};
  assert.equal(outputCheck(outputInfo),true);
+ for(const patch of [{profile:"High 10"},{level:42},{level:"31"},{width:"96"},{avg_frame_rate:"61/1"},{r_frame_rate:"0/0"},{width:1280,height:1280,avg_frame_rate:"60/1",r_frame_rate:"60/1",level:41}])assert.equal(outputCheck({...outputInfo,streams:[{...outputVideo,...patch}]}),false,"Converted receipt must satisfy the same H.264 compatibility envelope");
+ assert.equal(outputCheck({...outputInfo,streams:[{...outputVideo,width:1280,height:720,avg_frame_rate:"60/1",r_frame_rate:"60/1",level:41}]}),true);
  const audio={codec_type:"audio",codec_name:"aac",profile:"LC",channels:2,sample_rate:"48000"};
  assert.equal(outputCheck({...outputInfo,streams:[outputVideo,audio]}),true);
  for(const streams of [[],[audio],[{...outputVideo,nb_frames:"0"}],[{...outputVideo,nb_frames:undefined}],[{...outputVideo,field_order:"tt"}],[outputVideo,cover],[outputVideo,{...audio,channels:6}],[outputVideo,{codec_type:"subtitle"}]])assert.equal(outputCheck({...outputInfo,streams}),false);
@@ -177,6 +179,11 @@ const rotateFixture=(input,output)=>execFileSync("ffmpeg",["-hide_banner","-logl
   const rotationFilter=source.match(/"-vf","([^"]+)"/)?.[1];assert.ok(rotationFilter);
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",rotated,"-vf",rotationFilter,"-c:v","libx264","-pix_fmt","yuv420p","-threads","1",upright],{timeout:30000});
   const normalized=probe(upright);assert.equal(normalized.streams[0].width,64);assert.equal(normalized.streams[0].height,96);assert.equal(outputCheck(normalized,beforeRotation),true);
+  const highRate=join(coverTemp,"high-rate.mp4"),bounded=join(coverTemp,"bounded-rate.mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=96x64:rate=120","-t","1","-c:v","libx264","-pix_fmt","yuv420p","-threads","1",highRate],{timeout:30000});
+  const fast=probe(highRate);assert.equal(outputCheck(fast),false,"Actual 120 fps output must fail the compatibility envelope");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",highRate,"-c:v","libx264","-pix_fmt","yuv420p","-fpsmax","30","-level:v","4.1","-threads","1",bounded],{timeout:30000});
+  assert.equal(outputCheck(probe(bounded),fast),true,"Actual rate-bounded output satisfies the receipt");
   const empty=join(coverTemp,"empty.mp4");
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",path,"-map","0:V:0","-frames:v","0","-c:v","libx264",empty],{timeout:30000});
   assert.equal(outputCheck(probe(empty)),false,"A genuine zero-frame MP4 must not be accepted");
