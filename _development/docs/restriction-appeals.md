@@ -19,3 +19,8 @@ The staged Edge Function rejects oversized advertised Content-Length before read
 ## Confirmed ticket continuity
 
 Within one restricted notice, the browser retains the last confirmed appeal receipt in memory when navigating back to the restriction details. Refresh must not replace an accepted ticket with null, a different identity or statement, or a contradictory terminal response. Failed or contradictory refreshes preserve the last confirmed status and permit retry. Closing the notice clears the retained receipt and draft with the scoped capability. No browser persistence or additional background polling is introduced.
+
+
+## Absolute deadlines and transport cancellation
+
+The staged gateway checks its five-second body deadline before parsing even if a delayed timer has not fired, combines the caller abort signal with the bounded RPC transport signal, discards a late response and cancels unused response bodies. Client cancellation cannot guarantee rollback of an RPC already accepted by PostgreSQL; uncertain appeal submissions still require reconciliation. Login proof also checks its absolute deadline before dispatch and acceptance of a capability. A late successful proof is never displayed and its token is sent for best-effort revocation. The gateway and UI independently reject database-incompatible Unicode. Mock tests use synthetic credentials and no external requests. All deployment, Auth compatibility and recovery gates remain open.

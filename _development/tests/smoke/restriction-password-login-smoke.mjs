@@ -73,11 +73,11 @@ console.log("VATRA restricted login: failure to display the notice revokes its c
 
 
 {
- const timers=new Map(),events=new Map(),requests=[],opened=[],messages=[];let seq=0,hidden=false,emailValue="owner@example.test";
+ const timers=new Map(),events=new Map(),requests=[],opened=[],messages=[];let seq=0,hidden=false,emailValue="owner@example.test",now=1000,expireOnTimer=false;
  const freshForm={isConnected:true,closest:()=>hidden?{}:null,querySelector:()=>({value:emailValue}),querySelectorAll:()=>[{value:"SyntheticPassword",dispatchEvent(){}}]};
  const win={VATRA_LANGUAGE:{locale:"uk"},VATRA_SERVICE_NOTICE:{show(){opened.push(true);throw Error("Stale panel must not open");}},addEventListener(k,fn){events.set(k,fn)},removeEventListener(k,fn){if(events.get(k)===fn)events.delete(k)}};
  const api={functions:{invoke(name,options){const request={...options,name};requests.push(request);if(options.body.action==="revoke")return Promise.resolve({data:{ok:true}});return new Promise(resolve=>request.resolve=resolve);}}};
- const run=new Function("auth","window","document","translate","clearFeedback","feedback","Event","setTimeout","clearTimeout",source.slice(start,end)+"\nreturn showLoginRestriction;")(api,win,document,x=>x,()=>{},x=>messages.push(x),class{},(fn,ms)=>{assert.equal(ms,15000);timers.set(++seq,fn);return seq;},id=>timers.delete(id));
+ const run=new Function("auth","window","document","translate","clearFeedback","feedback","Event","setTimeout","clearTimeout","Date",source.slice(start,end)+"\nreturn showLoginRestriction;")(api,win,document,x=>x,()=>{},x=>messages.push(x),class{},(fn,ms)=>{assert.equal(ms,15000);timers.set(++seq,fn);if(expireOnTimer)now+=15001;return seq;},id=>timers.delete(id),{now:()=>now,parse:Date.parse});
  const error={code:"user_banned"},valid={ok:true,token:"a".repeat(64),notice:{reason:"Synthetic",description:"Synthetic",blocked_at:"2026-11-30T00:00:00Z",blocked_until:"2026-12-07T00:00:00Z"}};
  const hung=run(error,"owner@example.test","SyntheticPassword",freshForm);
  assert.equal(requests.length,1);assert.equal(timers.size,1);[...timers.values()][0]();
@@ -100,6 +100,14 @@ console.log("VATRA restricted login: failure to display the notice revokes its c
  assert.deepEqual(requests.at(-1).body,{action:"revoke",token:abandoned.token});assert.equal(opened.length,0);
  const count=requests.length;assert.equal(await run(error,"owner@example.test","SyntheticPassword",freshForm,attempt.signal),true);assert.equal(requests.length,count,"An abandoned login attempt cannot start a proof after returning to the same form");
  assert.equal(timers.size,0);assert.equal(events.size,0);
+ const expired=run(error,"owner@example.test","SyntheticPassword",freshForm),expiredRequest=requests.at(-1);now+=15001;
+ const expiredToken={...valid,token:"f".repeat(64)};expiredRequest.resolve({data:expiredToken});
+ assert.equal(await expired,true);assert.equal(expiredRequest.signal.aborted,true);assert.equal(opened.length,0);
+ assert.deepEqual(requests.at(-1).body,{action:"revoke",token:expiredToken.token});assert.equal(timers.size,0);
+ const beforeDispatch=requests.length;expireOnTimer=true;assert.equal(await run(error,"owner@example.test","SyntheticPassword",freshForm),true);expireOnTimer=false;
+ assert.equal(requests.length,beforeDispatch,"An expired proof must never dispatch even before its timer callback");
+ assert.equal(timers.size,0);assert.equal(events.size,0);
+ console.log("VATRA restricted login: absolute proof deadline rejects late credentials and revokes late capabilities.");
  console.log("VATRA restricted login: timeout, pagehide abort, hidden account switch, late reply suppression and bounded revoke passed.");
 }
 assert.ok(source.includes("await authenticatePassword(remembered.email,submittedPassword,savedForm)")&&source.includes("showLoginRestriction(error,remembered.email,submittedPassword,savedForm,attempt.signal)"),"Remembered login must prove the exact password submitted with the initial authentication");

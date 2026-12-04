@@ -14,7 +14,7 @@ Deno.serve(async(req)=>{
    return reply({ok:false},/^\d+$/.test(length)?413:400);
   }
   const reader=req.body?.getReader();if(!reader)return reply({ok:false},400);
-  let bytes=0,raw="",interrupted=false,complete=false;
+  let bytes=0,raw="",interrupted=false,complete=false;const expires=Date.now()+5000;
   const interrupt=()=>{interrupted=true;void reader.cancel().catch(()=>{});};
   const timer=setTimeout(interrupt,5000);
   req.signal.addEventListener("abort",interrupt,{once:true});
@@ -24,11 +24,12 @@ Deno.serve(async(req)=>{
    while(true){
     const {done,value}=await reader.read();
     if(interrupted)return reply({ok:false},408);
+    if(Date.now()>=expires){interrupt();return reply({ok:false},408);}
     if(done)break;
     bytes+=value.byteLength;if(bytes>16384)return reply({ok:false},413);
     raw+=decoder.decode(value,{stream:true});
    }
-   raw+=decoder.decode();complete=true;
+   raw+=decoder.decode();if(Date.now()>=expires){interrupt();return reply({ok:false},408);}complete=true;
   }finally{
    clearTimeout(timer);req.signal.removeEventListener("abort",interrupt);
    if(!complete&&!interrupted)void reader.cancel().catch(()=>{});
@@ -46,11 +47,15 @@ Deno.serve(async(req)=>{
    if(input.action==="submit"&&(typeof input.statement!=="string"||input.statement.length>6000||invalidEncoding(input.statement)||Array.from(input.statement.trim()).length<20||Array.from(input.statement.trim()).length>3000))return reply({ok:false});
    rpc="restriction_capability_action";body={p_token:input.token,p_statement:input.action==="submit"?input.statement.trim():null,p_revoke:input.action==="revoke"};
   }else return reply({ok:false});
+  if(req.signal.aborted)return reply({ok:false},408);
   const project=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!project||!secret)return reply({ok:false},503);
-  const response=await fetch(project+"/rest/v1/rpc/"+rpc,{method:"POST",headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(10000)});
-  if(!response.ok)return reply({ok:false},503);
-  const data=await response.json();if(data?.ok!==true)return reply({ok:false});
+  const rpcExpires=Date.now()+10000,rpcSignal=AbortSignal.any([req.signal,AbortSignal.timeout(10000)]);
+  if(rpcSignal.aborted||Date.now()>=rpcExpires)return reply({ok:false},408);
+  const response=await fetch(project+"/rest/v1/rpc/"+rpc,{method:"POST",headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:rpcSignal});
+  if(rpcSignal.aborted||Date.now()>=rpcExpires){void response.body?.cancel().catch(()=>{});return reply({ok:false},408);}
+  if(!response.ok){void response.body?.cancel().catch(()=>{});return reply({ok:false},503);}
+  const data=await response.json();if(rpcSignal.aborted||Date.now()>=rpcExpires)return reply({ok:false},408);if(data?.ok!==true)return reply({ok:false});
   if(input.action==="prove"){
    const notice=data.notice;
    if(typeof data.token!=="string"||!/^[0-9a-f]{64}$/.test(data.token)||!notice||typeof notice.reason!=="string"||typeof notice.description!=="string"||typeof notice.blocked_at!=="string"||typeof notice.blocked_until!=="string")return reply({ok:false},503);

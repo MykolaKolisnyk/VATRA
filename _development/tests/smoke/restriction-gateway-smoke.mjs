@@ -3,13 +3,13 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const source=readFileSync("_development/supabase/functions/vatra-restriction-access/index.ts","utf8")
  .replace("data:unknown","data").replace("value: string","value").replace("let rpc:string,body:Record<string,unknown>;","let rpc,body;");
-let handle, result={ok:false}, fail=false;
+let handle, result={ok:false}, fail=false,holdRPC=false,finishRPC,now=1000;
 const calls=[],timers=new Map();let timerId=0;
 vm.runInNewContext(source,{
  Deno:{serve(fn){handle=fn},env:{get(k){return k==="SUPABASE_URL"?"https://test.invalid":"synthetic-secret"}}},
- Response,TextDecoder,TextEncoder,AbortSignal,
+ Response,TextDecoder,TextEncoder,AbortSignal,Date:{now:()=>now},
  setTimeout(fn,ms){assert.equal(ms,5000);const id=++timerId;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},
- fetch:async(url,opts)=>{calls.push({url,opts});if(fail)throw Error("redirect");return new Response(JSON.stringify(result))}
+ fetch:async(url,opts)=>{calls.push({url,opts});if(fail)throw Error("redirect");if(holdRPC)return new Promise(resolve=>finishRPC=resolve);return new Response(JSON.stringify(result))}
 });
 const origin="https://mykolakolisnyk.github.io",token="a".repeat(64);
 const request=(body,headers={},method="POST")=>handle(new Request("https://test.invalid/gateway",{method,headers:{origin,"content-type":"application/json",...headers},...(method==="POST"?{body,...(body instanceof ReadableStream?{duplex:"half"}:{})}: {})}));
@@ -44,6 +44,11 @@ assert.equal(aborted,true);
 assert.equal(stopped.locked,false);
 assert.equal(timers.size,0);
 assert.equal(calls.length,0);
+ let sender;const deferredBody=new ReadableStream({start(c){sender=c;}});
+ const expired=request(deferredBody);now+=5001;
+ sender.enqueue(new TextEncoder().encode(JSON.stringify({action:"read",token})));sender.close();
+ assert.equal((await expired).status,408,"An expired body is rejected even if its timer has not run");
+ assert.equal(calls.length,0);assert.equal(deferredBody.locked,false);assert.equal(timers.size,0);
 for(const invalid of ["\u0000","\uD800","\uDC00"]){
  for(const body of [
   {action:"submit",token,statement:"A sufficiently long statement"+invalid},
@@ -85,6 +90,19 @@ for(const invalid of ["\u0000","\uD800","\uDC00"]){
 }
 result={ok:true,ticket:{status:"unexpected"}};
 assert.equal((await post({action:"read",token})).status,503);
+result={ok:true,ticket};
+ const cancelledRequest=new AbortController();holdRPC=true;
+ const pendingRPC=handle(new Request("https://test.invalid/gateway",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({action:"submit",token,statement:unicode}),signal:cancelledRequest.signal}));
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(typeof finishRPC,"function");
+ const transportSignal=calls.at(-1).opts.signal;assert.equal(transportSignal.aborted,false);
+ cancelledRequest.abort();assert.equal(transportSignal.aborted,true,"Caller cancellation must propagate to RPC transport");
+ let disposed=false;finishRPC(new Response(new ReadableStream({cancel(){disposed=true;}})));
+ assert.equal((await pendingRPC).status,408);assert.equal(disposed,true,"Late RPC response body must be cancelled");
+ const lateRPC=post({action:"read",token});await new Promise(resolve=>setImmediate(resolve));now+=10001;let lateBodyCancelled=false;
+ finishRPC(new Response(new ReadableStream({cancel(){lateBodyCancelled=true;}})));
+ assert.equal((await lateRPC).status,408,"Expired RPC response must not be parsed when the timer is delayed");assert.equal(lateBodyCancelled,true);
+ holdRPC=false;assert.deepEqual(await (await post({action:"read",token})).json(),{ok:true,ticket});
+ console.log("VATRA restriction gateway: absolute body deadline, RPC cancellation propagation, late receipt cleanup and recovery passed.");
 fail=true;
 assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});
 console.log("VATRA restriction gateway: mock transport, strict request parsing, redirect denial, scoped response and no real network.");

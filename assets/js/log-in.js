@@ -58,7 +58,7 @@ async function showLoginRestriction(error,email,password,form,attemptSignal){
  for(const field of form?.querySelectorAll('input[type="password"]')||[]){field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));}
  const tr=(uk,en)=>{const lang=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";return lang==="en"?en:translate(uk)};
  const make=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n};
- const proofController=new AbortController(),signal=proofController.signal;
+ const proofController=new AbortController(),signal=proofController.signal,expires=Date.now()+15000;
  let result,timer,onAbort,leaving=false,revokedProof=false;
  const revokeProof=async data=>{
   if(revokedProof||data?.ok!==true||typeof data.token!=="string"||!/^[0-9a-f]{64}$/.test(data.token))return;
@@ -75,10 +75,12 @@ async function showLoginRestriction(error,email,password,form,attemptSignal){
    signal.addEventListener("abort",onAbort,{once:true});
    timer=setTimeout(()=>proofController.abort(),15000);
   });
+  if(Date.now()>=expires){proofController.abort();await interrupted;}
   const pending=auth.functions.invoke("vatra-restriction-access",{body:{action:"prove",email:normalizedEmail,password},signal});
   password="";
   void pending.then(value=>{if(signal.aborted&&!value?.error)void revokeProof(value?.data);},()=>{});
   const {data,error}=await Promise.race([pending,interrupted]);
+  if(Date.now()>=expires)proofController.abort();
   if(error||signal.aborted){if(!error)void revokeProof(data);throw error||Error("Restriction proof interrupted");}
   result=data;
  }catch(_){}
