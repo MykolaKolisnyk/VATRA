@@ -366,9 +366,10 @@
    });
   });
  }
- async function makeImagePreview(file,signal){
+ async function makeImagePreview(file,signal,expires=Infinity){
+  const stopped=()=>signal?.aborted||Date.now()>=expires;
 
-  if(signal?.aborted||!file||file.size<256*1024)return null;
+  if(stopped()||!file||file.size<256*1024)return null;
   let image=null,canvas=null,release=()=>{};
   try{
    if(typeof createImageBitmap==="function"){
@@ -378,7 +379,7 @@
      else release=()=>image.close?.();
     }catch(_){ }
    }
-   if(signal?.aborted)return null;
+   if(stopped())return null;
    if(!image){
     if(typeof Image!=="function"||typeof URL==="undefined"||
        typeof URL.createObjectURL!=="function")return null;
@@ -399,14 +400,14 @@
     }
     image=fallback;
    }
-   if(signal?.aborted)return null;
+   if(stopped())return null;
    const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
    if(!width||!height)return null;
 
 
    canvas=document.createElement("canvas");
    for(const [longEdge,quality] of [[960,0.75],[768,0.66],[640,0.58],[480,0.5]]){
-    if(signal?.aborted)return null;
+    if(stopped())return null;
     const scale=Math.min(1,longEdge/Math.max(width,height));
     canvas.width=Math.max(1,Math.round(width*scale));
     canvas.height=Math.max(1,Math.round(height*scale));
@@ -416,7 +417,7 @@
     let blob;
     try{blob=await previewPhase(new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality)),signal);}
     catch(_){continue;}
-    if(signal?.aborted)return null;
+    if(stopped())return null;
     if(blob?.type==="image/webp"&&blob.size<=400*1024&&blob.size<file.size*0.8)
      return blob;
    }
@@ -441,8 +442,9 @@
    signal?.addEventListener("abort",stopPreview,{once:true});
    if(signal?.aborted)stopPreview();
   }
+  const previewExpires=Date.now()+10000;
   const previewJob=previewController?
-   waitImagePreview(makeImagePreview(file,previewController.signal).catch(()=>null),previewController):Promise.resolve(null);
+   waitImagePreview(makeImagePreview(file,previewController.signal,previewExpires).catch(()=>null),previewController,previewExpires):Promise.resolve(null);
   try{
    const {error}=await client.storage.from(format.bucket).upload(path,file,{
     contentType:file.type,cacheControl:"3600",upsert:false
@@ -466,8 +468,9 @@
    if(previewController)signal?.removeEventListener("abort",stopPreview);
   }
  }
- async function waitImagePreview(job,controller){
+ async function waitImagePreview(job,controller,expires=Date.now()+10000){
   const signal=controller.signal;
+  if(Date.now()>=expires)controller.abort();
   if(signal.aborted)return null;
   let timer,cancel;
   const stopped=new Promise(resolve=>{
@@ -476,7 +479,7 @@
    if(signal.aborted)cancel();
    else timer=setTimeout(()=>controller.abort(),10000);
   });
-  try{return await Promise.race([job,stopped]);}
+  try{const result=await Promise.race([job,stopped]);if(Date.now()>=expires)controller.abort();return signal.aborted?null:result;}
   finally{clearTimeout(timer);signal.removeEventListener("abort",cancel);}
  }
  async function uploadClip(client,id,file,{signal}={}){

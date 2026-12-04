@@ -78,3 +78,7 @@ Reuse the bounded input probe when validating both remux and transcode. When the
 ### Worker receipt and cancellation boundary
 
 Only the approved remux/transcode success envelope may create a prepared file. The absolute conversion deadline starts before worker construction and is checked before dispatch, before file allocation and after allocation. Engine stream readers actively cancel a stalled read when their peer aborts, without waiting indefinitely for a cancellation acknowledgement. Synthetic worker and real native fixture checks keep the queue recoverable after an invalid or expired receipt.
+
+### Shared media preview deadline
+
+The optional WebP generation shares one absolute ten-second deadline across bitmap decoding, fallback image decoding and adaptive encoding. A late result is ignored even when browser timer callbacks are delayed; decoder, canvas and object URL resources are released. The confirmed original upload remains usable without its optional preview.

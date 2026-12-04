@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 const source=readFileSync(new URL("../../../assets/js/post-media.js",import.meta.url),"utf8");
 function setup({small=false,decodeFails=false,noFallback=false,previewUploadFails=false,stallBitmap=false,encodeFails=false,contextUnavailable=false,stallFallback=false,stallEncode=false,stallUpload=false,originalFails=false}={}){
  const uploads=[],attempts=[],releases=[],canvases=[];
- let count=0,bitmapClosed=0,timerId=0,finishBitmap,finishFallback,finishEncode,finishUpload;
+ let count=0,bitmapClosed=0,timerId=0,finishBitmap,finishFallback,finishEncode,finishUpload,now=1000;
  const timers=new Map();
  const document={
   documentElement:{lang:"uk"},
@@ -41,7 +41,7 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
   document,
   URL:{createObjectURL:()=>{releases.push("created");return "blob:preview";},
        revokeObjectURL:()=>releases.push("revoked")},
-  Blob,AbortController,
+  Blob,AbortController,Date:{now:()=>now},
   setTimeout(callback,delay){assert.equal(delay,10000);const id=++timerId;timers.set(id,callback);return id;},
   clearTimeout(id){timers.delete(id);},
   crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++count).padStart(12,"0")}`},
@@ -62,7 +62,7 @@ function setup({small=false,decodeFails=false,noFallback=false,previewUploadFail
  return {
   upload:(file,options)=>context.window.VATRA_POST_MEDIA.upload(client,"1",file,options),
   finishBitmap:()=>finishBitmap(),finishFallback:()=>finishFallback(),finishEncode:()=>finishEncode(),finishUpload:()=>finishUpload(),timers,expireTimers:()=>{for(const callback of [...timers.values()])callback();},
-  uploads,attempts,releases,canvases,closed:()=>bitmapClosed
+  advance:ms=>{now+=ms;},uploads,attempts,releases,canvases,closed:()=>bitmapClosed
  };
 }
 {
@@ -181,5 +181,14 @@ for(const cancel of [false,true]){
  assert.equal(stalled.timers.size,0);
  stalled.finishUpload();const receipt=await pending;
  assert.equal(receipt.preview_path,undefined);assert.equal(stalled.uploads.length,1);
+}
+for(const phase of ["bitmap","encode","fallback"]){
+ const stalled=setup(phase==="bitmap"?{stallBitmap:true}:phase==="encode"?{stallEncode:true}:{decodeFails:true,stallFallback:true});
+ const pending=stalled.upload({type:"image/png",size:3_000_000});await flush();stalled.advance(10001);
+ if(phase==="bitmap")stalled.finishBitmap();else if(phase==="encode")stalled.finishEncode();else stalled.finishFallback();
+ const receipt=await pending;await flush();
+ assert.equal(receipt.preview_path,undefined,"Expired preview may not become an attachment even with delayed timers");
+ assert.equal(stalled.uploads.length,1);assert.equal(stalled.attempts.length,phase==="encode"?1:0);assert.equal(stalled.timers.size,0);
+ if(phase!=="fallback")assert.equal(stalled.closed(),1);else assert.deepEqual(stalled.releases,["created","revoked"]);
 }
 console.log("VATRA adaptive WebP media preview checks: OK");
