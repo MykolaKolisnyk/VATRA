@@ -332,3 +332,19 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  view.destroy();assert.equal(reviewed.textContent,"");assert.equal(current.textContent,"");for(const node of timestamps){assert.equal(node.textContent,"");assert.equal(node.dateTime,"");}
  console.log("VATRA appeal: exact receipt chronology and microseconds, immutable terminal review, detached private text cleanup passed.");
 }
+
+{
+ let sent=0;
+ const view=a.mount(host,{attachments:true,read:async()=>({ok:true,ticket:null}),submit:async()=>{sent++;throw Error("Unexpected submit");}});
+ await flush();
+ const input=find("vatra-restriction-appeal-input-001"),counter=find("vatra-restriction-appeal-counter-001"),file=find("vatra-restriction-appeal-file-001"),names=find("vatra-restriction-appeal-filenames-001");
+ assert.equal(counter.textContent,"0 / 3000");assert.equal(input.attributes["aria-describedby"],counter.id);
+ input.value="  "+"😀".repeat(3000)+"  ";input.listeners.input();assert.equal(counter.textContent,"3000 / 3000");assert.equal(input.attributes["aria-invalid"],"false");
+ input.value="а".repeat(3001);input.listeners.input();assert.equal(counter.textContent,"3001 / 3000");assert.equal(input.attributes["aria-invalid"],"true");
+ await find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});assert.equal(sent,0);
+ input.value=statement;input.listeners.input();assert.equal(input.attributes["aria-invalid"],"false");
+ file.files=[{type:"image/png",size:100,name:"private-evidence.png"}];file.listeners.change();assert.equal(names.textContent,"private-evidence.png");
+ view.destroy();assert.equal(counter.textContent,"");assert.equal(names.textContent,"");assert.equal(input.value,"");
+ input.listeners.input();file.listeners.change();assert.equal(counter.textContent,"");assert.equal(names.textContent,"");
+ console.log("VATRA appeal: Unicode character counter, accessible validation and detached filename cleanup passed.");
+}
