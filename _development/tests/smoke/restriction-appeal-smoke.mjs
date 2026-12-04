@@ -271,3 +271,24 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  assert.equal(find("vatra-restriction-appeal-input-001").value,statement);
  uncertain.destroy();console.log("VATRA appeal: delayed browser timer cannot admit expired read receipt or dispatch an expired submission; fresh retry works.");
 }
+
+{
+ const nav={onLine:false},window={navigator:nav,VATRA_LANGUAGE:{locale:"en"}};
+ runInNewContext(source,{window,AbortController,setTimeout,clearTimeout});
+ const api=window.VATRA_RESTRICTION_APPEAL;let reads=0,submits=0;
+ const view=api.mount(host,{read:async()=>{reads++;return {ok:true,ticket:null};},submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null}};}},{initialDraft:statement});
+ await flush();assert.equal(reads,0);assert.equal(find("vatra-restriction-appeal-status-001").textContent,"No internet connection.");
+ nav.onLine=true;await find("vatra-service-notice-action-001").listeners.click();assert.equal(reads,1);
+ const input=find("vatra-restriction-appeal-input-001"),send=find("ui-vatra-restriction-appeal-form-001").listeners.submit;
+ assert.equal(input.value,statement);nav.onLine=false;await send({preventDefault(){}});assert.equal(submits,0);
+ assert.equal(input.value,statement);assert.equal(find("vatra-restriction-appeal-status-001").textContent,"No internet connection.");
+ nav.onLine=true;await flush();assert.equal(submits,0,"Reconnection must never auto-submit");
+ await send({preventDefault(){}});assert.equal(submits,1);assert.equal(reads,1,"No ambiguous receipt read needed for a skipped offline submit");
+ view.destroy();
+ let reconcileReads=0,finishRead;
+ const uncertain=api.mount(host,{read:()=>{reconcileReads++;return reconcileReads===1?Promise.resolve({ok:true,ticket:null}):new Promise(resolve=>finishRead=resolve);},submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null}};}},{initialReconcile:true,initialDraft:statement});
+ await flush();const pending=find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});assert.equal(reconcileReads,2);
+ nav.onLine=false;finishRead({ok:true,ticket:null});await pending;
+ assert.equal(submits,1,"Offline transition during reconciliation cannot dispatch the mutation");assert.equal(find("vatra-restriction-appeal-input-001").value,statement);
+ uncertain.destroy();console.log("VATRA appeal: offline load, submission and reconciliation avoid transport, preserve draft and require explicit retry.");
+}

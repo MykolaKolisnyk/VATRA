@@ -14,6 +14,7 @@ const words=()=>({
  sending:tr("Надсилання…","Sending…"),
  invalid:tr("Введіть від 20 до 3000 символів.","Enter 20–3000 characters."),
  failure:tr("Не вдалося виконати дію. Спробуйте ще раз.","Unable to complete the action. Please try again."),
+ offline:tr("Немає підключення до інтернету.","No internet connection."),
  retry:tr("Повторити спробу","Try again"),
  pending:tr("Звернення на розгляді","Appeal under review"),
  resolved:tr("Звернення розглянуто","Appeal reviewed"),
@@ -37,7 +38,7 @@ const normalizeTicket=t=>{
 const consistentTicket=(previous,next)=>!previous||!!next&&previous.id===next.id&&previous.statement===next.statement&&(previous.status==="pending"||previous.status===next.status&&previous.response===next.response);
 function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,initialReconcile=false,focusOnMount=false}={}){
  if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
- const w=words(),doc=container.ownerDocument;
+ const w=words(),doc=container.ownerDocument,offline=()=>window.navigator?.onLine===false;
  let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,submitController=null,reconcileSubmit=initialReconcile===true,action=null,formInput=null,formFiles=null,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
  const root=doc.createElement("section");root.className="ui-vatra-restriction-appeal-001";
  root.setAttribute("aria-labelledby","vatra-restriction-appeal-heading");
@@ -94,6 +95,7 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
    event.preventDefault();if(busy||disposed||formInput!==input||lastTicket||formVersion!==version)return;
    draft=input.value;
    if(!validStatement(draft)){status.textContent=w.invalid;input.focus();return}
+   if(offline()){status.textContent=w.offline;return;}
    const statement=draft.trim(),attachments=files.slice();
    const focused=doc.activeElement,restoreFocus=!!focused&&(focused===input||focused===submit||focused===fileInput);
    busy=sending=true;const request=++version;formVersion=request;back.disabled=submit.disabled=input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;body.setAttribute("aria-busy","true");
@@ -105,13 +107,13 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
       if(existing?.ok!==true||!(existing.ticket===null||normalizeTicket(existing.ticket)))throw Error("Unverified prior submission");
       if(existing.ticket!==null)return existing;
      }
-     check();
+     check();if(offline())throw Error("Network unavailable");
      return api.submit({statement,files:attachments,signal});
     });
     if(disposed||request!==version)return;
     const ticket=normalizeTicket(result?.ticket);if(result?.ok!==true||!ticket)throw Error("Rejected");
     reconcileSubmit=false;files=[];draft="";render(ticket);
-   }catch(_){if(!disposed&&request===version){reconcileSubmit=true;status.textContent=w.failure}}
+   }catch(_){if(!disposed&&request===version){reconcileSubmit=true;status.textContent=offline()?w.offline:w.failure}}
    finally{
     if(submitController===controller)submitController=null;
     if(request===version){
@@ -129,11 +131,12 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
   if(!lastTicket){body.replaceChildren();action=null;}status.textContent=w.loading;body.setAttribute("aria-busy","true");
   const controller=new AbortController();readController=controller;
   try{
+   if(offline())throw Error("Network unavailable");
    const result=await bounded(controller,12000,signal=>api.read({signal}));if(disposed||request!==version)return;
    const ticket=normalizeTicket(result?.ticket);
    if(result?.ok!==true||!(result.ticket===null||ticket)||!consistentTicket(lastTicket,ticket))throw Error("Invalid gateway result");
    render(ticket);
-  }catch(_){if(!disposed&&request===version){if(lastTicket)render(lastTicket);else{action=button(w.retry,load);body.append(action);}status.textContent=w.failure}}
+  }catch(_){if(!disposed&&request===version){if(lastTicket)render(lastTicket);else{action=button(w.retry,load);body.append(action);}status.textContent=offline()?w.offline:w.failure}}
   finally{if(readController===controller)readController=null;if(request===version){busy=false;body.setAttribute("aria-busy","false");if(action)action.disabled=false;if(restoreFocus&&(!doc.activeElement||doc.activeElement===doc.body||doc.activeElement===trigger))(action||formInput)?.focus();}}
  }
  const retainedTicket=normalizeTicket(initialTicket);if(retainedTicket)render(retainedTicket);
