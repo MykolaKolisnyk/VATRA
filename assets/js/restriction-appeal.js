@@ -26,6 +26,7 @@ const words=()=>({
 const dateWords={
  uk:["Надіслано","Розглянуто"],en:["Submitted","Reviewed"],pl:["Wysłano","Rozpatrzono"],de:["Eingereicht","Geprüft"],fr:["Envoyé","Examiné"],it:["Inviato","Esaminato"],ka:["გაგზავნილია","განხილულია"],bg:["Изпратено","Разгледано"]
 };
+const checkedWords={uk:"Остання перевірка",en:"Last checked",pl:"Ostatnie sprawdzenie",de:"Zuletzt geprüft",fr:"Dernière vérification",it:"Ultimo controllo",ka:"ბოლო შემოწმება",bg:"Последна проверка"};
 const clearEvidenceWords={uk:"Очистити вибрані файли",en:"Clear selected files",pl:"Wyczyść wybrane pliki",de:"Ausgewählte Dateien entfernen",fr:"Effacer les fichiers sélectionnés",it:"Rimuovi i file selezionati",ka:"არჩეული ფაილების გასუფთავება",bg:"Изчисти избраните файлове"};
 const boundedText=(value,min)=>{
  if(typeof value!=="string"||value.length>6000||/\u0000|[\uD800-\uDFFF]/u.test(value))return false;
@@ -56,7 +57,7 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
  if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
  const w=words(),doc=container.ownerDocument,offline=()=>window.navigator?.onLine===false;
  const locale=window.VATRA_LANGUAGE?.locale||doc.documentElement?.lang||"uk",dates=dateWords[locale]||dateWords.uk;
- let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,submitController=null,reconcileSubmit=initialReconcile===true,action=null,formInput=null,formFiles=null,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
+ let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,submitController=null,reconcileSubmit=initialReconcile===true,action=null,formInput=null,formFiles=null,checkedNode=null,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
  const root=doc.createElement("section");root.className="ui-vatra-restriction-appeal-001";
  root.setAttribute("aria-labelledby","vatra-restriction-appeal-heading");
  const make=(tag,cls,value)=>{const el=doc.createElement(tag);el.className=cls;if(value!==undefined)el.textContent=value;return el};
@@ -71,7 +72,15 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
   try{formatted=new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short"}).format(new Date(Number(stampMicros(value)/1000n)));}catch(_){}
   const node=make("time","vatra-restriction-appeal-date-001",label+": "+formatted);node.dateTime=value;privateNodes.add(node);return node;
  };
- const clearPrivate=()=>{for(const node of privateNodes){node.textContent="";if(node.dateTime)node.dateTime="";}privateNodes.clear();};
+ const clearPrivate=()=>{for(const node of privateNodes){node.textContent="";if(node.dateTime)node.dateTime="";}privateNodes.clear();checkedNode=null;};
+ function markChecked(){
+  if(!lastTicket||disposed)return;
+  try{
+   const now=new Date(Date.now()),value=now.toISOString(),formatted=new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"medium"}).format(now);
+   if(!checkedNode){checkedNode=make("time","vatra-restriction-appeal-checked-001");privateNodes.add(checkedNode);body.append(checkedNode);}
+   checkedNode.dateTime=value;checkedNode.textContent=(checkedWords[locale]||checkedWords.uk)+": "+formatted;
+  }catch(_){}
+ }
  const clearFields=()=>{if(formInput)formInput.value="";if(formFiles)formFiles.value="";formInput=formFiles=null;};
  const destroy=()=>{if(disposed)return;disposed=true;version++;readController?.abort();readController=null;submitController?.abort();submitController=null;lastTicket=null;files=[];draft="";action=null;clearFields();clearPrivate();body.replaceChildren();status.textContent="";root.remove()};
  back.addEventListener("click",()=>{if(disposed||sending)return;const retained=typeof formInput?.value==="string"?formInput.value.slice(0,6000):draft,ticket=lastTicket,uncertain=reconcileSubmit;destroy();onBack(retained,ticket,uncertain)});
@@ -143,7 +152,7 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
     });
     if(disposed||request!==version)return;
     const ticket=normalizeTicket(result?.ticket);if(result?.ok!==true||!ticket)throw Error("Rejected");
-    reconcileSubmit=false;files=[];draft="";render(ticket);
+    reconcileSubmit=false;files=[];draft="";render(ticket);markChecked();
    }catch(_){if(!disposed&&request===version){reconcileSubmit=true;status.textContent=offline()?w.offline:w.failure}}
    finally{
     if(submitController===controller)submitController=null;
@@ -166,7 +175,7 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
    const result=await bounded(controller,12000,signal=>api.read({signal}));if(disposed||request!==version)return;
    const ticket=normalizeTicket(result?.ticket);
    if(result?.ok!==true||!(result.ticket===null||ticket)||!consistentTicket(lastTicket,ticket))throw Error("Invalid gateway result");
-   render(ticket);
+   render(ticket);markChecked();
   }catch(_){if(!disposed&&request===version){if(lastTicket)render(lastTicket);else{action=button(w.retry,load);body.append(action);}status.textContent=offline()?w.offline:w.failure}}
   finally{if(readController===controller)readController=null;if(request===version){busy=false;body.setAttribute("aria-busy","false");if(action)action.disabled=false;if(restoreFocus&&(!doc.activeElement||doc.activeElement===doc.body||doc.activeElement===trigger))(action||formInput)?.focus();}}
  }

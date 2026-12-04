@@ -327,14 +327,14 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  const view=a.mount(host,{read:async()=>({ok:true,ticket:results[count++]}),submit:async()=>{throw Error("Unexpected submit");}});
  await flush();const original=find("vatra-restriction-appeal-statement-001");
  const dateNodes=()=>all(host).filter(n=>n.className==="vatra-restriction-appeal-date-001");
- assert.equal(dateNodes().length,1);const submitted=dateNodes()[0];assert.equal(submitted.dateTime,created_at);assert.match(submitted.textContent,/Надіслано/);
+ assert.equal(dateNodes().length,1);const checked=find("vatra-restriction-appeal-checked-001");assert.ok(checked.dateTime);assert.match(checked.textContent,/Остання перевірка/);const submitted=dateNodes()[0];assert.equal(submitted.dateTime,created_at);assert.match(submitted.textContent,/Надіслано/);
  await find("vatra-service-notice-action-001").listeners.click();assert.equal(find("vatra-restriction-appeal-statement-001"),original);assert.ok(find("vatra-restriction-appeal-status-001").textContent);
  await find("vatra-service-notice-action-001").listeners.click();assert.equal(original.textContent,"","Detached previous private statement is scrubbed");
- assert.equal(submitted.textContent,"");assert.equal(submitted.dateTime,"");
+ assert.equal(submitted.textContent,"");assert.equal(submitted.dateTime,"");assert.equal(checked.textContent,"");assert.equal(checked.dateTime,"");
  const reviewed=find("vatra-restriction-appeal-response-001"),current=find("vatra-restriction-appeal-statement-001");
- const timestamps=dateNodes();assert.deepEqual(timestamps.map(node=>node.dateTime),[created_at,reviewed_at]);assert.match(timestamps[1].textContent,/Розглянуто/);
+ const checkedNew=find("vatra-restriction-appeal-checked-001");const timestamps=dateNodes();assert.deepEqual(timestamps.map(node=>node.dateTime),[created_at,reviewed_at]);assert.match(timestamps[1].textContent,/Розглянуто/);
  await find("vatra-service-notice-action-001").listeners.click();assert.equal(find("vatra-restriction-appeal-response-001"),reviewed);assert.ok(find("vatra-restriction-appeal-status-001").textContent);
- view.destroy();assert.equal(reviewed.textContent,"");assert.equal(current.textContent,"");for(const node of timestamps){assert.equal(node.textContent,"");assert.equal(node.dateTime,"");}
+ view.destroy();assert.equal(reviewed.textContent,"");assert.equal(current.textContent,"");for(const node of [...timestamps,checkedNew]){assert.equal(node.textContent,"");assert.equal(node.dateTime,"");}
  console.log("VATRA appeal: exact receipt chronology and microseconds, immutable terminal review, detached private text cleanup passed.");
 }
 
@@ -370,4 +370,18 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  const second=form.listeners.submit({preventDefault(){}});await flush();assert.equal(received[1].files.length,0,"Cleared evidence must not be sent on retry");
  finish({ok:true,ticket:{id,status:"pending",statement,response:null,created_at,reviewed_at:null}});await second;view.destroy();
  console.log("VATRA appeal: evidence clear is locked during submission and excludes cleared files from retry.");
+}
+
+{
+ let now=Date.parse("2026-12-04T10:00:00Z"),reads=0;
+ class Clock extends Date{static now(){return now;}}
+ const window={VATRA_LANGUAGE:{locale:"en"}};runInNewContext(source,{window,AbortController,Date:Clock,setTimeout,clearTimeout});
+ const ticket={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
+ const view=window.VATRA_RESTRICTION_APPEAL.mount(host,{read:async()=>{reads++;if(reads===2)throw Error("Offline");return {ok:true,ticket};},submit:async()=>{throw Error("Unexpected submit");}});
+ await flush();const checked=find("vatra-restriction-appeal-checked-001"),refresh=find("vatra-service-notice-action-001");
+ assert.equal(checked.dateTime,"2026-12-04T10:00:00.000Z");assert.match(checked.textContent,/Last checked/);
+ now+=60000;await refresh.listeners.click();assert.equal(checked.dateTime,"2026-12-04T10:00:00.000Z","Failed refresh must not advance confirmation time");
+ now+=60000;await refresh.listeners.click();assert.equal(find("vatra-restriction-appeal-checked-001"),checked);assert.equal(checked.dateTime,"2026-12-04T10:02:00.000Z");
+ view.destroy();assert.equal(checked.textContent,"");assert.equal(checked.dateTime,"");
+ console.log("VATRA appeal: last successful status check advances only on confirmed receipt and scrubs on disposal.");
 }
