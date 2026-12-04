@@ -103,8 +103,19 @@ const draftConflictWords={
  ka:["მონახაზი სხვაგან შეიცვალა ან მიუწვდომელია. შეინახეთ ცვლილებები ახალ მონახაზად.","ახალ მონახაზად შენახვა"],
  bg:["Черновата е променена другаде или е недостъпна. Запазете промените като нова чернова.","Запази като нова чернова"]
 };
+const editorActionWords={
+ uk:["Слів: {n}","Додати нижче","Дублювати","Збереження чернетки…","Публікація…"],
+ en:["Words: {n}","Insert below","Duplicate","Saving draft…","Publishing…"],
+ pl:["Słowa: {n}","Wstaw poniżej","Duplikuj","Zapisywanie wersji roboczej…","Publikowanie…"],
+ de:["Wörter: {n}","Darunter einfügen","Duplizieren","Entwurf wird gespeichert…","Wird veröffentlicht…"],
+ fr:["Mots : {n}","Insérer en dessous","Dupliquer","Enregistrement du brouillon…","Publication…"],
+ it:["Parole: {n}","Inserisci sotto","Duplica","Salvataggio bozza…","Pubblicazione…"],
+ ka:["სიტყვები: {n}","ქვემოთ ჩასმა","დუბლირება","მონახაზი ინახება…","გამოქვეყნება…"],
+ bg:["Думи: {n}","Вмъкни отдолу","Дублирай","Запазване на чернова…","Публикуване…"]
+};
 function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPublished=()=>{},onDraftSaved=()=>{},uploadMedia,resolveMedia,forgetMedia,discardMedia,mediaSupport}){
  const m=model(),t=labels(),locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang,mt=editorMediaWords[locale]||editorMediaWords.uk;
+ const actions=editorActionWords[locale]||editorActionWords.uk,numberFormat=new Intl.NumberFormat(Object.hasOwn(editorActionWords,locale)?locale:"uk");
  const offline=()=>navigator.onLine===false,offlineMessage=offlineWords[locale]||offlineWords.uk,pt=draftPreviewWords[locale]||draftPreviewWords.uk,ct=draftConflictWords[locale]||draftConflictWords.uk;
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
  const input=m.normalize(initial||m.fromPost("","only_me",true),owner);
@@ -139,11 +150,14 @@ function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPubli
  const comments=make("input","vatra-article-comments-checkbox");comments.type="checkbox";comments.checked=input.comments_enabled;commentLabel.append(comments,document.createTextNode(t[14]));
  const previewToggle=button("vatra-article-draft-preview-toggle",pt[0]),draft=button("vatra-article-save-draft",t[15]),submit=button("vatra-article-publish",t[16]);submit.type="submit";
  const counter=make("output","vatra-article-counter"),copy=button("vatra-article-save-copy",ct[1]);copy.hidden=true;
- footer.append(audienceLabel,commentLabel,counter,previewToggle,draft,copy,submit);
+ const statistics=make("div","ui-vatra-article-editor-statistics"),wordCounter=make("span","vatra-article-word-count"),duration=make("span","vatra-article-editor-reading-time");
+ statistics.append(wordCounter,duration,counter);counter.setAttribute("aria-live","off");
+ draft.setAttribute("aria-keyshortcuts","Control+S Meta+S");
+ footer.append(audienceLabel,commentLabel,statistics,previewToggle,draft,copy,submit);
  const previewPanel=make("section","ui-vatra-article-draft-preview"),previewClose=button("vatra-article-draft-preview-close",pt[1]),previewContent=make("div","ui-vatra-article-draft-preview-content");
  previewPanel.hidden=true;previewPanel.append(previewClose,previewContent);
  fields.append(titleGroup,coverPanel,blocks,tools,footer);form.append(head,fields,previewPanel);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,fieldSequence=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,reconnectedDuringSave=false,cover=input.cover,previewCleanup=null,conflict=false;
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,totalWords=0,fieldSequence=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,reconnectedDuringSave=false,cover=input.cover,previewCleanup=null,conflict=false;
  const previews=new Map(),uncommittedMedia=new Map();
  setMediaSupport(mediaSupport);
  const currentMedia=()=>[cover,...rows.map(r=>r.media)].filter(Boolean);
@@ -210,7 +224,12 @@ function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPubli
   const length=count(field.value),invalid=length>max||/\u0000|[\uD800-\uDFFF]/u.test(field.value);
   output.value=length+" / "+max;output.setAttribute("data-over-limit",String(invalid));field.setAttribute("aria-invalid",String(invalid));return length;
  };
- const updateCounter=()=>{counter.value=total+" / "+m.ARTICLE_LIMIT;counter.setAttribute("data-over-limit",String(total>m.ARTICLE_LIMIT));};
+ const updateCounter=()=>{
+  counter.value=total+" / "+m.ARTICLE_LIMIT;counter.setAttribute("data-over-limit",String(total>m.ARTICLE_LIMIT));
+  wordCounter.textContent=actions[0].replace("{n}",numberFormat.format(totalWords));
+  duration.textContent=readingTimeLabel(totalWords,locale);duration.hidden=!totalWords;
+  for(const r of rows)if(r.duplicate)r.duplicate.disabled=rows.length>=m.BLOCK_LIMIT||total+r.length>m.ARTICLE_LIMIT||r.invalidText;
+ };
  const read=()=>m.normalize({title:title.value,blocks:rows.map(r=>r.media?{type:"media",media:r.media,caption:r.text.value}:{type:r.kind.value,text:r.text.value}),cover,visibility:audience.value,comments_enabled:comments.checked},owner);
  function closeDraftPreview(){
   if(!previewCleanup)return;const clear=previewCleanup;previewCleanup=null;clear();previewPanel.hidden=true;fields.hidden=false;fields.disabled=false;
@@ -261,7 +280,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPubli
  coverRemove.addEventListener("click",()=>{if(disposed||busy||published||previewCleanup||!cover)return;const previous=cover;cover=null;paintCover();discardUnused(previous);refresh();changed();});
  function refresh(){
   updateCounter();
-  rows.forEach((r,i)=>{r.up.disabled=i===0;r.down.disabled=i===rows.length-1;r.remove.disabled=rows.length===1&&!r.media;});
+  rows.forEach((r,i)=>{r.up.disabled=i===0;r.down.disabled=i===rows.length-1;r.remove.disabled=rows.length===1&&!r.media;r.insertBelow.disabled=rows.length>=m.BLOCK_LIMIT;});
   add.disabled=rows.length>=m.BLOCK_LIMIT;
   addMedia.disabled=uploadGate.busy()||rows.length>=m.BLOCK_LIMIT||galleryCount().count>=12;
   coverChoose.disabled=uploadGate.busy()||galleryCount(true).count>=12;
@@ -271,7 +290,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPubli
   revision++;syncLeaveGuard();status.textContent=conflict?ct[0]:offline()?offlineMessage:"";clearTimeout(timer);
   if(conflict)return;timer=setTimeout(()=>{void persist();},1000);
  }
- function insert(block,focus=false){
+ function insert(block,focus=false,index=rows.length){
   const row=make("section","ui-vatra-article-block");
   const toolbar=make("div","ui-vatra-article-block-tools");
   const kind=make("select","vatra-article-block-kind");kind.setAttribute("aria-label",t[6]);
@@ -280,17 +299,22 @@ function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPubli
   const up=button("vatra-article-block-up","↑"),down=button("vatra-article-block-down","↓"),remove=button("vatra-article-block-remove","×");
   up.setAttribute("aria-label",t[7]);down.setAttribute("aria-label",t[8]);remove.setAttribute("aria-label",t[9]);
   const text=make("textarea",isMedia?"vatra-article-block-caption":"vatra-article-block-text");text.rows=isMedia?2:4;text.value=isMedia?block.caption:block.text;text.setAttribute("aria-label",isMedia?mt[4]:t[types.indexOf(block.type)+2]);text.maxLength=(isMedia?m.TITLE_LIMIT:m.ARTICLE_LIMIT)*2;
-  toolbar.append(kind,up,down,remove);row.append(toolbar);if(slot){row.append(slot);preview(slot,block.media,block.caption);}row.append(text);
+  const insertBelow=button("vatra-article-block-insert",actions[1]),duplicate=isMedia?null:button("vatra-article-block-duplicate",actions[2]);
+  toolbar.append(kind,up,down,insertBelow);if(duplicate)toolbar.append(duplicate);toolbar.append(remove);row.append(toolbar);if(slot){row.append(slot);preview(slot,block.media,block.caption);}row.append(text);
   const captionCount=isMedia?make("output","vatra-article-field-counter"):null;
   if(captionCount){captionCount.id="vatra-article-caption-count-"+(++fieldSequence);captionCount.setAttribute("aria-live","off");text.setAttribute("aria-describedby",captionCount.id);row.append(captionCount);}
   blocks.append(row);
   const measure=()=>captionCount?fieldCounter(text,captionCount,m.TITLE_LIMIT):count(text.value);
-  const item={row,kind,text,up,down,remove,media:isMedia?block.media:null,slot,length:measure()};rows.push(item);total+=item.length;
+  const item={row,kind,text,up,down,remove,insertBelow,duplicate,media:isMedia?block.media:null,slot,length:measure(),words:articleWordCount(text.value),invalidText:/\u0000|[\uD800-\uDFFF]/u.test(text.value)};
+  if(index<rows.length)rows[index].row.before(row);
+  rows.splice(index,0,item);total+=item.length;totalWords+=item.words;
   const currentRow=()=>!disposed&&!busy&&!published&&!previewCleanup&&rows.includes(item);
   const move=delta=>{if(!currentRow())return;const i=rows.indexOf(item),j=i+delta;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]];if(delta<0)rows[i].row.before(row);else rows[i].row.after(row);refresh();changed();const control=delta<0?up:down;(control.disabled?text:control).focus();};
   up.addEventListener("click",()=>move(-1));down.addEventListener("click",()=>move(1));
-  remove.addEventListener("click",()=>{if(!currentRow())return;const i=rows.indexOf(item);if(rows.length===1&&!item.media)return;rows.splice(i,1);total-=item.length;if(item.slot)clearPreview(item.slot);discardUnused(item.media);row.remove();if(!rows.length)insert({type:"paragraph",text:""});refresh();changed();rows[Math.min(i,rows.length-1)].text.focus();});
-  if(!isMedia)kind.addEventListener("change",()=>{if(!currentRow())return;text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{if(!currentRow())return;const length=measure();total+=length-item.length;item.length=length;updateCounter();changed();});
+  insertBelow.addEventListener("click",()=>{if(!currentRow()||insertBelow.disabled)return;insert({type:"paragraph",text:""},true,rows.indexOf(item)+1);refresh();changed();});
+  duplicate?.addEventListener("click",()=>{if(!currentRow()||duplicate.disabled)return;insert({type:kind.value,text:text.value},true,rows.indexOf(item)+1);refresh();changed();});
+  remove.addEventListener("click",()=>{if(!currentRow())return;const i=rows.indexOf(item);if(rows.length===1&&!item.media)return;rows.splice(i,1);total-=item.length;totalWords-=item.words;if(item.slot)clearPreview(item.slot);discardUnused(item.media);row.remove();if(!rows.length)insert({type:"paragraph",text:""});refresh();changed();rows[Math.min(i,rows.length-1)].text.focus();});
+  if(!isMedia)kind.addEventListener("change",()=>{if(!currentRow())return;text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{if(!currentRow())return;const length=measure(),words=articleWordCount(text.value);total+=length-item.length;totalWords+=words-item.words;item.length=length;item.words=words;item.invalidText=/\u0000|[\uD800-\uDFFF]/u.test(text.value);updateCounter();changed();});
   if(focus)text.focus();
  }
  (input.blocks.length?input.blocks:[{type:"paragraph",text:""}]).forEach(b=>insert(b));paintCover();refresh();
@@ -303,7 +327,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPubli
   if(pending){const waitingFor=pendingRevision;await pending;if(disposed||busy||published)return false;if(revision===savedRevision)return true;return revision!==waitingFor?persist():false;}
   let payload;try{payload=read();}catch(_){setReconnect(false);status.textContent=t[19];return false;}
   if(offline()){setReconnect(true);status.textContent=offlineMessage;return false;}
-  const ticket=revision;pendingRevision=ticket;reconnectedDuringSave=false;let retryAfterReconnect=false;setReconnect(true);
+  const ticket=revision;pendingRevision=ticket;reconnectedDuringSave=false;let retryAfterReconnect=false;setReconnect(true);status.textContent=actions[3];
   pending=Promise.resolve().then(()=>{if(disposed||published||offline())throw Error("Article save interrupted");markAttempt(payload);return saveDraft(payload);}).then(id=>{
    if(!disposed){setReconnect(false);savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];if(typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))try{onDraftSaved(id.toLowerCase());}catch(_){}}
    return true;
@@ -313,13 +337,17 @@ function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPubli
   return ok&&!disposed&&ticket===revision;
  }
  draft.addEventListener("click",()=>void persist());
+ form.addEventListener("keydown",event=>{
+  if(disposed||published||event.isComposing||event.altKey||event.shiftKey||!(event.ctrlKey||event.metaKey)||String(event.key).toLowerCase()!=="s")return;
+  event.preventDefault();if(!busy&&!previewCleanup&&!conflict&&!event.repeat)void persist();
+ });
  copy.addEventListener("click",async()=>{
   if(disposed||busy||published||previewCleanup||!conflict||pending)return;
   if(offline()){status.textContent=offlineMessage;return;}
   let payload;try{payload=read();}catch(_){status.textContent=t[19];return;}
   busy=true;attemptedSave=true;syncLeaveGuard();fields.disabled=true;clearTimeout(timer);const ticket=revision;
   try{
-   markAttempt(payload);const id=await saveCopy(payload);if(disposed)return;
+   status.textContent=actions[3];markAttempt(payload);const id=await saveCopy(payload);if(disposed)return;
    if(typeof id!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid draft ID");
    conflict=false;copy.hidden=true;draft.disabled=submit.disabled=false;savedRevision=ticket;status.textContent=t[17];
    try{onDraftSaved(id.toLowerCase());}catch(_){}
@@ -334,7 +362,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPubli
   try{
    if(pending)await pending;if(disposed)return;
    if(offline()){status.textContent=offlineMessage;return;}
-   markAttempt(payload);const id=await publish(payload);if(disposed)return;
+   if(conflict)return;status.textContent=actions[4];markAttempt(payload);const id=await publish(payload);if(disposed)return;
    if(typeof id!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid article ID");
    published=true;syncLeaveGuard();onPublished(id);
   }catch(error){if(!disposed&&!published&&!showConflict(error))status.textContent=t[18];}
@@ -371,14 +399,12 @@ const readingTimeWords={
  fr:"Environ {n} min de lecture",it:"Circa {n} min di lettura",
  ka:"კითხვის დრო: დაახლოებით {n} წთ",bg:"Около {n} мин четене"
 };
-function readingTime(blocks,locale){
- // Count visible text only, including captions and list items; do not count media playback.
+function articleWordCount(text){
  const wordPattern=/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’ʼ-][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
- let count=0;
- for(const block of blocks){
-  const text=block.type==="media"?block.caption:block.text;
-  for(const _ of text.matchAll(wordPattern))count++;
- }
+ let count=0;for(const _ of text.matchAll(wordPattern))count++;return count;
+}
+function readingTime(blocks,locale){return readingTimeLabel(blocks.reduce((sum,block)=>sum+articleWordCount(block.type==="media"?block.caption:block.text),0),locale);}
+function readingTimeLabel(count,locale){
  if(!count)return "";
  const minutes=Math.ceil(count/200);
  const label=Object.hasOwn(readingTimeWords,locale)?locale:"uk";

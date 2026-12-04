@@ -42,7 +42,17 @@ try{
  await page.locator(".vatra-article-draft-preview-close").click();
  assert.equal(await page.locator(".vatra-article-editor-title").inputValue(),"Стаття");
  assert.equal(await page.locator(".vatra-article-draft-preview-toggle").evaluate(el=>el===document.activeElement),true);
- await page.locator(".vatra-article-save-draft").click();
+ assert.equal(await page.locator(".vatra-article-word-count").textContent(),"Слів: 5");
+ await page.locator(".vatra-article-block-duplicate").first().click();
+ assert.equal(await page.locator(".vatra-article-block-text").nth(1).inputValue(),"Другий блок");
+ assert.equal(await page.locator(".vatra-article-word-count").textContent(),"Слів: 7");
+ await page.locator(".vatra-article-block-insert").nth(1).click();
+ assert.equal(await page.locator(".vatra-article-block-text").nth(2).inputValue(),"");
+ assert.equal(await page.locator(".vatra-article-block-text").nth(2).evaluate(el=>el===document.activeElement),true);
+ await page.locator(".vatra-article-block-remove").nth(2).click();
+ await page.locator(".vatra-article-block-remove").nth(1).click();
+ assert.equal(await page.locator(".vatra-article-word-count").textContent(),"Слів: 5");
+ await page.locator(".vatra-article-block-text").first().press("Control+s");
  await page.waitForFunction(()=>saved.length>0);
  assert.equal(await page.evaluate(()=>saved.at(-1).blocks[1].text),"Оригінал\n  без втрат");
  await page.locator(".vatra-article-publish").click();

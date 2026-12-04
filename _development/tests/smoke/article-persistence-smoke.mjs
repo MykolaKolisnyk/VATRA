@@ -839,6 +839,26 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  await draftForm.events.submit({preventDefault(){}});assert.equal(previewPublishes,0);assert.equal(previewWrites,0);
  closePreview.events.click();assert.equal(editorFields.hidden,false);assert.equal(focused,openPreview);assert.equal(findAll("vatra-article-reader").length,0);assert.equal(draftEditor.read().blocks[1].text,"Private quote");focused=null;links[1].events.click();assert.equal(focused,null,"Detached contents cannot steal focus");
  openPreview.events.click();draftEditor.dispose();assert.equal(findAll("vatra-article-reader").length,0);openPreview.events.click();assert.equal(previewWrites,0);
+ let writes=0,publishes=0,resolveSave;
+ const quick=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:{...value("Quick editing"),blocks:[{type:"heading",text:"One two"},{type:"quote",text:"Three"}]},saveDraft:()=>{writes++;return new Promise(resolve=>{resolveSave=resolve;});},publish:async()=>{publishes++;return post;}});
+ const stat=()=>findAll("vatra-article-word-count")[0].textContent,estimate=()=>findAll("vatra-article-editor-reading-time")[0].textContent;
+ assert.equal(stat(),"Words: 3");assert.equal(estimate(),"About 1 min read");
+ const duplicate=findAll("vatra-article-block-duplicate")[0];duplicate.events.click();
+ assert.deepEqual(Array.from(quick.read().blocks,x=>[x.type,x.text]),[["heading","One two"],["heading","One two"],["quote","Three"]]);assert.equal(stat(),"Words: 5");assert.equal(focused,findAll("vatra-article-block-text")[1]);
+ const insertBelow=findAll("vatra-article-block-insert")[1];insertBelow.events.click();
+ assert.deepEqual(Array.from(quick.read().blocks,x=>x.type),["heading","heading","paragraph","quote"]);assert.equal(focused,findAll("vatra-article-block-text")[2]);
+ const inserted=findAll("vatra-article-block-text")[2];inserted.value="word ".repeat(200);inserted.events.input();assert.equal(stat(),"Words: 205");assert.equal(estimate(),"About 2 min read");
+ const removeCopy=findAll("vatra-article-block-remove")[1];removeCopy.events.click();assert.equal(stat(),"Words: 203");insertBelow.events.click();assert.equal(quick.read().blocks.length,3);
+ const form=findAll("vatra-article-editor")[0];let prevented=false;
+ const key=(extra={})=>form.events.keydown({key:"s",ctrlKey:true,preventDefault(){prevented=true;},...extra});
+ key({shiftKey:true});assert.equal(prevented,false);key();assert.equal(prevented,true);await Promise.resolve();assert.equal(writes,1);assert.equal(findAll("vatra-article-editor-status")[0].textContent,"Saving draft…");
+ key({repeat:true});assert.equal(writes,1);resolveSave(post);await new Promise(resolve=>setImmediate(resolve));assert.equal(findAll("vatra-article-editor-status")[0].textContent,"Draft saved");
+ findAll("vatra-article-draft-preview-toggle")[0].events.click();key();await Promise.resolve();assert.equal(writes,1);assert.equal(publishes,0);findAll("vatra-article-draft-preview-close")[0].events.click();
+ inserted.value="x".repeat(100001);inserted.events.input();assert.equal(findAll("vatra-article-block-duplicate")[1].disabled,true);findAll("vatra-article-block-duplicate")[1].events.click();assert.equal(quick.read().blocks.length,3);
+ quick.dispose();key();await Promise.resolve();assert.equal(writes,1);
+ const max=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:{...value("Block limit"),blocks:Array.from({length:1000},()=>({type:"paragraph",text:""}))},saveDraft:async()=>{},publish:async()=>post});
+ assert.ok(findAll("vatra-article-block-insert").every(b=>b.disabled));assert.ok(findAll("vatra-article-block-duplicate").every(b=>b.disabled));findAll("vatra-article-block-insert")[0].events.click();assert.equal(max.read().blocks.length,1000);max.dispose();
+ console.log("Article editor: live word statistics, adjacent insertion, text duplication, focus, block/text limits, save shortcut and private preview safety passed.");
  console.log("Article reorder: keyboard focus, detached row events, counter safety and disposal passed.");
 }
 
