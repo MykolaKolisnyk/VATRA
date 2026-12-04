@@ -542,8 +542,8 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
 {
  const source=await readFile("assets/js/article-ui.js","utf8"),start=source.indexOf("function createArticleUploadGate("),end=source.indexOf("function mountEditor(",start);
  assert.ok(start>=0&&end>start);
- const timers=new Map(),uploads=[],discarded=[];let seq=0,idle=0;
- const scope={AbortController,setTimeout(fn,ms){assert.equal(ms,240000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id)}};
+ const timers=new Map(),uploads=[],discarded=[];let seq=0,idle=0,now=1000;
+ const scope={AbortController,Date:{now:()=>now},setTimeout(fn,ms){assert.equal(ms,240000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id)}};
  runInNewContext(source.slice(start,end)+"\nglobalThis.make=createArticleUploadGate;",scope);
  const gate=scope.make((file,signal)=>new Promise((resolve,reject)=>uploads.push({file,signal,resolve,reject})),x=>x,item=>discarded.push(item),()=>idle++);
  const flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -552,7 +552,9 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  await assert.rejects(gate.start("duplicate"),/unavailable/);assert.equal(uploads.length,1);
  uploads[0].resolve("late");await flush();assert.equal(gate.busy(),false);assert.deepEqual(discarded,["late"]);assert.equal(idle,1);
  const retry=gate.start("retry");await flush();uploads[1].resolve("valid");assert.equal(await retry,"valid");assert.equal(gate.busy(),false);assert.equal(timers.size,0);
- const leaving=gate.start("leaving");await flush();gate.dispose();await assert.rejects(leaving,/interrupted/);assert.equal(uploads[2].signal.aborted,true);uploads[2].resolve("closed");await flush();assert.deepEqual(discarded,["late","closed"]);
+ const expired=gate.start("expired");await flush();now+=240001;uploads[2].resolve("expired receipt");await assert.rejects(expired,/interrupted|cancelled/);await flush();assert.deepEqual(discarded,["late","expired receipt"]);
+ const pre=gate.start("expired before dispatch");now+=240001;await assert.rejects(pre,/interrupted|cancelled/);await flush();assert.equal(uploads.length,3);
+ const leaving=gate.start("leaving");await flush();gate.dispose();await assert.rejects(leaving,/interrupted/);assert.equal(uploads[3].signal.aborted,true);uploads[3].resolve("closed");await flush();assert.deepEqual(discarded,["late","expired receipt","closed"]);
  await assert.rejects(gate.start("closed"),/unavailable/);
  const fresh=scope.make(()=>{throw Error("Must not start")},x=>x,()=>{},()=>{});
  const stopped=fresh.start("no dispatch");fresh.dispose();await assert.rejects(stopped,/interrupted/);await flush();assert.equal(fresh.busy(),false);assert.equal(timers.size,0);
@@ -592,10 +594,10 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
 {
  const source=await readFile("assets/js/article-ui.js","utf8"),start=source.indexOf("function mediaDeadline("),end=source.indexOf("function createArticleUploadGate(",start);
  assert.ok(start>=0&&end>start);
- const timers=new Map(),calls=[],modules=[];let seq=0,active=true;
+ const timers=new Map(),calls=[],modules=[];let seq=0,active=true,now=1000;
  const module={signed:(...args)=>{calls.push(["sign",...args]);return "https://media.example.invalid/signed";},forgetFailedSignedURL:(...args)=>{calls.push(["forget",...args]);}};
  const window={VATRA_FEATURES:{load:name=>{assert.equal(name,"comment-media");return new Promise(resolve=>modules.push(resolve));}}};
- const scope={window,AbortController,setTimeout(fn,ms){assert.equal(ms,15000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);}};
+ const scope={window,AbortController,Date:{now:()=>now},setTimeout(fn,ms){assert.equal(ms,15000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);}};
  runInNewContext(source.slice(start,end)+"\nglobalThis.run=mediaDeadline;globalThis.make=articleMediaAccess;",scope);
  const client={},media={media_kind:"image",media_path:"42/posts/original.png",preview_path:"42/posts/preview.webp"},access=scope.make(client,()=>active),flush=()=>new Promise(resolve=>setImmediate(resolve));
  const timedOut=scope.run(signal=>access.resolve(media,true,signal));await flush();
@@ -608,6 +610,10 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  modules.shift()(module);await flush();assert.equal(calls.length,1,"Cancelled retry must not invalidate a shared signed URL");
  const usefulForget=scope.run(signal=>access.forget(media,"https://media.example.invalid/old",false,signal));await flush();modules.shift()(module);await usefulForget;
  assert.equal(calls[1][0],"forget");assert.equal(calls[1][3],media.media_path);
+ const delayed=scope.run((signal,check)=>access.resolve(media,false,signal,check));await flush();now+=15001;
+ modules.shift()(module);await assert.rejects(delayed,/interrupted/);assert.equal(calls.length,2,"An expired module must not dispatch signing even before its timer runs");
+ const beforeDispatch=scope.run((signal,check)=>access.resolve(media,false,signal,check));now+=15001;await assert.rejects(beforeDispatch,/interrupted/);assert.equal(modules.length,0);
+ let late;const lateReceipt=scope.run(()=>new Promise(resolve=>late=resolve));await flush();now+=15001;late("signed");await assert.rejects(lateReceipt,/interrupted/);
  const staleRoute=scope.run(signal=>access.resolve(media,false,signal));await flush();active=false;modules.shift()(module);await assert.rejects(staleRoute,/cancelled/);
  assert.equal(calls.length,2);assert.equal(timers.size,0);await assert.rejects(scope.run(signal=>access.resolve(media,false,signal)),/cancelled/);assert.equal(modules.length,0);
  console.log("Article media adapters: deadline and route cancellation prevent late signing and invalidation; active retry uses the correct media path.");
@@ -667,6 +673,15 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  edit("Dispose during save");const leaving=editor.save();await flush();online();editor.dispose();writes[5].reject(Error("Closed"));await leaving;await flush();
  assert.equal(writes.length,6);assert.equal(listeners.has("online"),false);assert.equal(listeners.has("beforeunload"),false);
  console.log("Article autosave: reconnect during pending write, latest edit, one retry, no publish retry, and teardown passed.");
+ const next=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:window.ARTICLE_MODEL.fromPost("Body","friends",true),saveDraft:value=>new Promise(resolve=>writes.push({value,resolve})),publish:async()=>{publishes++;return post;}});
+ const title2=find("vatra-article-editor-title");title2.value="Safe";title2.events.input();
+ const stopped=next.save();navigator.onLine=false;assert.equal(await stopped,false);assert.equal(writes.length,6);
+ navigator.onLine=true;const inflight=next.save();await flush();assert.equal(writes.length,7);
+ const send=find("vatra-article-editor").events.submit({preventDefault(){}});navigator.onLine=false;writes[6].resolve(post);await inflight;await send;
+ assert.equal(publishes,1,"Do not dispatch publication if offline after waiting for autosave");
+ navigator.onLine=true;title2.value="Another";title2.events.input();const deferred=next.save();next.dispose();assert.equal(await deferred,false);assert.equal(writes.length,7,"Disposed editor cannot dispatch deferred autosave");
+ console.log("Article editor: offline and teardown guards before deferred autosave and after pending publication waits passed.");
+
 }
 
 {
@@ -691,7 +706,7 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const active=()=>destroyed.push("active");active.setVisible=value=>visibility.push(value);
  requests[2].resolve(active);await third;assert.deepEqual(visibility,[true]);
  await toggle.click();await toggle.click();assert.deepEqual(visibility,[true,false,true]);assert.equal(requests.length,3);
- destroy();assert.deepEqual(destroyed,["old","active"]);
+ destroy();destroy();assert.deepEqual(destroyed,["old","active"]);
  const late=window.ARTICLE_UI.mountReader(host,{owner:"42",postId:post,root:"https://example.com/VATRA/",article:{...value("Reader"),comments_enabled:true},mountComments(panel,id,{signal}){return new Promise(resolve=>requests.push({signal,resolve}));}});
  const pending=find("vatra-article-comments-toggle").click();await tick();late();assert.equal(requests[3].signal.aborted,true);
  requests[3].resolve(()=>destroyed.push("late"));await pending;assert.deepEqual(destroyed,["old","active","late"]);
@@ -805,4 +820,19 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(requests.length,2,"Malformed cursors must be rejected before any query");
  available=[summary(5,"wrong timestamp")];await assert.rejects(list(fake,uid),/article-list-response/);
  console.log("Article draft keyset: exact microseconds and tie-breaker, deleted page boundary, concurrent insert, invalid cursor and receipt validation passed.");
+}
+
+{
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const node=tag=>({tagName:tag.toUpperCase(),children:[],events:{},append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(){},removeAttribute(){},addEventListener(k,fn){this.events[k]=fn;},removeEventListener(k,fn){if(this.events[k]===fn)delete this.events[k];}});
+ const host=node("main"),window={},document={documentElement:{lang:"en"},createElement:node};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,document,URL,AbortController,setTimeout,clearTimeout});
+ let calls=0;const cover={media_kind:"image",media_path:"42/posts/"+randomUUID()+".png"};
+ const dispose=window.ARTICLE_UI.mountReader(host,{owner:"42",postId:post,root:"https://example.com/VATRA/",article:{...value("Reader"),cover,comments_enabled:false},resolveMedia:async()=>{if(++calls===1)throw Error("First read failed");return "https://media.example.invalid/image.png";}});
+ const walk=n=>[n,...n.children.flatMap(walk)],find=cls=>walk(host).find(n=>n.className===cls);
+ await tick();const previous=find("vatra-article-media-retry");assert.ok(previous);
+ previous.events.click();await tick();assert.equal(calls,2);assert.ok(find("vatra-article-reader-media"));
+ previous.events.click();await tick();assert.equal(calls,2,"Detached reader retry cannot restart a loaded preview");
+ dispose();dispose();assert.equal(host.children.length,0);
+ console.log("Article reader: detached media retry cannot restart a successful preview; teardown is idempotent.");
 }

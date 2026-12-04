@@ -259,9 +259,12 @@ try{
  },id);
  await page.locator(".vatra-article-media-retry").waitFor();
  assert.equal(await page.evaluate(()=>retryMediaCalls.length),1);
+ await page.evaluate(()=>window.staleReaderRetry=document.querySelector(".vatra-article-media-retry"));
  await page.locator(".vatra-article-media-retry").click();
  await page.waitForFunction(()=>{const image=document.querySelector(".vatra-article-cover img");return image?.complete&&image.naturalWidth>0;});
  assert.equal(await page.evaluate(()=>retryMediaCalls.length),2);
+ await page.evaluate(()=>staleReaderRetry.click());
+ assert.equal(await page.evaluate(()=>retryMediaCalls.length),2,"A detached retry button must not restart a loaded article media request");
  assert.deepEqual(await page.evaluate(()=>forgotMedia),[{path:"42/posts/00000000-0000-4000-8000-000000000010.webp",url:"https://media.example.invalid/broken.png"}]);
  await page.evaluate(()=>{window.failedElement=document.querySelector(".vatra-article-cover img");retryReader();failedElement.dispatchEvent(new Event("error"));});
  assert.equal(await page.locator(".vatra-article-media-retry").count(),0);

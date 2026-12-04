@@ -34,7 +34,7 @@ const offlineWords={
 };
 function mediaDeadline(build,parent,ms=15000){
  if(parent?.aborted)return Promise.reject(Error("Article media cancelled"));
- const controller=new AbortController(),signal=controller.signal;
+ const controller=new AbortController(),signal=controller.signal,expires=Date.now()+ms;
  let timer,onAbort;
  const cancel=()=>controller.abort();
  const interrupted=new Promise((_,reject)=>{
@@ -44,20 +44,21 @@ function mediaDeadline(build,parent,ms=15000){
  });
  parent?.addEventListener("abort",cancel,{once:true});
  if(parent?.aborted)cancel();
- const operation=Promise.resolve().then(()=>{if(signal.aborted)throw Error("Article media cancelled");return build(signal);});
- return Promise.race([operation,interrupted]).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);parent?.removeEventListener("abort",cancel);});
+ const check=()=>{if(!signal.aborted&&Date.now()>=expires)cancel();if(signal.aborted)throw Error("Article media interrupted");};
+ const operation=Promise.resolve().then(()=>{check();return build(signal,check);});
+ return Promise.race([operation,interrupted]).then(value=>{check();return value;}).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",onAbort);parent?.removeEventListener("abort",cancel);});
 }
 function articleMediaAccess(client,active){
- const check=signal=>{if(signal?.aborted||!active())throw Error("Article media cancelled");};
- const load=async signal=>{check(signal);const media=await window.VATRA_FEATURES.load("comment-media");check(signal);return media;};
+ const check=(signal,deadline)=>{deadline?.();if(signal?.aborted||!active())throw Error("Article media cancelled");};
+ const load=async (signal,deadline)=>{check(signal,deadline);const media=await window.VATRA_FEATURES.load("comment-media");check(signal,deadline);return media;};
  const path=(item,small)=>small&&item.preview_path?item.preview_path:item.media_path;
  return Object.freeze({
-  async resolve(item,small,signal){
-   const media=await load(signal);check(signal);
+  async resolve(item,small,signal,deadline){
+   const media=await load(signal,deadline);check(signal,deadline);
    return media.signed(client,item.media_kind,path(item,small),900);
   },
-  async forget(item,url,small,signal){
-   const media=await load(signal);check(signal);
+  async forget(item,url,small,signal,deadline){
+   const media=await load(signal,deadline);check(signal,deadline);
    await media.forgetFailedSignedURL(client,item.media_kind,path(item,small),url,900);
   }
  });
@@ -68,7 +69,7 @@ function createArticleUploadGate(upload,normalize,discard,onIdle,ms=240000){
   busy:()=>current!==null,
   start(file){
    if(closed||current)return Promise.reject(Error("Article media upload unavailable"));
-   const controller=new AbortController(),signal=controller.signal,record={controller};
+   const controller=new AbortController(),signal=controller.signal,record={controller},expires=Date.now()+ms;
    current=record;
    let timer,onAbort;
    const interrupted=new Promise((_,reject)=>{
@@ -76,9 +77,11 @@ function createArticleUploadGate(upload,normalize,discard,onIdle,ms=240000){
     signal.addEventListener("abort",onAbort,{once:true});timer=setTimeout(()=>controller.abort(),ms);
    });
    const operation=Promise.resolve().then(()=>{
+    if(Date.now()>=expires)controller.abort();
     if(signal.aborted)throw Error("Article media upload cancelled");
     return upload(file,signal);
    }).then(normalize).then(item=>{
+    if(Date.now()>=expires)controller.abort();
     if(closed||signal.aborted){discard(item);throw Error("Article media upload cancelled");}
     return item;
    }).finally(()=>{if(current===record){current=null;onIdle();}});
@@ -159,10 +162,10 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
    slot.append(make("span","vatra-article-media-status",words[0]),retry);
   };
   if(typeof resolveMedia!=="function"){slot.append(make("span","vatra-article-media-status",item.media_path.split("/").pop()));return;}
-  mediaDeadline(async signal=>{
-   if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL,true,signal);
-   if(signal.aborted)throw Error("Article media cancelled");
-   return resolveMedia(item,true,signal);
+  mediaDeadline(async (signal,check)=>{
+   if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL,true,signal,check);
+   check();
+   return resolveMedia(item,true,signal,check);
   },controller.signal).then(value=>{
    if(!active())return;const url=new URL(value);if(url.protocol!=="https:")throw Error("Invalid media URL");sourceURL=url.href;
    element=make(item.media_kind==="image"?"img":"video","vatra-article-reader-media");
@@ -200,6 +203,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   busy=true;fields.disabled=true;syncLeaveGuard();clearTimeout(timer);status.textContent=mt[5];
   try{
    if(pending)await pending;if(disposed)return;
+   if(offline())throw Error("Article media offline");
    const item=await uploadGate.start(file);
    const fresh=!currentMedia().some(value=>value.media_path===item.media_path);
    if(disposed){if(fresh)discardFresh(item);return;}
@@ -209,7 +213,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
    const before=cover;
    if(isCover){cover=checked.cover;paintCover();discardUnused(before);}else insert(checked.blocks.at(-1),true);
    refresh();changed();
-  }catch(_){if(!disposed){for(const item of uncommittedMedia.values())discardUnused(item);status.textContent=mt[6];}}
+  }catch(_){if(!disposed){for(const item of uncommittedMedia.values())discardUnused(item);status.textContent=offline()?offlineMessage:mt[6];}}
   finally{busy=false;if(!disposed&&!published){fields.disabled=false;syncLeaveGuard();refresh();if(revision!==savedRevision&&revision>0){clearTimeout(timer);timer=setTimeout(()=>void persist(),1000);}}}
  }
  coverChoose.addEventListener("click",()=>coverFile.click());addMedia.addEventListener("click",()=>mediaFile.click());
@@ -256,11 +260,11 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   if(pending){const waitingFor=pendingRevision;await pending;if(disposed||busy||published)return false;if(revision===savedRevision)return true;return revision!==waitingFor?persist():false;}
   let payload;try{payload=read();}catch(_){setReconnect(false);status.textContent=t[19];return false;}
   if(offline()){setReconnect(true);status.textContent=offlineMessage;return false;}
-  const ticket=revision;pendingRevision=ticket;reconnectedDuringSave=false;let retryAfterReconnect=false;setReconnect(true);markAttempt(payload);
-  pending=Promise.resolve().then(()=>saveDraft(payload)).then(()=>{
+  const ticket=revision;pendingRevision=ticket;reconnectedDuringSave=false;let retryAfterReconnect=false;setReconnect(true);
+  pending=Promise.resolve().then(()=>{if(disposed||published||offline())throw Error("Article save interrupted");markAttempt(payload);return saveDraft(payload);}).then(()=>{
    if(!disposed){setReconnect(false);savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];}
    return true;
-  },()=>{if(!disposed&&!published&&!busy){retryAfterReconnect=reconnectedDuringSave;setReconnect(true);if(ticket===revision)status.textContent=t[18];}return false;}).finally(()=>{pending=null;pendingRevision=-1;reconnectedDuringSave=false;});
+  },()=>{if(!disposed&&!published&&!busy){retryAfterReconnect=reconnectedDuringSave;setReconnect(true);if(ticket===revision)status.textContent=offline()?offlineMessage:t[18];}return false;}).finally(()=>{pending=null;pendingRevision=-1;reconnectedDuringSave=false;});
   const ok=await pending;
   if(!ok&&retryAfterReconnect&&!disposed&&!published&&!busy&&!offline())return persist();
   return ok&&!disposed&&ticket===revision;
@@ -273,6 +277,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   busy=true;setReconnect(false);syncLeaveGuard();fields.disabled=true;clearTimeout(timer);
   try{
    if(pending)await pending;if(disposed)return;
+   if(offline()){status.textContent=offlineMessage;return;}
    markAttempt(payload);const id=await publish(payload);if(disposed)return;
    if(typeof id!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid article ID");
    published=true;syncLeaveGuard();onPublished(id);
@@ -294,22 +299,22 @@ function mountReader(container,{article,owner,postId,root,author="",date="",reso
   const slot=make("div","ui-vatra-article-media-slot"),status=make("p","vatra-article-media-status");
   status.setAttribute("role","status");slot.append(status);fig.append(slot);
   if(caption)fig.append(make("figcaption","vatra-article-media-caption",caption));
-  let busy=false,media=null,failedURL=null,unbind=null;
+  let busy=false,media=null,failedURL=null,unbind=null,retryAction=null;
   const clear=()=>{unbind?.();unbind=null;if(media){const previous=media;media=null;if(previous.tagName==="VIDEO"){previous.pause();previous.removeAttribute("src");previous.load();}else previous.removeAttribute("src");previous.remove();}};
   mediaNodes.push(clear);
   function failed(){
    if(disposed)return;clear();slot.replaceChildren(status);status.textContent=mt[0];
-   const retry=button("vatra-article-media-retry",mt[1]);retry.addEventListener("click",()=>void load());slot.append(retry);
+   const retry=button("vatra-article-media-retry",mt[1]);retryAction=retry;retry.addEventListener("click",()=>{if(retryAction===retry)void load();});slot.append(retry);
   }
   async function load(){
-   if(disposed||busy)return;busy=true;slot.replaceChildren(status);status.textContent="";
+   if(disposed||busy)return;busy=true;retryAction=null;slot.replaceChildren(status);status.textContent="";
    try{
     if(typeof resolveMedia!=="function")throw Error("Media unavailable");
-    const resolved=await mediaDeadline(async signal=>{
-     if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL,signal);
-     if(signal.aborted||disposed)throw Error("Article media cancelled");
+    const resolved=await mediaDeadline(async (signal,check)=>{
+     if(failedURL&&typeof forgetMedia==="function")await forgetMedia(item,failedURL,signal,check);
+     check();if(disposed)throw Error("Article media cancelled");
      failedURL=null;
-     return resolveMedia(item,signal);
+     return resolveMedia(item,signal,check);
     },mediaLifetime.signal);
     const url=new URL(resolved);if(url.protocol!=="https:")throw Error("Invalid media URL");
     if(disposed)return;
@@ -363,7 +368,7 @@ function mountReader(container,{article,owner,postId,root,author="",date="",reso
   if(!disposed&&typeof name==="string"&&name.trim()&&name.length<=160)byline.textContent=[name,date].filter(Boolean).join(" · ");
  }).catch(()=>{});
  for(const [fig,load] of loaders){if(observer)observer.observe(fig);else void load();}
- return ()=>{disposed=true;attempt?.abort();attempt=null;mediaLifetime.abort();observer?.disconnect();loaders.clear();for(const clear of mediaNodes)clear();cleanup?.();shell.remove();};
+ return ()=>{if(disposed)return;disposed=true;attempt?.abort();attempt=null;mediaLifetime.abort();observer?.disconnect();loaders.clear();for(const clear of mediaNodes)clear();cleanup?.();shell.remove();};
 }
 function mountPreview(container,{id,root,title,excerpt}){
  const url=model().permalink(id,root);
@@ -503,18 +508,18 @@ function mountPublished(container,{client,userId,postId,root,mountComments,openC
    const mediaAccess=articleMediaAccess(client,()=>!disposed&&!current.signal.aborted);
    let date="";
    if(result.createdAt)try{date=new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short"}).format(new Date(result.createdAt));}catch(_){}
-   const resolveAuthor=userId&&window.VATRA_FEATURES?.load?async signal=>{
+   const resolveAuthor=userId&&window.VATRA_FEATURES?.load?async (signal,check)=>{
     if(disposed||signal.aborted)return "";
     const names=await window.VATRA_FEATURES.load("comment-names");
-    if(disposed||signal.aborted)return "";
+    check();if(disposed||signal.aborted)return "";
     names.bindViewer(client,userId);
     const {data,error}=await names.get(client,[result.owner]);
     if(disposed||signal.aborted||error||!Array.isArray(data))return "";
     return data.find(row=>String(row?.vatra_id)===result.owner)?.display_name||"";
    }:undefined;
    cleanup=mountReader(body,{...result,root,mountComments,openComments,date,resolveAuthor,
-    resolveMedia:(item,signal)=>mediaAccess.resolve(item,false,signal),
-    forgetMedia:(item,url,signal)=>mediaAccess.forget(item,url,false,signal)});status.textContent="";
+    resolveMedia:(item,signal,check)=>mediaAccess.resolve(item,false,signal,check),
+    forgetMedia:(item,url,signal,check)=>mediaAccess.forget(item,url,false,signal,check)});status.textContent="";
   }catch(_){
    if(!disposed&&!current.signal.aborted){status.textContent=readerUnavailable[locale]||readerUnavailable.uk;retry.hidden=false;}
   }finally{if(controller===current){controller=null;body.removeAttribute("aria-busy");}}
