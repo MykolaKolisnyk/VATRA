@@ -509,14 +509,14 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
 {
  const source=await readFile("assets/js/article-route.js","utf8"),tick=()=>new Promise(resolve=>setImmediate(resolve));
  const setup=({ready=new Promise(()=>{}),path="article?id="+post,state=null,member=42}={})=>{
-  const timers=new Map(),reads=[],listeners=new Map();let seq=0,auth=0,mounts=0,unsubscribed=0;
+  const timers=new Map(),reads=[],listeners=new Map();let seq=0,auth=0,mounts=0,unsubscribed=0,routeOptions;const history=[];
   const elements=new Map(["#vatra-article-app","#vatra-article-status","#vatra-article-home"].map(k=>[k,{textContent:"",hidden:false,replaceChildren(){}}]));
   const client={auth:{async getUser(){auth++;return {data:{user:{id:uid,email_confirmed_at:"yes"}}}},onAuthStateChange(){return {data:{subscription:{unsubscribe(){unsubscribed++;}}}}}},from(table){
    reads.push(table);const q={select(){return q},eq(){return q},abortSignal(){return q},async maybeSingle(){return {data:table==="accounts"?{member_id:member}:state,error:null}}};return q;
   }};
-  const window={VATRA_HOST_ALLOWED:true,VATRA_LANGUAGE:{ready,locale:"en"},supabase:{createClient:()=>client},VATRA_FEATURES:{articleStorage:()=>true,articleWrite:()=>true,async load(){return {mountRoute(){mounts++;return ()=>{};}}}},addEventListener(k,v){listeners.set(k,v)}};
+  const window={VATRA_HOST_ALLOWED:true,VATRA_LANGUAGE:{ready,locale:"en"},supabase:{createClient:()=>client},VATRA_FEATURES:{articleStorage:()=>true,articleWrite:()=>true,async load(){return {mountRoute(_app,options){mounts++;routeOptions=options;return ()=>{};}}}},history:{state:{keep:true},replaceState(state,_title,url){history.push({state,url});}},addEventListener(k,v){listeners.set(k,v)}};
   runInNewContext(source,{window,document:{querySelector:k=>elements.get(k),documentElement:{lang:"uk"}},location:{href:"https://example.com/VATRA/"+path,replace(){}},URL,AbortController,setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq},clearTimeout(id){timers.delete(id)}});
-  return {timers,reads,listeners,elements,counts:()=>[auth,mounts],unsubscribed:()=>unsubscribed,expire(ms){const t=[...timers.values()].find(x=>x.ms===ms);assert.ok(t);t.fn();}};
+  return {timers,reads,listeners,elements,history,routeOptions:()=>routeOptions,counts:()=>[auth,mounts],unsubscribed:()=>unsubscribed,expire(ms){const t=[...timers.values()].find(x=>x.ms===ms);assert.ok(t);t.fn();}};
  };
  const hung=setup();await tick();assert.deepEqual(hung.counts(),[0,0]);hung.expire(5000);await tick();assert.deepEqual(hung.counts(),[1,1]);assert.equal(hung.timers.size,0);
  const invalid=setup({ready:Promise.resolve(),path:"article?id=invalid"});await tick();assert.deepEqual(invalid.counts(),[0,0]);assert.match(invalid.elements.get("#vatra-article-status").textContent,/unavailable/i);
@@ -525,6 +525,11 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
   const denied=setup({ready:Promise.resolve(),member});await tick();assert.deepEqual(denied.counts(),[1,0]);assert.deepEqual(denied.reads,["accounts"]);assert.equal(denied.unsubscribed(),1);
  }
  const exact=setup({ready:Promise.resolve(),member:"9223372036854775807"});await tick();assert.deepEqual(exact.counts(),[1,1]);
+ const editable=setup({ready:Promise.resolve(),path:"article?lang=uk"});await tick();
+ editable.routeOptions().onDraftChange(post.toUpperCase());assert.equal(new URL(editable.history[0].url).searchParams.get("draft"),post);assert.equal(new URL(editable.history[0].url).searchParams.get("lang"),"uk");
+ const resumed=setup({ready:Promise.resolve(),path:"article?draft="+post+"&lang=uk"});await tick();resumed.routeOptions().onDraftChange(null);assert.equal(new URL(resumed.history[0].url).searchParams.has("draft"),false);assert.equal(new URL(resumed.history[0].url).searchParams.get("lang"),"uk");
+ exact.routeOptions().onDraftChange(post);assert.equal(exact.history.length,0,"Reader URL is immutable");
+ editable.listeners.get("pagehide")();editable.routeOptions().onDraftChange(post);assert.equal(editable.history.length,1);
  const rejected=setup({ready:Promise.reject(Error("Language offline"))});await tick();assert.deepEqual(rejected.counts(),[1,1]);assert.equal(rejected.timers.size,0);
  const closed=setup();closed.listeners.get("pagehide")();await tick();assert.deepEqual(closed.counts(),[0,0]);assert.equal(closed.timers.size,0);
  console.log("Article route: bounded language startup, invalid links, malformed restrictions, and disposal passed.");
@@ -587,15 +592,15 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  };}};
  const walk=n=>[n,...n.children.flatMap(walk)];
  const find=cls=>walk(host).find(n=>n.className===cls);
- const workspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42"});
+ const resumed=[];const workspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42",onDraftChange:id=>resumed.push(id)});
  await flush();find("vatra-article-workspace-create").events.click();await flush();
  find("vatra-article-save-draft").events.click();await flush();assert.equal(writes,1);
  const back=find("vatra-article-workspace-back"),first=back.events.click();await flush();
  assert.equal(back.disabled,true);assert.equal(disposals,0);
- finish(false);await first;assert.equal(disposals,0);assert.ok(find("vatra-article-editor-title"));
+ finish(false);await first;assert.equal(disposals,0);assert.ok(find("vatra-article-editor-title"));assert.deepEqual(resumed,[null]);
  const retry=back.events.click();await flush();assert.equal(writes,2);
  finish(true);await retry;await flush();
- assert.equal(disposals,1);assert.equal(writes,2);assert.ok(find("vatra-article-draft-item"));
+ assert.equal(disposals,1);assert.equal(writes,2);assert.ok(find("vatra-article-draft-item"));assert.deepEqual(resumed,[null,post,null],"Only a confirmed save exposes the resumable draft ID, and Back clears it");
  workspace.dispose();
  console.log("Article workspace: pristine manual save is awaited across Back, failed receipt and retry.");
 }

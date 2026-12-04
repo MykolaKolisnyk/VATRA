@@ -367,7 +367,7 @@ try{
 
 
  await page.evaluate(id=>{
-  window.workspaceRows=[{id,title:"Чернетка"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
+  window.workspaceRows=[{id,title:"Чернетка",visibility:"friends",updated_at:"2026-12-04T08:00:00.123456+00:00"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
   window.ARTICLE_PERSISTENCE={
    async list(client,user,options){listCalls.push(options);return workspaceRows.slice(0,options.limit);},
    create(client,options){openedIds.push(options.draftId);return {
@@ -378,6 +378,8 @@ try{
   };
   window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
  },id);
+ assert.equal(await page.locator(".vatra-article-draft-audience").textContent(),"Друзі");
+ assert.equal(await page.locator(".vatra-article-draft-updated").getAttribute("datetime"),"2026-12-04T08:00:00.123456+00:00");
  await page.locator(".vatra-article-draft-item").click();
  assert.equal(await page.locator(".vatra-article-editor-title").inputValue(),"Чернетка");
  assert.equal(await page.locator(".vatra-article-audience").inputValue(),"friends");

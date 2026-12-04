@@ -66,7 +66,15 @@ async function init(){
    if(typeof destroy!=="function")throw Error("Article comments unavailable");
    return destroy;
   };
-  dispose=module.mountRoute(app,{client,userId,owner,root:root.href,url:location.href,mountComments,onPublished:id=>location.assign(window.ARTICLE_MODEL.permalink(id,root.href))});
+  const onDraftChange=id=>{
+   if(closed||readable)return;
+   const url=new URL(location.href);url.searchParams.delete("id");url.searchParams.delete("comment");
+   if(id===null)url.searchParams.delete("draft");
+   else if(typeof id==="string"&&uuid.test(id))url.searchParams.set("draft",id.toLowerCase());
+   else return;
+   if(url.href!==location.href)try{window.history.replaceState(window.history.state,"",url.href);}catch(_){}
+  };
+  dispose=module.mountRoute(app,{client,userId,owner,root:root.href,url:location.href,mountComments,onDraftChange,onPublished:id=>location.assign(window.ARTICLE_MODEL.permalink(id,root.href))});
   status.hidden=true;
  }catch(_){if(!closed){cleanup();app.replaceChildren();status.textContent=t[2];status.hidden=false;}}
 }

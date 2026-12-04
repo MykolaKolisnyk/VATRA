@@ -39,6 +39,7 @@
 .vatra-article-workspace-create{background:#2861d8;border-color:transparent;color:#fff}
 .vatra-article-workspace-back{background:#f4f7fc;color:#365888}
 .vatra-article-draft-item{text-align:start;overflow-wrap:anywhere}
+.vatra-article-draft-meta{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:12px;font-weight:400;color:var(--vatra-text-secondary,#526b91)}
 .vatra-article-draft-more,.vatra-article-draft-retry{margin-top:12px}
 .vatra-article-workspace [hidden]{display:none}
 .vatra-article-workspace button:focus-visible{outline:2px solid #7298dc;outline-offset:2px}

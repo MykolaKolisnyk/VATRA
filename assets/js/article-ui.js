@@ -90,7 +90,7 @@ function createArticleUploadGate(upload,normalize,discard,onIdle,ms=240000){
   dispose(){closed=true;current?.controller.abort();}
  });
 }
-function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},uploadMedia,resolveMedia,forgetMedia,discardMedia,mediaSupport}){
+function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},onDraftSaved=()=>{},uploadMedia,resolveMedia,forgetMedia,discardMedia,mediaSupport}){
  const m=model(),t=labels(),locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang,mt=editorMediaWords[locale]||editorMediaWords.uk;
  const offline=()=>navigator.onLine===false,offlineMessage=offlineWords[locale]||offlineWords.uk;
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
@@ -261,8 +261,8 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   let payload;try{payload=read();}catch(_){setReconnect(false);status.textContent=t[19];return false;}
   if(offline()){setReconnect(true);status.textContent=offlineMessage;return false;}
   const ticket=revision;pendingRevision=ticket;reconnectedDuringSave=false;let retryAfterReconnect=false;setReconnect(true);
-  pending=Promise.resolve().then(()=>{if(disposed||published||offline())throw Error("Article save interrupted");markAttempt(payload);return saveDraft(payload);}).then(()=>{
-   if(!disposed){setReconnect(false);savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];}
+  pending=Promise.resolve().then(()=>{if(disposed||published||offline())throw Error("Article save interrupted");markAttempt(payload);return saveDraft(payload);}).then(id=>{
+   if(!disposed){setReconnect(false);savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];if(typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))try{onDraftSaved(id.toLowerCase());}catch(_){}}
    return true;
   },()=>{if(!disposed&&!published&&!busy){retryAfterReconnect=reconnectedDuringSave;setReconnect(true);if(ticket===revision)status.textContent=offline()?offlineMessage:t[18];}return false;}).finally(()=>{pending=null;pendingRevision=-1;reconnectedDuringSave=false;});
   const ok=await pending;
@@ -410,7 +410,7 @@ const workspaceWords={
  pl:["Wersje robocze artykułów","Utwórz artykuł","Bez tytułu","Brak wersji roboczych","Pokaż więcej","Wczytywanie…","Nie udało się wczytać wersji roboczych.","Spróbuj ponownie","Wróć do wersji roboczych","Nie udało się zapisać przed wyjściem. Spróbuj ponownie."]
 };
 const draftDeleteWords={"uk":["Видалити чернетку?","Скасувати","Не вдалося видалити чернетку. Оновіть список і повторіть спробу."],"en":["Delete draft?","Cancel","Could not delete the draft. Refresh the list and try again."],"bg":["Изтриване на черновата?","Отказ","Черновата не можа да бъде изтрита. Обновете списъка и опитайте отново."],"de":["Entwurf löschen?","Abbrechen","Entwurf konnte nicht gelöscht werden. Liste aktualisieren und erneut versuchen."],"fr":["Supprimer le brouillon ?","Annuler","Impossible de supprimer le brouillon. Actualisez la liste et réessayez."],"it":["Eliminare la bozza?","Annulla","Impossibile eliminare la bozza. Aggiorna l’elenco e riprova."],"ka":["წაიშალოს მონახაზი?","გაუქმება","მონახაზი ვერ წაიშალა. განაახლეთ სია და სცადეთ ხელახლა."],"pl":["Usunąć wersję roboczą?","Anuluj","Nie udało się usunąć wersji roboczej. Odśwież listę i spróbuj ponownie."]};
-function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null,onPublished=()=>{}}){
+function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null,onPublished=()=>{},onDraftChange=()=>{}}){
  const m=model(),p=window.ARTICLE_PERSISTENCE;
  if(!container||!p||!client)throw Error("Article workspace unavailable");
  const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",t=workspaceWords[locale]||workspaceWords.uk;
@@ -421,6 +421,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  const body=make("div","ui-vatra-article-workspace-editor");
  head.append(heading,create,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
  const PAGE=30,seen=new Set();let before=null,hasMore=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
+ const reportDraft=id=>{try{onDraftChange(id);}catch(_){}};
  function mode(editing){create.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
  function lock(value){busy=value;create.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
  function clearEditor(){editor?.dispose();session?.dispose();editor=session=null;converted=false;body.replaceChildren();}
@@ -437,6 +438,14 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
     const generation=listGeneration;
     const currentRow=()=>!disposed&&generation===listGeneration&&seen.has(row.id);
     const item=button("vatra-article-draft-item",row.title?.trim()||t[2]);
+    const audienceIndex=["public","friends","only_me"].indexOf(row.visibility),audience=audienceIndex<0?"":labels()[11+audienceIndex];
+    let updated="";if(typeof row.updated_at==="string")try{updated=new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short"}).format(new Date(row.updated_at.replace(/(\.\d{3})\d+(?=Z|[+-]\d{2}:\d{2}$)/,"$1")));}catch(_){}
+    if(audience||updated){
+     const meta=make("span","vatra-article-draft-meta");if(audience)meta.append(make("span","vatra-article-draft-audience",audience));
+     if(updated){const stamp=make("time","vatra-article-draft-updated",updated);stamp.dateTime=row.updated_at;meta.append(stamp);}
+     item.append(meta);
+    }
+
     item.addEventListener("click",()=>{if(currentRow())void open(row.id);});
     const entry=make("div","ui-vatra-article-draft-row");entry.append(item);
     if(typeof p.removeDraft==="function"&&Number.isSafeInteger(row.revision)&&row.revision>=0){
@@ -473,7 +482,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    converted=!!seed;
    const mediaSupport=window.VATRA_POST_MEDIA;
    const mediaAccess=articleMediaAccess(client,()=>!disposed&&epoch===ticket);
-   editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,mediaSupport,
+   editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,mediaSupport,onDraftSaved:saved=>{if(!disposed&&epoch===ticket)reportDraft(saved);},
     uploadMedia:async (file,signal)=>{
      const media=await window.VATRA_FEATURES.load("comment-media");
      if(disposed||epoch!==ticket||signal?.aborted)throw Error("Article editor closed");
@@ -487,9 +496,9 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
     },
     resolveMedia:mediaAccess.resolve,forgetMedia:mediaAccess.forget,onPublished:postId=>{
     if(disposed)return;
-    clearEditor();lock(false);mode(false);void load(true);onPublished(postId);
+    clearEditor();lock(false);mode(false);reportDraft(null);void load(true);onPublished(postId);
    }});
-   mode(true);status.textContent="";
+   mode(true);status.textContent="";reportDraft(id);
    if(!mediaSupport&&window.VATRA_FEATURES?.load){const currentEditor=editor;void window.VATRA_FEATURES.load("comment-media").then(media=>{if(!disposed&&epoch===ticket&&editor===currentEditor)currentEditor.setMediaSupport(media);}).catch(()=>{});}
    if(converted)void editor.save();
   }catch(_){if(!disposed&&epoch===ticket){clearEditor();status.textContent=t[6];mode(false);more.hidden=!hasMore;retryAction=()=>open(id,seed);retry.hidden=false;}}
@@ -501,7 +510,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
   try{
    if((editor.hasChanges()||converted)&&!await editor.save()){status.textContent=t[9];return;}
    if(disposed)return;
-   clearEditor();mode(false);status.textContent="";
+   clearEditor();mode(false);status.textContent="";reportDraft(null);
   }finally{if(!disposed){body.inert=false;lock(false);}}
   if(!disposed&&!editor)void load(true);
  });
@@ -549,7 +558,7 @@ function mountPublished(container,{client,userId,postId,root,mountComments,openC
  void load();
  return ()=>{disposed=true;controller?.abort();cleanup?.();shell.remove();};
 }
-function mountRoute(container,{client,userId,owner,root,url,initial=null,onPublished,mountComments}){
+function mountRoute(container,{client,userId,owner,root,url,initial=null,onPublished,mountComments,onDraftChange}){
  const route=new URL(url,root),base=new URL(root);
  if(route.origin!==base.origin||![new URL("article",base).pathname,new URL("article.html",base).pathname].includes(route.pathname))throw Error("Article route unavailable");
  const ids=route.searchParams.getAll("id"),drafts=route.searchParams.getAll("draft"),valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -558,7 +567,7 @@ function mountRoute(container,{client,userId,owner,root,url,initial=null,onPubli
  if(comments.length>1||comments.some(id=>!valid.test(id))||comments.length&&ids.length!==1)throw Error("Invalid article comment");
  if(ids.length===1)return mountPublished(container,{client,userId,postId:ids[0],root,mountComments,openComments:comments.length===1});
  if(!userId||!owner)throw Error("Article sign-in required");
- const workspace=mountWorkspace(container,{client,userId,owner,initial,draftId:drafts[0]?.toLowerCase()||null,onPublished});
+ const workspace=mountWorkspace(container,{client,userId,owner,initial,draftId:drafts[0]?.toLowerCase()||null,onPublished,onDraftChange});
  return ()=>workspace.dispose();
 }
 window.ARTICLE_UI=Object.freeze({mountEditor,mountReader,mountPreview,mountWorkspace,mountPublished,mountRoute});
