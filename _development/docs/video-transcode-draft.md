@@ -74,3 +74,7 @@ Before returning a converted file, inspect bounded ffprobe metadata on the outpu
 ### Mapped stream duration receipts
 
 Reuse the bounded input probe when validating both remux and transcode. When the primary input video or selected audio has a positive declared stream duration, require the corresponding output duration not to be substantially shorter (0.5 seconds, or two video frames up to two seconds). Require selected source audio to remain present. Compare individual streams, not total container duration, so long audio cannot conceal shortened video. Unknown source duration remains an explicit limitation; this does not decode every frame or prove timestamp continuity. Native fixtures include a genuinely truncated but playable MP4 and mock mismatched video/audio durations.
+
+### Worker receipt and cancellation boundary
+
+Only the approved remux/transcode success envelope may create a prepared file. The absolute conversion deadline starts before worker construction and is checked before dispatch, before file allocation and after allocation. Engine stream readers actively cancel a stalled read when their peer aborts, without waiting indefinitely for a cancellation acknowledgement. Synthetic worker and real native fixture checks keep the queue recoverable after an invalid or expired receipt.

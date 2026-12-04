@@ -648,7 +648,7 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
 {
  let conversions=0,activeWorkers=0,maxWorkers=0;
  const env={Map,WeakMap,WeakSet,Set,Date,URL,Promise,Number,ArrayBuffer,File,AbortController,setTimeout,clearTimeout,
-  Worker:class {constructor(){conversions++;activeWorkers++;maxWorkers=Math.max(maxWorkers,activeWorkers);}postMessage(){queueMicrotask(()=>this.onmessage({data:{bytes:new ArrayBuffer(42)}}));}terminate(){activeWorkers--; }},
+  Worker:class {constructor(){conversions++;activeWorkers++;maxWorkers=Math.max(maxWorkers,activeWorkers);}postMessage(){queueMicrotask(()=>this.onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}}));}terminate(){activeWorkers--; }},
   location:{origin:"https://example.test",href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en,
   crypto:{randomUUID:()=>"01234567-89ab-4def-8123-456789abcdef"}};
  const part=(a,b)=>{const x=source.indexOf(a),y=source.indexOf(b,x);assert.ok(x>=0&&y>x);return source.slice(x,y);};
@@ -680,7 +680,7 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  assert.equal(conversions,before+1);
  let releaseWorker;
  const automaticWorker=env.Worker;
- env.Worker=class {constructor(){conversions++;activeWorkers++;maxWorkers=Math.max(maxWorkers,activeWorkers);}postMessage(){releaseWorker=()=>this.onmessage({data:{bytes:new ArrayBuffer(42)}});}terminate(){activeWorkers--;}};
+ env.Worker=class {constructor(){conversions++;activeWorkers++;maxWorkers=Math.max(maxWorkers,activeWorkers);}postMessage(){releaseWorker=()=>this.onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});}terminate(){activeWorkers--;}};
  const running=api.prepareVideo({name:"running.mov",type:"video/quicktime",size:42});
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(activeWorkers,1);
@@ -1003,9 +1003,9 @@ console.log("VATRA clips: two visible metadata previews, offscreen release, low-
  assert.equal(api.queued(),max);
  controllers.slice(1).forEach(c=>c.abort());await flush();assert.equal(api.queued(),1);
  assert.ok((await results).every(x=>x.status==="rejected"));
- workers[0].onmessage({data:{bytes:new ArrayBuffer(42)}});await first;await flush();
+ workers[0].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});await first;await flush();
  assert.equal(workers.length,2);assert.equal(active,1);assert.equal(api.queued(),0);assert.equal(timers.size,1);
- workers[1].onmessage({data:{bytes:new ArrayBuffer(42)}});assert.equal((await retryResult)[0].status,"fulfilled");await flush();
+ workers[1].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});assert.equal((await retryResult)[0].status,"fulfilled");await flush();
  assert.equal(active,0);assert.equal(timers.size,0);
  console.log("VATRA video queue: bounded wait, deduplicated admission, overflow retry, cancellation and worker cleanup passed.");
 }
@@ -1157,8 +1157,8 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
 }
 
 {
- const timers=new Map(),workers=[];let now=1000,seq=0,allocations=0;
- class CountingFile extends File{constructor(...args){super(...args);allocations++;}}
+ const timers=new Map(),workers=[];let now=1000,seq=0,allocations=0,slowFile=false;
+ class CountingFile extends File{constructor(...args){super(...args);allocations++;if(slowFile)now+=180001;}}
  const env={Map,WeakMap,WeakSet,Set,Date:{now:()=>now},URL,Promise,Number,ArrayBuffer,File:CountingFile,AbortController,
   setTimeout(fn,ms){assert.equal(ms,180000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);},
   Worker:class{constructor(){workers.push(this);this.terminations=0;}postMessage(){}terminate(){this.terminations++;}},
@@ -1170,23 +1170,26 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  const cancelled=new AbortController();const original=api.prepareVideo(make("cancel"),cancelled.signal);
  const oldWorker=workers[0],late=oldWorker.onmessage;cancelled.abort();await assert.rejects(original,/cancelled/);await flush();
  assert.equal(oldWorker.terminations,1);assert.equal(oldWorker.onmessage,null);assert.equal(oldWorker.onerror,null);assert.equal(oldWorker.onmessageerror,null);
- late({data:{bytes:new ArrayBuffer(42)}});assert.equal(allocations,0,"A late cancelled reply cannot allocate a File");assert.equal(timers.size,0);
+ late({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});assert.equal(allocations,0,"A late cancelled reply cannot allocate a File");assert.equal(timers.size,0);
  const active=api.prepareVideo(make("active"));const stale=api.prepareVideo(make("queued"));
  const waiting=Promise.allSettled([active,stale]);assert.equal(api.queued(),1);
  now+=180001; // Simulate a suspended tab; deadline callbacks have not executed.
  const expiredWorker=workers[1],expiredReply=expiredWorker.onmessage;
- expiredReply({data:{bytes:new ArrayBuffer(42)}});const outcomes=await waiting;await flush();
+ expiredReply({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});const outcomes=await waiting;await flush();
  assert.ok(outcomes.every(x=>x.status==="rejected"));assert.equal(workers.length,2,"Expired queue work cannot start after the tab resumes");
  assert.equal(api.queued(),0);assert.equal(timers.size,0);assert.equal(allocations,0);
  const fresh=api.prepareVideo(make("fresh"));const current=workers[2],freshReply=current.onmessage;
- freshReply({data:{bytes:new ArrayBuffer(42)}});assert.equal((await fresh).type,"video/mp4");await flush();
- assert.equal(allocations,1);freshReply({data:{bytes:new ArrayBuffer(42)}});assert.equal(allocations,1,"A duplicate completed reply cannot allocate another File");
+ freshReply({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});assert.equal((await fresh).type,"video/mp4");await flush();
+ assert.equal(allocations,1);freshReply({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});assert.equal(allocations,1,"A duplicate completed reply cannot allocate another File");
  assert.equal(current.terminations,1);assert.equal(timers.size,0);
  const error=api.prepareVideo(make("cleanup-error"));const recovery=api.prepareVideo(make("recovery"));
  const settled=Promise.allSettled([error,recovery]);const bad=workers[3];bad.terminate=()=>{throw Error("Synthetic cleanup failure");};
  bad.onmessageerror({});await flush();assert.equal(workers.length,5,"Cleanup exception must not deadlock the queue");
- workers[4].onmessage({data:{bytes:new ArrayBuffer(42)}});const results=await settled;await flush();
+ workers[4].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});const results=await settled;await flush();
  assert.equal(results[0].status,"rejected");assert.equal(results[1].status,"fulfilled");assert.equal(timers.size,0);assert.equal(api.queued(),0);
+ const invalid=api.prepareVideo(make("wrong-mode"));workers[5].onmessage({data:{mode:"unknown",bytes:new ArrayBuffer(42)}});await assert.rejects(invalid,/Video processing failed/);await flush();assert.equal(allocations,2);
+ const slow=api.prepareVideo(make("slow-file"));slowFile=true;workers[6].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});await assert.rejects(slow,/Video processing failed/);await flush();slowFile=false;assert.equal(timers.size,0);
+ const after=api.prepareVideo(make("after-slow"));workers[7].onmessage({data:{mode:"remux",bytes:new ArrayBuffer(42)}});assert.equal((await after).type,"video/mp4");await flush();assert.equal(timers.size,0);
  console.log("VATRA video: absolute deadlines, ignored late replies, detached handlers, and queue recovery passed.");
 }
 
@@ -1269,11 +1272,11 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  const late=workers[0].onmessage;listeners.get("pagehide")();
  assert.ok((await settled).every(x=>x.status==="rejected"));await flush();
  assert.equal(workers[0].terminated,1);assert.equal(env.api.queued(),0);assert.equal(workers.length,1);assert.equal(timers.size,0);assert.equal(listeners.size,1);assert.ok(listeners.has("pageshow"));
- late({data:{bytes:new ArrayBuffer(42)}});
+ late({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});
  await assert.rejects(env.api.prepareVideo(file),/cancelled/);assert.equal(workers.length,1,"Stale caller cannot restart a worker before pageshow");
  listeners.get("pageshow")();assert.equal(listeners.size,0);
  const retry=env.api.prepareVideo(file);assert.equal(workers.length,2);assert.equal(listeners.size,1);
- workers[1].onmessage({data:{bytes:new ArrayBuffer(42)}});assert.equal((await retry).type,"video/mp4");await flush();
+ workers[1].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});assert.equal((await retry).type,"video/mp4");await flush();
  assert.equal(timers.size,0);assert.equal(listeners.size,0);
  console.log("VATRA video: pagehide cancels active and queued conversions, releases listeners, and allows a fresh retry after restoration.");
 }

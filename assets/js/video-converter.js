@@ -1,10 +1,13 @@
 const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/",limit=52428800;
 async function engineBytes(response,maxBytes,signal,expires=Infinity){
  const length=response.headers.get("content-length");
- if(length!==null&&(!/^\d+$/.test(length)||Number(length)>maxBytes)){await response.body?.cancel().catch(()=>{});throw Error("engine size");}
+ if(length!==null&&(!/^\d+$/.test(length)||Number(length)>maxBytes)){void response.body?.cancel().catch(()=>{});throw Error("engine size");}
  if(!response.body)throw Error("engine unavailable");
  const reader=response.body.getReader();
  let bytes=null,size=0;
+ const cancel=()=>{void reader.cancel().catch(()=>{});};
+ signal?.addEventListener("abort",cancel,{once:true});
+ if(signal?.aborted)cancel();
  try{
   while(true){
    if(signal?.aborted||Date.now()>=expires)throw Error("engine unavailable");
@@ -22,13 +25,13 @@ async function engineBytes(response,maxBytes,signal,expires=Infinity){
   }
   if(!size)throw Error("engine size");
   return size===bytes.byteLength?bytes:bytes.subarray(0,size);
- }catch(error){await reader.cancel().catch(()=>{});throw error;}
- finally{reader.releaseLock();}
+ }catch(error){if(!signal?.aborted)cancel();throw error;}
+ finally{signal?.removeEventListener("abort",cancel);reader.releaseLock();}
 }
 async function verified(name,hash,type,maxBytes,signal,expires=Infinity){
  if(signal?.aborted||Date.now()>=expires)throw Error("engine unavailable");
  const response=await fetch(base+name,{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache",redirect:"error",signal});
- if(!response.ok||signal?.aborted||Date.now()>=expires){await response.body?.cancel().catch(()=>{});throw Error("engine unavailable");}
+ if(!response.ok||signal?.aborted||Date.now()>=expires){void response.body?.cancel().catch(()=>{});throw Error("engine unavailable");}
  const bytes=await engineBytes(response,maxBytes,signal,expires);
  if(signal?.aborted||Date.now()>=expires)throw Error("engine unavailable");
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");

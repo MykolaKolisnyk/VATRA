@@ -57,9 +57,9 @@
  function convertVideo(file,signal){
   return new Promise((resolve,reject)=>{
    if(signal?.aborted){reject(Error("cancelled"));return;}
-   const worker=new Worker(new URL("video-converter.js?rev=0bf0454a1a5dac2abeaacf0daaad69a9599d8882",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
-   let done=false,timer;
    const expires=Date.now()+180000;
+   const worker=new Worker(new URL("video-converter.js?rev=b5f903b0a98a882ede0a0e9ab08137da9b7a6e2b",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
+   let done=false,timer;
    const finish=(error,value)=>{
     if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener("abort",abort);
     worker.onmessage=worker.onerror=worker.onmessageerror=null;
@@ -75,12 +75,15 @@
     if(signal?.aborted){abort();return;}
     if(Date.now()>=expires){finish(Error("timeout"));return;}
     try{
-     if(!(data?.bytes instanceof ArrayBuffer)||!data.bytes.byteLength||data.bytes.byteLength>52428800)throw Error("conversion failed");
+     if(!["remux","transcode"].includes(data?.mode)||data.error||!(data?.bytes instanceof ArrayBuffer)||!data.bytes.byteLength||data.bytes.byteLength>52428800)throw Error("conversion failed");
      const output=new File([data.bytes],(file.name||"video").replace(/\.[^.]+$/,"")+".mp4",{type:"video/mp4"});
+     if(signal?.aborted){abort();return;}
+     if(Date.now()>=expires){finish(Error("timeout"));return;}
      preparedVideos.add(output);finish(null,output);
     }catch(error){finish(error);}
    };
    if(signal?.aborted){abort();return;}
+   if(Date.now()>=expires){finish(Error("timeout"));return;}
    try{worker.postMessage(file);}catch(error){finish(error);}
   });
  }

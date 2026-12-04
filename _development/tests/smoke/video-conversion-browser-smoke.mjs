@@ -100,6 +100,10 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  const expires=now+100;
  context.crypto={subtle:{digest:async(...args)=>{now=expires;return webcrypto.subtle.digest(...args);}}};
  await assert.rejects(context.verified("core.js",hash,"text/javascript",3,undefined,expires),/engine unavailable/);
+ const paused=new AbortController();let cancelledPaused=false;
+ const pausedStream=new ReadableStream({cancel(){cancelledPaused=true;}});
+ const pausedRead=context.engineBytes(new Response(pausedStream),3,paused.signal);await Promise.resolve();paused.abort();
+ await assert.rejects(pausedRead,/engine unavailable/);assert.equal(cancelledPaused,true);assert.equal(pausedStream.locked,false);
  context.crypto=webcrypto;
  console.log("VATRA video: bounded engine download, integrity and redirect denial passed.");
 }
