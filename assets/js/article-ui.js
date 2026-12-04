@@ -420,7 +420,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
  const body=make("div","ui-vatra-article-workspace-editor");
  head.append(heading,create,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
- const PAGE=30,seen=new Set();let before=null,hasMore=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
+ const PAGE=30,seen=new Set();let before=null,hasMore=false,listLoaded=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
  const reportDraft=id=>{try{onDraftChange(id);}catch(_){}};
  function mode(editing){create.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
  function lock(value){busy=value;create.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
@@ -432,7 +432,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
   try{
    const rows=await p.list(client,userId,{limit:PAGE,before:reset?null:before,signal:current.signal});
    if(disposed||epoch!==ticket||current.signal.aborted)return;
-   if(reset){before=null;listGeneration++;seen.clear();list.replaceChildren();}
+   if(reset){before=null;listGeneration++;seen.clear();list.replaceChildren();}listLoaded=true;
    for(const row of rows){
     if(seen.has(row.id))continue;seen.add(row.id);
     const generation=listGeneration;
@@ -501,11 +501,13 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    mode(true);status.textContent="";reportDraft(id);
    if(!mediaSupport&&window.VATRA_FEATURES?.load){const currentEditor=editor;void window.VATRA_FEATURES.load("comment-media").then(media=>{if(!disposed&&epoch===ticket&&editor===currentEditor)currentEditor.setMediaSupport(media);}).catch(()=>{});}
    if(converted)void editor.save();
-  }catch(_){if(!disposed&&epoch===ticket){clearEditor();status.textContent=t[6];mode(false);more.hidden=!hasMore;retryAction=()=>open(id,seed);retry.hidden=false;}}
+  }catch(_){if(!disposed&&epoch===ticket){clearEditor();status.textContent=t[6];mode(false);back.hidden=listLoaded;more.hidden=!hasMore;retryAction=()=>open(id,seed);retry.hidden=false;}}
   finally{if(!disposed&&epoch===ticket)lock(false);}
  }
  back.addEventListener("click",async()=>{
-  if(disposed||busy||!editor||!editor.canLeave())return;
+  if(disposed||busy)return;
+  if(!editor){if(!back.hidden&&!listLoaded){reportDraft(null);void load(true);}return;}
+  if(!editor.canLeave())return;
   lock(true);body.inert=true;
   try{
    if((editor.hasChanges()||converted)&&!await editor.save()){status.textContent=t[9];return;}

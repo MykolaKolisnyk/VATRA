@@ -786,7 +786,15 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  more.events.click();await tick();assert.deepEqual(cursors,[null,first.at(-1).id]);assert.equal(more.hidden,true);assert.equal(find("vatra-article-draft-retry").hidden,true);
  assert.equal(walk(host).filter(n=>n.className==="vatra-article-draft-item").length,31);
  workspace.dispose();
- console.log("Article workspace: failed draft open preserves pagination and retry without refetching the confirmed first page.");
+ const recovered=[];cursors.length=0;
+ const direct=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42",draftId:post,onDraftChange:id=>recovered.push(id)});
+ await tick();assert.equal(find("vatra-article-workspace-back").hidden,false,"An unavailable deep-linked draft must offer recovery to the list");
+ assert.equal(find("vatra-article-draft-retry").hidden,false);assert.deepEqual(cursors,[]);
+ find("vatra-article-draft-retry").events.click();await tick();assert.equal(find("vatra-article-workspace-back").hidden,false);
+ await find("vatra-article-workspace-back").events.click();await tick();
+ assert.deepEqual(recovered,[null]);assert.deepEqual(cursors,[null]);assert.equal(find("vatra-article-workspace-back").hidden,true);assert.equal(walk(host).filter(n=>n.className==="vatra-article-draft-item").length,30);
+ direct.dispose();
+ console.log("Article workspace: failed draft open preserves pagination and retry; unavailable deep link can return to confirmed list.");
 }
 
 {

@@ -580,5 +580,16 @@ try{
  await page.evaluate(()=>{closeDelayedMedia();window.setTimeout=delayedMediaTimer;delete window.VATRA_FEATURES;});
  console.log("Article UI: timed-out lazy media adapter does not dispatch stale signing; retry works.");
 
+ await page.evaluate(id=>{
+  window.directDraftChanges=[];window.directDraftReads=0;
+  window.ARTICLE_PERSISTENCE={create(){return {async load(){throw Error("Missing draft");},dispose(){}};},async list(){directDraftReads++;return [{id,title:"Another draft"}];}};
+  window.directWorkspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42",draftId:id,onDraftChange:value=>directDraftChanges.push(value)});
+ },id);
+ await page.locator(".vatra-article-draft-retry").waitFor({state:"visible"});
+ await page.locator(".vatra-article-workspace-back").click();
+ await page.locator(".vatra-article-draft-item").waitFor({state:"visible"});
+ assert.deepEqual(await page.evaluate(()=>directDraftChanges),[null]);
+ assert.equal(await page.evaluate(()=>directDraftReads),1);
+ await page.evaluate(()=>directWorkspace.dispose());
  console.log("Article UI: workspace, drafts, reader comments, lazy loading, conversion and disposal passed.");
 }finally{await browser.close();}
