@@ -365,6 +365,25 @@ function createArticleListRenderer(){
  });
 }
 const contentsWords={uk:"Зміст",en:"Contents",pl:"Spis treści",de:"Inhaltsverzeichnis",fr:"Sommaire",it:"Indice",ka:"სარჩევი",bg:"Съдържание"};
+const readingTimeWords={
+ uk:"Приблизно {n} хв читання",en:"About {n} min read",
+ pl:"Około {n} min czytania",de:"Ca. {n} Min. Lesezeit",
+ fr:"Environ {n} min de lecture",it:"Circa {n} min di lettura",
+ ka:"კითხვის დრო: დაახლოებით {n} წთ",bg:"Около {n} мин четене"
+};
+function readingTime(blocks,locale){
+ // Count visible text only, including captions and list items; do not count media playback.
+ const wordPattern=/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’ʼ-][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
+ let count=0;
+ for(const block of blocks){
+  const text=block.type==="media"?block.caption:block.text;
+  for(const _ of text.matchAll(wordPattern))count++;
+ }
+ if(!count)return "";
+ const minutes=Math.ceil(count/200);
+ const label=Object.hasOwn(readingTimeWords,locale)?locale:"uk";
+ return readingTimeWords[label].replace("{n}",new Intl.NumberFormat(label).format(minutes));
+}
 function mountReader(container,{article,owner,postId,root,author="",date="",resolveAuthor,mountComments,openComments=false,resolveMedia,forgetMedia,draftPreview=false}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:!draftPreview});if(!draftPreview)m.permalink(postId,root);
  const mt=mediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||mediaWords.uk;
@@ -409,7 +428,14 @@ function mountReader(container,{article,owner,postId,root,author="",date="",reso
  }
  const shell=make("article","vatra-article-reader"),head=make("header","ui-vatra-article-reader-head");
  head.append(make("h1","vatra-article-reader-title",data.title||(draftPreview?t[1]:"")));
- const byline=make("p","vatra-article-reader-byline",[author,date].filter(Boolean).join(" · "));if(!draftPreview)head.append(byline);
+ const byline=make("p","vatra-article-reader-byline",[author,date].filter(Boolean).join(" · "));
+ const duration=readingTime(data.blocks,window.VATRA_LANGUAGE?.locale||document.documentElement.lang);
+ if(!draftPreview||duration){
+  const meta=make("div","ui-vatra-article-reader-meta");
+  if(!draftPreview)meta.append(byline);
+  if(duration)meta.append(make("p","vatra-article-reading-time",duration));
+  head.append(meta);
+ }
  const body=make("div","ui-vatra-article-reader-content"),headings=[];
  if(data.cover)head.append(figure(data.cover,"",true));
  for(const b of data.blocks){

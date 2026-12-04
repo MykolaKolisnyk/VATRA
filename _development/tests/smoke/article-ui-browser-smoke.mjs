@@ -34,6 +34,7 @@ try{
  await page.locator(".vatra-article-draft-preview-toggle").click();
  await page.locator(".vatra-article-reader-title").waitFor({state:"visible"});
  assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"Стаття");
+ assert.equal(await page.locator(".vatra-article-reading-time").textContent(),"Приблизно 1 хв читання");
  assert.equal(await page.locator(".vatra-article-reader-quote").textContent(),"Другий блок");
  assert.equal(await page.locator(".vatra-article-reader-paragraph").textContent(),"Оригінал\n  без втрат");
  assert.equal(await page.locator(".vatra-article-editor-title").isVisible(),false);

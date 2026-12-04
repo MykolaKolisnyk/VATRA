@@ -832,6 +832,7 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const draftEditor=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:{...value("Preview title"),blocks:[{type:"heading",text:"First section"},{type:"quote",text:"Private quote"},{type:"heading",text:"Second section"},{type:"heading",text:"  "},{type:"list",text:"One\nTwo"}]},saveDraft:async()=>{previewWrites++;return post;},publish:async()=>{previewPublishes++;return post;}});
  const openPreview=findAll("vatra-article-draft-preview-toggle")[0],closePreview=findAll("vatra-article-draft-preview-close")[0],editorFields=findAll("ui-vatra-article-editor-fields")[0],previewPanel=findAll("ui-vatra-article-draft-preview")[0],draftForm=findAll("vatra-article-editor")[0];
  openPreview.events.click();assert.equal(editorFields.hidden,true);assert.equal(previewPanel.hidden,false);assert.equal(findAll("vatra-article-reader-title")[0].textContent,"Preview title");
+ assert.equal(findAll("vatra-article-reading-time")[0].textContent,"About 1 min read");
  assert.equal(findAll("vatra-article-reader-quote")[0].textContent,"Private quote");assert.deepEqual(findAll("vatra-article-reader-list-item").map(x=>x.textContent),["One","Two"]);assert.equal(findAll("vatra-article-comments-toggle").length,0);
  const links=findAll("vatra-article-contents-link");assert.deepEqual(links.map(x=>x.textContent),["First section","Second section"]);
  links[1].events.click();assert.equal(focused,findAll("vatra-article-reader-heading")[1]);
@@ -973,4 +974,28 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  title.value="Continue on copy";title.events.input();save.events.click();await flush();assert.equal(rows.get(newId).title,"Continue on copy");assert.equal(rows.get(originalId).title,"Other tab latest");
  workspace.dispose();original.dispose();
  console.log("Article conflict recovery: explicit new draft, ambiguous copy receipt retry, original preserved, later saves target the copy.");
+}
+
+
+{
+ function node(tag){return {tag,children:[],textContent:"",append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(){},addEventListener(){}};}
+ const host=node("main"),window={},document={documentElement:{lang:"uk"},createElement:node,createTextNode:text=>({...node("#text"),textContent:text})};
+ const scope={window,document,URL,AbortController,setTimeout,clearTimeout,IntersectionObserver:class{observe(){}disconnect(){}unobserve(){}}};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),scope);
+ const media={media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"};
+ const walk=n=>[n,...n.children.flatMap(walk)],time=()=>walk(host).find(n=>n.className==="vatra-article-reading-time")?.textContent;
+ const render=(blocks,locale="uk",draftPreview=false)=>{
+  document.documentElement.lang=locale;
+  const dispose=window.ARTICLE_UI.mountReader(host,{owner:"42",postId:post,root:"https://example.test/VATRA/",author:"Автор",date:"4 грудня",article:{...value("Test title"),comments_enabled:false,blocks},draftPreview});
+  const result=time();dispose();return result;
+ };
+ const blocks=[{type:"paragraph",text:"слово ".repeat(197)},{type:"heading",text:"п’ять"},{type:"quote",text:"e\u0301cole"},{type:"list",text:"будь-який"},{type:"media",media,caption:"підпис"}];
+ const locales={uk:"Приблизно 2 хв читання",en:"About 2 min read",pl:"Około 2 min czytania",de:"Ca. 2 Min. Lesezeit",fr:"Environ 2 min de lecture",it:"Circa 2 min di lettura",ka:"კითხვის დრო: დაახლოებით 2 წთ",bg:"Около 2 мин четене"};
+ for(const [locale,label] of Object.entries(locales))assert.equal(render(blocks,locale),label);
+ assert.equal(render(blocks.slice(0,-1),"en"),"About 1 min read");
+ assert.equal(render(blocks,"en",true),"About 2 min read");
+ assert.equal(render([{type:"media",media,caption:""}]),undefined);
+ assert.equal(render([{type:"paragraph",text:"🔥 …"}],"en",true),undefined);
+ assert.equal(render([{type:"paragraph",text:"x ".repeat(100000)}],"en"),"About 500 min read");
+ console.log("Article reading time: eight locales, Unicode, captions, exact boundaries, private preview and maximum text verified.");
 }
