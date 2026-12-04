@@ -67,6 +67,12 @@ jobs:
         run: node _development/tests/smoke/toast-ux-smoke.mjs
       - name: Check service notice lifecycle and accessible overflow
         run: node _development/tests/smoke/service-notice-lifecycle-smoke.mjs
+      - name: Verify dedicated restriction appeal validation
+        run: node _development/tests/smoke/restriction-appeal-smoke.mjs
+      - name: Verify restricted login without email code
+        run: node _development/tests/smoke/restriction-password-login-smoke.mjs
+      - name: Verify restriction gateway without live credentials
+        run: node _development/tests/smoke/restriction-gateway-smoke.mjs
       - name: Check retired administration console and presence privacy
         run: node _development/tests/smoke/retired-admin-presence-smoke.mjs
       - name: Check comment thread viewer cache
@@ -177,9 +183,11 @@ jobs:
         with:
           node-version: '22'
       - name: Install Chromium test dependencies
+        shell: bash
         run: |
-          npm install --no-save --no-package-lock playwright@1.64.1
-          npx playwright install chromium
+          set -e
+          npm install --no-save --no-package-lock --fetch-retries=3 --fetch-timeout=120000 playwright@1.64.1 || npm install --no-save --no-package-lock --fetch-retries=3 --fetch-timeout=120000 playwright@1.64.1
+          node node_modules/playwright/cli.js install chromium
       - name: Test bilingual VATRA pages on native operating system
         run: node _development/tests/smoke/platform-smoke.mjs
 
@@ -355,6 +363,28 @@ jobs:
               await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
               console.log(name+" passed");
             }
+          } finally { await db.end(); }
+          NODE
+      - name: Verify restriction appeals on disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          import {readFile} from "node:fs/promises";
+          const admin=new pg.Client({connectionString:process.env.DATABASE_URL});
+          await admin.connect();
+          try { await admin.query("CREATE DATABASE restriction_appeal_ci"); } finally { await admin.end(); }
+          const db=new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/restriction_appeal_ci"});
+          await db.connect();
+          try {
+            for(const name of ["vatra-restriction-appeals-ci-fixture","vatra-restriction-appeals-staged","vatra-restriction-appeals-isolated-test","vatra-restriction-password-proof-staged","vatra-restriction-password-proof-isolated-test"]){
+              await db.query(await readFile("_development/supabase/"+name+".sql","utf8"));
+              console.log("VATRA restriction appeals: "+name+" passed");
+            }
+            const postflight=await db.query(await readFile("_development/supabase/restriction-appeals-release-postflight.sql","utf8"));
+            if(!postflight.rows.length||postflight.rows.some(row=>row.ok!==true))throw Error("Postflight failed: "+JSON.stringify(postflight.rows.filter(row=>row.ok!==true)));
+            console.log("VATRA restriction appeals: "+postflight.rows.length+" postflight metadata checks passed");
           } finally { await db.end(); }
           NODE
       - name: Verify official VATRA notifications on disposable PostgreSQL

@@ -3,6 +3,15 @@
 if(window.VATRA_HOST_ALLOWED===false)return;
 window.VATRA_AUTH_ENTRY=ctx=>{
  const {q,url,translate,page,auth,replayAuthContent,busy,getMessage,captchaOptions,resetCaptcha,rememberAccount,goToFeed,clearFeedback,feedback,REMEMBERED_ACCOUNT_KEY,LOGGED_OUT_KEY}=ctx;
+const loginAttempts=new WeakMap();
+function cancelLoginAttempt(form){loginAttempts.get(form)?.abort();}
+function beginLoginAttempt(form){
+ cancelLoginAttempt(form);const attempt=new AbortController();loginAttempts.set(form,attempt);return attempt;
+}
+function finishLoginAttempt(form,attempt){
+ if(loginAttempts.get(form)!==attempt)return false;
+ loginAttempts.delete(form);return true;
+}
 function readRememberedAccount(){
  try{
   const item=JSON.parse(localStorage.getItem(REMEMBERED_ACCOUNT_KEY)||"null");
@@ -15,7 +24,7 @@ function readRememberedAccount(){
 
 function clearLoginFields(){
  const form=q("#login-form");if(!form)return;
- form.reset();
+ cancelLoginAttempt(form);form.reset();
  for(const input of form.querySelectorAll("input")){
   input.value="";
   input.dispatchEvent(new Event("input",{bubbles:true}));
@@ -36,73 +45,111 @@ async function authenticatePassword(email,password,form){
 }
 
 
-function showLoginRestriction(error,email,form){
+async function showLoginRestriction(error,email,password,form,attemptSignal){
  const code=String(error?.code||""),message=String(error?.message||"").trim().toLowerCase();
  if(code!=="user_banned"&&!(code===""&&["user is banned","user is banned."].includes(message)))return false;
+ const normalizedEmail=String(email||"").trim().toLowerCase();
+ const stale=()=>{
+  const field=form?.querySelector?.('input[type="email"]');
+  return attemptSignal?.aborted||form?.isConnected===false||!!form?.closest?.("[hidden]")||!!field&&String(field.value||"").trim().toLowerCase()!==normalizedEmail;
+ };
+ if(stale()){password="";return true;}
  clearFeedback();
  for(const field of form?.querySelectorAll('input[type="password"]')||[]){field.value="";field.dispatchEvent(new Event("input",{bubbles:true}));}
  const tr=(uk,en)=>{const lang=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk";return lang==="en"?en:translate(uk)};
  const make=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n};
- const address=String(email||"").trim().toLowerCase(),state={sentAt:0,status:"",notice:null,busy:false};
- const open=()=>{
-  const panel=window.VATRA_SERVICE_NOTICE?.show("blocked",{locked:true,support:true,
-   description:tr("Вхід до акаунта заблоковано адміністрацією VATRA. Підтвердьте свою електронну пошту, щоб переглянути причину та термін блокування.","Your account has been blocked by VATRA. Confirm your email to view the reason and duration."),
-   actionLabel:tr("Повернутися до входу","Return to sign in"),onAction:()=>{if(panel?.open)panel.close();}});
-  if(!panel){feedback(tr("Акаунт заблоковано. Зверніться до техпідтримки VATRA.","Account blocked. Contact VATRA support."),"error");return;}
-  if(panel.querySelector(".ui-vatra-login-restriction-001"))return;
-  const box=make("section","ui-vatra-login-restriction-001"),actions=panel.querySelector(".ui-vatra-service-notice-actions-001");
-  if(state.notice){
-   const title=make("h3","vatra-login-restriction-title-001",tr("Інформація про блокування","Restriction details"));box.append(title);
-   const date=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString(window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk"):tr("Невідомо","Unknown")};
-   const row=(label,value)=>{const item=make("div","ui-vatra-login-restriction-field-001");item.append(make("strong","vatra-login-restriction-label-001",label),make("p","vatra-login-restriction-value-001",String(value)));box.append(item)};
-   row(tr("Дата блокування","Blocked on"),date(state.notice.blocked_at));
-   const days=Math.round((Date.parse(state.notice.blocked_until)-Date.parse(state.notice.blocked_at))/86400000);
-   if(days>0)row(tr("Термін блокування","Duration"),days>=36500?tr("100 років","100 years"):days+" "+tr("дн.","days"));
-   row(tr("Дата розблокування","Blocked until"),date(state.notice.blocked_until));
-   row(tr("Причина","Reason"),state.notice.reason);row(tr("Опис порушення","Description"),state.notice.description);
-  }else{
-   const status=make("p","vatra-login-restriction-status-001",state.status);status.setAttribute("role","status");
-   const send=make("button","vatra-service-notice-action-001",state.sentAt?tr("Надіслати код повторно","Send another code"):tr("Отримати код на пошту","Get email code"));send.type="button";
-   const ready=()=>{const left=Math.max(0,Math.ceil((state.sentAt+60000-Date.now())/1000));send.disabled=state.busy||left>0;send.textContent=left?tr("Повторне надсилання через ","Resend in ")+left+" "+tr("с","s"):state.sentAt?tr("Надіслати код повторно","Send another code"):tr("Отримати код на пошту","Get email code")};
-   if(!address||!form){send.disabled=true;}else{
-    ready();const ticker=setInterval(()=>{if(!panel.isConnected||!panel.open){clearInterval(ticker);return}ready()},1000);
-    send.addEventListener("click",async()=>{
-     if(state.busy||send.disabled)return;state.busy=true;
-     panel.close();panel.remove();busy(form,true);
-     try{
-      const captcha=await captchaOptions(form);
-      const {error}=await auth.auth.resetPasswordForEmail(address,{redirectTo:new URL("reset",location.href).href,...captcha});
-      if(error)throw error;
-      state.sentAt=Date.now();state.status=tr("Введіть код з останнього листа VATRA для відновлення доступу. Перевірте також папку «Спам». Пароль не змінюється.","Enter the code from the latest VATRA recovery email. Check spam as well. Your password will not be changed.");
-     }catch(err){state.status=tr("Не вдалося надіслати код. Повторіть спробу пізніше або зверніться до техпідтримки.","Could not send the code. Try again later or contact support.");}
-     finally{resetCaptcha(form);busy(form,false);state.busy=false;open();}
-    });
-   }
-   box.append(send);
-   if(state.sentAt){
-    const proof=make("form","ui-vatra-login-restriction-proof-001"),label=make("label","vatra-login-restriction-label-001",tr("Код із листа","Email code"));
-    const input=make("input","control vatra-login-restriction-code-001");input.type="text";input.inputMode="numeric";input.autocomplete="one-time-code";input.maxLength=10;input.required=true;input.id="vatra-restriction-email-code";label.htmlFor=input.id;
-    const verify=make("button","vatra-service-notice-action-001",tr("Переглянути причину блокування","View restriction details"));verify.type="submit";
-    proof.append(label,input,verify);box.append(proof);
-    proof.addEventListener("submit",async event=>{
-     event.preventDefault();if(state.busy)return;
-     const value=input.value.trim();input.value="";
-     if(!/^[0-9]{6,10}$/.test(value)){status.textContent=tr("Введіть код із листа (6–10 цифр).","Enter the 6–10 digit email code.");return}
-     state.busy=true;verify.disabled=true;send.disabled=true;status.textContent=tr("Перевіряємо код…","Checking code…");
-     try{
-      const {data,error}=await auth.functions.invoke("vatra-restriction-notice",{body:{email:address,code:value}});
-      if(!panel.isConnected||!panel.open)return;
-      if(error||data?.ok!==true||!data.notice){status.textContent=tr("Код неправильний, прострочений або ліміт спроб вичерпано. Спробуйте пізніше чи зверніться до підтримки.","The code is incorrect, expired, or the attempt limit was reached. Try again later or contact support.");return}
-      state.notice=data.notice;panel.close();panel.remove();open();
-     }catch(_){status.textContent=tr("Не вдалося перевірити код. Спробуйте пізніше.","Could not verify the code. Try again later.")}
-     finally{state.busy=false;verify.disabled=false;ready();}
-    });
-   }
-   box.append(status);
-  }
-  if(actions)panel.insertBefore(box,actions);else panel.append(box);
+ const proofController=new AbortController(),signal=proofController.signal,expires=Date.now()+15000;
+ let result,timer,onAbort,leaving=false,revokedProof=false;
+ const revokeProof=async data=>{
+  if(revokedProof||data?.ok!==true||typeof data.token!=="string"||!/^[0-9a-f]{64}$/.test(data.token))return;
+  revokedProof=true;
+  try{await auth.functions.invoke("vatra-restriction-access",{body:{action:"revoke",token:data.token},timeout:10000});}catch(_){}
  };
- open();return true;
+ const pageHide=()=>{leaving=true;proofController.abort();};
+ window.addEventListener("pagehide",pageHide,{once:true});
+ attemptSignal?.addEventListener("abort",pageHide,{once:true});
+ try{
+  if(attemptSignal?.aborted)return true;
+  const interrupted=new Promise((_,reject)=>{
+   onAbort=()=>reject(Error("Restriction proof interrupted"));
+   signal.addEventListener("abort",onAbort,{once:true});
+   timer=setTimeout(()=>proofController.abort(),15000);
+  });
+  if(Date.now()>=expires){proofController.abort();await interrupted;}
+  const pending=auth.functions.invoke("vatra-restriction-access",{body:{action:"prove",email:normalizedEmail,password},signal});
+  password="";
+  void pending.then(value=>{if(signal.aborted&&!value?.error)void revokeProof(value?.data);},()=>{});
+  const {data,error}=await Promise.race([pending,interrupted]);
+  if(Date.now()>=expires)proofController.abort();
+  if(error||signal.aborted){if(!error)void revokeProof(data);throw error||Error("Restriction proof interrupted");}
+  result=data;
+ }catch(_){}
+ finally{password="";clearTimeout(timer);signal.removeEventListener("abort",onAbort);window.removeEventListener("pagehide",pageHide);attemptSignal?.removeEventListener("abort",pageHide);}
+ if(leaving)return true;
+ const notice=result?.notice;
+ const stampMicros=value=>{
+  if(typeof value!=="string")return null;
+  const parts=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if(!parts)return null;
+  const ms=Date.parse(parts[1]?value.replace("."+parts[1],""):value);
+  return Number.isFinite(ms)?BigInt(ms)*1000n+BigInt((parts[1]||"").padEnd(6,"0")):null;
+ };
+ const blockedAt=stampMicros(notice?.blocked_at),blockedUntil=stampMicros(notice?.blocked_until);
+ const validText=value=>typeof value==="string"&&!/\u0000|[\uD800-\uDFFF]/u.test(value);
+ const verified=result?.ok===true&&typeof result.token==="string"&&/^[0-9a-f]{64}$/.test(result.token)&&notice&&validText(notice.reason)&&validText(notice.description)&&blockedAt!==null&&blockedUntil!==null&&blockedUntil>blockedAt;
+ if(!verified){void revokeProof(result);if(stale())return true;feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true}
+ let token=result.token;result=null;
+ const request=async(action,statement,signal)=>{
+  if(!token||signal?.aborted)return {ok:false};
+  const {data,error}=await auth.functions.invoke("vatra-restriction-access",{body:{action,token,...(typeof statement==="string"?{statement}:{})},...(signal?{signal}:{timeout:10000})});
+  if(error)throw error;return data;
+ };
+ if(stale()){void request("revoke").catch(()=>{});token="";return true;}
+ let panel;
+ try{panel=window.VATRA_SERVICE_NOTICE?.show("blocked",{locked:true,support:false,
+  description:tr("Доступ до Вашого акаунта обмежено адміністрацією VATRA.","VATRA administration has restricted access to your account."),
+  actionLabel:tr("Вийти","Sign out"),onAction:()=>{if(panel?.open)panel.close();}});}catch(_){}
+ if(!panel){void request("revoke").catch(()=>{});token="";if(!stale())feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true;}
+ const box=make("section","ui-vatra-login-restriction-001"),actions=panel.querySelector(".ui-vatra-service-notice-actions-001");
+ const details=make("div","ui-vatra-login-restriction-details-001");
+ const host=make("div","ui-vatra-login-restriction-appeal-host-001");host.hidden=true;
+ const date=value=>new Date(Number(value/1000n)).toLocaleString(window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk");
+ const privateRows=[];
+ const row=(label,value)=>{const item=make("div","ui-vatra-login-restriction-field-001"),copy=make("p","vatra-login-restriction-value-001",String(value));item.append(make("strong","vatra-login-restriction-label-001",label),copy);details.append(item);privateRows.push(copy);return copy;};
+ const minutes=Number((blockedUntil-blockedAt+59999999n)/60000000n);
+ const permanent=minutes>=36500*24*60;
+ const durationText=m=>[Math.floor(m/1440)?Math.floor(m/1440)+" "+tr("дн.","d"):"",Math.floor(m%1440/60)?Math.floor(m%1440/60)+" "+tr("год.","h"):"",m%60?m%60+" "+tr("хв.","min"):""].filter(Boolean).join(" ")||tr("Менше хвилини","Less than a minute");
+ const duration=durationText(minutes);
+ row(tr("Причина","Reason"),notice.reason);row(tr("Опис порушення","Description"),notice.description);
+ row(tr("Дата блокування","Blocked on"),date(blockedAt));
+ row(tr("Термін блокування","Duration"),permanent?tr("Назавжди","Permanently"):duration);
+ if(!permanent)row(tr("Дата розблокування","Blocked until"),date(blockedUntil));
+ let appealView=null,appealDraft="",appealTicket=null,appealReconcile=false,appealGeneration=0;
+ const appeal=make("button","vatra-service-notice-action-001",tr("Оскаржити блокування","Appeal restriction"));appeal.type="button";
+ const appealStatus=make("p","vatra-login-restriction-value-001");appealStatus.hidden=true;appealStatus.setAttribute("role","status");
+ appeal.addEventListener("click",()=>{
+  if(!token||appealView)return;
+  const generation=++appealGeneration;
+  const active=()=>!!token&&generation===appealGeneration;
+  const scopedRequest=async(action,statement,signal)=>{if(!active())return {ok:false};const result=await request(action,statement,signal);return active()?result:{ok:false};};
+  appealStatus.hidden=true;appealStatus.textContent="";
+  details.hidden=true;host.hidden=false;
+  try{
+   const mounted=window.VATRA_RESTRICTION_APPEAL?.mount?.(host,{read:({signal}={})=>scopedRequest("read",undefined,signal),submit:({statement,signal})=>scopedRequest("submit",statement,signal),attachments:false},{initialDraft:appealDraft,initialTicket:appealTicket,initialReconcile:appealReconcile,focusOnMount:true,onBack:(retained,ticket,uncertain)=>{if(!active())return;appealGeneration++;appealDraft=typeof retained==="string"?retained:"";appealTicket=ticket??null;appealReconcile=uncertain===true;appealView=null;host.hidden=true;details.hidden=false;appeal.focus()}});
+   if(typeof mounted?.destroy!=="function")throw Error("Appeal unavailable");
+   appealView=mounted;appealDraft="";appealTicket=null;appealReconcile=false;
+  }catch(_){
+   appealGeneration++;appealView=null;host.replaceChildren();host.hidden=true;details.hidden=false;
+   appealStatus.textContent=tr("Не вдалося виконати дію. Спробуйте ще раз.","Unable to complete the action. Please try again.");appealStatus.hidden=false;appeal.focus();
+  }
+ });
+ details.append(appeal,appealStatus);box.append(details,host);
+ if(actions)panel.insertBefore(box,actions);else panel.append(box);
+ const onPageHide=()=>{dispose();if(panel.open)panel.close();};
+ const dispose=()=>{appealGeneration++;window.removeEventListener("pagehide",onPageHide);if(token){void request("revoke").catch(()=>{});token="";}appealView?.destroy();appealView=null;appealDraft="";appealTicket=null;appealReconcile=false;for(const row of privateRows)row.textContent="";privateRows.length=0;host.replaceChildren();details.replaceChildren();};
+ panel.addEventListener("close",dispose,{once:true});
+ window.addEventListener("pagehide",onPageHide,{once:true});
+ return true;
 }
 function wireSavedAccountTooltip(button){
  if(!button)return;
@@ -196,7 +243,7 @@ function wireRememberedAccount(){
  window.VATRA_AVATAR?.applyRemembered(q(".saved-account-avatar"),remembered.email);
  const password=q("#saved-password");
  const clearSaved=()=>{
-  savedForm.reset();password.value="";password.dispatchEvent(new Event("input",{bubbles:true}));
+  cancelLoginAttempt(savedForm);savedForm.reset();password.value="";password.dispatchEvent(new Event("input",{bubbles:true}));
  };
 
  const revealSavedContents=()=>{
@@ -205,7 +252,7 @@ function wireRememberedAccount(){
   content.classList.add("is-revealing");
  };
  const showSaved=()=>{
-  clearSaved();savedForm.hidden=true;overview.hidden=false;returnButton.hidden=true;
+  cancelLoginAttempt(q("#login-form"));clearSaved();savedForm.hidden=true;overview.hidden=false;returnButton.hidden=true;
   standard.hidden=true;back.hidden=true;panel.hidden=false;
   document.body.dataset.savedLogin="overview";
   revealSavedContents();
@@ -245,17 +292,18 @@ function wireRememberedAccount(){
  });
  savedForm.addEventListener("submit",async event=>{
   event.preventDefault();
-  if(!password.value){feedback("Введіть пароль.","error");return;}
-  busy(savedForm,true);
-  try{await authenticatePassword(remembered.email,password.value,savedForm);}
+  let submittedPassword=password.value;
+  if(!submittedPassword){feedback("Введіть пароль.","error");return;}
+  const attempt=beginLoginAttempt(savedForm);busy(savedForm,true);
+  try{await authenticatePassword(remembered.email,submittedPassword,savedForm);}
   catch(error){
-   if(showLoginRestriction(error,remembered.email,savedForm))return;
+   if(attempt.signal.aborted||await showLoginRestriction(error,remembered.email,submittedPassword,savedForm,attempt.signal))return;
    const code=String(error?.code||"");
    const detail=String(error?.message||"").toLowerCase();
    const invalidPassword=code==="invalid_credentials"||detail.includes("invalid login credentials");
    feedback(invalidPassword?"Не вдалося увійти. Перевірте пароль.":getMessage(error),"error");
   }
-  finally{resetCaptcha(savedForm);busy(savedForm,false);}
+  finally{submittedPassword="";if(finishLoginAttempt(savedForm,attempt)){resetCaptcha(savedForm);busy(savedForm,false);}}
  });
  showSaved();
 }
@@ -268,14 +316,15 @@ function wireLogin(){
    const input=q(id);if(input)input.value="";
   }
  },{once:true});
+ q("#email")?.addEventListener("input",()=>cancelLoginAttempt(form));
  form.addEventListener("submit",async e=>{
   e.preventDefault();clearFeedback();
   const email=q("#email").value.trim().toLowerCase(),password=q("#password").value;
   if(!email||!password){feedback("Введіть пошту та пароль.","error");return;}
-  busy(form,true);
+  const attempt=beginLoginAttempt(form);busy(form,true);
   try{
    await authenticatePassword(email,password,form);
-  }catch(error){if(!showLoginRestriction(error,email,form))feedback(getMessage(error),"error");}finally{resetCaptcha(form);busy(form,false);}
+  }catch(error){if(!attempt.signal.aborted&&!await showLoginRestriction(error,email,password,form,attempt.signal))feedback(getMessage(error),"error");}finally{if(finishLoginAttempt(form,attempt)){resetCaptcha(form);busy(form,false);}}
  });
 }
 
