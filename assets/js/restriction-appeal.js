@@ -115,8 +115,10 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
   input.required=true;input.rows=5;input.maxLength=6000;input.placeholder=w.placeholder;input.value=draft;
   const hint=make("p","vatra-restriction-appeal-hint-001",w.invalid);hint.id="vatra-appeal-hint";
   const counter=make("output","vatra-restriction-appeal-counter-001");counter.id="vatra-appeal-counter";input.setAttribute("aria-describedby",hint.id+" "+counter.id);counter.setAttribute("for",input.id);counter.setAttribute("aria-live","off");privateNodes.add(counter);
-  const updateCount=()=>{const count=Array.from(input.value.trim()).length;counter.textContent=count+" / 3000";input.setAttribute("aria-invalid",count>3000||/\u0000|[\uD800-\uDFFF]/u.test(input.value)?"true":"false");};
+  let validationSeen=false;
+  const updateCount=()=>{const count=Array.from(input.value.trim()).length;counter.textContent=count+" / 3000";input.setAttribute("aria-invalid",(validationSeen&&count<20)||count>3000||/\u0000|[\uD800-\uDFFF]/u.test(input.value)?"true":"false");};
   updateCount();input.addEventListener("input",()=>{if(disposed||formInput!==input||sending)return;draft=input.value;updateCount();status.textContent=""});
+  input.addEventListener("blur",()=>{if(disposed||formInput!==input||sending||!input.value.trim())return;validationSeen=true;updateCount();});
   form.append(make("p","vatra-restriction-appeal-description-001",w.description),label,hint,input,counter);
   let fileInput=null,fileClear=null;
   if(api.attachments===true){
@@ -133,7 +135,7 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
   let formVersion=version;
   form.addEventListener("submit",async event=>{
    event.preventDefault();if(busy||disposed||formInput!==input||lastTicket||formVersion!==version)return;
-   draft=input.value;updateCount();
+   draft=input.value;validationSeen=true;updateCount();
    if(!validStatement(draft)){input.setAttribute("aria-invalid","true");status.textContent=w.invalid;input.focus();return}
    if(offline()){status.textContent=w.offline;return;}
    const statement=draft.trim(),attachments=files.slice();
