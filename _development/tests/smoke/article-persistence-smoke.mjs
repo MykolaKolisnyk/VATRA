@@ -613,11 +613,14 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const walk=n=>[n,...n.children.flatMap(walk)],items=()=>walk(host).filter(n=>n.className==="vatra-article-draft-item"),find=cls=>walk(host).find(n=>n.className===cls);
  const workspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42"});
  await flush();assert.deepEqual(items().map(x=>x.textContent),["Delete","Retained"]);
- find("vatra-article-draft-delete").events.click();await find("vatra-article-draft-confirm").events.click();await flush();
+ const staleRemove=find("vatra-article-draft-delete"),staleConfirm=find("vatra-article-draft-confirm"),staleItem=find("vatra-article-draft-item");
+ await staleConfirm.events.click();assert.equal(deletes.length,0,"Hidden confirmation cannot delete");
+ staleRemove.events.click();await staleConfirm.events.click();await flush();
  assert.deepEqual(deletes,[["first",1]]);assert.deepEqual(items().map(x=>x.textContent),["Retained"],"Confirmed deletion is removed, other verified drafts survive failed refresh");
  assert.equal(find("vatra-article-draft-retry").hidden,false);
  find("vatra-article-draft-retry").events.click();await flush();
  assert.deepEqual(items().map(x=>x.textContent),["Updated"]);assert.deepEqual(requests,[0,0,0]);assert.equal(deletes.length,1);
+ staleRemove.events.click();await staleConfirm.events.click();staleItem.events.click();await flush();assert.equal(deletes.length,1,"Detached draft controls cannot delete again");assert.deepEqual(requests,[0,0,0]);
  workspace.dispose();
  console.log("Article workspace: failed full refresh retains confirmed drafts, removes only the confirmed deletion, and retries without deleting again.");
 }
@@ -671,7 +674,7 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const second=toggle.click();await tick();assert.equal(requests.length,2);
  requests[0].resolve(()=>destroyed.push("old"));await first;assert.deepEqual(destroyed,["old"]);assert.equal(panel.attrs.get("aria-busy"),"true");
  requests[1].reject(Error("Current mount failed"));await second;assert.equal(panel.textContent,"Comments unavailable.");assert.equal(panel.attrs.has("aria-busy"),false);
- await toggle.click();const third=toggle.click();await tick();
+ await toggle.click();const third=toggle.click();await tick();assert.equal(panel.textContent,"","Clear previous failure while retrying comments");
  const active=()=>destroyed.push("active");active.setVisible=value=>visibility.push(value);
  requests[2].resolve(active);await third;assert.deepEqual(visibility,[true]);
  await toggle.click();await toggle.click();assert.deepEqual(visibility,[true,false,true]);assert.equal(requests.length,3);

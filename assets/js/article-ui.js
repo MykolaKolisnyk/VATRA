@@ -344,7 +344,7 @@ function mountReader(container,{article,owner,postId,root,author="",date="",reso
    if(loaded){cleanup?.setVisible?.(opening);return;}
    if(!opening){attempt?.abort();attempt=null;panel.removeAttribute("aria-busy");return;}
    if(attempt)return;
-   const current=new AbortController();attempt=current;
+   const current=new AbortController();attempt=current;panel.textContent="";
    const active=()=>!disposed&&!current.signal.aborted&&attempt===current;
    panel.setAttribute("aria-busy","true");
    try{
@@ -393,7 +393,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
  const body=make("div","ui-vatra-article-workspace-editor");
  head.append(heading,create,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
- const PAGE=30,seen=new Set();let offset=0,hasMore=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,retryAction=null,listController=null,mutationController=null;
+ const PAGE=30,seen=new Set();let offset=0,hasMore=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
  function mode(editing){create.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
  function lock(value){busy=value;create.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
  function clearEditor(){editor?.dispose();session?.dispose();editor=session=null;converted=false;body.replaceChildren();}
@@ -404,20 +404,22 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
   try{
    const rows=await p.list(client,userId,{limit:PAGE,offset:reset?0:offset,signal:current.signal});
    if(disposed||epoch!==ticket||current.signal.aborted)return;
-   if(reset){offset=0;seen.clear();list.replaceChildren();}
+   if(reset){offset=0;listGeneration++;seen.clear();list.replaceChildren();}
    for(const row of rows){
     if(seen.has(row.id))continue;seen.add(row.id);
+    const generation=listGeneration;
+    const currentRow=()=>!disposed&&generation===listGeneration&&seen.has(row.id);
     const item=button("vatra-article-draft-item",row.title?.trim()||t[2]);
-    item.addEventListener("click",()=>void open(row.id));
+    item.addEventListener("click",()=>{if(currentRow())void open(row.id);});
     const entry=make("div","ui-vatra-article-draft-row");entry.append(item);
     if(typeof p.removeDraft==="function"&&Number.isSafeInteger(row.revision)&&row.revision>=0){
      const d=draftDeleteWords[locale]||draftDeleteWords.uk,remove=button("vatra-article-draft-delete",labels()[9]),confirm=button("vatra-article-draft-confirm",d[0]),cancel=button("vatra-article-draft-cancel",d[1]);
      confirm.hidden=cancel.hidden=true;
      const reset=()=>{remove.hidden=false;confirm.hidden=cancel.hidden=true;};
-     remove.addEventListener("click",()=>{if(busy||disposed)return;remove.hidden=true;confirm.hidden=cancel.hidden=false;confirm.focus();});
-     cancel.addEventListener("click",()=>{reset();remove.focus();});
+     remove.addEventListener("click",()=>{if(busy||!currentRow())return;remove.hidden=true;confirm.hidden=cancel.hidden=false;confirm.focus();});
+     cancel.addEventListener("click",()=>{if(currentRow()){reset();remove.focus();}});
      confirm.addEventListener("click",async()=>{
-      if(busy||disposed||editor)return;lock(true);
+      if(busy||!currentRow()||editor||confirm.hidden)return;lock(true);
       const current=new AbortController();mutationController=current;
       let removed=false;
       try{await p.removeDraft(client,userId,row.id,row.revision,{signal:current.signal});removed=true;}
