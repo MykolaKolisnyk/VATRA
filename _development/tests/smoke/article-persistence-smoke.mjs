@@ -758,5 +758,14 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  focused=null;up.events.click();assert.equal(editor.read().blocks[0].text,"Two");assert.equal(focused,second,"Moving to the first position must focus the moved block instead of its disabled button");
  down.events.click();assert.equal(editor.read().blocks[1].text,"Two");assert.equal(focused,down,"Keep the move control focused while another move remains possible");
  focused=null;down.events.click();assert.equal(editor.read().blocks[2].text,"Two");assert.equal(focused,second,"Moving to the last position must focus the moved block");
- editor.dispose();console.log("Article reorder: keyboard focus survives both boundaries and interior moves.");
+ const remove=findAll("vatra-article-block-remove")[2];remove.events.click();
+ assert.equal(editor.read().blocks.length,2);
+ const counter=findAll("vatra-article-counter")[0].value;
+ remove.events.click();up.events.click();down.events.click();second.value="Detached text";second.events.input();
+ assert.equal(editor.read().blocks.length,2,"Detached controls must not delete or reorder another block");
+ assert.equal(editor.read().blocks[0].text,"One");assert.equal(editor.read().blocks[1].text,"Three");
+ assert.equal(findAll("vatra-article-counter")[0].value,counter,"Detached input must not modify the counter");
+ const add=findAll("vatra-article-add-block")[0];
+ editor.dispose();add.events.click();assert.equal(editor.read().blocks.length,2,"Disposed editor cannot add blocks");
+ console.log("Article reorder: keyboard focus, detached row events, counter safety and disposal passed.");
 }

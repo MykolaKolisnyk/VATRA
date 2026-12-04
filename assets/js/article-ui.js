@@ -215,7 +215,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  coverChoose.addEventListener("click",()=>coverFile.click());addMedia.addEventListener("click",()=>mediaFile.click());
  coverFile.addEventListener("change",()=>{const file=coverFile.files?.[0];coverFile.value="";void pick(file,true);});
  mediaFile.addEventListener("change",()=>{const file=mediaFile.files?.[0];mediaFile.value="";void pick(file,false);});
- coverRemove.addEventListener("click",()=>{if(busy||!cover)return;const previous=cover;cover=null;paintCover();discardUnused(previous);refresh();changed();});
+ coverRemove.addEventListener("click",()=>{if(disposed||busy||published||!cover)return;const previous=cover;cover=null;paintCover();discardUnused(previous);refresh();changed();});
  function refresh(){
   updateCounter();
   rows.forEach((r,i)=>{r.up.disabled=i===0;r.down.disabled=i===rows.length-1;r.remove.disabled=rows.length===1&&!r.media;});
@@ -239,15 +239,16 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   const text=make("textarea",isMedia?"vatra-article-block-caption":"vatra-article-block-text");text.rows=isMedia?2:4;text.value=isMedia?block.caption:block.text;text.setAttribute("aria-label",isMedia?mt[4]:t[types.indexOf(block.type)+2]);text.maxLength=(isMedia?m.TITLE_LIMIT:m.ARTICLE_LIMIT)*2;
   toolbar.append(kind,up,down,remove);row.append(toolbar);if(slot){row.append(slot);preview(slot,block.media,block.caption);}row.append(text);blocks.append(row);
   const item={row,kind,text,up,down,remove,media:isMedia?block.media:null,slot,length:count(text.value)};rows.push(item);total+=item.length;
-  const move=delta=>{const i=rows.indexOf(item),j=i+delta;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]];if(delta<0)rows[i].row.before(row);else rows[i].row.after(row);refresh();changed();const control=delta<0?up:down;(control.disabled?text:control).focus();};
+  const currentRow=()=>!disposed&&!busy&&!published&&rows.includes(item);
+  const move=delta=>{if(!currentRow())return;const i=rows.indexOf(item),j=i+delta;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]];if(delta<0)rows[i].row.before(row);else rows[i].row.after(row);refresh();changed();const control=delta<0?up:down;(control.disabled?text:control).focus();};
   up.addEventListener("click",()=>move(-1));down.addEventListener("click",()=>move(1));
-  remove.addEventListener("click",()=>{if(busy)return;const i=rows.indexOf(item);if(rows.length===1&&!item.media)return;rows.splice(i,1);total-=item.length;if(item.slot)clearPreview(item.slot);discardUnused(item.media);row.remove();if(!rows.length)insert({type:"paragraph",text:""});refresh();changed();rows[Math.min(i,rows.length-1)].text.focus();});
-  if(!isMedia)kind.addEventListener("change",()=>{text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{const length=count(text.value);total+=length-item.length;item.length=length;updateCounter();changed();});
+  remove.addEventListener("click",()=>{if(!currentRow())return;const i=rows.indexOf(item);if(rows.length===1&&!item.media)return;rows.splice(i,1);total-=item.length;if(item.slot)clearPreview(item.slot);discardUnused(item.media);row.remove();if(!rows.length)insert({type:"paragraph",text:""});refresh();changed();rows[Math.min(i,rows.length-1)].text.focus();});
+  if(!isMedia)kind.addEventListener("change",()=>{if(!currentRow())return;text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{if(!currentRow())return;const length=count(text.value);total+=length-item.length;item.length=length;updateCounter();changed();});
   if(focus)text.focus();
  }
  (input.blocks.length?input.blocks:[{type:"paragraph",text:""}]).forEach(b=>insert(b));paintCover();refresh();
  title.addEventListener("input",changed);audience.addEventListener("change",changed);comments.addEventListener("change",changed);
- add.addEventListener("click",()=>{if(rows.length<m.BLOCK_LIMIT){insert({type:"paragraph",text:""},true);refresh();changed();}});
+ add.addEventListener("click",()=>{if(!disposed&&!busy&&!published&&rows.length<m.BLOCK_LIMIT){insert({type:"paragraph",text:""},true);refresh();changed();}});
  async function persist(){
   clearTimeout(timer);if(disposed||busy||published)return false;
   if(revision===savedRevision)return true;
