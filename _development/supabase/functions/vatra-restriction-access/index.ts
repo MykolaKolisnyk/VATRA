@@ -1,6 +1,7 @@
 const allowedOrigin="https://mykolakolisnyk.github.io";
 const headers={"Access-Control-Allow-Origin":allowedOrigin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Cache-Control":"no-store","Vary":"Origin","Content-Type":"application/json; charset=utf-8","X-Content-Type-Options":"nosniff"};
 const reply=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers});
+const invalidEncoding=(value: string)=>/\u0000|[\uD800-\uDFFF]/u.test(value);
 Deno.serve(async(req)=>{
  if(req.headers.get("origin")!==allowedOrigin)return reply({ok:false},403);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
@@ -38,11 +39,11 @@ Deno.serve(async(req)=>{
   let rpc:string,body:Record<string,unknown>;
   if(input?.action==="prove"){
    const email=input.email,password=input.password;
-   if(typeof email!=="string"||email.length>254||email!==email.trim().toLowerCase()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||typeof password!=="string"||!password||new TextEncoder().encode(password).length>72)return reply({ok:false});
+   if(typeof email!=="string"||email.length>254||invalidEncoding(email)||email!==email.trim().toLowerCase()||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||typeof password!=="string"||!password||invalidEncoding(password)||new TextEncoder().encode(password).length>72)return reply({ok:false});
    rpc="restriction_password_proof";body={p_email:email,p_password:password};
   }else if(["read","submit","revoke"].includes(input?.action)){
    if(typeof input.token!=="string"||!/^[0-9a-f]{64}$/.test(input.token))return reply({ok:false});
-   if(input.action==="submit"&&(typeof input.statement!=="string"||Array.from(input.statement.trim()).length<20||Array.from(input.statement.trim()).length>3000))return reply({ok:false});
+   if(input.action==="submit"&&(typeof input.statement!=="string"||input.statement.length>6000||invalidEncoding(input.statement)||Array.from(input.statement.trim()).length<20||Array.from(input.statement.trim()).length>3000))return reply({ok:false});
    rpc="restriction_capability_action";body={p_token:input.token,p_statement:input.action==="submit"?input.statement.trim():null,p_revoke:input.action==="revoke"};
   }else return reply({ok:false});
   const project=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -58,7 +59,7 @@ Deno.serve(async(req)=>{
   if(input.action==="revoke")return reply({ok:true});
   const ticket=data.ticket;
   if(ticket===null)return reply({ok:true,ticket:null});
-  if(!ticket||typeof ticket.id!=="string"||!["pending","resolved","rejected"].includes(ticket.status)||typeof ticket.statement!=="string"||typeof ticket.created_at!=="string"||(ticket.response!==null&&typeof ticket.response!=="string")||(ticket.reviewed_at!==null&&typeof ticket.reviewed_at!=="string"))return reply({ok:false},503);
+  if(!ticket||typeof ticket.id!=="string"||!["pending","resolved","rejected"].includes(ticket.status)||typeof ticket.statement!=="string"||invalidEncoding(ticket.statement)||typeof ticket.created_at!=="string"||(ticket.response!==null&&(typeof ticket.response!=="string"||invalidEncoding(ticket.response)))||(ticket.reviewed_at!==null&&typeof ticket.reviewed_at!=="string"))return reply({ok:false},503);
   return reply({ok:true,ticket:{id:ticket.id,status:ticket.status,statement:ticket.statement,response:ticket.response,created_at:ticket.created_at,reviewed_at:ticket.reviewed_at}});
  }catch{return reply({ok:false})}
 });

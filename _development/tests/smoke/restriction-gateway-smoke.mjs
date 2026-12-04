@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const source=readFileSync("_development/supabase/functions/vatra-restriction-access/index.ts","utf8")
- .replace("data:unknown","data").replace("let rpc:string,body:Record<string,unknown>;","let rpc,body;");
+ .replace("data:unknown","data").replace("value: string","value").replace("let rpc:string,body:Record<string,unknown>;","let rpc,body;");
 let handle, result={ok:false}, fail=false;
 const calls=[],timers=new Map();let timerId=0;
 vm.runInNewContext(source,{
@@ -44,6 +44,15 @@ assert.equal(aborted,true);
 assert.equal(stopped.locked,false);
 assert.equal(timers.size,0);
 assert.equal(calls.length,0);
+for(const invalid of ["\u0000","\uD800","\uDC00"]){
+ for(const body of [
+  {action:"submit",token,statement:"A sufficiently long statement"+invalid},
+  {action:"prove",email:"blocked@example.test",password:"Synthetic"+invalid},
+  {action:"prove",email:"blocked"+invalid+"@example.test",password:"Synthetic"}
+ ])assert.deepEqual(await (await post(body)).json(),{ok:false});
+}
+assert.deepEqual(await (await post({action:"submit",token,statement:" ".repeat(6001)+"A sufficiently long statement"})).json(),{ok:false});
+assert.equal(calls.length,0,"Database-incompatible JSON strings must be blocked at the gateway before any RPC");
 const credentials={action:"prove",email:"blocked@example.test",password:"SyntheticTestPassword!"};
 assert.deepEqual(await (await post(credentials)).json(),{ok:false});
 result={ok:true,token,notice:{reason:"Test",description:"Explanation",blocked_at:"2026-11-30T00:00:00Z",blocked_until:"2026-12-07T00:00:00Z",secret:"hidden"},access_token:"hidden"};
@@ -68,6 +77,12 @@ assert.equal(JSON.parse(calls.at(-1).opts.body).p_statement,unicode);
 assert.equal(chunked.locked,false);
 assert.equal(timers.size,0);
 assert.deepEqual(await (await post({action:"revoke",token})).json(),{ok:true});
+for(const invalid of ["\u0000","\uD800","\uDC00"]){
+ result={ok:true,ticket:{...ticket,statement:ticket.statement+invalid}};
+ assert.equal((await post({action:"read",token})).status,503);
+ result={ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed"+invalid}};
+ assert.equal((await post({action:"read",token})).status,503);
+}
 result={ok:true,ticket:{status:"unexpected"}};
 assert.equal((await post({action:"read",token})).status,503);
 fail=true;
