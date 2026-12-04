@@ -337,6 +337,7 @@ function createArticleListRenderer(){
   dispose(){disposed=true;clearTimeout(timer);timer=null;queue.length=0;}
  });
 }
+const contentsWords={uk:"Зміст",en:"Contents",pl:"Spis treści",de:"Inhaltsverzeichnis",fr:"Sommaire",it:"Indice",ka:"სარჩევი",bg:"Съдържание"};
 function mountReader(container,{article,owner,postId,root,author="",date="",resolveAuthor,mountComments,openComments=false,resolveMedia,forgetMedia,draftPreview=false}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:!draftPreview});if(!draftPreview)m.permalink(postId,root);
  const mt=mediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||mediaWords.uk;
@@ -382,14 +383,32 @@ function mountReader(container,{article,owner,postId,root,author="",date="",reso
  const shell=make("article","vatra-article-reader"),head=make("header","ui-vatra-article-reader-head");
  head.append(make("h1","vatra-article-reader-title",data.title||(draftPreview?t[1]:"")));
  const byline=make("p","vatra-article-reader-byline",[author,date].filter(Boolean).join(" · "));if(!draftPreview)head.append(byline);
- const body=make("div","ui-vatra-article-reader-content");
+ const body=make("div","ui-vatra-article-reader-content"),headings=[];
  if(data.cover)head.append(figure(data.cover,"",true));
  for(const b of data.blocks){
   if(b.type==="media"){body.append(figure(b.media,b.caption));continue;}
   if(b.type==="list"){const ul=make("ul","vatra-article-reader-list");listRenderer.add(ul,b.text);body.append(ul);}
-  else body.append(make(b.type==="heading"?"h2":b.type==="quote"?"blockquote":"p","vatra-article-reader-"+b.type,b.text));
+  else{
+   const block=make(b.type==="heading"?"h2":b.type==="quote"?"blockquote":"p","vatra-article-reader-"+b.type,b.text);body.append(block);
+   if(b.type==="heading"&&b.text.trim()){block.tabIndex=-1;headings.push({block,text:b.text.trim()});}
+  }
  }
- shell.append(head,body);
+ shell.append(head);
+ if(headings.length>1){
+  const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",label=contentsWords[locale]||contentsWords.uk;
+  const nav=make("nav","vatra-article-contents");nav.setAttribute("aria-label",label);
+  const details=make("details","vatra-article-contents-details");details.open=headings.length<=8;details.append(make("summary","vatra-article-contents-summary",label));
+  const list=make("ul","vatra-article-contents-list");
+  for(const {block,text} of headings){
+   let caption="",length=0;
+   for(const char of text){if(length++===120){caption+="…";break;}caption+=char;}
+   const item=make("li","vatra-article-contents-item"),link=button("vatra-article-contents-link",caption);
+   link.addEventListener("click",()=>{if(disposed)return;block.focus({preventScroll:true});block.scrollIntoView?.({block:"start"});});
+   item.append(link);list.append(item);
+  }
+  details.append(list);nav.append(details);shell.append(nav);
+ }
+ shell.append(body);
  let cleanup=null,attempt=null,loaded=false;
  if(!draftPreview&&data.comments_enabled&&typeof mountComments==="function"){
   const toggle=button("vatra-article-comments-toggle",t[20]),panel=make("section","ui-vatra-article-comments-panel");

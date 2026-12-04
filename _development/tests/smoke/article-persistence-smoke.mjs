@@ -829,12 +829,14 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  findAll("vatra-article-block-remove")[0].events.click();caption.value="Detached";caption.events.input();assert.equal(captionCount.value,"201 / 200");assert.equal(findAll("vatra-article-counter")[0].value,"0 / 200000");
  mediaEditor.dispose();
  let previewWrites=0,previewPublishes=0;
- const draftEditor=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:{...value("Preview title"),blocks:[{type:"quote",text:"Private quote"},{type:"list",text:"One\nTwo"}]},saveDraft:async()=>{previewWrites++;return post;},publish:async()=>{previewPublishes++;return post;}});
+ const draftEditor=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:{...value("Preview title"),blocks:[{type:"heading",text:"First section"},{type:"quote",text:"Private quote"},{type:"heading",text:"Second section"},{type:"heading",text:"  "},{type:"list",text:"One\nTwo"}]},saveDraft:async()=>{previewWrites++;return post;},publish:async()=>{previewPublishes++;return post;}});
  const openPreview=findAll("vatra-article-draft-preview-toggle")[0],closePreview=findAll("vatra-article-draft-preview-close")[0],editorFields=findAll("ui-vatra-article-editor-fields")[0],previewPanel=findAll("ui-vatra-article-draft-preview")[0],draftForm=findAll("vatra-article-editor")[0];
  openPreview.events.click();assert.equal(editorFields.hidden,true);assert.equal(previewPanel.hidden,false);assert.equal(findAll("vatra-article-reader-title")[0].textContent,"Preview title");
  assert.equal(findAll("vatra-article-reader-quote")[0].textContent,"Private quote");assert.deepEqual(findAll("vatra-article-reader-list-item").map(x=>x.textContent),["One","Two"]);assert.equal(findAll("vatra-article-comments-toggle").length,0);
+ const links=findAll("vatra-article-contents-link");assert.deepEqual(links.map(x=>x.textContent),["First section","Second section"]);
+ links[1].events.click();assert.equal(focused,findAll("vatra-article-reader-heading")[1]);
  await draftForm.events.submit({preventDefault(){}});assert.equal(previewPublishes,0);assert.equal(previewWrites,0);
- closePreview.events.click();assert.equal(editorFields.hidden,false);assert.equal(focused,openPreview);assert.equal(findAll("vatra-article-reader").length,0);assert.equal(draftEditor.read().blocks[0].text,"Private quote");
+ closePreview.events.click();assert.equal(editorFields.hidden,false);assert.equal(focused,openPreview);assert.equal(findAll("vatra-article-reader").length,0);assert.equal(draftEditor.read().blocks[1].text,"Private quote");focused=null;links[1].events.click();assert.equal(focused,null,"Detached contents cannot steal focus");
  openPreview.events.click();draftEditor.dispose();assert.equal(findAll("vatra-article-reader").length,0);openPreview.events.click();assert.equal(previewWrites,0);
  console.log("Article reorder: keyboard focus, detached row events, counter safety and disposal passed.");
 }

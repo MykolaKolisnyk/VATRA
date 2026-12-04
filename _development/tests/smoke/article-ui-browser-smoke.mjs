@@ -232,11 +232,15 @@ try{
 
  await page.evaluate(id=>{
   editor.dispose();window.mounted=0;window.commentDisposals=0;window.commentContext=null;window.commentVisibility=[];
-  window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"paragraph",text:"<script>bad</script>"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async (panel,postId,context)=>{mounted++;commentContext={postId,owner:context.owner,enabled:context.article.comments_enabled};panel.textContent="Comment";const dispose=()=>{commentDisposals++;};dispose.setVisible=value=>commentVisibility.push(value);return dispose;}});
+  window.destroy=ARTICLE_UI.mountReader(document.querySelector("#app"),{owner:"42",postId:id,root:"https://example.com/VATRA/",article:{title:"<img src=x onerror=alert(1)>",blocks:[{type:"heading",text:"Розділ 1"},{type:"paragraph",text:"<script>bad</script>"},{type:"heading",text:"Розділ 2"},{type:"list",text:"One\nTwo"}],cover:null,visibility:"public",comments_enabled:true},mountComments:async (panel,postId,context)=>{mounted++;commentContext={postId,owner:context.owner,enabled:context.article.comments_enabled};panel.textContent="Comment";const dispose=()=>{commentDisposals++;};dispose.setVisible=value=>commentVisibility.push(value);return dispose;}});
  },id);
  assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"<img src=x onerror=alert(1)>");
  assert.equal(await page.locator("#app img,#app script").count(),0);
  assert.equal(await page.locator(".vatra-article-reader-list-item").count(),2);
+ assert.equal(await page.locator(".vatra-article-contents-link").count(),2);
+ const readerURL=page.url();await page.locator(".vatra-article-contents-link").nth(1).click();
+ assert.equal(await page.locator(".vatra-article-reader-heading").nth(1).evaluate(el=>el===document.activeElement),true);
+ assert.equal(page.url(),readerURL,"Contents navigation must not modify the route");
  await page.evaluate(id=>{
   const host=document.createElement("div");host.id="large-list-fixture";document.body.append(host);
   const lines=Array.from({length:4000},(_,i)=>"Item "+i);
