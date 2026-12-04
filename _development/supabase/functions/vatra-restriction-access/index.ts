@@ -6,7 +6,15 @@ const boundedText=(value: unknown,min: number)=>{
  if(typeof value!=="string"||value.length>6000||invalidEncoding(value))return false;
  const count=Array.from(value.trim()).length;return count>=min&&count<=3000;
 };
-const validStamp=(value: unknown)=>typeof value==="string"&&Number.isFinite(Date.parse(value));
+const stampMicros=(value: unknown)=>{
+ if(typeof value!=="string")return null;
+ const parts=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+ if(!parts)return null;
+ const milliseconds=Date.parse(parts[1]?value.replace("."+parts[1],""):value);
+ if(!Number.isFinite(milliseconds))return null;
+ return BigInt(milliseconds)*1000n+BigInt((parts[1]||"").padEnd(6,"0"));
+};
+const validStamp=(value: unknown)=>stampMicros(value)!==null;
 async function readRPCJson(response: Response,signal: AbortSignal,expires: number){
  const length=response.headers.get("content-length"),limit=65536;
  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>limit)){void response.body?.cancel().catch(()=>{});throw Error("RPC response limit");}
@@ -86,14 +94,14 @@ Deno.serve(async(req)=>{
   if(rpcSignal.aborted||Date.now()>=rpcExpires)return reply({ok:false},408);if(data?.ok!==true)return reply({ok:false},data?.ok===false?200:503);
   if(input.action==="prove"){
    const notice=data.notice;
-   if(typeof data.token!=="string"||!/^[0-9a-f]{64}$/.test(data.token)||!notice||typeof notice.reason!=="string"||typeof notice.description!=="string"||invalidEncoding(notice.reason)||invalidEncoding(notice.description)||!validStamp(notice.blocked_at)||!validStamp(notice.blocked_until)||Date.parse(notice.blocked_until)<=Date.parse(notice.blocked_at))return reply({ok:false},503);
+   if(typeof data.token!=="string"||!/^[0-9a-f]{64}$/.test(data.token)||!notice||typeof notice.reason!=="string"||typeof notice.description!=="string"||invalidEncoding(notice.reason)||invalidEncoding(notice.description)||!validStamp(notice.blocked_at)||!validStamp(notice.blocked_until)||stampMicros(notice.blocked_until)!<=stampMicros(notice.blocked_at)!)return reply({ok:false},503);
    return reply({ok:true,token:data.token,notice:{reason:notice.reason,description:notice.description,blocked_at:notice.blocked_at,blocked_until:notice.blocked_until}});
   }
   if(input.action==="revoke")return reply({ok:true});
   const ticket=data.ticket;
   if(ticket===null)return input.action==="submit"?reply({ok:false},503):reply({ok:true,ticket:null});
   if(!ticket||typeof ticket.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ticket.id)||!["pending","resolved","rejected"].includes(ticket.status)||!boundedText(ticket.statement,20)||!validStamp(ticket.created_at))return reply({ok:false},503);
-  if(ticket.status==="pending"?ticket.response!==null||ticket.reviewed_at!==null:!boundedText(ticket.response,1)||!validStamp(ticket.reviewed_at)||Date.parse(ticket.reviewed_at)<Date.parse(ticket.created_at))return reply({ok:false},503);
+  if(ticket.status==="pending"?ticket.response!==null||ticket.reviewed_at!==null:!boundedText(ticket.response,1)||!validStamp(ticket.reviewed_at)||stampMicros(ticket.reviewed_at)!<stampMicros(ticket.created_at)!)return reply({ok:false},503);
   return reply({ok:true,ticket:{id:ticket.id,status:ticket.status,statement:ticket.statement,response:ticket.response,created_at:ticket.created_at,reviewed_at:ticket.reviewed_at}});
  }catch{return reply({ok:false})}
 });

@@ -32,7 +32,7 @@ mount.options.onBack("Unsaved appeal text",null,true);
 assert.equal(document.activeElement,nodes.find(n=>n.textContent==="Оскаржити блокування"));
 nodes.find(n=>n.textContent==="Оскаржити блокування").listeners.click();
 assert.equal(mount.options.initialDraft,"Unsaved appeal text");assert.equal(mount.options.initialReconcile,true);
-const accepted={id:"00000000-0000-4000-8000-000000000001",status:"pending",statement:"Previously accepted appeal",response:null};
+const accepted={id:"00000000-0000-4000-8000-000000000001",status:"pending",statement:"Previously accepted appeal",response:null,created_at:"2026-12-01T10:00:00Z",reviewed_at:null};
 mount.options.onBack("",accepted);
 nodes.find(n=>n.textContent==="Оскаржити блокування").listeners.click();
 assert.equal(mount.options.initialTicket,accepted);assert.equal(mount.options.initialDraft,"");assert.equal(mount.options.initialReconcile,false);

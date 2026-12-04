@@ -33,3 +33,7 @@ The staged gateway now streams RPC JSON under a separate 64 KiB advertised and a
 ## Distinguish RPC uncertainty from a confirmed denial
 
 A cancelled/expired RPC transport or body read returns 408; malformed or failed upstream RPC returns 503. A valid explicit `ok:false` remains a logical denial. Reviewed receipts must not predate creation. The isolated gateway regression cancels a stalled response body after fetch resolves, verifies reader release, and rejects malformed upstream envelopes. A 408 or 503 still does not establish whether a submitted appeal committed; reconciliation remains necessary.
+
+## Exact receipt chronology and private UI teardown
+
+Gateway and appeal UI require ISO timestamp receipts with timezone and up to six fractional digits. Compare the full microsecond timestamps without rounding through a JS Date. The frontend retains the confirmed creation timestamp and the immutable terminal review timestamp, rejecting contradictory receipts even within the same millisecond. On replacement or closure, clear detached statement and response text nodes as well as the form. No appeal data is persisted locally.

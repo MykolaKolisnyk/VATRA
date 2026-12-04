@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const source=readFileSync("_development/supabase/functions/vatra-restriction-access/index.ts","utf8")
- .replace("data:unknown","data").replace("response: Response,signal: AbortSignal,expires: number","response,signal,expires").replace("value: string","value").replace("value: unknown,min: number","value,min").replace("value: unknown","value").replace("let rpc:string,body:Record<string,unknown>;","let rpc,body;");
+ .replace("data:unknown","data").replace("response: Response,signal: AbortSignal,expires: number","response,signal,expires").replace("value: string","value").replace("value: unknown,min: number","value,min").replaceAll("value: unknown","value").replaceAll(/(stampMicros\([^)]*\))!(?!=)/g,"$1").replace("let rpc:string,body:Record<string,unknown>;","let rpc,body;");
 let handle, result={ok:false}, fail=false,holdRPC=false,finishRPC,now=1000,overrideResponse=null;
 const calls=[],timers=new Map();let timerId=0;
 vm.runInNewContext(source,{
@@ -92,6 +92,7 @@ const review={...ticket,status:"resolved",response:"Reviewed",reviewed_at:"2026-
 for(const malformed of [{...ticket,id:"wrong"},{...ticket,statement:"short"},{...ticket,created_at:"invalid"},{...ticket,response:"unexpected"},{...ticket,reviewed_at:review.reviewed_at},{...review,response:null},{...review,response:" "},{...review,reviewed_at:null},{...review,reviewed_at:"invalid"},{...review,reviewed_at:"2026-11-30T00:00:00Z"}]){
  result={ok:true,ticket:malformed};assert.equal((await post({action:"read",token})).status,503);
 }
+result={ok:true,ticket:{...review,created_at:"2026-12-04T00:00:00.123457Z",reviewed_at:"2026-12-04T00:00:00.123456Z"}};assert.equal((await post({action:"read",token})).status,503);
 result={ok:true,ticket:review};assert.deepEqual(await (await post({action:"read",token})).json(),{ok:true,ticket:review});
 result={ok:true,ticket:null};assert.deepEqual(await (await post({action:"read",token})).json(),{ok:true,ticket:null});assert.equal((await post({action:"submit",token,statement:unicode})).status,503);
 result={ok:true,token,notice:{reason:"Test",description:"Explanation",blocked_at:"2026-12-07T00:00:00Z",blocked_until:"2026-11-30T00:00:00Z"}};

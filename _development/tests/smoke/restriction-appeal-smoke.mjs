@@ -13,16 +13,16 @@ assert.equal(a.validFiles([{type:"image/png",size:1024}]),true);
 assert.equal(a.validFiles([{type:"image/svg+xml",size:1024}]),false);
 assert.equal(a.validFiles([{type:"image/png",size:6*1024*1024}]),false);
 assert.equal(a.validFiles(Array.from({length:4},()=>({type:"image/png",size:1}))),false);
-const id="00000000-0000-4000-8000-000000000001",statement="Valid statement for review";
-assert.equal(a.normalizeTicket({id,status:"pending",statement,response:null}).id,id);
+const id="00000000-0000-4000-8000-000000000001",statement="Valid statement for review",created_at="2026-12-01T10:00:00.123456+00:00",reviewed_at="2026-12-03T10:00:00.123456+00:00";
+assert.equal(a.normalizeTicket({id,status:"pending",statement,response:null,created_at,reviewed_at:null}).id,id);
 assert.equal(a.normalizeTicket({id,status:"unknown",statement}),null);
 assert.equal(a.normalizeTicket({id:"1",status:"pending",statement}),null);
-assert.equal(a.normalizeTicket({id,status:"pending",statement:"short"}),null);
-assert.equal(a.normalizeTicket({id,status:"pending",statement,response:"unexpected"}),null);
-assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:null}),null);
-assert.equal(a.normalizeTicket({id,status:"rejected",statement,response:"x".repeat(3001)}),null);
-assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:" ".repeat(6001)+"Reviewed"}),null);
-assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:"Reviewed",private_data:"ignored"}).private_data,undefined);
+assert.equal(a.normalizeTicket({id,status:"pending",statement:"short",created_at,reviewed_at:null,response:null}),null);
+assert.equal(a.normalizeTicket({id,status:"pending",statement,response:"unexpected",created_at,reviewed_at:null}),null);
+assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:null,created_at,reviewed_at}),null);
+assert.equal(a.normalizeTicket({id,status:"rejected",statement,response:"x".repeat(3001),created_at,reviewed_at}),null);
+assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:" ".repeat(6001)+"Reviewed",created_at,reviewed_at}),null);
+assert.equal(a.normalizeTicket({id,status:"resolved",statement,response:"Reviewed",created_at,reviewed_at,private_data:"ignored"}).private_data,undefined);
 for(const files of [null,{},[null],[{type:"image/png",size:NaN}],[{type:"image/png",size:1.5}]])assert.equal(a.validFiles(files),false);
 assert.throws(()=>a.mount({},{}),/Verified restriction gateway/);
 console.log("VATRA restriction appeal validation and fail-closed gateway contract passed");
@@ -53,19 +53,19 @@ assert.equal(input.value,savedDraft);assert.equal(find("vatra-restriction-appeal
 const oldForm=find("ui-vatra-restriction-appeal-form-001");
 pending=oldForm.listeners.submit({preventDefault(){}});
 await flush();
-settle({ok:true,ticket:{id,status:"pending",statement:savedDraft,response:null}});await pending;
+settle({ok:true,ticket:{id,status:"pending",statement:savedDraft,response:null,created_at,reviewed_at:null}});await pending;
 assert.equal(find("vatra-restriction-appeal-input-001"),undefined);assert.equal(input.value,"","Accepted appeal must clear detached textarea");
 const acceptedSubmits=submits;input.value="Stale detached draft text";input.listeners.input();await oldForm.listeners.submit({preventDefault(){}});assert.equal(submits,acceptedSubmits,"Detached form cannot submit a second appeal");
 find("vatra-restriction-appeal-back-001").listeners.click();assert.equal(savedDraft,"");
-readResult={ok:true,ticket:{id,status:"pending",statement,response:null}};
+readResult={ok:true,ticket:{id,status:"pending",statement,response:null,created_at,reviewed_at:null}};
 view=a.mount(host,api,{initialDraft:"Do not restore after accepted appeal",onBack:value=>{savedDraft=value;}});
 await flush();find("vatra-restriction-appeal-back-001").listeners.click();assert.equal(savedDraft,"");
 console.log("VATRA appeal: in-session draft restoration, pending submit lock and clearing accepted drafts passed");
 
 {
  let reads=0,resolveRead;
- const ticket={id,status:"pending",statement,response:null};
- const api={read:async()=>{reads++;if(reads===1)return {ok:true,ticket};if(reads===2)return new Promise(resolve=>{resolveRead=resolve;});return {ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed"}};},submit:async()=>{throw Error("Unexpected submit");}};
+ const ticket={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
+ const api={read:async()=>{reads++;if(reads===1)return {ok:true,ticket};if(reads===2)return new Promise(resolve=>{resolveRead=resolve;});return {ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed",reviewed_at}};},submit:async()=>{throw Error("Unexpected submit");}};
  const view=a.mount(host,api);await flush();
  const refresh=()=>all(host).find(n=>n.className==="vatra-service-notice-action-001");
  assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
@@ -86,7 +86,7 @@ console.log("VATRA appeal: last confirmed status stays visible during failed ref
  const clock=new Map();let next=0;
  const window={};runInNewContext(source,{window,AbortController,setTimeout:(fn,ms)=>{assert.equal(ms,12000);clock.set(++next,fn);return next},clearTimeout:id=>clock.delete(id)});
  const a=window.VATRA_RESTRICTION_APPEAL;
- const ticket={id,status:"pending",statement,response:null};
+ const ticket={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
  const requests=[];
  const api={read:({signal})=>new Promise(resolve=>requests.push({signal,resolve})),submit:async()=>{throw Error("Unexpected submit")}};
  const expire=()=>{assert.equal(clock.size,1);[...clock.values()][0]()};
@@ -98,7 +98,7 @@ console.log("VATRA appeal: last confirmed status stays visible during failed ref
  requests[0].resolve({ok:true,ticket:null});await flush();assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
  const refresh=action().listeners.click();expire();await refresh;
  assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);assert.equal(requests[2].signal.aborted,true);
- const nextRefresh=action().listeners.click();requests[3].resolve({ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed"}});await nextRefresh;
+ const nextRefresh=action().listeners.click();requests[3].resolve({ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed",reviewed_at}});await nextRefresh;
  requests[2].resolve({ok:true,ticket:null});await flush();assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
  const leaving=action().listeners.click();view.destroy();await leaving;assert.equal(requests[4].signal.aborted,true);assert.equal(clock.size,0);
  requests[4].resolve({ok:true,ticket:null});await flush();assert.equal(find("ui-vatra-restriction-appeal-001").removed,true);assert.equal(find("vatra-restriction-appeal-response-001"),undefined,"Disposed view must release private ticket DOM");
@@ -108,7 +108,7 @@ console.log("VATRA appeal: bounded read, retry, retained ticket, and disposal ig
 {
  const clock=new Map();let seq=0,reads=0,submits=0,late,submissionSignal;
  const window={};runInNewContext(source,{window,AbortController,setTimeout(fn,ms){assert.ok([12000,25000].includes(ms));clock.set(++seq,{fn,ms});return seq;},clearTimeout(id){clock.delete(id);}});
- const ticket={id,status:"pending",statement,response:null};
+ const ticket={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
  let alreadySubmitted=false;
  const api={read:async()=>{reads++;return {ok:true,ticket:alreadySubmitted?ticket:null};},submit:({signal})=>{submits++;submissionSignal=signal;return new Promise(resolve=>late=resolve);}};
  const view=window.VATRA_RESTRICTION_APPEAL.mount(host,api,{initialDraft:statement});await flush();
@@ -125,8 +125,8 @@ console.log("VATRA appeal: bounded read, retry, retained ticket, and disposal ig
 console.log("VATRA appeal: bounded submit, ambiguous receipt recovery, no duplicate submission and disposal passed.");
 
 {
- const pending={id,status:"pending",statement,response:null};
- const reviewed={...pending,status:"resolved",response:"Reviewed"};
+ const pending={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
+ const reviewed={...pending,status:"resolved",response:"Reviewed",reviewed_at};
  const replies=[pending,null,{...pending,id:"00000000-0000-4000-8000-000000000002"},{...pending,statement:"Different statement for review"},reviewed,pending,{...reviewed,status:"rejected"},{...reviewed,response:"Different response"},reviewed];
  let reads=0,submits=0;
  const view=a.mount(host,{read:async()=>({ok:true,ticket:replies[reads++]}),submit:async()=>{submits++;throw Error("Unexpected submit");}});
@@ -153,7 +153,7 @@ console.log("VATRA appeal: bounded submit, ambiguous receipt recovery, no duplic
 console.log("VATRA appeal: contradictory receipts cannot reopen an accepted appeal or regress a terminal review.");
 
 {
- const ticket={id,status:"resolved",statement,response:"Reviewed"};
+ const ticket={id,status:"resolved",statement,response:"Reviewed",created_at,reviewed_at};
  let retainedDraft,retainedTicket,resolveRead;
  const view=a.mount(host,{read:async()=>({ok:true,ticket}),submit:async()=>{throw Error("Unexpected submit");}},{onBack:(draft,ticket)=>{retainedDraft=draft;retainedTicket=ticket;}});
  await flush();
@@ -169,7 +169,7 @@ console.log("VATRA appeal: contradictory receipts cannot reopen an accepted appe
 console.log("VATRA appeal: accepted receipt remains scoped to the same in-memory restriction notice across navigation.");
 
 {
- const initial={id,status:"pending",statement,response:null};
+ const initial={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
  let calls=0,finish;
  const view=a.mount(host,{read:()=>{calls++;return calls===1?Promise.resolve({ok:true,ticket:initial}):new Promise(resolve=>{finish=resolve;});},submit:async()=>{throw Error("unexpected");}});
  await flush();
@@ -181,7 +181,7 @@ console.log("VATRA appeal: accepted receipt remains scoped to the same in-memory
  assert.equal(action.disabled,false);
  refreshing=action.listeners.click();finish({ok:false});await refreshing;
  assert.equal(find("vatra-service-notice-action-001"),action);assert.equal(action.disabled,false);
- const next=action.listeners.click();finish({ok:true,ticket:{...initial,status:"resolved",response:"Reviewed"}});await next;
+ const next=action.listeners.click();finish({ok:true,ticket:{...initial,status:"resolved",response:"Reviewed",reviewed_at}});await next;
  assert.notEqual(find("vatra-service-notice-action-001"),action);assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
  doc.activeElement=null;view.destroy();
  console.log("VATRA appeal: bounded text, in-flight refresh disabling and unchanged ticket DOM retention passed.");
@@ -189,7 +189,7 @@ console.log("VATRA appeal: accepted receipt remains scoped to the same in-memory
 
 {
  let finish,submits=0;
- const ticket={id,status:"pending",statement,response:null};
+ const ticket={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
  const view=a.mount(host,{read:async()=>({ok:true,ticket:null}),submit:()=>{submits++;return new Promise(resolve=>finish=resolve);}},{initialDraft:statement});
  await flush();
  const send=()=>find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
@@ -210,7 +210,7 @@ console.log("VATRA appeal: accepted receipt remains scoped to the same in-memory
  await flush();
  const submit=find("vatra-service-notice-action-001"),outside=mk("button");
  submit.focus();const pending=find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
- outside.focus();finish({ok:true,ticket:{id,status:"pending",statement,response:null}});await pending;
+ outside.focus();finish({ok:true,ticket:{id,status:"pending",statement,response:null,created_at,reviewed_at:null}});await pending;
  assert.equal(doc.activeElement,outside,"Never steal focus when the user moved elsewhere");
  view.destroy();doc.activeElement=null;
 }
@@ -218,7 +218,7 @@ console.log("VATRA appeal: submit focus restored on failure and transferred to t
 
 {
  let reads=0,submits=0,retained;
- const ticket={id,status:"pending",statement,response:null};
+ const ticket={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
  const api={read:async()=>({ok:true,ticket:++reads>=3?ticket:null}),submit:async()=>{submits++;return {ok:false};}};
  let view=a.mount(host,api,{initialDraft:statement,focusOnMount:true,onBack:(draft,ticket,uncertain)=>{retained={initialDraft:draft,initialTicket:ticket,initialReconcile:uncertain};}});
  assert.equal(doc.activeElement,find("vatra-restriction-appeal-heading-001"));
@@ -255,14 +255,14 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  const api=window.VATRA_RESTRICTION_APPEAL,requests=[];
  const view=api.mount(host,{read:({signal})=>new Promise(resolve=>requests.push({resolve,signal})),submit:async()=>{throw Error("Unexpected submit");}});
  assert.equal(requests.length,1);now+=12001;
- requests[0].resolve({ok:true,ticket:{id,status:"pending",statement,response:null}});await flush();
+ requests[0].resolve({ok:true,ticket:{id,status:"pending",statement,response:null,created_at,reviewed_at:null}});await flush();
  assert.equal(requests[0].signal.aborted,true);assert.equal(clock.size,0);assert.equal(find("vatra-restriction-appeal-statement-001"),undefined,"Expired late reply cannot show private status even if timer has not run");
  const retry=find("vatra-service-notice-action-001").listeners.click();
  requests[1].resolve({ok:true,ticket:null});await retry;
  assert.ok(find("vatra-restriction-appeal-input-001"));assert.equal(clock.size,0);
  view.destroy();
  let submits=0;
- const uncertain=api.mount(host,{read:({signal})=>new Promise(resolve=>requests.push({resolve,signal})),submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null}};}},{initialReconcile:true,initialDraft:statement});
+ const uncertain=api.mount(host,{read:({signal})=>new Promise(resolve=>requests.push({resolve,signal})),submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null,created_at,reviewed_at:null}};}},{initialReconcile:true,initialDraft:statement});
  requests[2].resolve({ok:true,ticket:null});await flush();
  const submit=find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});assert.equal(requests.length,4);
  now+=25001;requests[3].resolve({ok:true,ticket:null});await submit;
@@ -276,7 +276,7 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  const nav={onLine:false},window={navigator:nav,VATRA_LANGUAGE:{locale:"en"}};
  runInNewContext(source,{window,AbortController,setTimeout,clearTimeout});
  const api=window.VATRA_RESTRICTION_APPEAL;let reads=0,submits=0;
- const view=api.mount(host,{read:async()=>{reads++;return {ok:true,ticket:null};},submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null}};}},{initialDraft:statement});
+ const view=api.mount(host,{read:async()=>{reads++;return {ok:true,ticket:null};},submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null,created_at,reviewed_at:null}};}},{initialDraft:statement});
  await flush();assert.equal(reads,0);assert.equal(find("vatra-restriction-appeal-status-001").textContent,"No internet connection.");
  nav.onLine=true;await find("vatra-service-notice-action-001").listeners.click();assert.equal(reads,1);
  const input=find("vatra-restriction-appeal-input-001"),send=find("ui-vatra-restriction-appeal-form-001").listeners.submit;
@@ -286,7 +286,7 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  await send({preventDefault(){}});assert.equal(submits,1);assert.equal(reads,1,"No ambiguous receipt read needed for a skipped offline submit");
  view.destroy();
  let reconcileReads=0,finishRead;
- const uncertain=api.mount(host,{read:()=>{reconcileReads++;return reconcileReads===1?Promise.resolve({ok:true,ticket:null}):new Promise(resolve=>finishRead=resolve);},submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null}};}},{initialReconcile:true,initialDraft:statement});
+ const uncertain=api.mount(host,{read:()=>{reconcileReads++;return reconcileReads===1?Promise.resolve({ok:true,ticket:null}):new Promise(resolve=>finishRead=resolve);},submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null,created_at,reviewed_at:null}};}},{initialReconcile:true,initialDraft:statement});
  await flush();const pending=find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});assert.equal(reconcileReads,2);
  nav.onLine=false;finishRead({ok:true,ticket:null});await pending;
  assert.equal(submits,1,"Offline transition during reconciliation cannot dispatch the mutation");assert.equal(find("vatra-restriction-appeal-input-001").value,statement);
@@ -298,8 +298,8 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  assert.equal(a.validStatement(valid),true);
  for(const invalid of ["\u0000","\uD800","\uDC00","\uDC00\uD800"]){
   assert.equal(a.validStatement(valid+invalid),false);
-  assert.equal(a.normalizeTicket({id,status:"pending",statement:valid+invalid}),null);
-  assert.equal(a.normalizeTicket({id,status:"resolved",statement:valid,response:"Reviewed"+invalid}),null);
+  assert.equal(a.normalizeTicket({id,status:"pending",statement:valid+invalid,created_at,reviewed_at:null,response:null}),null);
+  assert.equal(a.normalizeTicket({id,status:"resolved",statement:valid,response:"Reviewed"+invalid,created_at,reviewed_at}),null);
  }
  let calls=0;
  const view=a.mount(host,{read:async()=>({ok:true,ticket:null}),submit:async()=>{calls++;throw Error("Invalid request");}});
@@ -312,4 +312,19 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  assert.ok(find("vatra-restriction-appeal-status-001").textContent);
  view.destroy();
  console.log("VATRA appeal: malformed Unicode rejected in drafts and tickets before network dispatch.");
+}
+
+{
+ const pending={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
+ const terminal={...pending,status:"resolved",response:"Reviewed",reviewed_at};
+ for(const bad of [{...pending,created_at:null},{...pending,reviewed_at},{...terminal,reviewed_at:null},{...terminal,reviewed_at:"2026-11-30T00:00:00Z"},{...pending,response:undefined},{...terminal,created_at:"2026-12-03T10:00:00.123457+00:00"}])assert.equal(a.normalizeTicket(bad),null);
+ const results=[pending,{...pending,created_at:"2026-12-01T10:00:00.123457+00:00"},terminal,{...terminal,reviewed_at:"2026-12-03T10:00:00.123457+00:00"}];let count=0;
+ const view=a.mount(host,{read:async()=>({ok:true,ticket:results[count++]}),submit:async()=>{throw Error("Unexpected submit");}});
+ await flush();const original=find("vatra-restriction-appeal-statement-001");
+ await find("vatra-service-notice-action-001").listeners.click();assert.equal(find("vatra-restriction-appeal-statement-001"),original);assert.ok(find("vatra-restriction-appeal-status-001").textContent);
+ await find("vatra-service-notice-action-001").listeners.click();assert.equal(original.textContent,"","Detached previous private statement is scrubbed");
+ const reviewed=find("vatra-restriction-appeal-response-001"),current=find("vatra-restriction-appeal-statement-001");
+ await find("vatra-service-notice-action-001").listeners.click();assert.equal(find("vatra-restriction-appeal-response-001"),reviewed);assert.ok(find("vatra-restriction-appeal-status-001").textContent);
+ view.destroy();assert.equal(reviewed.textContent,"");assert.equal(current.textContent,"");
+ console.log("VATRA appeal: exact receipt chronology and microseconds, immutable terminal review, detached private text cleanup passed.");
 }
