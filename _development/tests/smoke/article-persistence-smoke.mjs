@@ -828,6 +828,13 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  for(const before of [{...cursor,updated_at:stamp+",id.neq.x"},{...cursor,updated_at:"invalid"},{...cursor,id:"wrong"}])await assert.rejects(list(fake,uid,{before}),/article-list-options/);
  assert.equal(requests.length,2,"Malformed cursors must be rejected before any query");
  available=[summary(5,"wrong timestamp")];await assert.rejects(list(fake,uid),/article-list-response/);
+ let receipt=[];
+ const unordered={from(){const q={select(){return q;},eq(){return q;},or(){return q;},order(){return q;},range(){return q;},then(resolve){return Promise.resolve({data:receipt}).then(resolve);}};return q;}};
+ receipt=[summary(1),summary(3)];await assert.rejects(list(unordered,uid),/article-list-response/);
+ receipt=[summary(2)];await assert.rejects(list(unordered,uid,{before:cursor}),/article-list-response/);
+ receipt=[summary(1,"2026-12-04T09:00:00.123457+01:00")];await assert.rejects(list(unordered,uid,{before:cursor}),/article-list-response/);
+ receipt=[summary(3,"2026-12-04T09:00:00.123455+01:00")];assert.equal((await list(unordered,uid,{before:cursor}))[0].id,summary(3).id);
+ receipt=[{...summary(3),id:"AAAAAAAA-0000-4000-8000-000000000001"}];assert.equal((await list(unordered,uid))[0].id,"aaaaaaaa-0000-4000-8000-000000000001");
  console.log("Article draft keyset: exact microseconds and tie-breaker, deleted page boundary, concurrent insert, invalid cursor and receipt validation passed.");
 }
 
