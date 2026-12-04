@@ -51,14 +51,17 @@ function create(client,{userId,owner,draftId=null}){
  }
  async function write(payload){
   active();
-  let row,recovered=null;
+  let row,recovered=null,needsFence=false;
   if(pendingWrite){
    const existing=checked(await selectDraft());active();
    if(!existing||existing.id!==id||existing.user_id!==userId)throw Error("article-draft-conflict");
    if(existing.revision!==pendingWrite.revision){
     if(existing.revision!==pendingWrite.revision+1||JSON.stringify(normalize(existing))!==JSON.stringify(pendingWrite.payload))throw Error("article-draft-conflict");
     recovered=accept(existing);
-   }else if(JSON.stringify(normalize(existing))!==confirmedSnapshot)throw Error("article-draft-conflict");
+   }else{
+    if(JSON.stringify(normalize(existing))!==confirmedSnapshot)throw Error("article-draft-conflict");
+    needsFence=true;
+   }
    pendingWrite=null;
   }
   if(id!==null&&revision===null){
@@ -69,7 +72,7 @@ function create(client,{userId,owner,draftId=null}){
     recovered=accept(existing);
    }
   }
-  if((recovered&&JSON.stringify(recovered)===JSON.stringify(payload))||(!pendingInsert&&!pendingWrite&&!pendingPublish&&confirmedSnapshot===JSON.stringify(payload))){
+  if((recovered&&JSON.stringify(recovered)===JSON.stringify(payload))||(!needsFence&&!pendingInsert&&!pendingWrite&&!pendingPublish&&confirmedSnapshot===JSON.stringify(payload))){
    pendingInsert=null;pendingWrite=null;pendingPublish=null;return id;
   }
   if(revision===null){

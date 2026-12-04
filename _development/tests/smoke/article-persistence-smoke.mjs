@@ -481,6 +481,13 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(await draft.saveDraft(value("First")),id);assert.equal(requests.length,0,"Confirmed identical payload must not write again");
  const update=draft.saveDraft(value("Updated"));await tick();const change=requests.shift();assert.equal(change.op,"update");const updated=change.apply();expire();await assert.rejects(update,/article-write-timeout/);change.resolve(updated);
  assert.equal(await draft.saveDraft(value("Updated")),id);assert.equal(draftRows.get(id).revision,1);assert.equal(requests.length,0);
+ const oldWrite=draft.saveDraft(value("Abandoned delayed edit"));await tick();const lateWrite=requests.shift();assert.equal(lateWrite.op,"update");
+ expire();await assert.rejects(oldWrite,/article-write-timeout/);assert.equal(lateWrite.signal.aborted,true);
+ const reverted=draft.saveDraft(value("Updated"));await tick();const fence=requests.shift();
+ assert.equal(fence?.op,"update","Reverting to the confirmed snapshot after an uncertain write must fence its revision");
+ fence.resolve(fence.apply());assert.equal(await reverted,id);assert.equal(draftRows.get(id).revision,2);
+ const delayed=lateWrite.apply();lateWrite.resolve(delayed);assert.equal(delayed.data,null,"Late old update cannot cross the new revision");
+ assert.equal(draftRows.get(id).title,"Updated");assert.equal(timers.size,0);
  const publish=draft.publish(value("Updated"));await tick();const pub=requests.shift();assert.equal(pub.op,"publish");const receipt=pub.apply();expire();await assert.rejects(publish,/article-write-timeout/);pub.resolve(receipt);
  const retry=draft.publish(value("Updated"));await tick();const again=requests.shift();assert.equal(again.op,"publish");again.resolve(again.apply());assert.equal(await retry,id);assert.equal(published.size,1);
  const newDraft=api.create(stalled,{userId:uid,owner:"42"});const pendingWrite=newDraft.saveDraft(value("Closed"));await tick();const write=requests.shift();newDraft.dispose();await assert.rejects(pendingWrite,/article-write-cancelled/);assert.equal(write.signal.aborted,true);write.resolve({data:null});
