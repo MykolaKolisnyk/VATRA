@@ -93,9 +93,19 @@ function createArticleUploadGate(upload,normalize,discard,onIdle,ms=240000){
 const draftPreviewWords={
  uk:["Попередній перегляд","До редагування"],en:["Preview","Back to editing"],pl:["Podgląd","Wróć do edycji"],de:["Vorschau","Zurück zur Bearbeitung"],fr:["Aperçu","Retour à l’édition"],it:["Anteprima","Torna alla modifica"],ka:["წინასწარი ნახვა","რედაქტირებაზე დაბრუნება"],bg:["Предварителен преглед","Към редактиране"]
 };
-function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>{},onDraftSaved=()=>{},uploadMedia,resolveMedia,forgetMedia,discardMedia,mediaSupport}){
+const draftConflictWords={
+ uk:["Чернетку змінено в іншій вкладці або вона недоступна. Збережіть свої правки як нову чернетку.","Зберегти як нову чернетку"],
+ en:["The draft changed elsewhere or is unavailable. Save your edits as a new draft.","Save as new draft"],
+ pl:["Wersja robocza zmieniła się w innym miejscu lub jest niedostępna. Zapisz zmiany jako nową wersję.","Zapisz jako nową wersję"],
+ de:["Der Entwurf wurde anderswo geändert oder ist nicht verfügbar. Speichere deine Änderungen als neuen Entwurf.","Als neuen Entwurf speichern"],
+ fr:["Le brouillon a été modifié ailleurs ou est indisponible. Enregistrez vos modifications dans un nouveau brouillon.","Enregistrer un nouveau brouillon"],
+ it:["La bozza è stata modificata altrove o non è disponibile. Salva le modifiche come nuova bozza.","Salva come nuova bozza"],
+ ka:["მონახაზი სხვაგან შეიცვალა ან მიუწვდომელია. შეინახეთ ცვლილებები ახალ მონახაზად.","ახალ მონახაზად შენახვა"],
+ bg:["Черновата е променена другаде или е недостъпна. Запазете промените като нова чернова.","Запази като нова чернова"]
+};
+function mountEditor(container,{owner,initial,saveDraft,publish,saveCopy,onPublished=()=>{},onDraftSaved=()=>{},uploadMedia,resolveMedia,forgetMedia,discardMedia,mediaSupport}){
  const m=model(),t=labels(),locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang,mt=editorMediaWords[locale]||editorMediaWords.uk;
- const offline=()=>navigator.onLine===false,offlineMessage=offlineWords[locale]||offlineWords.uk,pt=draftPreviewWords[locale]||draftPreviewWords.uk;
+ const offline=()=>navigator.onLine===false,offlineMessage=offlineWords[locale]||offlineWords.uk,pt=draftPreviewWords[locale]||draftPreviewWords.uk,ct=draftConflictWords[locale]||draftConflictWords.uk;
  if(!container||typeof saveDraft!=="function"||typeof publish!=="function")throw Error("Article persistence unavailable");
  const input=m.normalize(initial||m.fromPost("","only_me",true),owner);
 
@@ -128,12 +138,12 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const commentLabel=make("label","ui-vatra-article-comments-label");
  const comments=make("input","vatra-article-comments-checkbox");comments.type="checkbox";comments.checked=input.comments_enabled;commentLabel.append(comments,document.createTextNode(t[14]));
  const previewToggle=button("vatra-article-draft-preview-toggle",pt[0]),draft=button("vatra-article-save-draft",t[15]),submit=button("vatra-article-publish",t[16]);submit.type="submit";
- const counter=make("output","vatra-article-counter");
- footer.append(audienceLabel,commentLabel,counter,previewToggle,draft,submit);
+ const counter=make("output","vatra-article-counter"),copy=button("vatra-article-save-copy",ct[1]);copy.hidden=true;
+ footer.append(audienceLabel,commentLabel,counter,previewToggle,draft,copy,submit);
  const previewPanel=make("section","ui-vatra-article-draft-preview"),previewClose=button("vatra-article-draft-preview-close",pt[1]),previewContent=make("div","ui-vatra-article-draft-preview-content");
  previewPanel.hidden=true;previewPanel.append(previewClose,previewContent);
  fields.append(titleGroup,coverPanel,blocks,tools,footer);form.append(head,fields,previewPanel);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,fieldSequence=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,reconnectedDuringSave=false,cover=input.cover,previewCleanup=null;
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,fieldSequence=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,reconnectedDuringSave=false,cover=input.cover,previewCleanup=null,conflict=false;
  const previews=new Map(),uncommittedMedia=new Map();
  setMediaSupport(mediaSupport);
  const currentMedia=()=>[cover,...rows.map(r=>r.media)].filter(Boolean);
@@ -181,7 +191,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   }).catch(error);
  }
  function paintCover(){coverRemove.hidden=!cover;coverSlot.hidden=!cover;preview(coverSlot,cover,mt[0]);}
- const needsProtection=()=>!disposed&&!published&&(busy||((revision>0||attemptedSave)&&revision!==savedRevision));
+ const needsProtection=()=>!disposed&&!published&&(busy||conflict||((revision>0||attemptedSave)&&revision!==savedRevision));
  const beforeLeave=event=>{if(needsProtection()){event.preventDefault();event.returnValue="";}};
  function syncLeaveGuard(){const needed=needsProtection();if(needed===leaveGuard)return;leaveGuard=needed;if(needed)window.addEventListener("beforeunload",beforeLeave);else window.removeEventListener("beforeunload",beforeLeave);}
  const onReconnect=()=>{
@@ -190,6 +200,10 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   if(revision===savedRevision){setReconnect(false);return;}
   void persist();
  };
+ function showConflict(error){
+  if(typeof saveCopy!=="function"||!(error?.message==="article-draft-conflict"||(error?.code==="40001"&&error?.message==="Draft changed")))return false;
+  conflict=true;clearTimeout(timer);setReconnect(false);draft.disabled=submit.disabled=true;copy.hidden=false;status.textContent=ct[0];syncLeaveGuard();return true;
+ }
  function setReconnect(needed){if(needed===reconnectGuard)return;reconnectGuard=needed;if(needed)window.addEventListener("online",onReconnect);else window.removeEventListener("online",onReconnect);}
  const count=value=>{let n=0;for(const _ of value)n++;return n;};
  const fieldCounter=(field,output,max)=>{
@@ -239,7 +253,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
    if(isCover){cover=checked.cover;paintCover();discardUnused(before);}else insert(checked.blocks.at(-1),true);
    refresh();changed();
   }catch(_){if(!disposed){for(const item of uncommittedMedia.values())discardUnused(item);status.textContent=offline()?offlineMessage:mt[6];}}
-  finally{busy=false;if(!disposed&&!published){fields.disabled=false;syncLeaveGuard();refresh();if(revision!==savedRevision&&revision>0){clearTimeout(timer);timer=setTimeout(()=>void persist(),1000);}}}
+  finally{busy=false;if(!disposed&&!published){fields.disabled=false;syncLeaveGuard();refresh();if(!conflict&&revision!==savedRevision&&revision>0){clearTimeout(timer);timer=setTimeout(()=>void persist(),1000);}}}
  }
  coverChoose.addEventListener("click",()=>coverFile.click());addMedia.addEventListener("click",()=>mediaFile.click());
  coverFile.addEventListener("change",()=>{const file=coverFile.files?.[0];coverFile.value="";void pick(file,true);});
@@ -254,8 +268,8 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  }
  function changed(){
   if(disposed||published||previewCleanup)return;
-  revision++;syncLeaveGuard();status.textContent=offline()?offlineMessage:"";clearTimeout(timer);
-  timer=setTimeout(()=>{void persist();},1000);
+  revision++;syncLeaveGuard();status.textContent=conflict?ct[0]:offline()?offlineMessage:"";clearTimeout(timer);
+  if(conflict)return;timer=setTimeout(()=>{void persist();},1000);
  }
  function insert(block,focus=false){
   const row=make("section","ui-vatra-article-block");
@@ -283,7 +297,7 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  fieldCounter(title,titleCount,m.TITLE_LIMIT);title.addEventListener("input",()=>{if(disposed||busy||published||previewCleanup)return;fieldCounter(title,titleCount,m.TITLE_LIMIT);changed();});audience.addEventListener("change",changed);comments.addEventListener("change",changed);
  add.addEventListener("click",()=>{if(!disposed&&!busy&&!published&&!previewCleanup&&rows.length<m.BLOCK_LIMIT){insert({type:"paragraph",text:""},true);refresh();changed();}});
  async function persist(){
-  clearTimeout(timer);if(disposed||busy||published)return false;
+  clearTimeout(timer);if(disposed||busy||published||conflict)return false;
   if(revision===savedRevision)return true;
   attemptedSave=true;syncLeaveGuard();
   if(pending){const waitingFor=pendingRevision;await pending;if(disposed||busy||published)return false;if(revision===savedRevision)return true;return revision!==waitingFor?persist():false;}
@@ -293,14 +307,27 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   pending=Promise.resolve().then(()=>{if(disposed||published||offline())throw Error("Article save interrupted");markAttempt(payload);return saveDraft(payload);}).then(id=>{
    if(!disposed){setReconnect(false);savedRevision=ticket;syncLeaveGuard();if(ticket===revision)status.textContent=t[17];if(typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))try{onDraftSaved(id.toLowerCase());}catch(_){}}
    return true;
-  },()=>{if(!disposed&&!published&&!busy){retryAfterReconnect=reconnectedDuringSave;setReconnect(true);if(ticket===revision)status.textContent=offline()?offlineMessage:t[18];}return false;}).finally(()=>{pending=null;pendingRevision=-1;reconnectedDuringSave=false;});
+  },error=>{if(!disposed&&!published&&!busy&&!showConflict(error)){retryAfterReconnect=reconnectedDuringSave;setReconnect(true);if(ticket===revision)status.textContent=offline()?offlineMessage:t[18];}return false;}).finally(()=>{pending=null;pendingRevision=-1;reconnectedDuringSave=false;});
   const ok=await pending;
   if(!ok&&retryAfterReconnect&&!disposed&&!published&&!busy&&!offline())return persist();
   return ok&&!disposed&&ticket===revision;
  }
  draft.addEventListener("click",()=>void persist());
+ copy.addEventListener("click",async()=>{
+  if(disposed||busy||published||previewCleanup||!conflict||pending)return;
+  if(offline()){status.textContent=offlineMessage;return;}
+  let payload;try{payload=read();}catch(_){status.textContent=t[19];return;}
+  busy=true;attemptedSave=true;syncLeaveGuard();fields.disabled=true;clearTimeout(timer);const ticket=revision;
+  try{
+   markAttempt(payload);const id=await saveCopy(payload);if(disposed)return;
+   if(typeof id!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid draft ID");
+   conflict=false;copy.hidden=true;draft.disabled=submit.disabled=false;savedRevision=ticket;status.textContent=t[17];
+   try{onDraftSaved(id.toLowerCase());}catch(_){}
+  }catch(_){if(!disposed)status.textContent=offline()?offlineMessage:t[18];}
+  finally{busy=false;syncLeaveGuard();if(!disposed&&!published){fields.disabled=false;if(!conflict)draft.focus();}}
+ });
  form.addEventListener("submit",async event=>{
-  event.preventDefault();if(disposed||busy||published||previewCleanup)return;
+  event.preventDefault();if(disposed||busy||published||previewCleanup||conflict)return;
   if(offline()){status.textContent=offlineMessage;return;}
   let payload;try{payload=m.normalize(read(),owner,{publish:true});}catch(_){status.textContent=t[19];return;}
   busy=true;setReconnect(false);syncLeaveGuard();fields.disabled=true;clearTimeout(timer);
@@ -310,10 +337,10 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
    markAttempt(payload);const id=await publish(payload);if(disposed)return;
    if(typeof id!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid article ID");
    published=true;syncLeaveGuard();onPublished(id);
-  }catch(_){if(!disposed&&!published)status.textContent=t[18];}
+  }catch(error){if(!disposed&&!published&&!showConflict(error))status.textContent=t[18];}
   finally{busy=false;syncLeaveGuard();if(!disposed&&!published)fields.disabled=false;}
  });
- return Object.freeze({read,save:persist,setMediaSupport,hasChanges:()=>revision!==0||attemptedSave,canLeave:()=>!busy&&!published,dispose(){disposed=true;closeDraftPreview();uploadGate.dispose();setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();for(const item of uncommittedMedia.values())discardFresh(item);uncommittedMedia.clear();form.remove();}});
+ return Object.freeze({read,save:persist,setMediaSupport,hasChanges:()=>conflict||revision!==0||attemptedSave,canLeave:()=>!busy&&!published,dispose(){disposed=true;closeDraftPreview();uploadGate.dispose();setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();for(const item of uncommittedMedia.values())discardFresh(item);uncommittedMedia.clear();form.remove();}});
 }
 const mediaWords={uk:["Медіа недоступне.","Повторити"],en:["Media unavailable.","Retry"],pl:["Multimedia niedostępne.","Ponów"],de:["Medium nicht verfügbar.","Erneut versuchen"],fr:["Média indisponible.","Réessayer"],it:["Contenuto multimediale non disponibile.","Riprova"],ka:["მედია მიუწვდომელია.","ხელახლა ცდა"],bg:["Медията е недостъпна.","Опитай отново"]};
 function createArticleListRenderer(){
@@ -469,11 +496,11 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
  const body=make("div","ui-vatra-article-workspace-editor");
  head.append(heading,create,refresh,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
- const PAGE=30,seen=new Set();let before=null,hasMore=false,listLoaded=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
+ const PAGE=30,seen=new Set();let before=null,hasMore=false,listLoaded=false,disposed=false,busy=false,editor=null,session=null,copySession=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
  const reportDraft=id=>{try{onDraftChange(id);}catch(_){}};
  function mode(editing){create.hidden=refresh.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
  function lock(value){busy=value;create.disabled=refresh.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
- function clearEditor(){editor?.dispose();session?.dispose();editor=session=null;converted=false;body.replaceChildren();}
+ function clearEditor(){editor?.dispose();session?.dispose();copySession?.dispose();editor=session=copySession=null;converted=false;body.replaceChildren();}
  async function load(reset=false){
   if(disposed||busy||editor)return;
   retryAction=null;
@@ -531,7 +558,13 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
    converted=!!seed;
    const mediaSupport=window.VATRA_POST_MEDIA;
    const mediaAccess=articleMediaAccess(client,()=>!disposed&&epoch===ticket);
-   editor=mountEditor(body,{owner,initial:data,saveDraft:session.saveDraft,publish:session.publish,mediaSupport,onDraftSaved:saved=>{if(!disposed&&epoch===ticket)reportDraft(saved);},
+   editor=mountEditor(body,{owner,initial:data,saveDraft:value=>session.saveDraft(value),publish:value=>session.publish(value),saveCopy:async value=>{
+    if(disposed||epoch!==ticket)throw Error("Article editor closed");
+    const replacement=copySession||(copySession=p.create(client,{userId,owner})),saved=await replacement.saveDraft(value);
+    if(disposed||epoch!==ticket||copySession!==replacement)throw Error("Article editor closed");
+    if(typeof saved!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(saved))throw Error("Invalid draft ID");
+    session.dispose();session=replacement;copySession=null;return saved;
+   },mediaSupport,onDraftSaved:saved=>{if(!disposed&&epoch===ticket)reportDraft(saved);},
     uploadMedia:async (file,signal)=>{
      const media=await window.VATRA_FEATURES.load("comment-media");
      if(disposed||epoch!==ticket||signal?.aborted)throw Error("Article editor closed");

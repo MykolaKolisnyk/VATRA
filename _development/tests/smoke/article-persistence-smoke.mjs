@@ -950,3 +950,27 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const cleanup=window.ARTICLE_UI.mountReader(host,opts),late=[...tasks.values()][0],initial=created;cleanup();assert.equal(tasks.size,0);late();assert.equal(created,initial);
  console.log("Article large lists: bounded DOM batches, line order, Unicode, blank lines and disposal passed.");
 }
+
+{
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ function node(tag){return {tag,children:[],events:{},value:"",textContent:"",append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(){},addEventListener(name,fn){this.events[name]=fn;},focus(){}};}
+ const host=node("main"),document={documentElement:{lang:"en"},createElement:node,createTextNode:text=>({...node("#text"),textContent:text})},window={addEventListener(){},removeEventListener(){},ARTICLE_PERSISTENCE:{create,list}};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,document,navigator:{onLine:true},AbortController,setTimeout,clearTimeout,URL});
+ const original=create(client,{userId:uid,owner:"42"}),originalId=await original.saveDraft(value("Original before conflict")),ids=[];
+ const workspace=window.ARTICLE_UI.mountWorkspace(host,{client,userId:uid,owner:"42",draftId:originalId,onDraftChange:id=>ids.push(id)});
+ await flush();const walk=n=>[n,...n.children.flatMap(walk)],find=cls=>walk(host).find(n=>n.className===cls);
+ const title=find("vatra-article-editor-title"),save=find("vatra-article-save-draft"),copy=find("vatra-article-save-copy"),submit=find("vatra-article-publish");
+ await original.saveDraft(value("Other tab latest"));
+ title.value="My unsaved edits";title.events.input();save.events.click();await flush();
+ assert.equal(copy.hidden,false);assert.equal(save.disabled,true);assert.equal(submit.disabled,true);assert.match(find("vatra-article-editor-status").textContent,/changed elsewhere/);
+ assert.equal(rows.get(originalId).title,"Other tab latest");const before=calls.length;
+ save.events.click();await find("vatra-article-editor").events.submit({preventDefault(){}});await flush();assert.equal(calls.length,before);
+ insertFailure="after";await copy.events.click();await flush();assert.equal(copy.hidden,false);assert.deepEqual(ids,[originalId]);
+ const newRows=[...rows.values()].filter(row=>row.title==="My unsaved edits");assert.equal(newRows.length,1);
+ title.value="My updated copy";title.events.input();await copy.events.click();await flush();
+ const newId=newRows[0].id;assert.notEqual(newId,originalId);assert.deepEqual(ids,[originalId,newId]);assert.equal(rows.get(newId).title,"My updated copy");assert.equal(rows.get(originalId).title,"Other tab latest");
+ assert.equal(copy.hidden,true);assert.equal(save.disabled,false);assert.equal(submit.disabled,false);
+ title.value="Continue on copy";title.events.input();save.events.click();await flush();assert.equal(rows.get(newId).title,"Continue on copy");assert.equal(rows.get(originalId).title,"Other tab latest");
+ workspace.dispose();original.dispose();
+ console.log("Article conflict recovery: explicit new draft, ambiguous copy receipt retry, original preserved, later saves target the copy.");
+}

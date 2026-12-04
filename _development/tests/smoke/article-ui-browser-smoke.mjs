@@ -614,5 +614,23 @@ try{
  await page.waitForFunction(()=>directDraftReads===2);
  await page.locator(".vatra-article-draft-item").waitFor({state:"visible"});
  await page.evaluate(()=>directWorkspace.dispose());
+ await page.evaluate(id=>{
+  const copyId="00000000-0000-4000-8000-000000000029";
+  window.copyWrites=[];window.copyChanges=[];
+  window.ARTICLE_PERSISTENCE={create(_client,{draftId}){return {async load(){return {title:"Original",blocks:[{type:"paragraph",text:"Text"}],cover:null,visibility:"friends",comments_enabled:true};},async saveDraft(value){if(draftId)throw Error("article-draft-conflict");copyWrites.push(value);return copyId;},dispose(){}};},async list(){return [];}};
+  window.copyWorkspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42",draftId:id,onDraftChange:value=>copyChanges.push(value)});
+ },id);
+ await page.locator(".vatra-article-save-copy").waitFor({state:"attached"});
+ await page.locator(".vatra-article-editor-title").fill("My changes");
+ await page.locator(".vatra-article-save-draft").click();
+ await page.locator(".vatra-article-save-copy").waitFor({state:"visible"});
+ assert.equal(await page.locator(".vatra-article-save-draft").isEnabled(),false);
+ await page.locator(".vatra-article-save-copy").click();
+ await page.locator(".vatra-article-save-copy").waitFor({state:"hidden"});
+ assert.equal(await page.locator(".vatra-article-save-draft").isEnabled(),true);
+ assert.deepEqual(await page.evaluate(()=>copyChanges),[id,"00000000-0000-4000-8000-000000000029"]);
+ assert.equal(await page.evaluate(()=>copyWrites[0].title),"My changes");
+ await page.evaluate(()=>copyWorkspace.dispose());
+ console.log("Article UI: conflicted draft can be saved under a new route without overwriting original.");
  console.log("Article UI: workspace, drafts, reader comments, lazy loading, conversion and disposal passed.");
 }finally{await browser.close();}
