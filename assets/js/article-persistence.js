@@ -120,11 +120,14 @@ function cursorMicros(value){
  return Number.isFinite(ms)?BigInt(ms)*1000n+BigInt((parts[7]||"").padEnd(6,"0")):null;
 }
 const cursorStamp=value=>cursorMicros(value)!==null;
-async function list(client,userId,{limit=30,before=null,signal}={}){
+async function list(client,userId,{limit=30,before=null,search="",signal}={}){
+ if(typeof search!=="string"||search.length>400||Array.from(search).length>200||/\u0000|[\uD800-\uDFFF]/u.test(search))throw Error("article-list-options");
+ const term=search.trim();
  if(!client||typeof userId!=="string"||!uuid.test(userId)||!Number.isInteger(limit)||limit<1||limit>50||(before!==null&&(!before||typeof before.id!=="string"||!uuid.test(before.id)||!cursorStamp(before.updated_at))))throw Error("article-list-options");
  const cursor=before?{id:before.id.toLowerCase(),updated_at:before.updated_at}:null;
  const {data,error}=await readBounded(local=>{
   let query=client.from("article_drafts").select(summaryFields).eq("user_id",userId);
+  if(term)query=query.ilike("title","%"+term.replace(/[\\%_]/g,"\\$&")+"%");
   if(cursor)query=query.or("updated_at.lt."+cursor.updated_at+",and(updated_at.eq."+cursor.updated_at+",id.lt."+cursor.id+")");
   return attachSignal(query.order("updated_at",{ascending:false}).order("id",{ascending:false}).range(0,limit-1),local);
  },signal);

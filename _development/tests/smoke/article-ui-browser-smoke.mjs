@@ -386,6 +386,25 @@ try{
  await page.evaluate(()=>workspace.dispose());
 
  await page.evaluate(()=>{
+  window.draftSearchCalls=[];
+  window.ARTICLE_PERSISTENCE={async list(_client,_user,{search,before}){draftSearchCalls.push([search,before]);return search==="missing"?[]:search==="unique"?[{id:"31",title:"Unique result"}]:[{id:"1",title:"First draft"}];}};
+  window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
+ });
+ await page.locator(".vatra-article-draft-item").waitFor();
+ await page.locator(".vatra-article-draft-search-input").fill("unique");
+ await page.locator(".vatra-article-draft-search-input").press("Enter");
+ await page.locator(".vatra-article-draft-item").filter({hasText:"Unique result"}).waitFor();
+ await page.locator(".vatra-article-draft-search-input").fill("missing");
+ await page.locator(".vatra-article-draft-search-submit").click();
+ await page.waitForFunction(()=>/не знайдено|No drafts match/.test(document.querySelector(".vatra-article-workspace-status").textContent));
+ assert.equal(await page.locator(".vatra-article-draft-item").count(),0);
+ await page.locator(".vatra-article-draft-search-clear").click();
+ await page.locator(".vatra-article-draft-item").filter({hasText:"First draft"}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>draftSearchCalls),[["",null],["unique",null],["missing",null],["",null]]);
+ await page.evaluate(()=>workspace.dispose());
+
+
+ await page.evaluate(()=>{
   window.pendingListSignal=null;window.finishPendingList=null;
   window.ARTICLE_PERSISTENCE={list(client,user,{signal}){pendingListSignal=signal;return new Promise(resolve=>{finishPendingList=resolve;});}};
   window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});

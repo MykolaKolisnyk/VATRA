@@ -538,6 +538,16 @@ const workspaceWords={
 };
 const draftRefreshWords={uk:"Оновити список",en:"Refresh list",bg:"Обнови списъка",de:"Liste aktualisieren",fr:"Actualiser la liste",it:"Aggiorna elenco",ka:"სიის განახლება",pl:"Odśwież listę"};
 const draftDeleteWords={"uk":["Видалити чернетку?","Скасувати","Не вдалося видалити чернетку. Оновіть список і повторіть спробу."],"en":["Delete draft?","Cancel","Could not delete the draft. Refresh the list and try again."],"bg":["Изтриване на черновата?","Отказ","Черновата не можа да бъде изтрита. Обновете списъка и опитайте отново."],"de":["Entwurf löschen?","Abbrechen","Entwurf konnte nicht gelöscht werden. Liste aktualisieren und erneut versuchen."],"fr":["Supprimer le brouillon ?","Annuler","Impossible de supprimer le brouillon. Actualisez la liste et réessayez."],"it":["Eliminare la bozza?","Annulla","Impossibile eliminare la bozza. Aggiorna l’elenco e riprova."],"ka":["წაიშალოს მონახაზი?","გაუქმება","მონახაზი ვერ წაიშალა. განაახლეთ სია და სცადეთ ხელახლა."],"pl":["Usunąć wersję roboczą?","Anuluj","Nie udało się usunąć wersji roboczej. Odśwież listę i spróbuj ponownie."]};
+const draftSearchWords={
+ uk:["Пошук за назвою","Знайти","Очистити пошук","Чернеток за цим запитом не знайдено."],
+ en:["Search by title","Search","Clear search","No drafts match this search."],
+ pl:["Szukaj według tytułu","Szukaj","Wyczyść wyszukiwanie","Nie znaleziono pasujących wersji roboczych."],
+ de:["Nach Titel suchen","Suchen","Suche löschen","Keine passenden Entwürfe gefunden."],
+ fr:["Rechercher par titre","Rechercher","Effacer la recherche","Aucun brouillon correspondant."],
+ it:["Cerca per titolo","Cerca","Cancella ricerca","Nessuna bozza corrispondente."],
+ ka:["სათაურით ძიება","ძიება","ძიების გასუფთავება","შესაბამისი მონახაზი ვერ მოიძებნა."],
+ bg:["Търсене по заглавие","Търси","Изчисти търсенето","Няма съответстващи чернови."]
+};
 function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null,onPublished=()=>{},onDraftChange=()=>{}}){
  const m=model(),p=window.ARTICLE_PERSISTENCE;
  if(!container||!p||!client)throw Error("Article workspace unavailable");
@@ -545,20 +555,23 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  const shell=make("section","vatra-article-workspace"),head=make("header","ui-vatra-article-workspace-head");
  const heading=make("h2","vatra-article-workspace-title",t[0]),create=button("vatra-article-workspace-create",t[1]),refresh=button("vatra-article-workspace-refresh",draftRefreshWords[locale]||draftRefreshWords.uk),back=button("vatra-article-workspace-back",t[8]);
  const status=make("p","vatra-article-workspace-status");status.setAttribute("role","status");
+ const searchLabels=draftSearchWords[locale]||draftSearchWords.uk,searchForm=make("form","ui-vatra-article-draft-search"),searchInput=make("input","vatra-article-draft-search-input");
+ searchInput.type="search";searchInput.placeholder=searchLabels[0];searchInput.setAttribute("aria-label",searchLabels[0]);searchInput.maxLength=400;
+ const searchSubmit=button("vatra-article-draft-search-submit",searchLabels[1]),searchClear=button("vatra-article-draft-search-clear",searchLabels[2]);searchSubmit.type="submit";searchClear.hidden=true;searchForm.append(searchInput,searchSubmit,searchClear);
  const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
  const body=make("div","ui-vatra-article-workspace-editor");
- head.append(heading,create,refresh,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
- const PAGE=30,seen=new Set();let before=null,hasMore=false,listLoaded=false,disposed=false,busy=false,editor=null,session=null,copySession=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
+ head.append(heading,create,refresh,back);shell.append(head,searchForm,status,list,more,retry,body);container.replaceChildren(shell);
+ const PAGE=30,seen=new Set();let before=null,activeSearch="",hasMore=false,listLoaded=false,disposed=false,busy=false,editor=null,session=null,copySession=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
  const reportDraft=id=>{try{onDraftChange(id);}catch(_){}};
- function mode(editing){create.hidden=refresh.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
- function lock(value){busy=value;create.disabled=refresh.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
+ function mode(editing){create.hidden=refresh.hidden=list.hidden=searchForm.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
+ function lock(value){busy=value;create.disabled=refresh.disabled=back.disabled=more.disabled=retry.disabled=searchInput.disabled=searchSubmit.disabled=searchClear.disabled=value;list.inert=value;}
  function clearEditor(){editor?.dispose();session?.dispose();copySession?.dispose();editor=session=copySession=null;converted=false;body.replaceChildren();}
  async function load(reset=false){
   if(disposed||busy||editor)return;
   retryAction=null;
   mode(false);lock(true);status.textContent=t[5];const ticket=++epoch,current=new AbortController();listController=current;
   try{
-   const rows=await p.list(client,userId,{limit:PAGE,before:reset?null:before,signal:current.signal});
+   const rows=await p.list(client,userId,{limit:PAGE,before:reset?null:before,search:activeSearch,signal:current.signal});
    if(disposed||epoch!==ticket||current.signal.aborted)return;
    if(reset){before=null;listGeneration++;seen.clear();list.replaceChildren();}listLoaded=true;
    for(const row of rows){
@@ -595,7 +608,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
     }
     list.append(entry);
    }
-   if(rows.length){const last=rows[rows.length-1];before={id:last.id,updated_at:last.updated_at};}hasMore=rows.length===PAGE;more.hidden=!hasMore;status.textContent=seen.size?"":t[3];
+   if(rows.length){const last=rows[rows.length-1];before={id:last.id,updated_at:last.updated_at};}hasMore=rows.length===PAGE;more.hidden=!hasMore;status.textContent=seen.size?"":activeSearch?searchLabels[3]:t[3];
   }catch(_){if(!disposed&&epoch===ticket){if(reset)hasMore=false;status.textContent=t[6];retryAction=()=>load(reset);retry.hidden=false;}}
   finally{if(listController===current)listController=null;if(!disposed&&epoch===ticket)lock(false);}
  }
@@ -650,6 +663,14 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
   }finally{if(!disposed){body.inert=false;lock(false);}}
   if(!disposed&&!editor)void load(true);
  });
+ function applySearch(term){
+  if(disposed||busy||editor||searchForm.hidden)return;
+  if(!back.hidden&&!listLoaded)reportDraft(null);
+  if(term!==activeSearch){activeSearch=term;listGeneration++;seen.clear();before=null;hasMore=false;list.replaceChildren();}
+  searchInput.value=term;searchClear.hidden=!term;void load(true);
+ }
+ searchForm.addEventListener("submit",event=>{event.preventDefault();applySearch(Array.from(searchInput.value.trim()).slice(0,200).join(""));});
+ searchClear.addEventListener("click",()=>applySearch(""));
  refresh.addEventListener("click",()=>{if(disposed||busy||editor||refresh.hidden)return;if(!back.hidden&&!listLoaded)reportDraft(null);void load(true);});
  create.addEventListener("click",()=>void open());more.addEventListener("click",()=>void load());retry.addEventListener("click",()=>{if(!disposed&&!busy)void retryAction?.();});
  mode(false);if(draftId)void open(draftId);else if(initial)void open(null,initial);else void load(true);

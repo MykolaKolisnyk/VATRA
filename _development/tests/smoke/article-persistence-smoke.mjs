@@ -797,6 +797,26 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  await find("vatra-article-workspace-back").events.click();await tick();
  assert.deepEqual(recovered,[null]);assert.deepEqual(cursors,[null]);assert.equal(find("vatra-article-workspace-back").hidden,true);assert.equal(walk(host).filter(n=>n.className==="vatra-article-draft-item").length,30);
  direct.dispose();
+ const searches=[];
+ window.ARTICLE_PERSISTENCE={list:async(_client,user,{before,search})=>{
+  assert.equal(user,uid);searches.push([search,before?.id??null]);
+  if(search==="failure")throw Error("Network");
+  if(search==="all results")return before?[next]:first;
+  if(search==="next")return [next];
+  return search?[]:first;
+ }};
+ const searchWorkspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42"});
+ await tick();const searchField=find("vatra-article-draft-search-input"),form=find("ui-vatra-article-draft-search"),clear=find("vatra-article-draft-search-clear");
+ const submit=term=>{searchField.value=term;form.events.submit({preventDefault(){}});};
+ const resultCount=()=>walk(host).filter(n=>n.className==="vatra-article-draft-item").length;
+ submit("  next  ");await tick();assert.equal(resultCount(),1);assert.equal(searchField.value,"next");assert.equal(clear.hidden,false);
+ submit("missing");await tick();assert.equal(resultCount(),0);assert.equal(find("vatra-article-workspace-status").textContent,"No drafts match this search.");
+ submit("all results");await tick();assert.equal(resultCount(),30);find("vatra-article-draft-more").events.click();await tick();assert.equal(resultCount(),31);
+ submit("failure");await tick();assert.equal(resultCount(),0,"A failed new search must not show results from another query");find("vatra-article-draft-retry").events.click();await tick();
+ clear.events.click();await tick();assert.equal(resultCount(),30);assert.equal(clear.hidden,true);
+ assert.deepEqual(searches,[["",null],["next",null],["missing",null],["all results",null],["all results",first.at(-1).id],["failure",null],["failure",null],["",null]]);
+ searchWorkspace.dispose();submit("late");await tick();assert.equal(searches.length,8);
+ console.log("Draft title search: full server query, pagination, no-results, stale-results clearing, retry, reset and disposal passed.");
  console.log("Article workspace: failed draft open preserves pagination and retry; unavailable deep link can return to confirmed list.");
 }
 
@@ -893,6 +913,13 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  receipt=[summary(1,"2026-12-04T09:00:00.123457+01:00")];await assert.rejects(list(unordered,uid,{before:cursor}),/article-list-response/);
  receipt=[summary(3,"2026-12-04T09:00:00.123455+01:00")];assert.equal((await list(unordered,uid,{before:cursor}))[0].id,summary(3).id);
  receipt=[{...summary(3),id:"AAAAAAAA-0000-4000-8000-000000000001"}];assert.equal((await list(unordered,uid))[0].id,"aaaaaaaa-0000-4000-8000-000000000001");
+ const searchRequests=[];
+ const searchClient={from(table){assert.equal(table,"article_drafts");const q={select(fields){assert.ok(!fields.includes("blocks"));return q;},eq(key,id){assert.equal(key,"user_id");assert.equal(id,uid);return q;},ilike(key,pattern){assert.equal(key,"title");searchRequests.push(pattern);return q;},or(){return q;},order(){return q;},range(){return q;},then(resolve){return Promise.resolve({data:[summary(1)]}).then(resolve);}};return q;}};
+ await list(searchClient,uid,{search:"  VATRA  "});await list(searchClient,uid,{search:"100%_\\",before:cursor});
+ assert.deepEqual(searchRequests,["%VATRA%","%100\\%\\_\\\\%"]);
+ for(const search of [null,123,"x".repeat(201),"\u0000","\ud800"])await assert.rejects(list(searchClient,uid,{search}),/article-list-options/);
+ assert.equal(searchRequests.length,2);
+ console.log("Draft title query: owner scope, summary projection, escaped wildcard inputs, bounded length and keyset compatibility passed.");
  console.log("Article draft keyset: exact microseconds and tie-breaker, deleted page boundary, concurrent insert, invalid cursor and receipt validation passed.");
 }
 
