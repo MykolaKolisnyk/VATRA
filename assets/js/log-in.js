@@ -87,7 +87,7 @@ async function showLoginRestriction(error,email,password,form,attemptSignal){
  finally{password="";clearTimeout(timer);signal.removeEventListener("abort",onAbort);window.removeEventListener("pagehide",pageHide);attemptSignal?.removeEventListener("abort",pageHide);}
  if(leaving)return true;
  const notice=result?.notice;
- const verified=result?.ok===true&&typeof result.token==="string"&&/^[0-9a-f]{64}$/.test(result.token)&&notice&&typeof notice.reason==="string"&&typeof notice.description==="string"&&Number.isFinite(Date.parse(notice.blocked_at))&&Number.isFinite(Date.parse(notice.blocked_until));
+ const verified=result?.ok===true&&typeof result.token==="string"&&/^[0-9a-f]{64}$/.test(result.token)&&notice&&typeof notice.reason==="string"&&typeof notice.description==="string"&&Number.isFinite(Date.parse(notice.blocked_at))&&Number.isFinite(Date.parse(notice.blocked_until))&&Date.parse(notice.blocked_until)>Date.parse(notice.blocked_at);
  if(!verified){void revokeProof(result);if(stale())return true;feedback(tr("Не вдалося увійти. Перевірте пароль або повторіть спробу пізніше.","Could not sign in. Check your password or try again later."),"error");return true}
  let token=result.token;result=null;
  const request=async(action,statement,signal)=>{

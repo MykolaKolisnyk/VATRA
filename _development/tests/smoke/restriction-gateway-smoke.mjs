@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const source=readFileSync("_development/supabase/functions/vatra-restriction-access/index.ts","utf8")
- .replace("data:unknown","data").replace("value: string","value").replace("let rpc:string,body:Record<string,unknown>;","let rpc,body;");
-let handle, result={ok:false}, fail=false,holdRPC=false,finishRPC,now=1000;
+ .replace("data:unknown","data").replace("response: Response,signal: AbortSignal,expires: number","response,signal,expires").replace("value: string","value").replace("value: unknown,min: number","value,min").replace("value: unknown","value").replace("let rpc:string,body:Record<string,unknown>;","let rpc,body;");
+let handle, result={ok:false}, fail=false,holdRPC=false,finishRPC,now=1000,overrideResponse=null;
 const calls=[],timers=new Map();let timerId=0;
 vm.runInNewContext(source,{
  Deno:{serve(fn){handle=fn},env:{get(k){return k==="SUPABASE_URL"?"https://test.invalid":"synthetic-secret"}}},
- Response,TextDecoder,TextEncoder,AbortSignal,Date:{now:()=>now},
+ Response,TextDecoder,TextEncoder,AbortSignal,Date:{now:()=>now,parse:Date.parse},
  setTimeout(fn,ms){assert.equal(ms,5000);const id=++timerId;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);},
- fetch:async(url,opts)=>{calls.push({url,opts});if(fail)throw Error("redirect");if(holdRPC)return new Promise(resolve=>finishRPC=resolve);return new Response(JSON.stringify(result))}
+ fetch:async(url,opts)=>{calls.push({url,opts});if(fail)throw Error("redirect");if(holdRPC)return new Promise(resolve=>finishRPC=resolve);return overrideResponse||new Response(JSON.stringify(result))}
 });
 const origin="https://mykolakolisnyk.github.io",token="a".repeat(64);
 const request=(body,headers={},method="POST")=>handle(new Request("https://test.invalid/gateway",{method,headers:{origin,"content-type":"application/json",...headers},...(method==="POST"?{body,...(body instanceof ReadableStream?{duplex:"half"}:{})}: {})}));
@@ -67,7 +67,7 @@ assert.deepEqual(await proof.json(),{ok:true,token,notice:{reason:"Test",descrip
 assert.equal(calls.at(-1).opts.redirect,"error");
 assert.equal(calls.at(-1).url,"https://test.invalid/rest/v1/rpc/restriction_password_proof");
 assert.deepEqual(JSON.parse(calls.at(-1).opts.body),{p_email:credentials.email,p_password:credentials.password});
-const ticket={id:"ticket",status:"pending",statement:"Test appeal statement",response:null,created_at:"2026-12-01T00:00:00Z",reviewed_at:null};
+const ticket={id:"00000000-0000-4000-8000-000000000001",status:"pending",statement:"Test appeal statement",response:null,created_at:"2026-12-01T00:00:00Z",reviewed_at:null};
 result={ok:true,ticket:{...ticket,user_id:"hidden"},secret:"hidden"};
 assert.deepEqual(await (await post({action:"read",token,user_id:"untrusted"})).json(),{ok:true,ticket});
 assert.deepEqual(JSON.parse(calls.at(-1).opts.body),{p_token:token,p_statement:null,p_revoke:false});
@@ -88,6 +88,15 @@ for(const invalid of ["\u0000","\uD800","\uDC00"]){
  result={ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed"+invalid}};
  assert.equal((await post({action:"read",token})).status,503);
 }
+const review={...ticket,status:"resolved",response:"Reviewed",reviewed_at:"2026-12-04T00:00:00Z"};
+for(const malformed of [{...ticket,id:"wrong"},{...ticket,statement:"short"},{...ticket,created_at:"invalid"},{...ticket,response:"unexpected"},{...ticket,reviewed_at:review.reviewed_at},{...review,response:null},{...review,response:" "},{...review,reviewed_at:null},{...review,reviewed_at:"invalid"}]){
+ result={ok:true,ticket:malformed};assert.equal((await post({action:"read",token})).status,503);
+}
+result={ok:true,ticket:review};assert.deepEqual(await (await post({action:"read",token})).json(),{ok:true,ticket:review});
+result={ok:true,ticket:null};assert.deepEqual(await (await post({action:"read",token})).json(),{ok:true,ticket:null});assert.equal((await post({action:"submit",token,statement:unicode})).status,503);
+result={ok:true,token,notice:{reason:"Test",description:"Explanation",blocked_at:"2026-12-07T00:00:00Z",blocked_until:"2026-11-30T00:00:00Z"}};
+assert.equal((await post(credentials)).status,503);
+console.log("VATRA restriction gateway: proof dates, UUID, appeal text limits and pending/terminal receipt contracts validated.");
 result={ok:true,ticket:{status:"unexpected"}};
 assert.equal((await post({action:"read",token})).status,503);
 result={ok:true,ticket};
@@ -103,6 +112,20 @@ result={ok:true,ticket};
  assert.equal((await lateRPC).status,408,"Expired RPC response must not be parsed when the timer is delayed");assert.equal(lateBodyCancelled,true);
  holdRPC=false;assert.deepEqual(await (await post({action:"read",token})).json(),{ok:true,ticket});
  console.log("VATRA restriction gateway: absolute body deadline, RPC cancellation propagation, late receipt cleanup and recovery passed.");
+ let denied=false;
+ overrideResponse=new Response(new ReadableStream({cancel(){denied=true;}}),{headers:{"content-length":"65537"}});
+ assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});assert.equal(denied,true);
+ let overflow=false;
+ overrideResponse=new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array(65537));},cancel(){overflow=true;}}),{headers:{"content-length":"2"}});
+ assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});assert.equal(overflow,true);assert.equal(overrideResponse.body.locked,false);
+ overrideResponse=new Response(new Uint8Array([255]));assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});
+ const validResult={ok:true,ticket:{...ticket,statement:"🔥".repeat(3000),status:"resolved",response:"😀".repeat(3000),reviewed_at:"2026-12-04T00:00:00Z"}};
+ const bytes=new TextEncoder().encode(JSON.stringify(validResult));const splitAt=bytes.indexOf(240)+1;
+ overrideResponse=new Response(new ReadableStream({start(c){c.enqueue(bytes.slice(0,splitAt));c.enqueue(bytes.slice(splitAt));c.close();}}));
+ assert.deepEqual(await (await post({action:"read",token})).json(),validResult);
+ overrideResponse=null;
+ console.log("VATRA restriction gateway: oversized and malformed RPC receipts rejected, valid maximum Unicode ticket streamed safely.");
+
 fail=true;
 assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});
 console.log("VATRA restriction gateway: mock transport, strict request parsing, redirect denial, scoped response and no real network.");

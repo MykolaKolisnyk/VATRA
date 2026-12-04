@@ -24,3 +24,8 @@ Within one restricted notice, the browser retains the last confirmed appeal rece
 ## Absolute deadlines and transport cancellation
 
 The staged gateway checks its five-second body deadline before parsing even if a delayed timer has not fired, combines the caller abort signal with the bounded RPC transport signal, discards a late response and cancels unused response bodies. Client cancellation cannot guarantee rollback of an RPC already accepted by PostgreSQL; uncertain appeal submissions still require reconciliation. Login proof also checks its absolute deadline before dispatch and acceptance of a capability. A late successful proof is never displayed and its token is sent for best-effort revocation. The gateway and UI independently reject database-incompatible Unicode. Mock tests use synthetic credentials and no external requests. All deployment, Auth compatibility and recovery gates remain open.
+
+
+## Bounded and internally consistent gateway receipts
+
+The staged gateway now streams RPC JSON under a separate 64 KiB advertised and actual response limit, aborts/cancels unused data, rejects malformed UTF-8/JSON, and keeps the existing RPC deadline. A proof requires parseable, ordered restriction dates. Ticket UUIDs, text bounds, valid dates and pending-versus-reviewed response fields must agree with the staged SQL contract. A null receipt is valid for reads, not successful submissions. Synthetic tests include a maximum-size supplementary-plane Unicode statement and response; no live gateway requests were used.

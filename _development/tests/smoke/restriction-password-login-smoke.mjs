@@ -92,6 +92,8 @@ console.log("VATRA restricted login: failure to display the notice revokes its c
  const before=requests.length;assert.equal(await run(error,"owner@example.test","SyntheticPassword",freshForm),true);assert.equal(requests.length,before,"Hidden form cannot start new proof");
  hidden=false;const changed=run(error,"owner@example.test","SyntheticPassword",freshForm);emailValue="other@example.test";requests.at(-1).resolve({data:valid});assert.equal(await changed,true);assert.equal(requests.at(-1).body.action,"revoke");assert.equal(opened.length,0);
  emailValue="owner@example.test";const malformed=run(error,"owner@example.test","SyntheticPassword",freshForm);const badToken={...valid,token:"d".repeat(64),notice:null};requests.at(-1).resolve({data:badToken});await malformed;assert.deepEqual(requests.at(-1).body,{action:"revoke",token:badToken.token});assert.equal(opened.length,0);
+ const badDates=run(error,"owner@example.test","SyntheticPassword",freshForm),badDateToken={...valid,token:"1".repeat(64),notice:{...valid.notice,blocked_until:"2026-11-29T00:00:00Z"}};
+ requests.at(-1).resolve({data:badDateToken});await badDates;assert.deepEqual(requests.at(-1).body,{action:"revoke",token:badDateToken.token});assert.equal(opened.length,0);
  const attempt=new AbortController(),old=run(error,"owner@example.test","SyntheticPassword",freshForm,attempt.signal),oldRequest=requests.at(-1),oldMessages=messages.length;
  attempt.abort();
  assert.equal(oldRequest.signal.aborted,true,"Leaving and reopening the same form must immediately cancel its old proof");
