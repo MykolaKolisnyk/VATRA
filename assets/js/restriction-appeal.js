@@ -52,11 +52,14 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
  root.append(heading,body,status,back);container.replaceChildren(root);
  function button(label,run){const b=make("button","vatra-service-notice-action-001",label);b.type="button";b.addEventListener("click",()=>{if(!disposed&&action===b&&!b.disabled)return run();});return b}
  async function bounded(controller,ms,task){
-  let timer,interrupt;
+  let timer,interrupt;const expires=Date.now()+ms;
+  const check=()=>{if(controller.signal.aborted||Date.now()>=expires){controller.abort();throw Error("Gateway interrupted");}};
   try{
    const deadline=new Promise((_,reject)=>{interrupt=()=>reject(Error("Gateway interrupted"));controller.signal.addEventListener("abort",interrupt,{once:true});if(controller.signal.aborted)interrupt();else timer=setTimeout(()=>controller.abort(),ms)});
-   const operation=controller.signal.aborted?deadline:task(controller.signal);
-   return await Promise.race([operation,deadline]);
+   const operation=controller.signal.aborted?deadline:task(controller.signal,check);
+   const result=await Promise.race([operation,deadline]);
+   check();
+   return result;
   }finally{clearTimeout(timer);controller.signal.removeEventListener("abort",interrupt)}
  }
  function render(ticket){
@@ -96,13 +99,13 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
    busy=sending=true;const request=++version;formVersion=request;back.disabled=submit.disabled=input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;body.setAttribute("aria-busy","true");
    const controller=new AbortController();submitController=controller;
    try{
-    const result=await bounded(controller,25000,async signal=>{
+    const result=await bounded(controller,25000,async (signal,check)=>{
      if(reconcileSubmit){
-      const existing=await api.read({signal});
-      if(signal.aborted||existing?.ok!==true||!(existing.ticket===null||normalizeTicket(existing.ticket)))throw Error("Unverified prior submission");
+      const existing=await api.read({signal});check();
+      if(existing?.ok!==true||!(existing.ticket===null||normalizeTicket(existing.ticket)))throw Error("Unverified prior submission");
       if(existing.ticket!==null)return existing;
      }
-     if(signal.aborted)throw Error("Submission interrupted");
+     check();
      return api.submit({statement,files:attachments,signal});
     });
     if(disposed||request!==version)return;

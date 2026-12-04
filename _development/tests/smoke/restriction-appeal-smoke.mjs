@@ -248,3 +248,26 @@ console.log("VATRA appeal: submit focus restored on failure and transferred to t
  view.destroy();doc.activeElement=null;
 }
 console.log("VATRA appeal: uncertain receipt survives navigation, busy state and retry focus verified.");
+
+{
+ const clock=new Map();let now=1000,next=0;
+ const window={};runInNewContext(source,{window,AbortController,Date:{now:()=>now},setTimeout:(fn,ms)=>{clock.set(++next,fn);return next;},clearTimeout:id=>clock.delete(id)});
+ const api=window.VATRA_RESTRICTION_APPEAL,requests=[];
+ const view=api.mount(host,{read:({signal})=>new Promise(resolve=>requests.push({resolve,signal})),submit:async()=>{throw Error("Unexpected submit");}});
+ assert.equal(requests.length,1);now+=12001;
+ requests[0].resolve({ok:true,ticket:{id,status:"pending",statement,response:null}});await flush();
+ assert.equal(requests[0].signal.aborted,true);assert.equal(clock.size,0);assert.equal(find("vatra-restriction-appeal-statement-001"),undefined,"Expired late reply cannot show private status even if timer has not run");
+ const retry=find("vatra-service-notice-action-001").listeners.click();
+ requests[1].resolve({ok:true,ticket:null});await retry;
+ assert.ok(find("vatra-restriction-appeal-input-001"));assert.equal(clock.size,0);
+ view.destroy();
+ let submits=0;
+ const uncertain=api.mount(host,{read:({signal})=>new Promise(resolve=>requests.push({resolve,signal})),submit:async()=>{submits++;return {ok:true,ticket:{id,status:"pending",statement,response:null}};}},{initialReconcile:true,initialDraft:statement});
+ requests[2].resolve({ok:true,ticket:null});await flush();
+ const submit=find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});assert.equal(requests.length,4);
+ now+=25001;requests[3].resolve({ok:true,ticket:null});await submit;
+ assert.equal(submits,0,"An expired reconciliation read cannot dispatch a new submission");
+ assert.equal(requests[3].signal.aborted,true);assert.equal(clock.size,0);
+ assert.equal(find("vatra-restriction-appeal-input-001").value,statement);
+ uncertain.destroy();console.log("VATRA appeal: delayed browser timer cannot admit expired read receipt or dispatch an expired submission; fresh retry works.");
+}
