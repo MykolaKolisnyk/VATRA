@@ -1281,21 +1281,27 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
 {
  const source=await readFile("assets/js/post-media.js","utf8");
  const start=source.indexOf(" const GALLERY_LIMIT="),end=source.indexOf(" async function removeGallery(",start);
- const elements={},created=[],revoked=[],changes=[];
- const node=tag=>({tagName:tag.toUpperCase(),children:[],events:{},append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},setAttribute(){},addEventListener(name,fn){this.events[name]=fn;}});
+ const elements={},created=[],revoked=[],changes=[],deactivated=[];
+ const node=tag=>({tagName:tag.toUpperCase(),children:[],events:{},append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},setAttribute(){},pause(){this.paused=true;},removeAttribute(key){assert.equal(key,"src");deactivated.push(this.src);delete this.src;},load(){assert.equal(this.paused,true);assert.equal(this.src,undefined);this.released=true;},addEventListener(name,fn){this.events[name]=fn;}});
  for(const key of ["input","choose","clear","preview"])elements[key]=node(key);
  const env={document:{querySelector:key=>elements[key],createElement:node,createElementNS:(_,tag)=>node(tag)},MEDIA_ACCEPT:"image/webp,video/*",isVideoInput:f=>f.type.startsWith("video/"),formatFor:f=>({kind:f.type.startsWith("video/")?"video":"image"}),tr:(uk,en)=>en,URL:{createObjectURL:file=>{const url="blob:"+created.length;created.push(url);return url;},revokeObjectURL:url=>revoked.push(url)}};
- runInNewContext(source.slice(start,end)+"\nglobalThis.bind=bindGalleryPicker;",env);
+ runInNewContext(source.slice(start,end)+source.slice(source.indexOf(" function bindPicker("),source.indexOf(" function previewPhase("))+"\nglobalThis.bind=bindGalleryPicker;globalThis.single=bindPicker;",env);
  const picker=env.bind({input:"input",choose:"choose",clear:"clear",preview:"preview",onChange:()=>changes.push(1)});
  const files=[{name:"first.mp4",type:"video/mp4",size:42},{name:"second.webp",type:"image/webp",size:42},{name:"third.mp4",type:"video/mp4",size:42}];
  elements.input.files=files;elements.input.events.change();
  const walk=n=>[n,...n.children.flatMap(walk)],buttons=()=>walk(elements.preview).filter(n=>n.tagName==="BUTTON");
- const staleFirst=buttons()[0],staleSecond=buttons()[1];staleFirst.events.click();
+ const oldVideos=walk(elements.preview).filter(n=>n.tagName==="VIDEO");
+ const staleFirst=buttons()[0],staleSecond=buttons()[1];staleFirst.events.click();assert.ok(oldVideos.every(v=>v.released));
  assert.deepEqual(Array.from(picker.getFiles()),files.slice(1));const count=changes.length,urls=created.length;
  staleFirst.events.click();staleSecond.events.click();
  assert.deepEqual(Array.from(picker.getFiles()),files.slice(1),"Detached gallery tiles must not remove a different file");assert.equal(changes.length,count);assert.equal(created.length,urls);
  const oldButton=buttons()[0];picker.reset();elements.input.files=[files[0]];elements.input.events.change();
  oldButton.events.click();assert.deepEqual(Array.from(picker.getFiles()),[files[0]]);
- picker.reset();assert.deepEqual(revoked.sort(),created.sort(),"All preview object URLs must be revoked exactly once");
+ picker.reset();assert.deepEqual(revoked.slice().sort(),created.slice().sort(),"All preview object URLs must be revoked exactly once");assert.deepEqual(deactivated.sort(),created.sort(),"Detach every old media source before revoking URLs");
  console.log("VATRA gallery picker: stale tile events cannot remove current media; all preview URLs released on reset.");
+ const single=env.single({input:"input",choose:"choose",clear:"clear",preview:"preview"});
+ elements.input.files=[files[0]];elements.input.events.change();const video=walk(elements.preview).find(n=>n.tagName==="VIDEO");assert.ok(video);
+ single.reset();assert.equal(video.released,true);assert.equal(single.getFile(),null);
+ assert.deepEqual(revoked.slice().sort(),created.slice().sort());
+ console.log("VATRA media picker: single and gallery preview decoders are explicitly released before object URL revocation.");
 }

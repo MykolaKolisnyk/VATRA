@@ -57,7 +57,7 @@
  function convertVideo(file,signal){
   return new Promise((resolve,reject)=>{
    if(signal?.aborted){reject(Error("cancelled"));return;}
-   const worker=new Worker(new URL("video-converter.js?rev=2461fd3cd84855a99f45aee733dfc5d76a978f2f",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
+   const worker=new Worker(new URL("video-converter.js?rev=f7caa8a374ab6e325fa737ad87eb913c231ee74f",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
    let done=false,timer;
    const expires=Date.now()+180000;
    const finish=(error,value)=>{
@@ -206,8 +206,14 @@
   const changed=typeof ids.onChange==="function"?ids.onChange:()=>{};
   if(!input||!choose||!clear||!preview)throw Error("Gallery picker markup is incomplete");
   input.multiple=true;input.accept=MEDIA_ACCEPT;
-  let selected=[],urls=[],generation=0;
-  const release=()=>{urls.forEach(url=>URL.revokeObjectURL(url));urls=[];};
+  let selected=[],urls=[],elements=[],generation=0;
+  const release=()=>{
+   for(const media of elements){
+    if(media.tagName==="VIDEO"){media.pause();media.removeAttribute("src");media.load();}
+    else media.removeAttribute("src");
+   }
+   elements=[];urls.forEach(url=>URL.revokeObjectURL(url));urls=[];
+  };
   function display(){
    const current=++generation;release();preview.replaceChildren();
    clear.hidden=!selected.length;preview.hidden=!selected.length;
@@ -222,7 +228,7 @@
     const tile=document.createElement("div");tile.className="vatra-gallery-picker-tile ui-vatra-gallery-picker-tile-"+index;
     const url=URL.createObjectURL(file);urls.push(url);
     const media=document.createElement(isVideoInput(file)?"video":"img");
-    media.className="ui-vatra-gallery-picker-media-"+index;media.src=url;
+    media.className="ui-vatra-gallery-picker-media-"+index;elements.push(media);media.src=url;
     if(media.tagName==="VIDEO"){media.preload="metadata";media.muted=true;media.playsInline=true;}
     else media.alt=tr("Фото для публікації","Selected post photo");
     const remove=document.createElement("button");remove.type="button";
@@ -311,9 +317,10 @@
   const changed=typeof ids.onChange==="function"?ids.onChange:()=>{};
   if(!input||!choose||!clear||!preview)throw Error("VATRA media picker markup is incomplete");
   input.accept=MEDIA_ACCEPT;
-  let selected=null,blob=null;
+  let selected=null,blob=null,mediaElement=null;
   const reset=()=>{
    selected=null;input.value="";
+   if(mediaElement){if(mediaElement.tagName==="VIDEO"){mediaElement.pause();mediaElement.removeAttribute("src");mediaElement.load();}else mediaElement.removeAttribute("src");mediaElement=null;}
    if(blob){URL.revokeObjectURL(blob);blob=null;}
    preview.replaceChildren();preview.hidden=true;clear.hidden=true;changed();
   };
@@ -322,7 +329,7 @@
    try{formatFor(file);}catch(error){showError(error.message);return;}
    selected=file;blob=URL.createObjectURL(file);
    const info=formatFor(file);
-   const media=document.createElement(info.kind==="image"?"img":"video");
+   const media=document.createElement(info.kind==="image"?"img":"video");mediaElement=media;
    media.className=info.kind==="image"?"vatra-compose-preview-image":"vatra-compose-preview-video";
    media.src=blob;
    if(info.kind==="video"){media.controls=true;media.preload="metadata";}

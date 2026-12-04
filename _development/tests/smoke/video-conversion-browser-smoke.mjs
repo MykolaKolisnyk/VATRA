@@ -121,6 +121,28 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  for(const [avg,nominal] of [["12/1","90/1"],["90/1","12/1"],["12/1",undefined],["12/1","0/0"],["12/1","-12/-1"],["12/1","12/1/1"],["12/1","1e1/1"],["12/1","9007199254740992/9007199254740992"]])assert.equal(checkRates(avg,nominal),false,"Uncertain or excessive frame rate must transcode");
  for(const rate of ["12/1","30000/1001","60000/1001","60/1"])assert.equal(checkRates(rate,rate),true);
  console.log("VATRA video: both average and nominal frame rates must be valid and within the remux ceiling.");
+ const checkStreams=streams=>{const bytes=new TextEncoder().encode(JSON.stringify({...valid,streams}));return context.compatible(mock(bytes.length,bytes));};
+ const video=valid.streams[0],cover={codec_type:"video",codec_name:"mjpeg",disposition:{attached_pic:1}},thumbnail={codec_type:"video",codec_name:"mjpeg",disposition:{timed_thumbnails:1}};
+ assert.equal(checkStreams([cover,thumbnail,video]),true,"Probe must evaluate the mapped real video, not cover art");
+ assert.equal(checkStreams([cover,thumbnail]),false,"Cover-only files must not qualify");
+ assert.equal(checkStreams([cover,{...video,codec_name:"hevc"},video]),false,"Do not pick a later compatible video in place of the first mapped stream");
+ assert.equal(checkStreams([{...video,width:1280,height:1280,avg_frame_rate:"60/1",r_frame_rate:"60/1",level:41}]),false,"Reject macroblock rate exceeding H.264 level 4.1");
+ assert.equal(checkStreams([{...video,width:1280,height:720,avg_frame_rate:"60/1",r_frame_rate:"60/1",level:41}]),true);
+ assert.equal(checkStreams([{...video,width:1280,height:1280,avg_frame_rate:"30/1",r_frame_rate:"30/1",level:41}]),true);
+ console.log("VATRA video: mapped primary video and level 4.1 macroblock throughput guards passed.");
+ const coverTemp=await mkdtemp(join(tmpdir(),"vatra-video-cover-"));
+ try{
+  const path=join(coverTemp,"source.mp4"),out=join(coverTemp,"mapped.mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=96x64:rate=12","-f","lavfi","-i","color=red:size=64x64:rate=1","-map","0:v","-map","1:v","-c:v:0","libx264","-pix_fmt:v:0","yuv420p","-profile:v:0","main","-level:v:0","3.1","-c:v:1","mjpeg","-frames:v:1","1","-disposition:v:1","attached_pic","-t","1","-threads","1",path],{timeout:30000});
+  const probe=path=>JSON.parse(execFileSync("ffprobe",["-v","error","-show_streams","-show_format","-of","json",path],{encoding:"utf8"}));
+  const input=probe(path);assert.equal(input.streams.length,2);assert.equal(input.streams[1].disposition.attached_pic,1);
+  assert.equal(checkStreams([input.streams[1],input.streams[0]]),true);
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",path,"-map","0:V:0","-c","copy",out],{timeout:30000});
+  const mapped=probe(out);assert.equal(mapped.streams.length,1);assert.equal(mapped.streams[0].codec_name,"h264");assert.equal(mapped.streams[0].disposition.attached_pic,0);
+ }finally{await rm(coverTemp,{recursive:true,force:true});}
+ console.log("VATRA native video: a real attached-cover fixture maps only playable video.");
+
+
  for(const field_order of ["tt","bb","tb","bt","unknown",undefined]){
   const bytes=new TextEncoder().encode(JSON.stringify({...valid,streams:[{...valid.streams[0],field_order}]}));
   assert.equal(context.compatible(mock(bytes.length,bytes)),false,"Interlaced or unknown field order must not remux");

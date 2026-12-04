@@ -60,3 +60,8 @@ The single-worker FIFO accepts at most 12 distinct waiting conversions in the cu
 ### Variable frame rate remux guard
 
 Remux requires both ffprobe average and nominal frame-rate fractions to be well-formed positive safe integers with a ratio at most 60. A low average alone is not enough: variable-frame-rate input can have higher-rate bursts. Uncertain rates fall back to the existing H.264 transcode. Nominal rate is a conservative metadata heuristic, not a guaranteed measured peak frame rate. Regression coverage includes malformed fractions and a real mixed-cadence synthetic H.264 fixture.
+
+
+### Progressive compatibility, decoder throughput and preview cleanup
+
+Remux now requires progressive field order; the full transcode normalizes marked interlaced frames before scaling. The exact previous interlace revision passed the isolated real browser conversion step. The probe follows the primary real-video mapping rather than considering attached art or timed thumbnails and conservatively rejects advertised macroblock throughput above the H.264 level 4.1 ceiling, even when both nominal and average frame rates are below 60. Native synthetic attached-cover and interlace fixtures verify stream selection and progressive output. These checks use declared metadata, not proof that every frame is valid. Gallery and single-media picker cleanup explicitly clears old media sources, pauses/releases video elements, and revokes preview URLs. Detached gallery tile actions remain ignored. Actual pinned browser runs and device memory/license gates remain required.
