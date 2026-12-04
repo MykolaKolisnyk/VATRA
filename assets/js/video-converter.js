@@ -38,13 +38,16 @@ async function verified(name,hash,type,maxBytes,signal){
 async function loadEngine(){
  const controller=new AbortController();
  const load=(...args)=>verified(...args,controller.signal).catch(error=>{controller.abort();throw error;});
- const engine=await Promise.allSettled([
-   load("ffmpeg-core.js","67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3","text/javascript",2097152),
-   load("ffmpeg-core.wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7","application/wasm",41943040)
- ]);
- if(engine.every(item=>item.status==="fulfilled"))return engine.map(item=>item.value);
- for(const item of engine)if(item.status==="fulfilled")URL.revokeObjectURL(item.value);
- throw Error("engine unavailable");
+ const timer=setTimeout(()=>controller.abort(),60000);
+ try{
+  const engine=await Promise.allSettled([
+    load("ffmpeg-core.js","67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3","text/javascript",2097152),
+    load("ffmpeg-core.wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7","application/wasm",41943040)
+  ]);
+  if(!controller.signal.aborted&&engine.every(item=>item.status==="fulfilled"))return engine.map(item=>item.value);
+  for(const item of engine)if(item.status==="fulfilled")URL.revokeObjectURL(item.value);
+  throw Error("engine unavailable");
+ }finally{clearTimeout(timer);}
 }
 function compatibleStreams(core){
  try{

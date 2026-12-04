@@ -111,13 +111,14 @@ const source=await readFile("assets/js/video-converter.js","utf8");
 {
  const start=source.indexOf("async function loadEngine("),end=source.indexOf("function compatibleStreams(",start);
  assert.ok(start>=0&&end>start);
- const calls=[],revoked=[];let mode="success";
- const context={AbortController,URL:{revokeObjectURL:url=>revoked.push(url)},verified:(name,_hash,_type,_size,signal)=>{
+ const calls=[],revoked=[],timers=new Map();let mode="success",timerId=0;
+ const context={AbortController,setTimeout(fn,ms){assert.equal(ms,60000);timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},URL:{revokeObjectURL:url=>revoked.push(url)},verified:(name,_hash,_type,_size,signal)=>{
   calls.push({name,signal});
   if(mode==="success")return Promise.resolve("blob:"+name);
   if(mode==="wasm-fails"&&name.endsWith(".js"))return Promise.resolve("blob:"+name);
   if(mode==="wasm-fails")return Promise.reject(Error("bad digest"));
-  if(name.endsWith(".js"))return Promise.reject(Error("bad download"));
+  if(mode==="timeout"&&name.endsWith(".js"))return Promise.resolve("blob:"+name);
+  if(mode!=="timeout"&&name.endsWith(".js"))return Promise.reject(Error("bad download"));
   return new Promise((_,reject)=>{if(signal.aborted)reject(Error("aborted"));else signal.addEventListener("abort",()=>reject(Error("aborted")),{once:true});});
  }};
  runInNewContext(source.slice(start,end)+"\nglobalThis.load=loadEngine;",context);
@@ -127,7 +128,12 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.deepEqual(revoked,["blob:ffmpeg-core.js"]);assert.equal(calls[0].signal.aborted,true);
  mode="js-fails";calls.length=0;await assert.rejects(context.load(),/engine unavailable/);
  assert.equal(calls.length,2);assert.equal(calls[1].signal.aborted,true,"Failed JS must cancel pending WASM download");
- console.log("VATRA video: failed engine dependency aborts peer download and revokes partial resources.");
+ assert.equal(timers.size,0);
+ mode="timeout";calls.length=0;revoked.length=0;const pending=context.load();
+ assert.equal(timers.size,1);[...timers.values()][0]();
+ await assert.rejects(pending,/engine unavailable/);assert.equal(calls[1].signal.aborted,true);assert.deepEqual(revoked,["blob:ffmpeg-core.js"]);assert.equal(timers.size,0);
+ mode="success";assert.equal((await context.load()).length,2);assert.equal(timers.size,0);
+ console.log("VATRA video: peer failure, bounded download deadline, partial URL cleanup and retry passed.");
 }
 
 const files=new Map();
