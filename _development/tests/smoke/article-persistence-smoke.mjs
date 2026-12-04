@@ -504,18 +504,18 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
 {
  const source=await readFile("assets/js/article-route.js","utf8"),tick=()=>new Promise(resolve=>setImmediate(resolve));
  const setup=({ready=new Promise(()=>{}),path="article?id="+post,state=null}={})=>{
-  const timers=new Map(),reads=[],listeners=new Map();let seq=0,auth=0,mounts=0;
+  const timers=new Map(),reads=[],listeners=new Map();let seq=0,auth=0,mounts=0,unsubscribed=0;
   const elements=new Map(["#vatra-article-app","#vatra-article-status","#vatra-article-home"].map(k=>[k,{textContent:"",hidden:false,replaceChildren(){}}]));
-  const client={auth:{async getUser(){auth++;return {data:{user:{id:uid,email_confirmed_at:"yes"}}}},onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}}}},from(table){
+  const client={auth:{async getUser(){auth++;return {data:{user:{id:uid,email_confirmed_at:"yes"}}}},onAuthStateChange(){return {data:{subscription:{unsubscribe(){unsubscribed++;}}}}}},from(table){
    reads.push(table);const q={select(){return q},eq(){return q},abortSignal(){return q},async maybeSingle(){return {data:table==="accounts"?{member_id:42}:state,error:null}}};return q;
   }};
   const window={VATRA_HOST_ALLOWED:true,VATRA_LANGUAGE:{ready,locale:"en"},supabase:{createClient:()=>client},VATRA_FEATURES:{articleStorage:()=>true,articleWrite:()=>true,async load(){return {mountRoute(){mounts++;return ()=>{};}}}},addEventListener(k,v){listeners.set(k,v)}};
   runInNewContext(source,{window,document:{querySelector:k=>elements.get(k),documentElement:{lang:"uk"}},location:{href:"https://example.com/VATRA/"+path,replace(){}},URL,AbortController,setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq},clearTimeout(id){timers.delete(id)}});
-  return {timers,reads,listeners,elements,counts:()=>[auth,mounts],expire(ms){const t=[...timers.values()].find(x=>x.ms===ms);assert.ok(t);t.fn();}};
+  return {timers,reads,listeners,elements,counts:()=>[auth,mounts],unsubscribed:()=>unsubscribed,expire(ms){const t=[...timers.values()].find(x=>x.ms===ms);assert.ok(t);t.fn();}};
  };
  const hung=setup();await tick();assert.deepEqual(hung.counts(),[0,0]);hung.expire(5000);await tick();assert.deepEqual(hung.counts(),[1,1]);assert.equal(hung.timers.size,0);
  const invalid=setup({ready:Promise.resolve(),path:"article?id=invalid"});await tick();assert.deepEqual(invalid.counts(),[0,0]);assert.match(invalid.elements.get("#vatra-article-status").textContent,/unavailable/i);
- const malformed=setup({ready:Promise.resolve(),state:{state:"blocked",blocked_until:"invalid"}});await tick();assert.deepEqual(malformed.counts(),[1,0]);assert.equal(malformed.timers.size,0);
+ const malformed=setup({ready:Promise.resolve(),state:{state:"blocked",blocked_until:"invalid"}});await tick();assert.deepEqual(malformed.counts(),[1,0]);assert.equal(malformed.timers.size,0);assert.equal(malformed.unsubscribed(),1,"Failed startup must release Auth subscription");malformed.listeners.get("pagehide")();assert.equal(malformed.unsubscribed(),1);
  const rejected=setup({ready:Promise.reject(Error("Language offline"))});await tick();assert.deepEqual(rejected.counts(),[1,1]);assert.equal(rejected.timers.size,0);
  const closed=setup();closed.listeners.get("pagehide")();await tick();assert.deepEqual(closed.counts(),[0,0]);assert.equal(closed.timers.size,0);
  console.log("Article route: bounded language startup, invalid links, malformed restrictions, and disposal passed.");
@@ -835,4 +835,49 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  previous.events.click();await tick();assert.equal(calls,2,"Detached reader retry cannot restart a loaded preview");
  dispose();dispose();assert.equal(host.children.length,0);
  console.log("Article reader: detached media retry cannot restart a successful preview; teardown is idempotent.");
+}
+
+{
+ const conversion=window.ARTICLE_PERSISTENCE.createPostConversion(client,{userId:uid,owner:"42"}),before=rows.size,body="🔥".repeat(10000)+"  preserve trailing whitespace  ";
+ insertFailure="after";
+ await assert.rejects(conversion.save({body,visibility:"friends"}),/Response lost/);
+ assert.equal(rows.size,before+1);
+ const id=await conversion.save({body,visibility:"friends"});
+ assert.equal(rows.size,before+1,"Conversion retries must reconcile the original draft identity");
+ assert.equal(rows.get(id).blocks[0].text,body);
+ assert.equal(await conversion.save({body:body+"!",visibility:"only_me"}),id);
+ assert.equal(rows.get(id).blocks[0].text,body+"!");assert.equal(rows.get(id).visibility,"only_me");
+ conversion.dispose();await assert.rejects(conversion.save({body,visibility:"friends"}),/closed/);
+ console.log("Post conversion: ambiguous insert receipt, stable draft ID, exact Unicode text and changed audience preserved.");
+}
+{
+ const source=await readFile("assets/js/post-composer-ui.js","utf8"),start=source.indexOf("function createArticleConversion("),end=source.indexOf("function bind(",start);
+ assert.ok(start>=0&&end>start);
+ const scope={};runInNewContext(source.slice(start,end)+"\nglobalThis.make=createArticleConversion;",scope);
+ let active=true,errors=0,creates=0,disposed=0;const locks=[],nav=[],loads=[],writes=[];
+ const controller=scope.make({load:()=>new Promise(resolve=>loads.push(resolve)),create:()=>{creates++;return {save:snapshot=>new Promise((resolve,reject)=>writes.push({snapshot,resolve,reject})),dispose:()=>disposed++};},active:()=>active,navigate:id=>nav.push(id),failed:()=>errors++,lock:value=>locks.push(value)});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve)),snapshot={body:"Full original text ",visibility:"friends"};
+ const first=controller.run(snapshot);assert.equal(controller.busy(),true);await controller.run(snapshot);assert.equal(loads.length,1);
+ loads.shift()();await tick();writes[0].reject(Error("Lost receipt"));await first;assert.equal(errors,1);assert.equal(creates,1);assert.deepEqual(nav,[]);
+ const retry=controller.run(snapshot);loads.shift()();await tick();assert.equal(creates,1);writes[1].resolve(post);await retry;assert.deepEqual(nav,[post]);assert.equal(disposed,0);
+ controller.cancel();assert.equal(disposed,1);
+ const leaving=controller.run(snapshot);controller.cancel();loads.shift()();await leaving;assert.equal(creates,1,"Closing composer before module load must not create a new session");
+ const pending=controller.run(snapshot);loads.shift()();await tick();assert.equal(creates,2);controller.cancel();assert.equal(disposed,2);
+ const next=controller.run(snapshot);loads.shift()();await tick();assert.equal(creates,3);writes[2].resolve(post);await pending;assert.equal(controller.busy(),true,"Stale completion must not unlock a newer conversion");
+ writes[3].resolve(post);await next;assert.deepEqual(nav,[post,post]);controller.cancel();
+ const stale=controller.run(snapshot);loads.shift()();await tick();active=false;writes[4].resolve(post);await stale;assert.deepEqual(nav,[post,post]);controller.cancel();
+ assert.equal(controller.busy(),false);assert.equal(locks.at(-1),false);
+ console.log("Post conversion controller: single-flight, same-session retry, late navigation suppression, close and newer action isolation passed.");
+}
+{
+ const source=await readFile("assets/js/article-route.js","utf8"),start=source.indexOf("function deadline("),end=source.indexOf("function accountRead(",start);assert.ok(start>=0&&end>start);
+ let now=1000,seq=0,calls=0,finish;const timers=new Map(),lifetime=new AbortController();
+ const scope={lifetime,Date:{now:()=>now},setTimeout(fn,ms){timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);}};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.deadline=deadline;",scope);
+ const expired=new AbortController(),first=scope.deadline(()=>{calls++;return 1;},15000,expired);now+=15001;
+ await assert.rejects(first,/timed out/);assert.equal(calls,0);assert.equal(expired.signal.aborted,true);
+ const secondController=new AbortController(),second=scope.deadline(()=>{calls++;return new Promise(resolve=>finish=resolve);},15000,secondController);
+ await Promise.resolve();now+=15001;finish("late");await assert.rejects(second,/timed out/);assert.equal(secondController.signal.aborted,true);
+ assert.equal(await scope.deadline(()=>42,15000),42);assert.equal(timers.size,0);
+ console.log("Article route: delayed browser timer cannot dispatch or accept an expired account/feature request.");
 }

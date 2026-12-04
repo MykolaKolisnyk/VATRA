@@ -86,6 +86,28 @@ const iconUpload=()=>{
  }
  return svg;
 };
+function createArticleConversion({load,create,active,navigate,failed,lock}){
+ let session=null,epoch=0,running=false;
+ const cancel=()=>{epoch++;session?.dispose();session=null;if(running){running=false;lock(false);}};
+ return Object.freeze({
+  cancel,
+  busy:()=>running,
+  async run(snapshot){
+   if(running||!active(snapshot))return;
+   const ticket=epoch;running=true;lock(true);
+   const current=()=>ticket===epoch&&active(snapshot);
+   try{
+    await load();if(!current())return;
+    session??=create();
+    const id=await session.save(snapshot);
+    if(!current())return;
+    if(typeof id!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))throw Error("Invalid article draft");
+    navigate(id);
+   }catch(_){if(current())failed();}
+   finally{if(ticket===epoch){running=false;lock(false);}}
+  }
+ });
+}
 function bind({prefix,ownerId,userId,getFile,client,editing=false,existingContent=false}){
  const q=s=>document.querySelector(s);
  const dialog=q("#"+prefix+"-compose-dialog"),form=q("#"+prefix+"-compose-form");
@@ -451,8 +473,15 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
  const articleWords={uk:["Перетворити на статтю","Не вдалося створити чернетку статті. Допис збережено в редакторі."],en:["Convert to article","Could not create article draft. Your post remains in the editor."],pl:["Zamień na artykuł","Nie udało się utworzyć wersji roboczej artykułu. Post pozostaje w edytorze."],de:["In Artikel umwandeln","Artikelentwurf konnte nicht erstellt werden. Der Beitrag bleibt im Editor."],fr:["Convertir en article","Impossible de créer le brouillon. Votre publication reste dans l’éditeur."],it:["Converti in articolo","Impossibile creare la bozza. Il post rimane nell’editor."],ka:["სტატიად გარდაქმნა","სტატიის მონახაზის შექმნა ვერ მოხერხდა. პოსტი რედაქტორში რჩება."],bg:["Преобразуване в статия","Черновата не бе създадена. Публикацията остава в редактора."]};
  const articleText=articleWords[language()]||articleWords.uk;
  const convert=make("button","vatra-post-composer-convert-article-001",articleText[0]);convert.type="button";convert.hidden=true;
- let converting=false;
  const canConvert=()=>window.VATRA_FEATURES?.articleWrite?.()===true&&!editing&&!!userId&&!!client&&view==="compose"&&stage==="edit"&&!!textarea.value.trim()&&!(typeof getFile==="function"&&getFile())&&!pollEnabled&&scheduleToggle.value==="now";
+ const conversion=createArticleConversion({
+  load:()=>window.VATRA_FEATURES.load("article-persistence"),
+  create:()=>window.ARTICLE_PERSISTENCE.createPostConversion(client,{userId,owner:ownerId}),
+  active:snapshot=>dialog.open&&canConvert()&&textarea.value===snapshot.body&&(select?.value||"public")===snapshot.visibility,
+  navigate:id=>{const target=new URL("article",location.href);target.searchParams.set("draft",id);location.assign(target.href);},
+  failed:()=>showNotice(articleText[1]),
+  lock:value=>{form.inert=convert.disabled=value;if(value)showNotice("");else sync();}
+ });
  const next=make("button","vatra-post-composer-next-001",t("Далі","Next"));
  next.type="button";
  const footerActions=make("div","vatra-post-composer-footer-actions ui-vatra-post-composer-footer-actions-001");
@@ -465,7 +494,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
   if(counter){counter.textContent=textarea.value.length+" / "+textarea.maxLength;counter.hidden=textarea.value.length<textarea.maxLength*0.9;}
   const hasMedia=!!(typeof getFile==="function"&&getFile());
   const hasContent=!!textarea.value.trim()||hasMedia||existingContent;
-  convert.hidden=!canConvert();convert.disabled=converting;
+  convert.hidden=!canConvert();convert.disabled=conversion.busy();
   next.disabled=!(hasContent||getPoll())||(pollEnabled&&!getPoll());
   if(stage==="settings")submit.disabled=(pollEnabled&&!getPoll())||
    ((scheduleToggle.value==="scheduled")&&!getScheduledAt());
@@ -499,7 +528,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
    const pickDraft=make("button","vatra-post-composer-draft-open-001",
     (item.body||item.poll?.question||t("Без тексту","No text")).slice(0,85));
    pickDraft.type="button";pickDraft.addEventListener("click",()=>{
-    selectedId=item.id;textarea.value=item.body;linkView?.restore(item.link_preview||null);
+    if(selectedId!==item.id)conversion.cancel();selectedId=item.id;textarea.value=item.body;linkView?.restore(item.link_preview||null);
     if(select)select.value=["public","friends","only_me"].includes(item.visibility)?item.visibility:"public";
     textarea.dispatchEvent(new Event("input",{bubbles:true}));
     togglePoll(!!item.poll);
@@ -536,16 +565,7 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
  picker?.addEventListener("change",()=>queueMicrotask(sync));
  q("#"+prefix+"-compose-media-remove")?.addEventListener("click",()=>queueMicrotask(sync));
  mediaPreview?.addEventListener("click",()=>queueMicrotask(sync));
- convert.addEventListener("click",async()=>{
-  if(converting||!canConvert())return;
-  converting=true;form.inert=true;convert.disabled=true;showNotice("");
-  try{
-   await window.VATRA_FEATURES.load("article-persistence");
-   const id=await window.ARTICLE_PERSISTENCE.convertPost(client,{userId,owner:ownerId,body:textarea.value,visibility:select?.value||"public"});
-   const target=new URL("article",location.href);target.searchParams.set("draft",id);location.assign(target.href);
-  }catch(_){showNotice(articleText[1]);}
-  finally{converting=false;form.inert=false;sync();}
- });
+ convert.addEventListener("click",()=>void conversion.run({body:textarea.value,visibility:select?.value||"public"}));
  draftSave.addEventListener("click",async()=>{
   if(draftSave.disabled)return;
   const body=textarea.value.trim();
@@ -564,15 +584,16 @@ function bind({prefix,ownerId,userId,getFile,client,editing=false,existingConten
    t("Чернетку збережено в цьому браузері.","Draft saved in this browser."));}
   else showNotice(t("Неможливо зберегти чернетку в цьому браузері.","Could not store the draft in this browser."));
  });
- dialog.addEventListener("close",()=>{setStage("edit");showNotice("");});
- dialog.addEventListener("cancel",event=>{if(converting){event.preventDefault();return;}if(!submit.disabled)setStage("edit");});
+ dialog.addEventListener("close",()=>{conversion.cancel();setStage("edit");showNotice("");});
+ window.addEventListener("pagehide",()=>conversion.cancel());
+ dialog.addEventListener("cancel",event=>{if(conversion.busy()){event.preventDefault();return;}if(!submit.disabled)setStage("edit");});
  form.prepend(header,edit,settings,draftsPanel);
  form.append(error,notice,footer);
  setStage("edit");
  return {
   open(){setStage("edit");linkView?.refresh();edit.scrollTop=0;textarea.focus({preventScroll:true});},
   reset(){
-   linkView?.reset();
+   conversion.cancel();linkView?.reset();
    if(selectedId){persist(read().filter(x=>x.id!==selectedId));selectedId=null;}
    pollEnabled=false;pollSection.hidden=true;optionInputs=[];pollOptions.replaceChildren();
    pollQuestion.value="";pollEnd.value="";pollMultiple.checked=false;

@@ -148,10 +148,17 @@ async function loadPublished(client,postId,{signal}={}){
  const createdAt=typeof stamp==="string"&&Number.isFinite(Date.parse(stamp))?stamp:null;
  return {postId:id,owner:String(owner),article,createdAt};
 }
-async function convertPost(client,{userId,owner,body,visibility,comments_enabled=true}){
+function createPostConversion(client,{userId,owner}){
  const session=create(client,{userId,owner});
- try{return await session.saveDraft(window.ARTICLE_MODEL.fromPost(body,visibility,comments_enabled));}
- finally{session.dispose();}
+ return Object.freeze({
+  save:({body,visibility,comments_enabled=true})=>session.saveDraft(window.ARTICLE_MODEL.fromPost(body,visibility,comments_enabled)),
+  dispose:()=>session.dispose()
+ });
 }
-window.ARTICLE_PERSISTENCE=Object.freeze({create,list,removeDraft,loadPublished,convertPost});
+async function convertPost(client,{userId,owner,body,visibility,comments_enabled=true}){
+ const conversion=createPostConversion(client,{userId,owner});
+ try{return await conversion.save({body,visibility,comments_enabled});}
+ finally{conversion.dispose();}
+}
+window.ARTICLE_PERSISTENCE=Object.freeze({create,list,removeDraft,loadPublished,convertPost,createPostConversion});
 })();
