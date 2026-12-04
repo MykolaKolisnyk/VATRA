@@ -21,11 +21,27 @@
  const isVideoInput=file=>!!file&&(/^video\//i.test(file.type||"")||((!file.type||["application/octet-stream","application/x-matroska","application/ogg","application/mp4"].includes(file.type))&&/\.(mp4|webm|mov|avi|mkv|m4v|mpeg|mpg|3gp|3g2|mts|m2ts|wmv|flv|ogv|ts|vob|asf|f4v)$/i.test(file.name||"")));
  const preparedVideos=new WeakSet();
  const sharedVideoTasks=new WeakMap(),liveVideoTasks=new Set();
- let videoSuspended=false;
+ let videoSuspended=false,videoPageWatched=false,recentVideo=null;
+ function watchVideoPage(){
+  if(!videoPageWatched&&typeof window!=="undefined"){window.addEventListener?.("pagehide",cancelVideoTasks);videoPageWatched=true;}
+ }
+ function unwatchVideoPage(){
+  if(videoPageWatched&&!liveVideoTasks.size&&!recentVideo){window.removeEventListener?.("pagehide",cancelVideoTasks);videoPageWatched=false;}
+ }
+ function clearRecentVideo(){
+  if(recentVideo){clearTimeout(recentVideo.timer);recentVideo=null;}
+  unwatchVideoPage();
+ }
+ function rememberVideo(file,result){
+  if(typeof window==="undefined"||videoSuspended)return;
+  clearRecentVideo();const record={files:new WeakMap([[file,result]]),expires:Date.now()+120000,timer:null};
+  recentVideo=record;watchVideoPage();
+  record.timer=setTimeout(()=>{if(recentVideo===record)clearRecentVideo();},120000);
+ }
  function resumeVideoTasks(){videoSuspended=false;window.removeEventListener?.("pageshow",resumeVideoTasks);}
  function cancelVideoTasks(){
   if(!videoSuspended){videoSuspended=true;window.addEventListener?.("pageshow",resumeVideoTasks,{once:true});}
-  for(const entry of liveVideoTasks)entry.controller.abort();
+  clearRecentVideo();for(const entry of liveVideoTasks)entry.controller.abort();
  }
  const mediaScript=typeof document!=="undefined"?document.currentScript?.src:null;
  const videoQueue=[],VIDEO_QUEUE_LIMIT=12,VIDEO_QUEUE_TIMEOUT=180000;
@@ -93,21 +109,22 @@
   const controller=new AbortController();
   entry={controller,task:null,consumers:0,settled:false};
   sharedVideoTasks.set(file,entry);
-  if(!liveVideoTasks.size&&typeof window!=="undefined")window.addEventListener?.("pagehide",cancelVideoTasks);
-  liveVideoTasks.add(entry);
+  liveVideoTasks.add(entry);watchVideoPage();
   entry.task=enqueueVideo(file,controller.signal);
   const clear=()=>{
    entry.settled=true;if(sharedVideoTasks.get(file)===entry)sharedVideoTasks.delete(file);
    liveVideoTasks.delete(entry);
-   if(!liveVideoTasks.size&&typeof window!=="undefined")window.removeEventListener?.("pagehide",cancelVideoTasks);
+   unwatchVideoPage();
   };
-  void entry.task.then(clear,clear);
+  void entry.task.then(result=>{if(!entry.controller.signal.aborted)rememberVideo(file,result);clear();},clear);
   return entry;
  }
  async function prepareVideo(file,signal){
   if(!isVideoInput(file)||!file.size||file.size>52428800)throw Error(tr("Виберіть відео до 50 МБ.","Choose a video up to 50 MB."));
   if(signal?.aborted||videoSuspended)throw Error("cancelled");
   if(preparedVideos.has(file))return file;
+  if(recentVideo&&Date.now()>=recentVideo.expires)clearRecentVideo();
+  const recent=recentVideo?.files.get(file);if(recent)return recent;
   const entry=sharedVideoJob(file);entry.consumers++;
   let abort;
   try{

@@ -1262,7 +1262,7 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  const timers=new Map(),listeners=new Map(),workers=[];let serial=0;
  const window={addEventListener(name,fn){assert.ok(["pagehide","pageshow"].includes(name));assert.equal(listeners.has(name),false);listeners.set(name,fn);},removeEventListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name);}};
  const env={window,Map,WeakMap,WeakSet,Set,Date,URL,Promise,Number,ArrayBuffer,File,AbortController,
-  setTimeout(fn,ms){assert.equal(ms,180000);timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);},
+  setTimeout(fn,ms){assert.ok([180000,120000].includes(ms));timers.set(++serial,{fn,ms});return serial;},clearTimeout(id){timers.delete(id);},
   Worker:class{constructor(){workers.push(this);this.terminated=0;}postMessage(){}terminate(){this.terminated++;}},location:{href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en};
  const start=source.indexOf(" const formats="),end=source.indexOf(" const validId=",start);
  runInNewContext(source.slice(start,end)+"\nglobalThis.api={prepareVideo,queued:()=>videoQueue.length};",env);
@@ -1276,9 +1276,18 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  await assert.rejects(env.api.prepareVideo(file),/cancelled/);assert.equal(workers.length,1,"Stale caller cannot restart a worker before pageshow");
  listeners.get("pageshow")();assert.equal(listeners.size,0);
  const retry=env.api.prepareVideo(file);assert.equal(workers.length,2);assert.equal(listeners.size,1);
- workers[1].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});assert.equal((await retry).type,"video/mp4");await flush();
- assert.equal(timers.size,0);assert.equal(listeners.size,0);
- console.log("VATRA video: pagehide cancels active and queued conversions, releases listeners, and allows a fresh retry after restoration.");
+ workers[1].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});const prepared=await retry;assert.equal(prepared.type,"video/mp4");await flush();
+ assert.equal(timers.size,1);assert.equal(listeners.size,1);assert.equal(await env.api.prepareVideo(file),prepared,"A recent exact File retry must not reconvert");assert.equal(workers.length,2);
+ const expired=[...timers.values()][0];assert.equal(expired.ms,120000);expired.fn();assert.equal(timers.size,0);assert.equal(listeners.size,0);
+ const afterExpiry=env.api.prepareVideo(file);assert.equal(workers.length,3);workers[2].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});await afterExpiry;await flush();
+ const newer=env.api.prepareVideo(other);assert.equal(workers.length,4);workers[3].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});const recent=await newer;await flush();assert.equal(timers.size,1);
+ assert.equal(await env.api.prepareVideo(other),recent);assert.equal(workers.length,4);
+ const stopped=new AbortController();stopped.abort();await assert.rejects(env.api.prepareVideo(other,stopped.signal),/cancelled/);assert.equal(workers.length,4);
+ const evicted=env.api.prepareVideo(file);assert.equal(workers.length,5,"Only the newest result is retained");workers[4].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});await evicted;await flush();assert.equal(timers.size,1);
+ listeners.get("pagehide")();assert.equal(timers.size,0);assert.ok(listeners.has("pageshow"));listeners.get("pageshow")();
+ const afterHide=env.api.prepareVideo(file);assert.equal(workers.length,6,"Pagehide must discard recent conversion");workers[5].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});await afterHide;await flush();
+ [...timers.values()][0].fn();assert.equal(timers.size,0);assert.equal(listeners.size,0);
+ console.log("VATRA video: pagehide cancels active and queued conversions, releases listeners, and allows a fresh retry after restoration; one exact-File result is briefly reusable, expires and clears on pagehide.");
 }
 
 {

@@ -88,3 +88,5 @@ Output validation rejects residual display rotation and unexpected audio; native
 The remux decision and final output receipt share the H.264 profile, level, dimensions, square-pixel, progressive, frame-rate and macroblock throughput envelope; malformed probe fields cannot bypass it after encoding.
 
 Known input stream durations now bound both unexpected truncation and extension, with the existing timing tolerance; AAC channel counts must be exact integers. Native shortened/extended fixtures exercise the symmetric output guard.
+
+A single successful recent conversion may be reused for the exact original File object for up to two minutes (at most one normalized output, already capped at 50 MiB). The weak key does not retain the source. New successful conversions replace it; expiry and pagehide clear it. No disk/cache-storage persistence or cross-file matching; failed/aborted conversions are not retained. This reduces duplicate encoding on immediate Storage retry and does not change upload authorization or limits.
