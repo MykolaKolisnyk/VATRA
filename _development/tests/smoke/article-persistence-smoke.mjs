@@ -307,7 +307,8 @@ for(const owner of [Number.MAX_SAFE_INTEGER+1,"9223372036854775808","042",0,{}])
  assert.throws(()=>create(readerClient,{userId:uid,owner}),/article-session/);
 }
 publishedRow.parent.author_member_id="9223372036854775807";assert.equal((await loadPublished(readerClient,post)).owner,"9223372036854775807");publishedRow.parent.author_member_id=42;
-publishedRow.parent.created_at="invalid";assert.equal((await loadPublished(readerClient,post)).createdAt,null);
+for(const malformed of ["invalid","2026-02-30T12:00:00Z","2026-12-01T24:00:00Z"]) {publishedRow.parent.created_at=malformed;assert.equal((await loadPublished(readerClient,post)).createdAt,null);}
+publishedRow.parent.created_at="2024-02-29T12:00:00.123456+00:00";assert.equal((await loadPublished(readerClient,post)).createdAt,publishedRow.parent.created_at);
 publishedRow={...publishedRow,parent:null};assert.equal(await loadPublished(readerClient,post),null);
 publishedRow=null;assert.equal(await loadPublished(readerClient,post),null);
 readError=new Error("Network unavailable");await assert.rejects(loadPublished(readerClient,post),/Network unavailable/);
@@ -817,6 +818,14 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(findAll("vatra-article-counter")[0].value,counter,"Detached input must not modify the counter");
  const add=findAll("vatra-article-add-block")[0];
  editor.dispose();add.events.click();assert.equal(editor.read().blocks.length,2,"Disposed editor cannot add blocks");
+ const mediaEditor=window.ARTICLE_UI.mountEditor(host,{owner:"42",initial:{...value("😀".repeat(200)),blocks:[{type:"media",media:{media_kind:"image",media_path:"42/posts/00000000-0000-4000-8000-000000000010.webp"},caption:"Caption"}]},saveDraft:async()=>{},publish:async()=>post});
+ const [titleCount,captionCount]=findAll("vatra-article-field-counter"),title=findAll("vatra-article-editor-title")[0],caption=findAll("vatra-article-block-caption")[0];
+ assert.equal(titleCount.value,"200 / 200");assert.equal(captionCount.value,"7 / 200");
+ title.value="ї".repeat(201);title.events.input();assert.equal(titleCount.value,"201 / 200");assert.throws(()=>mediaEditor.read(),/article-text-limit/);
+ title.value="Title";title.events.input();caption.value="😀".repeat(200);caption.events.input();assert.equal(captionCount.value,"200 / 200");assert.equal(findAll("vatra-article-counter")[0].value,"200 / 200000");
+ caption.value="ї".repeat(201);caption.events.input();assert.equal(captionCount.value,"201 / 200");assert.throws(()=>mediaEditor.read(),/article-text-limit/);
+ findAll("vatra-article-block-remove")[0].events.click();caption.value="Detached";caption.events.input();assert.equal(captionCount.value,"201 / 200");assert.equal(findAll("vatra-article-counter")[0].value,"0 / 200000");
+ mediaEditor.dispose();
  console.log("Article reorder: keyboard focus, detached row events, counter safety and disposal passed.");
 }
 
@@ -839,10 +848,13 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(requests[1].filter,"updated_at.lt."+stamp+",and(updated_at.eq."+stamp+",id.lt."+cursor.id+")");
  assert.deepEqual(requests[1].range,[0,1]);assert.deepEqual(requests[1].orders,[["updated_at",false],["id",false]]);
  for(const before of [{...cursor,updated_at:stamp+",id.neq.x"},{...cursor,updated_at:"invalid"},{...cursor,id:"wrong"}])await assert.rejects(list(fake,uid,{before}),/article-list-options/);
+ for(const updated_at of ["2026-02-29T12:00:00Z","2026-04-31T00:00:00Z","2026-12-01T24:00:00Z","2026-12-01T00:00:00+00:60"])await assert.rejects(list(fake,uid,{before:{...cursor,updated_at}}),/article-list-options/);
  assert.equal(requests.length,2,"Malformed cursors must be rejected before any query");
  available=[summary(5,"wrong timestamp")];await assert.rejects(list(fake,uid),/article-list-response/);
  let receipt=[];
  const unordered={from(){const q={select(){return q;},eq(){return q;},or(){return q;},order(){return q;},range(){return q;},then(resolve){return Promise.resolve({data:receipt}).then(resolve);}};return q;}};
+ for(const updated_at of ["2026-02-30T00:00:00Z","1900-02-29T00:00:00Z","2026-12-01T24:00:00Z"]){receipt=[summary(1,updated_at)];await assert.rejects(list(unordered,uid),/article-list-response/);}
+ receipt=[summary(1,"2000-02-29T00:00:00.123456Z")];assert.equal((await list(unordered,uid))[0].id,summary(1).id);
  receipt=[summary(1),summary(3)];await assert.rejects(list(unordered,uid),/article-list-response/);
  receipt=[summary(2)];await assert.rejects(list(unordered,uid,{before:cursor}),/article-list-response/);
  receipt=[summary(1,"2026-12-04T09:00:00.123457+01:00")];await assert.rejects(list(unordered,uid,{before:cursor}),/article-list-response/);

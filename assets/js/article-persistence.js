@@ -111,10 +111,13 @@ function create(client,{userId,owner,draftId=null}){
 }
 function cursorMicros(value){
  if(typeof value!=="string")return null;
- const parts=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+ const parts=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(value);
  if(!parts)return null;
- const ms=Date.parse(parts[1]?value.replace("."+parts[1],""):value);
- return Number.isFinite(ms)?BigInt(ms)*1000n+BigInt((parts[1]||"").padEnd(6,"0")):null;
+ const [year,month,day,hour,minute,second]=parts.slice(1,7).map(Number);
+ const leap=year%4===0&&(year%100!==0||year%400===0),days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+ if(year<1||month<1||month>12||day<1||day>days[month-1]||hour>23||minute>59||second>59||Number(parts[8])>23||Number(parts[9])>59)return null;
+ const ms=Date.parse(parts[7]?value.replace("."+parts[7],""):value);
+ return Number.isFinite(ms)?BigInt(ms)*1000n+BigInt((parts[7]||"").padEnd(6,"0")):null;
 }
 const cursorStamp=value=>cursorMicros(value)!==null;
 async function list(client,userId,{limit=30,before=null,signal}={}){
@@ -154,7 +157,7 @@ async function loadPublished(client,postId,{signal}={}){
  if(!m.validMember(owner))throw Error("article-owner");
  const article=m.normalize({title:data.title,blocks:data.blocks,cover:data.cover??null,visibility:data.parent.visibility,comments_enabled:data.parent.comments_enabled},String(owner),{publish:true});
  const stamp=data.parent.created_at;
- const createdAt=typeof stamp==="string"&&Number.isFinite(Date.parse(stamp))?stamp:null;
+ const createdAt=cursorStamp(stamp)?stamp:null;
  return {postId:id,owner:String(owner),article,createdAt};
 }
 function createPostConversion(client,{userId,owner}){

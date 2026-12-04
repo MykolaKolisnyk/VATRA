@@ -103,6 +103,8 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  head.append(status);
  const fields=make("fieldset","ui-vatra-article-editor-fields");
  const title=make("input","vatra-article-editor-title");title.placeholder=t[1];title.setAttribute("aria-label",t[1]);title.maxLength=m.TITLE_LIMIT*2;title.value=input.title;
+ const titleCount=make("output","vatra-article-field-counter");titleCount.id="vatra-article-title-count";title.setAttribute("aria-describedby",titleCount.id);titleCount.setAttribute("aria-live","off");
+ const titleGroup=make("div","ui-vatra-article-editor-title-group");titleGroup.append(title,titleCount);
  const blocks=make("div","ui-vatra-article-editor-blocks");
  const add=button("vatra-article-add-block","+ "+t[6]);
  const coverPanel=make("section","ui-vatra-article-editor-cover");
@@ -125,8 +127,8 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  const draft=button("vatra-article-save-draft",t[15]),submit=button("vatra-article-publish",t[16]);submit.type="submit";
  const counter=make("output","vatra-article-counter");
  footer.append(audienceLabel,commentLabel,counter,draft,submit);
- fields.append(title,coverPanel,blocks,tools,footer);form.append(head,fields);container.replaceChildren(form);
- let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,reconnectedDuringSave=false,cover=input.cover;
+ fields.append(titleGroup,coverPanel,blocks,tools,footer);form.append(head,fields);container.replaceChildren(form);
+ let disposed=false,busy=false,published=false,revision=0,savedRevision=-1,rows=[],timer=null,pending=null,pendingRevision=-1,total=0,fieldSequence=0,attemptedSave=false,leaveGuard=false,reconnectGuard=false,reconnectedDuringSave=false,cover=input.cover;
  const previews=new Map(),uncommittedMedia=new Map();
  setMediaSupport(mediaSupport);
  const currentMedia=()=>[cover,...rows.map(r=>r.media)].filter(Boolean);
@@ -185,7 +187,11 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  };
  function setReconnect(needed){if(needed===reconnectGuard)return;reconnectGuard=needed;if(needed)window.addEventListener("online",onReconnect);else window.removeEventListener("online",onReconnect);}
  const count=value=>{let n=0;for(const _ of value)n++;return n;};
- const updateCounter=()=>{counter.value=total+" / "+m.ARTICLE_LIMIT;};
+ const fieldCounter=(field,output,max)=>{
+  const length=count(field.value),invalid=length>max||/\u0000|[\uD800-\uDFFF]/u.test(field.value);
+  output.value=length+" / "+max;output.setAttribute("data-over-limit",String(invalid));field.setAttribute("aria-invalid",String(invalid));return length;
+ };
+ const updateCounter=()=>{counter.value=total+" / "+m.ARTICLE_LIMIT;counter.setAttribute("data-over-limit",String(total>m.ARTICLE_LIMIT));};
  const read=()=>m.normalize({title:title.value,blocks:rows.map(r=>r.media?{type:"media",media:r.media,caption:r.text.value}:{type:r.kind.value,text:r.text.value}),cover,visibility:audience.value,comments_enabled:comments.checked},owner);
  const galleryCount=(withoutCover=false)=>{
   const items=new Map();
@@ -241,17 +247,21 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
   const up=button("vatra-article-block-up","↑"),down=button("vatra-article-block-down","↓"),remove=button("vatra-article-block-remove","×");
   up.setAttribute("aria-label",t[7]);down.setAttribute("aria-label",t[8]);remove.setAttribute("aria-label",t[9]);
   const text=make("textarea",isMedia?"vatra-article-block-caption":"vatra-article-block-text");text.rows=isMedia?2:4;text.value=isMedia?block.caption:block.text;text.setAttribute("aria-label",isMedia?mt[4]:t[types.indexOf(block.type)+2]);text.maxLength=(isMedia?m.TITLE_LIMIT:m.ARTICLE_LIMIT)*2;
-  toolbar.append(kind,up,down,remove);row.append(toolbar);if(slot){row.append(slot);preview(slot,block.media,block.caption);}row.append(text);blocks.append(row);
-  const item={row,kind,text,up,down,remove,media:isMedia?block.media:null,slot,length:count(text.value)};rows.push(item);total+=item.length;
+  toolbar.append(kind,up,down,remove);row.append(toolbar);if(slot){row.append(slot);preview(slot,block.media,block.caption);}row.append(text);
+  const captionCount=isMedia?make("output","vatra-article-field-counter"):null;
+  if(captionCount){captionCount.id="vatra-article-caption-count-"+(++fieldSequence);captionCount.setAttribute("aria-live","off");text.setAttribute("aria-describedby",captionCount.id);row.append(captionCount);}
+  blocks.append(row);
+  const measure=()=>captionCount?fieldCounter(text,captionCount,m.TITLE_LIMIT):count(text.value);
+  const item={row,kind,text,up,down,remove,media:isMedia?block.media:null,slot,length:measure()};rows.push(item);total+=item.length;
   const currentRow=()=>!disposed&&!busy&&!published&&rows.includes(item);
   const move=delta=>{if(!currentRow())return;const i=rows.indexOf(item),j=i+delta;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]];if(delta<0)rows[i].row.before(row);else rows[i].row.after(row);refresh();changed();const control=delta<0?up:down;(control.disabled?text:control).focus();};
   up.addEventListener("click",()=>move(-1));down.addEventListener("click",()=>move(1));
   remove.addEventListener("click",()=>{if(!currentRow())return;const i=rows.indexOf(item);if(rows.length===1&&!item.media)return;rows.splice(i,1);total-=item.length;if(item.slot)clearPreview(item.slot);discardUnused(item.media);row.remove();if(!rows.length)insert({type:"paragraph",text:""});refresh();changed();rows[Math.min(i,rows.length-1)].text.focus();});
-  if(!isMedia)kind.addEventListener("change",()=>{if(!currentRow())return;text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{if(!currentRow())return;const length=count(text.value);total+=length-item.length;item.length=length;updateCounter();changed();});
+  if(!isMedia)kind.addEventListener("change",()=>{if(!currentRow())return;text.setAttribute("aria-label",t[types.indexOf(kind.value)+2]);changed();});text.addEventListener("input",()=>{if(!currentRow())return;const length=measure();total+=length-item.length;item.length=length;updateCounter();changed();});
   if(focus)text.focus();
  }
  (input.blocks.length?input.blocks:[{type:"paragraph",text:""}]).forEach(b=>insert(b));paintCover();refresh();
- title.addEventListener("input",changed);audience.addEventListener("change",changed);comments.addEventListener("change",changed);
+ fieldCounter(title,titleCount,m.TITLE_LIMIT);title.addEventListener("input",()=>{if(disposed||busy||published)return;fieldCounter(title,titleCount,m.TITLE_LIMIT);changed();});audience.addEventListener("change",changed);comments.addEventListener("change",changed);
  add.addEventListener("click",()=>{if(!disposed&&!busy&&!published&&rows.length<m.BLOCK_LIMIT){insert({type:"paragraph",text:""},true);refresh();changed();}});
  async function persist(){
   clearTimeout(timer);if(disposed||busy||published)return false;

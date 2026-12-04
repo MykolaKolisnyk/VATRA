@@ -20,7 +20,10 @@ try{
  await page.locator(".vatra-article-block-text").first().fill("😀ї");
  assert.equal(await counter.textContent(),"2 / 200000");
  await page.locator(".vatra-article-block-text").first().fill("Оригінал\n  без втрат");
- await page.locator(".vatra-article-editor-title").fill("Стаття");
+ const titleField=page.locator(".vatra-article-editor-title");
+ await titleField.fill("😀".repeat(200));assert.equal(await page.locator("#vatra-article-title-count").textContent(),"200 / 200");assert.equal(await titleField.getAttribute("aria-invalid"),"false");
+ await titleField.fill("ї".repeat(201));assert.equal(await titleField.getAttribute("aria-invalid"),"true");assert.equal(await page.locator("#vatra-article-title-count").getAttribute("data-over-limit"),"true");
+ await titleField.fill("Стаття");assert.equal(await titleField.getAttribute("aria-invalid"),"false");
  await page.locator(".vatra-article-add-block").click();
  await page.locator(".vatra-article-block-text").nth(1).fill("Другий блок");
  assert.equal(await counter.textContent(),(Array.from("Оригінал\n  без втрат").length+Array.from("Другий блок").length)+" / 200000");
@@ -52,7 +55,10 @@ try{
  assert.equal(await page.evaluate(()=>editor.canLeave()),false);
  assert.equal(await page.locator(".vatra-article-publish").isDisabled(),true);
  await page.evaluate(()=>releaseUpload());
- await page.locator(".vatra-article-block-caption").fill("Video caption");
+ const captionField=page.locator(".vatra-article-block-caption");
+ await captionField.fill("ї".repeat(201));assert.equal(await captionField.getAttribute("aria-invalid"),"true");
+ await captionField.fill("Video caption");assert.equal(await captionField.getAttribute("aria-invalid"),"false");
+ assert.equal(await page.locator("[id^=vatra-article-caption-count-]").textContent(),"13 / 200");
  await page.locator(".vatra-article-block-up").last().click();
  assert.equal(await page.evaluate(()=>editor.read().blocks[0].caption),"Video caption");
  await page.locator(".vatra-article-cover-remove").click();

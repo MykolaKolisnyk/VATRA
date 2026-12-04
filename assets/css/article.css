@@ -72,3 +72,6 @@ body.vatra-article-page{margin:0;min-height:100dvh;background:var(--section-soft
 .ui-vatra-article-add-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .vatra-article-media-limit{font-size:12px;color:#647995}
 .vatra-article-block-caption{box-sizing:border-box;width:100%;min-width:0;resize:vertical;padding:10px 12px;border:1px solid #dce5f2;border-radius:10px;background:transparent;color:inherit;font:inherit}
+
+.ui-vatra-article-editor-title-group{display:grid;gap:4px;min-width:0}
+.vatra-article-field-counter{display:block;text-align:end;color:var(--vatra-text-secondary,#647995);font-size:12px;font-variant-numeric:tabular-nums}.vatra-article-field-counter[data-over-limit="true"],.vatra-article-counter[data-over-limit="true"]{font-weight:700;color:#c24141}
