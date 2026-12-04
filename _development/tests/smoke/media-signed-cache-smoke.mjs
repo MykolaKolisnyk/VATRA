@@ -1263,9 +1263,10 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  const window={addEventListener(name,fn){assert.ok(["pagehide","pageshow"].includes(name));assert.equal(listeners.has(name),false);listeners.set(name,fn);},removeEventListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name);}};
  const env={window,Map,WeakMap,WeakSet,Set,Date,URL,Promise,Number,ArrayBuffer,File,AbortController,
   setTimeout(fn,ms){assert.ok([180000,120000].includes(ms));timers.set(++serial,{fn,ms});return serial;},clearTimeout(id){timers.delete(id);},
-  Worker:class{constructor(){workers.push(this);this.terminated=0;}postMessage(){}terminate(){this.terminated++;}},location:{href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en};
+  Worker:class{constructor(){workers.push(this);this.terminated=0;}postMessage(){}terminate(){this.terminated++;}},location:{href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en,crypto:{randomUUID:()=>"01234567-89ab-4def-8123-456789abcdef"}};
  const start=source.indexOf(" const formats="),end=source.indexOf(" const validId=",start);
- runInNewContext(source.slice(start,end)+"\nglobalThis.api={prepareVideo,queued:()=>videoQueue.length};",env);
+ const helpersEnd=source.indexOf(" const name=",end),clipStart=source.indexOf(" async function uploadClip("),clipEnd=source.indexOf(" async function uploadStory(",clipStart);
+ runInNewContext(source.slice(start,helpersEnd)+source.slice(clipStart,clipEnd)+"\nglobalThis.api={prepareVideo,uploadClip,queued:()=>videoQueue.length};",env);
  const make=n=>({name:n+".mov",type:"video/quicktime",size:42}),file=make("first"),other=make("second"),flush=()=>new Promise(resolve=>setImmediate(resolve));
  const first=env.api.prepareVideo(file),shared=env.api.prepareVideo(file),queued=env.api.prepareVideo(other),settled=Promise.allSettled([first,shared,queued]);
  assert.equal(workers.length,1);assert.equal(env.api.queued(),1);assert.equal(listeners.size,1);
@@ -1287,7 +1288,16 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  listeners.get("pagehide")();assert.equal(timers.size,0);assert.ok(listeners.has("pageshow"));listeners.get("pageshow")();
  const afterHide=env.api.prepareVideo(file);assert.equal(workers.length,6,"Pagehide must discard recent conversion");workers[5].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});await afterHide;await flush();
  [...timers.values()][0].fn();assert.equal(timers.size,0);assert.equal(listeners.size,0);
- console.log("VATRA video: pagehide cancels active and queued conversions, releases listeners, and allows a fresh retry after restoration; one exact-File result is briefly reusable, expires and clears on pagehide.");
+ const sourceFile=make("upload-retry"),uploads=[];let failure=true;
+ const client={storage:{from(bucket){assert.equal(bucket,"clips");return {async upload(path,content){uploads.push(content);return {error:failure?Error("Temporary Storage error"):null};}};}}};
+ const failedUpload=env.api.uploadClip(client,7,sourceFile);assert.equal(workers.length,7);workers[6].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});await assert.rejects(failedUpload,/Could not upload/);
+ failure=false;const receipt=await env.api.uploadClip(client,7,sourceFile);assert.equal(receipt.media_kind,"video");assert.equal(workers.length,7,"Actual clip upload retry must reuse the normalized file");assert.equal(uploads[0],uploads[1]);
+ [...timers.values()][0].fn();assert.equal(timers.size,0);assert.equal(listeners.size,0);
+ const raceFile=make("abort-receipt"),raceController=new AbortController();
+ const race=env.api.prepareVideo(raceFile,raceController.signal);assert.equal(workers.length,8);workers[7].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});raceController.abort();await assert.rejects(race,/cancelled/);await flush();
+ assert.equal(timers.size,0);assert.equal(listeners.size,0,"A result rejected by its only consumer cannot be cached");
+ const raceRetry=env.api.prepareVideo(raceFile);assert.equal(workers.length,9);workers[8].onmessage({data:{mode:"transcode",bytes:new ArrayBuffer(42)}});await raceRetry;await flush();[...timers.values()][0].fn();
+ console.log("VATRA video: pagehide cleanup, exact-File expiry, actual clip Storage retry and cancellation at receipt handoff passed.");
 }
 
 {

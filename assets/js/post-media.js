@@ -33,7 +33,7 @@
   unwatchVideoPage();
  }
  function rememberVideo(file,result){
-  if(typeof window==="undefined"||videoSuspended)return;
+  if(typeof window==="undefined"||videoSuspended||recentVideo?.files.get(file)===result)return;
   clearRecentVideo();const record={files:new WeakMap([[file,result]]),expires:Date.now()+120000,timer:null};
   recentVideo=record;watchVideoPage();
   record.timer=setTimeout(()=>{if(recentVideo===record)clearRecentVideo();},120000);
@@ -116,7 +116,7 @@
    liveVideoTasks.delete(entry);
    unwatchVideoPage();
   };
-  void entry.task.then(result=>{if(!entry.controller.signal.aborted)rememberVideo(file,result);clear();},clear);
+  void entry.task.then(clear,clear);
   return entry;
  }
  async function prepareVideo(file,signal){
@@ -128,17 +128,20 @@
   const entry=sharedVideoJob(file);entry.consumers++;
   let abort;
   try{
-   if(!signal)return await entry.task;
-   const cancelled=new Promise((_,reject)=>{
-    abort=()=>reject(Error("cancelled"));
-    signal.addEventListener("abort",abort,{once:true});
-    if(signal.aborted)abort();
-   });
-   const result=await Promise.race([entry.task,cancelled]);
-   if(signal.aborted)throw Error("cancelled");
-   return result;
+   let result;
+   if(!signal)result=await entry.task;
+   else{
+    const cancelled=new Promise((_,reject)=>{
+     abort=()=>reject(Error("cancelled"));
+     signal.addEventListener("abort",abort,{once:true});
+     if(signal.aborted)abort();
+    });
+    result=await Promise.race([entry.task,cancelled]);
+   }
+   if(signal?.aborted||videoSuspended||entry.controller.signal.aborted)throw Error("cancelled");
+   rememberVideo(file,result);return result;
   }catch(_){
-   if(signal?.aborted)throw Error("cancelled");
+   if(signal?.aborted||videoSuspended||entry.controller.signal.aborted)throw Error("cancelled");
    throw Error(tr("Не вдалося обробити відео. Спробуйте менший або інший файл.","Video processing failed. Try a smaller or different file."));
   }finally{
    if(abort)signal.removeEventListener("abort",abort);
