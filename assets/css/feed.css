@@ -3612,3 +3612,5 @@ body.feed-page .profile-friend-portrait.vatra-avatar-story-ring{outline-width:2p
 
 body.feed-page .feed-post-meta-row{flex-wrap:wrap}
 body.feed-page .feed-post-origin-label{font:500 12px/16px Onest,system-ui,sans-serif;color:var(--muted,#65758b);overflow-wrap:anywhere;min-width:0}
+
+.vatra-video-preview-notice{display:block;font:500 11px/1.4 Onest,system-ui,sans-serif;color:inherit;white-space:normal;overflow-wrap:anywhere}

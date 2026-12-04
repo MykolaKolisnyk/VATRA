@@ -131,10 +131,16 @@ jobs:
         run: go run _development/tests/audit/email-template-audit.go
       - name: Install Playwright browsers for cross-engine UI checks
         run: |
-          npm install --no-save --no-package-lock playwright@1.64.1
+          npm install --no-save --no-package-lock playwright@1.64.1 @ffmpeg/core@0.12.10
           npx playwright install --with-deps chromium firefox webkit
       - name: Verify VATRA photo editor rendering and export
         run: node _development/tests/smoke/photo-editor-browser-smoke.mjs
+      - name: Verify native WebP preview generation and cancellation in Chromium
+        run: node _development/tests/smoke/media-preview-browser-smoke.mjs
+      - name: Verify real video transcoding in an isolated browser
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          node _development/tests/smoke/video-conversion-browser-smoke.mjs
       - name: Check staged external link preview lifecycle
         run: node _development/tests/smoke/link-preview-smoke.mjs
       - name: Verify isolated external metadata resolver

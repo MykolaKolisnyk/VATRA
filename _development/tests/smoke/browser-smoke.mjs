@@ -4986,9 +4986,9 @@ try{
   await feedProbe.evaluate(()=>{
    window.__storyStopMount=document.createElement("dialog");document.body.append(window.__storyStopMount);
    window.__storyStopTrigger=document.createElement("button");document.body.append(window.__storyStopTrigger);
-   window.__storyStopInserts=0;window.__storyStopRemoved=[];window.__storyStopRelease=null;
+   window.__storyStopInserts=0;window.__storyStopRemoved=[];window.__storyStopRelease=null;window.__storyStopPrepared=[];
    window.__storyStopMedia=window.VATRA_POST_MEDIA;
-   window.VATRA_POST_MEDIA={...window.__storyStopMedia,remove:async(client,attachment)=>{window.__storyStopRemoved.push(attachment.media_path);return {error:null};},uploadStory:()=>new Promise(resolve=>{window.__storyStopRelease=()=>resolve({media_kind:"video",media_path:"42/story-media/test.mp4"});})};
+   window.VATRA_POST_MEDIA={...window.__storyStopMedia,prepareVideo:async(file,signal)=>{if(signal?.aborted)throw Error("cancelled");window.__storyStopPrepared.push(file.name);return file;},remove:async(client,attachment)=>{window.__storyStopRemoved.push(attachment.media_path);return {error:null};},uploadStory:()=>new Promise(resolve=>{window.__storyStopRelease=()=>resolve({media_kind:"video",media_path:"42/story-media/test.mp4"});})};
    VATRA_STORY_EDITOR.mount({dialog:window.__storyStopMount,trigger:window.__storyStopTrigger,client:{from(){return {async insert(){window.__storyStopInserts++;return {error:null};}};}},id:"42",prefix:"cancel-probe"});
    window.__storyStopTrigger.click();
   });
@@ -4996,6 +4996,7 @@ try{
   try{
    await stopProbe.locator('input[type="file"]').setInputFiles([{name:"first.mp4",mimeType:"video/mp4",buffer:Buffer.from("first")},{name:"second.mp4",mimeType:"video/mp4",buffer:Buffer.from("second")}]);
    await feedProbe.waitForFunction(()=>document.querySelectorAll("#cancel-probe-form .vatra-story-draft-item-001").length===2&&!document.querySelector("#cancel-probe-save").disabled);
+   assert.deepEqual(await feedProbe.evaluate(()=>window.__storyStopPrepared),["first.mp4","second.mp4"],"Each draft must pass video preparation before the upload cancellation probe");
    await stopProbe.locator("#cancel-probe-save").evaluate(el=>el.click());
    await feedProbe.waitForFunction(()=>typeof window.__storyStopRelease==="function");
    assert.equal(await stopProbe.locator(".ui-vatra-story-upload-status-001").isVisible(),true);

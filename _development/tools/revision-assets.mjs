@@ -4,7 +4,7 @@ import {readFile,readdir,writeFile} from "node:fs/promises";
 import {posix} from "node:path";
 import {assetFiles} from "./asset-files.mjs";
 const write=process.argv.includes("--write"),memo=new Map(),visiting=new Set();
-const pattern=/(assets\/(?:js|css)\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(?:js|css)|(?:account-guard|toast|comment-picker)\.js|(?:\.\.\/)+illustrations\/login_hero-0[1-3]\.webp)\?rev=[a-f0-9]{40}/g;
+const pattern=/(assets\/(?:js|css)\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(?:js|css)|(?:account-guard|toast|comment-picker|video-converter)\.js|(?:\.\.\/)+illustrations\/login_hero-0[1-3]\.webp)\?rev=[a-f0-9]{40}/g;
 const digest=source=>createHash("sha1").update("blob "+Buffer.byteLength(source)+"\u0000").update(source).digest("hex");
 let changes=0,refs=0;
 async function visit(path){

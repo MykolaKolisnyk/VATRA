@@ -29,7 +29,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  const video=e("video","video");video.controls=true;video.playsInline=true;video.preload="metadata";video.hidden=true;
  const empty=e("div","empty"),uploadIcon=e("span","upload-icon");uploadIcon.append(symbol("upload"));uploadIcon.setAttribute("aria-hidden","true");
  const dropCopy=node("p","vatra-story-drop-copy-001",tr("Перетягніть сюди фото або відео","Drag a photo or video here"));
- const file=e("input","file");file.multiple=true;file.id=prefix==="feed-story"?prefix+"-media":prefix+"-media-input";file.type="file";file.accept="image/*,video/mp4,video/webm";file.hidden=true;
+ const file=e("input","file");file.multiple=true;file.id=prefix==="feed-story"?prefix+"-media":prefix+"-media-input";file.type="file";file.accept="image/*,"+window.VATRA_POST_MEDIA.VIDEO_ACCEPT;file.hidden=true;
  const choose=button("choose",tr("Вибрати файл","Choose file"),()=>file.click(),prefix+"-media-choose");
  const pickBackground=button("empty-background",tr("Вибрати фон","Choose background"),()=>setPanel("background"));
  empty.append(uploadIcon,dropCopy,choose,pickBackground);
@@ -59,7 +59,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  const stop=button("stop-publish",tr("Скасувати","Cancel"),()=>{if(publishing){stopRequested=true;stop.disabled=true;}});stop.hidden=true;
  const uploadStatus=e("div","upload-status");uploadStatus.hidden=true;const uploadCopy=node("span","vatra-story-upload-copy-001",tr("Завантаження медіа…","Loading media…"));uploadCopy.setAttribute("role","status");uploadStatus.append(uploadCopy,stop,progress);surface.append(uploadStatus);
  footer.append(info,error,save);form.append(header,work,footer);const confirm=e("dialog","discard-dialog");const confirmTitle=node("h3","vatra-story-discard-title-001",tr("Закрити редактор?","Close editor?"));confirmTitle.id=prefix+"-discard-title";confirm.setAttribute("aria-labelledby",confirmTitle.id);const confirmCopy=node("p","vatra-story-discard-copy-001",tr("Незбережені зміни буде втрачено.","Unsaved changes will be lost."));const confirmActions=e("div","discard-actions");const keep=button("discard-keep",tr("Продовжити","Continue editing"),()=>confirm.close());keep.autofocus=true;const discard=button("discard-confirm",tr("Закрити","Close"),()=>{confirm.close();dialog.close();});confirmActions.append(keep,discard);confirm.append(confirmTitle,confirmCopy,confirmActions);dialog.replaceChildren(form,confirm);
- let state=fresh(),back=[],forward=[],assets=new Map(),assetSerial=0,layerSerial=0,active="overview",selected=null,brush={color:"#ffffff",width:18,opacity:1},pointer=null,loading=false,publishing=false,request=0;
+ let state=fresh(),back=[],forward=[],assets=new Map(),assetSerial=0,layerSerial=0,active="overview",selected=null,brush={color:"#ffffff",width:18,opacity:1},pointer=null,loading=false,publishing=false,request=0,conversion=null;
  let drafts=[],draftIndex=0,replaceNext=false,publishedAny=false,stopRequested=false;
  let previewBase=null,previewKey="",inlineEdit=null;
  const clone=()=>JSON.parse(JSON.stringify(state));
@@ -93,7 +93,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
  const changed=()=>{rememberDraft();pruneAssets();render();paintStrip();};
  const mutate=fn=>{if(publishing||loading)return;checkpoint();fn();changed();};
  const restore=dir=>{if(publishing||loading||pointer)return;const src=dir<0?back:forward,dst=dir<0?forward:back;if(!src.length)return;dst.push(clone());state=src.pop();selected=null;changed();setPanel(active);};
- const reset=()=>{inlineEdit=null;inlineInput.hidden=true;previewBase=null;previewKey="";request++;loading=false;pointer=null;state=fresh();audience.value="friends";selected=null;back=[];forward=[];for(const a of assets.values())if(a.url)URL.revokeObjectURL(a.url);assets.clear();file.value="";video.pause();video.removeAttribute("src");video.load();note("");progress.hidden=true;progress.value=0;active="overview";brush={color:"#ffffff",width:18,opacity:1};replaceNext=false;publishedAny=false;stopRequested=false;stop.hidden=true;stop.disabled=false;uploadStatus.hidden=true;draftIndex=0;drafts=[snapshot()];render();setPanel("overview");paintStrip();};
+ const reset=()=>{conversion?.abort();conversion=null;inlineEdit=null;inlineInput.hidden=true;previewBase=null;previewKey="";request++;loading=false;pointer=null;state=fresh();audience.value="friends";selected=null;back=[];forward=[];for(const a of assets.values())if(a.url)URL.revokeObjectURL(a.url);assets.clear();file.value="";video.pause();video.removeAttribute("src");video.load();note("");progress.hidden=true;progress.value=0;active="overview";brush={color:"#ffffff",width:18,opacity:1};replaceNext=false;publishedAny=false;stopRequested=false;stop.hidden=true;stop.disabled=false;uploadStatus.hidden=true;draftIndex=0;drafts=[snapshot()];render();setPanel("overview");paintStrip();};
  const hasArt=()=>!!(state.media||state.background||state.texts.some(a=>a.text.trim())||state.strokes.length);
  const requestClose=()=>{if(publishing)return;if(hasArt()||drafts.some((d,i)=>i!==draftIndex&&hasDraftArt(d.state))||loading){if(!confirm.open)confirm.showModal();}else dialog.close();};
  const addAsset=(file,img,url)=>{const key=String(++assetSerial);assets.set(key,{file,img,url});return key;};
@@ -235,12 +235,12 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
   }
  }
  async function loadFile(picked){
-  if(!picked||publishing||loading)return;const videoType=["video/mp4","video/webm"].includes(picked.type),imageType=typeof picked.type==="string"&&picked.type.startsWith("image/")&&picked.type!=="image/svg+xml";
-  if((!videoType&&!imageType)||!picked.size||picked.size>(videoType?52428800:6291456)){note(tr("Виберіть фото, яке підтримує браузер, до 6 МБ або відео MP4, WebM до 50 МБ.","Choose a browser-supported photo up to 6 MB or MP4, WebM video up to 50 MB."));file.value="";return;}
-  const epoch=++request;loading=true;note("");render();let url=URL.createObjectURL(picked),img=null;
-  try{if(imageType){img=new Image();img.src=url;await img.decode();if(img.naturalWidth*img.naturalHeight>MAX_IMAGE_PIXELS)throw Error("Image too large");}if(epoch!==request||!dialog.open){URL.revokeObjectURL(url);return;}
+  if(!picked||publishing||loading)return;const videoType=window.VATRA_POST_MEDIA.isVideoInput(picked),imageType=typeof picked.type==="string"&&picked.type.startsWith("image/")&&picked.type!=="image/svg+xml";
+  if((!videoType&&!imageType)||!picked.size||picked.size>(videoType?52428800:6291456)){note(tr("Виберіть фото, яке підтримує браузер, до 6 МБ або відео до 50 МБ.","Choose a browser-supported photo up to 6 MB or video up to 50 MB."));file.value="";return;}
+  const epoch=++request;loading=true;note("");render();let url=null,img=null;
+  try{if(videoType){conversion=new AbortController();note(tr("Обробка відео…","Processing video…"));picked=await window.VATRA_POST_MEDIA.prepareVideo(picked,conversion.signal);if(epoch!==request||!dialog.open)return;note("");}url=URL.createObjectURL(picked);if(imageType){img=new Image();img.src=url;await img.decode();if(img.naturalWidth*img.naturalHeight>MAX_IMAGE_PIXELS)throw Error("Image too large");}if(epoch!==request||!dialog.open){URL.revokeObjectURL(url);return;}
    checkpoint();state.media=addAsset(picked,img,url);url=null;state.kind=videoType?"video":"image";state.photo={...freshPhoto(),fit:"contain"};state.caption="";state.texts=[];state.strokes=[];state.filter=0;state.adjust=fresh().adjust;selected=null;active="overview";
-  }catch(_){if(url)URL.revokeObjectURL(url);note(tr("Не вдалося відкрити файл.","Could not open the file."));}finally{if(epoch===request){loading=false;file.value="";changed();setPanel(active);}}
+  }catch(_){if(url)URL.revokeObjectURL(url);if(epoch===request)note(videoType?tr("Не вдалося обробити відео. Спробуйте менший або інший файл.","Video processing failed. Try a smaller or different file."):tr("Не вдалося відкрити файл.","Could not open the file."));}finally{if(epoch===request){conversion=null;loading=false;file.value="";changed();setPanel(active);}}
  }
  async function loadFiles(files,replaceCurrent=false){
   if(publishing||loading||!files.length)return;
@@ -282,7 +282,7 @@ function mount({dialog,trigger,client,id,prefix,onPublished}){
    if(!uploaded||!["image","video"].includes(uploaded.media_kind)||typeof uploaded.media_path!=="string"||!uploaded.media_path.startsWith(String(id)+"/story-media/"))throw Error("Invalid uploaded story metadata");
    if(stopRequested){try{const cleanup=await window.VATRA_POST_MEDIA.remove(client,uploaded);if(cleanup?.error)throw cleanup.error;}catch(_){note(tr("Не вдалося опублікувати історію. Спробуйте ще раз.","Could not publish the story. Try again."));}break;}
    const visibility=drafts[0].visibility==="public"?"public":"friends";
-   const {error:insertError}=await client.from("stories").insert({author_vatra_id:String(id),body,theme:0,visibility,media_kind:uploaded.media_kind,media_path:uploaded.media_path});
+   const {error:insertError}=await window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories").insert(fields.payload({author_vatra_id:String(id),body,theme:0,visibility,media_kind:uploaded.media_kind,media_path:uploaded.media_path})));
    if(insertError){const failure=Error("Story insert failed");failure.code=insertError.code;failure.constraint=insertError.message?.match(/vatra_stories_[a-z_]+_check/)?.[0];throw failure;}inserted=true;
   }catch(error){if(uploaded&&!inserted)try{await window.VATRA_POST_MEDIA.remove(client,uploaded);}catch(_){}if(error?.code)console.warn("VATRA story publication rejected",String(error.code),error.constraint||"");note(error?.code==="23514"?tr("Не вдалося зберегти медіафайл історії. Повторіть спробу з новим файлом.","The story media failed validation. Try again with a new file."):tr("Не вдалося опублікувати історію. Спробуйте ще раз.","Could not publish the story. Try again."));}
   if(!inserted)break;

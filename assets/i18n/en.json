@@ -4689,6 +4689,13 @@
   "Сеанс завершено": "Session revoked",
   "Доступ остаточно припиниться після спливу чинного токена.": "Access ends when the existing token expires.",
   "Пароль змінено": "Password changed",
+  "Виберіть відео до 50 МБ.": "Choose a video up to 50 MB.",
+  "Не вдалося обробити відео. Спробуйте менший або інший файл.": "Video processing failed. Try a smaller or different file.",
+  "Виберіть JPEG, PNG, WebP або відео.": "Choose JPEG, PNG, WebP or video.",
+  "Обробка відео…": "Processing video…",
+  "Відео · до 50 МБ, до 60 секунд": "Video · up to 50 MB and 60 seconds",
+  "Фото JPEG, PNG, WebP: до 30 МБ. Відео: до 50 МБ.": "JPEG, PNG, WebP photos: up to 30 MB. Video: up to 50 MB.",
+  "Виберіть фото, яке підтримує браузер, до 6 МБ або відео до 50 МБ.": "Choose a browser-supported photo up to 6 MB or video up to 50 MB.",
   "VATRA верифікувала Ваш профіль": "VATRA has verified your profile",
   "Вітаємо! Ваш профіль отримав позначку верифікації.": "Congratulations! Your profile has received a verification badge.",
   "Позначити як прочитане": "Mark as read"
