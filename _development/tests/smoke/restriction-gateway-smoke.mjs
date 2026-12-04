@@ -89,7 +89,7 @@ for(const invalid of ["\u0000","\uD800","\uDC00"]){
  assert.equal((await post({action:"read",token})).status,503);
 }
 const review={...ticket,status:"resolved",response:"Reviewed",reviewed_at:"2026-12-04T00:00:00Z"};
-for(const malformed of [{...ticket,id:"wrong"},{...ticket,statement:"short"},{...ticket,created_at:"invalid"},{...ticket,response:"unexpected"},{...ticket,reviewed_at:review.reviewed_at},{...review,response:null},{...review,response:" "},{...review,reviewed_at:null},{...review,reviewed_at:"invalid"}]){
+for(const malformed of [{...ticket,id:"wrong"},{...ticket,statement:"short"},{...ticket,created_at:"invalid"},{...ticket,response:"unexpected"},{...ticket,reviewed_at:review.reviewed_at},{...review,response:null},{...review,response:" "},{...review,reviewed_at:null},{...review,reviewed_at:"invalid"},{...review,reviewed_at:"2026-11-30T00:00:00Z"}]){
  result={ok:true,ticket:malformed};assert.equal((await post({action:"read",token})).status,503);
 }
 result={ok:true,ticket:review};assert.deepEqual(await (await post({action:"read",token})).json(),{ok:true,ticket:review});
@@ -112,20 +112,28 @@ result={ok:true,ticket};
  assert.equal((await lateRPC).status,408,"Expired RPC response must not be parsed when the timer is delayed");assert.equal(lateBodyCancelled,true);
  holdRPC=false;assert.deepEqual(await (await post({action:"read",token})).json(),{ok:true,ticket});
  console.log("VATRA restriction gateway: absolute body deadline, RPC cancellation propagation, late receipt cleanup and recovery passed.");
+ const abortReading=new AbortController();let cancelledReading=false;
+ const stalledReceipt=new ReadableStream({cancel(){cancelledReading=true;}});
+ overrideResponse=new Response(stalledReceipt);
+ const inFlight=handle(new Request("https://test.invalid/gateway",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({action:"read",token}),signal:abortReading.signal}));
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(stalledReceipt.locked,true);
+ abortReading.abort();assert.equal((await inFlight).status,408);assert.equal(cancelledReading,true);assert.equal(stalledReceipt.locked,false);
+ overrideResponse=null;
  let denied=false;
  overrideResponse=new Response(new ReadableStream({cancel(){denied=true;}}),{headers:{"content-length":"65537"}});
- assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});assert.equal(denied,true);
+ assert.equal((await post({action:"read",token})).status,503);assert.equal(denied,true);
  let overflow=false;
  overrideResponse=new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array(65537));},cancel(){overflow=true;}}),{headers:{"content-length":"2"}});
- assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});assert.equal(overflow,true);assert.equal(overrideResponse.body.locked,false);
- overrideResponse=new Response(new Uint8Array([255]));assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});
+ assert.equal((await post({action:"read",token})).status,503);assert.equal(overflow,true);assert.equal(overrideResponse.body.locked,false);
+ overrideResponse=new Response(new Uint8Array([255]));assert.equal((await post({action:"read",token})).status,503);
  const validResult={ok:true,ticket:{...ticket,statement:"🔥".repeat(3000),status:"resolved",response:"😀".repeat(3000),reviewed_at:"2026-12-04T00:00:00Z"}};
  const bytes=new TextEncoder().encode(JSON.stringify(validResult));const splitAt=bytes.indexOf(240)+1;
  overrideResponse=new Response(new ReadableStream({start(c){c.enqueue(bytes.slice(0,splitAt));c.enqueue(bytes.slice(splitAt));c.close();}}));
  assert.deepEqual(await (await post({action:"read",token})).json(),validResult);
  overrideResponse=null;
+ for(const malformed of [null,[],{}, {ok:"false"}]){result=malformed;assert.equal((await post({action:"read",token})).status,503);}
  console.log("VATRA restriction gateway: oversized and malformed RPC receipts rejected, valid maximum Unicode ticket streamed safely.");
 
 fail=true;
-assert.deepEqual(await (await post({action:"read",token})).json(),{ok:false});
+assert.equal((await post({action:"read",token})).status,503);
 console.log("VATRA restriction gateway: mock transport, strict request parsing, redirect denial, scoped response and no real network.");

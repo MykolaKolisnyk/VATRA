@@ -29,3 +29,7 @@ The staged gateway checks its five-second body deadline before parsing even if a
 ## Bounded and internally consistent gateway receipts
 
 The staged gateway now streams RPC JSON under a separate 64 KiB advertised and actual response limit, aborts/cancels unused data, rejects malformed UTF-8/JSON, and keeps the existing RPC deadline. A proof requires parseable, ordered restriction dates. Ticket UUIDs, text bounds, valid dates and pending-versus-reviewed response fields must agree with the staged SQL contract. A null receipt is valid for reads, not successful submissions. Synthetic tests include a maximum-size supplementary-plane Unicode statement and response; no live gateway requests were used.
+
+## Distinguish RPC uncertainty from a confirmed denial
+
+A cancelled/expired RPC transport or body read returns 408; malformed or failed upstream RPC returns 503. A valid explicit `ok:false` remains a logical denial. Reviewed receipts must not predate creation. The isolated gateway regression cancels a stalled response body after fetch resolves, verifies reader release, and rejects malformed upstream envelopes. A 408 or 503 still does not establish whether a submitted appeal committed; reconciliation remains necessary.

@@ -76,10 +76,14 @@ Deno.serve(async(req)=>{
   if(!project||!secret)return reply({ok:false},503);
   const rpcExpires=Date.now()+10000,rpcSignal=AbortSignal.any([req.signal,AbortSignal.timeout(10000)]);
   if(rpcSignal.aborted||Date.now()>=rpcExpires)return reply({ok:false},408);
-  const response=await fetch(project+"/rest/v1/rpc/"+rpc,{method:"POST",headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:rpcSignal});
-  if(rpcSignal.aborted||Date.now()>=rpcExpires){void response.body?.cancel().catch(()=>{});return reply({ok:false},408);}
-  if(!response.ok){void response.body?.cancel().catch(()=>{});return reply({ok:false},503);}
-  const data=await readRPCJson(response,rpcSignal,rpcExpires);if(rpcSignal.aborted||Date.now()>=rpcExpires)return reply({ok:false},408);if(data?.ok!==true)return reply({ok:false});
+  let data;
+  try{
+   const response=await fetch(project+"/rest/v1/rpc/"+rpc,{method:"POST",headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:rpcSignal});
+   if(rpcSignal.aborted||Date.now()>=rpcExpires){void response.body?.cancel().catch(()=>{});return reply({ok:false},408);}
+   if(!response.ok){void response.body?.cancel().catch(()=>{});return reply({ok:false},503);}
+   data=await readRPCJson(response,rpcSignal,rpcExpires);
+  }catch{return reply({ok:false},rpcSignal.aborted||Date.now()>=rpcExpires?408:503);}
+  if(rpcSignal.aborted||Date.now()>=rpcExpires)return reply({ok:false},408);if(data?.ok!==true)return reply({ok:false},data?.ok===false?200:503);
   if(input.action==="prove"){
    const notice=data.notice;
    if(typeof data.token!=="string"||!/^[0-9a-f]{64}$/.test(data.token)||!notice||typeof notice.reason!=="string"||typeof notice.description!=="string"||invalidEncoding(notice.reason)||invalidEncoding(notice.description)||!validStamp(notice.blocked_at)||!validStamp(notice.blocked_until)||Date.parse(notice.blocked_until)<=Date.parse(notice.blocked_at))return reply({ok:false},503);
@@ -89,7 +93,7 @@ Deno.serve(async(req)=>{
   const ticket=data.ticket;
   if(ticket===null)return input.action==="submit"?reply({ok:false},503):reply({ok:true,ticket:null});
   if(!ticket||typeof ticket.id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ticket.id)||!["pending","resolved","rejected"].includes(ticket.status)||!boundedText(ticket.statement,20)||!validStamp(ticket.created_at))return reply({ok:false},503);
-  if(ticket.status==="pending"?ticket.response!==null||ticket.reviewed_at!==null:!boundedText(ticket.response,1)||!validStamp(ticket.reviewed_at))return reply({ok:false},503);
+  if(ticket.status==="pending"?ticket.response!==null||ticket.reviewed_at!==null:!boundedText(ticket.response,1)||!validStamp(ticket.reviewed_at)||Date.parse(ticket.reviewed_at)<Date.parse(ticket.created_at))return reply({ok:false},503);
   return reply({ok:true,ticket:{id:ticket.id,status:ticket.status,statement:ticket.statement,response:ticket.response,created_at:ticket.created_at,reviewed_at:ticket.reviewed_at}});
  }catch{return reply({ok:false})}
 });
