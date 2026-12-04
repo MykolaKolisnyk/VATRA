@@ -655,8 +655,10 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  find("vatra-article-draft-retry").events.click();await flush();
  assert.deepEqual(items().map(x=>x.textContent),["Updated"]);assert.deepEqual(requests,[null,null,null]);assert.equal(deletes.length,1);
  staleRemove.events.click();await staleConfirm.events.click();staleItem.events.click();await flush();assert.equal(deletes.length,1,"Detached draft controls cannot delete again");assert.deepEqual(requests,[null,null,null]);
- workspace.dispose();
- console.log("Article workspace: failed full refresh retains confirmed drafts, removes only the confirmed deletion, and retries without deleting again.");
+ const refresh=find("vatra-article-workspace-refresh");assert.equal(refresh.hidden,false);
+ refresh.events.click();refresh.events.click();await flush();assert.deepEqual(requests,[null,null,null,null],"Explicit refresh is single-flight and restarts keyset pagination");
+ workspace.dispose();refresh.events.click();await flush();assert.equal(requests.length,4);
+ console.log("Article workspace: failed full refresh retains confirmed drafts, removes only the confirmed deletion, and retries without deleting again; manual refresh is single-flight.");
 }
 
 {

@@ -35,7 +35,7 @@
 .vatra-article-workspace-title{margin:0;font-size:21px}
 .vatra-article-workspace-status{margin:12px 0;color:#526b91;font-size:13px}
 .ui-vatra-article-draft-list{display:grid;gap:8px}
-.vatra-article-workspace-create,.vatra-article-workspace-back,.vatra-article-draft-more,.vatra-article-draft-retry,.vatra-article-draft-item,.vatra-article-draft-delete,.vatra-article-draft-confirm,.vatra-article-draft-cancel{min-height:40px;padding:9px 14px;border:1px solid #dce5f2;border-radius:10px;background:var(--vatra-card-bg,#fff);color:inherit;font:600 14px/1.4 Onest,system-ui,sans-serif;cursor:pointer}
+.vatra-article-workspace-create,.vatra-article-workspace-refresh,.vatra-article-workspace-back,.vatra-article-draft-more,.vatra-article-draft-retry,.vatra-article-draft-item,.vatra-article-draft-delete,.vatra-article-draft-confirm,.vatra-article-draft-cancel{min-height:40px;padding:9px 14px;border:1px solid #dce5f2;border-radius:10px;background:var(--vatra-card-bg,#fff);color:inherit;font:600 14px/1.4 Onest,system-ui,sans-serif;cursor:pointer}
 .vatra-article-workspace-create{background:#2861d8;border-color:transparent;color:#fff}
 .vatra-article-workspace-back{background:#f4f7fc;color:#365888}
 .vatra-article-draft-item{text-align:start;overflow-wrap:anywhere}

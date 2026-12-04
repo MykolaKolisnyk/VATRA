@@ -419,21 +419,22 @@ const workspaceWords={
  ka:["სტატიების მონახაზები","სტატიის შექმნა","უსათაურო","მონახაზები ჯერ არ არის","მეტის ჩვენება","იტვირთება…","მონახაზების ჩატვირთვა ვერ მოხერხდა.","ხელახლა ცდა","მონახაზებზე დაბრუნება","გასვლამდე შენახვა ვერ მოხერხდა. სცადეთ ხელახლა."],
  pl:["Wersje robocze artykułów","Utwórz artykuł","Bez tytułu","Brak wersji roboczych","Pokaż więcej","Wczytywanie…","Nie udało się wczytać wersji roboczych.","Spróbuj ponownie","Wróć do wersji roboczych","Nie udało się zapisać przed wyjściem. Spróbuj ponownie."]
 };
+const draftRefreshWords={uk:"Оновити список",en:"Refresh list",bg:"Обнови списъка",de:"Liste aktualisieren",fr:"Actualiser la liste",it:"Aggiorna elenco",ka:"სიის განახლება",pl:"Odśwież listę"};
 const draftDeleteWords={"uk":["Видалити чернетку?","Скасувати","Не вдалося видалити чернетку. Оновіть список і повторіть спробу."],"en":["Delete draft?","Cancel","Could not delete the draft. Refresh the list and try again."],"bg":["Изтриване на черновата?","Отказ","Черновата не можа да бъде изтрита. Обновете списъка и опитайте отново."],"de":["Entwurf löschen?","Abbrechen","Entwurf konnte nicht gelöscht werden. Liste aktualisieren und erneut versuchen."],"fr":["Supprimer le brouillon ?","Annuler","Impossible de supprimer le brouillon. Actualisez la liste et réessayez."],"it":["Eliminare la bozza?","Annulla","Impossibile eliminare la bozza. Aggiorna l’elenco e riprova."],"ka":["წაიშალოს მონახაზი?","გაუქმება","მონახაზი ვერ წაიშალა. განაახლეთ სია და სცადეთ ხელახლა."],"pl":["Usunąć wersję roboczą?","Anuluj","Nie udało się usunąć wersji roboczej. Odśwież listę i spróbuj ponownie."]};
 function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null,onPublished=()=>{},onDraftChange=()=>{}}){
  const m=model(),p=window.ARTICLE_PERSISTENCE;
  if(!container||!p||!client)throw Error("Article workspace unavailable");
  const locale=window.VATRA_LANGUAGE?.locale||document.documentElement.lang||"uk",t=workspaceWords[locale]||workspaceWords.uk;
  const shell=make("section","vatra-article-workspace"),head=make("header","ui-vatra-article-workspace-head");
- const heading=make("h2","vatra-article-workspace-title",t[0]),create=button("vatra-article-workspace-create",t[1]),back=button("vatra-article-workspace-back",t[8]);
+ const heading=make("h2","vatra-article-workspace-title",t[0]),create=button("vatra-article-workspace-create",t[1]),refresh=button("vatra-article-workspace-refresh",draftRefreshWords[locale]||draftRefreshWords.uk),back=button("vatra-article-workspace-back",t[8]);
  const status=make("p","vatra-article-workspace-status");status.setAttribute("role","status");
  const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
  const body=make("div","ui-vatra-article-workspace-editor");
- head.append(heading,create,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
+ head.append(heading,create,refresh,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
  const PAGE=30,seen=new Set();let before=null,hasMore=false,listLoaded=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
  const reportDraft=id=>{try{onDraftChange(id);}catch(_){}};
- function mode(editing){create.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
- function lock(value){busy=value;create.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
+ function mode(editing){create.hidden=refresh.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
+ function lock(value){busy=value;create.disabled=refresh.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
  function clearEditor(){editor?.dispose();session?.dispose();editor=session=null;converted=false;body.replaceChildren();}
  async function load(reset=false){
   if(disposed||busy||editor)return;
@@ -526,6 +527,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
   }finally{if(!disposed){body.inert=false;lock(false);}}
   if(!disposed&&!editor)void load(true);
  });
+ refresh.addEventListener("click",()=>{if(disposed||busy||editor||refresh.hidden)return;if(!back.hidden&&!listLoaded)reportDraft(null);void load(true);});
  create.addEventListener("click",()=>void open());more.addEventListener("click",()=>void load());retry.addEventListener("click",()=>{if(!disposed&&!busy)void retryAction?.();});
  mode(false);if(draftId)void open(draftId);else if(initial)void open(null,initial);else void load(true);
  return Object.freeze({dispose(){disposed=true;epoch++;retryAction=null;listController?.abort();listController=null;mutationController?.abort();mutationController=null;clearEditor();shell.remove();}});

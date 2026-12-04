@@ -596,6 +596,9 @@ try{
  await page.locator(".vatra-article-draft-item").waitFor({state:"visible"});
  assert.deepEqual(await page.evaluate(()=>directDraftChanges),[null]);
  assert.equal(await page.evaluate(()=>directDraftReads),1);
+ await page.locator(".vatra-article-workspace-refresh").click();
+ await page.waitForFunction(()=>directDraftReads===2);
+ await page.locator(".vatra-article-draft-item").waitFor({state:"visible"});
  await page.evaluate(()=>directWorkspace.dispose());
  console.log("Article UI: workspace, drafts, reader comments, lazy loading, conversion and disposal passed.");
 }finally{await browser.close();}
