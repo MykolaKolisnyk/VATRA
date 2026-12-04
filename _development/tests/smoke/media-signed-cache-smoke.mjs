@@ -1257,7 +1257,7 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
 
 {
  const timers=new Map(),listeners=new Map(),workers=[];let serial=0;
- const window={addEventListener(name,fn){assert.equal(name,"pagehide");assert.equal(listeners.has(name),false);listeners.set(name,fn);},removeEventListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name);}};
+ const window={addEventListener(name,fn){assert.ok(["pagehide","pageshow"].includes(name));assert.equal(listeners.has(name),false);listeners.set(name,fn);},removeEventListener(name,fn){if(listeners.get(name)===fn)listeners.delete(name);}};
  const env={window,Map,WeakMap,WeakSet,Set,Date,URL,Promise,Number,ArrayBuffer,File,AbortController,
   setTimeout(fn,ms){assert.equal(ms,180000);timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);},
   Worker:class{constructor(){workers.push(this);this.terminated=0;}postMessage(){}terminate(){this.terminated++;}},location:{href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en};
@@ -1268,8 +1268,10 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  assert.equal(workers.length,1);assert.equal(env.api.queued(),1);assert.equal(listeners.size,1);
  const late=workers[0].onmessage;listeners.get("pagehide")();
  assert.ok((await settled).every(x=>x.status==="rejected"));await flush();
- assert.equal(workers[0].terminated,1);assert.equal(env.api.queued(),0);assert.equal(workers.length,1);assert.equal(timers.size,0);assert.equal(listeners.size,0);
+ assert.equal(workers[0].terminated,1);assert.equal(env.api.queued(),0);assert.equal(workers.length,1);assert.equal(timers.size,0);assert.equal(listeners.size,1);assert.ok(listeners.has("pageshow"));
  late({data:{bytes:new ArrayBuffer(42)}});
+ await assert.rejects(env.api.prepareVideo(file),/cancelled/);assert.equal(workers.length,1,"Stale caller cannot restart a worker before pageshow");
+ listeners.get("pageshow")();assert.equal(listeners.size,0);
  const retry=env.api.prepareVideo(file);assert.equal(workers.length,2);assert.equal(listeners.size,1);
  workers[1].onmessage({data:{bytes:new ArrayBuffer(42)}});assert.equal((await retry).type,"video/mp4");await flush();
  assert.equal(timers.size,0);assert.equal(listeners.size,0);

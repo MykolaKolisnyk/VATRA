@@ -21,7 +21,12 @@
  const isVideoInput=file=>!!file&&(/^video\//i.test(file.type||"")||((!file.type||["application/octet-stream","application/x-matroska","application/ogg","application/mp4"].includes(file.type))&&/\.(mp4|webm|mov|avi|mkv|m4v|mpeg|mpg|3gp|3g2|mts|m2ts|wmv|flv|ogv|ts|vob|asf|f4v)$/i.test(file.name||"")));
  const preparedVideos=new WeakSet();
  const sharedVideoTasks=new WeakMap(),liveVideoTasks=new Set();
- function cancelVideoTasks(){for(const entry of liveVideoTasks)entry.controller.abort();}
+ let videoSuspended=false;
+ function resumeVideoTasks(){videoSuspended=false;window.removeEventListener?.("pageshow",resumeVideoTasks);}
+ function cancelVideoTasks(){
+  if(!videoSuspended){videoSuspended=true;window.addEventListener?.("pageshow",resumeVideoTasks,{once:true});}
+  for(const entry of liveVideoTasks)entry.controller.abort();
+ }
  const mediaScript=typeof document!=="undefined"?document.currentScript?.src:null;
  const videoQueue=[],VIDEO_QUEUE_LIMIT=12,VIDEO_QUEUE_TIMEOUT=180000;
  let videoRunning=false;
@@ -98,7 +103,7 @@
  }
  async function prepareVideo(file,signal){
   if(!isVideoInput(file)||!file.size||file.size>52428800)throw Error(tr("Виберіть відео до 50 МБ.","Choose a video up to 50 MB."));
-  if(signal?.aborted)throw Error("cancelled");
+  if(signal?.aborted||videoSuspended)throw Error("cancelled");
   if(preparedVideos.has(file))return file;
   const entry=sharedVideoJob(file);entry.consumers++;
   let abort;
