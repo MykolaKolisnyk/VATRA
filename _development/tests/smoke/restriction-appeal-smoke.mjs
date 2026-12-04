@@ -348,8 +348,25 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  input.value="а".repeat(3001);input.listeners.input();assert.equal(counter.textContent,"3001 / 3000");assert.equal(input.attributes["aria-invalid"],"true");
  await find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});assert.equal(sent,0);
  input.value=statement;input.listeners.input();assert.equal(input.attributes["aria-invalid"],"false");
- file.files=[{type:"image/png",size:100,name:"private-evidence.png"}];file.listeners.change();assert.equal(names.textContent,"private-evidence.png");
+ const clear=find("vatra-restriction-appeal-clear-001");assert.equal(clear.hidden,true);
+ file.files=[{type:"image/png",size:100,name:"private-evidence.png"}];file.listeners.change();assert.equal(names.textContent,"private-evidence.png");assert.equal(clear.hidden,false);
+ clear.listeners.click();assert.equal(clear.hidden,true);assert.equal(names.textContent,"");assert.equal(file.value,"");assert.equal(doc.activeElement,file);
+ file.files=[{type:"image/svg+xml",size:100,name:"invalid.svg"}];file.listeners.change();assert.equal(clear.hidden,true);assert.equal(names.textContent,"");
+ file.files=[{type:"image/png",size:100,name:"private-evidence.png"}];file.listeners.change();assert.equal(clear.hidden,false);
  view.destroy();assert.equal(counter.textContent,"");assert.equal(names.textContent,"");assert.equal(input.value,"");
- input.listeners.input();file.listeners.change();assert.equal(counter.textContent,"");assert.equal(names.textContent,"");
+ input.listeners.input();file.listeners.change();clear.listeners.click();assert.equal(counter.textContent,"");assert.equal(names.textContent,"");
  console.log("VATRA appeal: Unicode character counter, accessible validation and detached filename cleanup passed.");
+}
+
+{
+ const received=[];let finish;
+ const view=a.mount(host,{attachments:true,read:async()=>({ok:true,ticket:null}),submit:request=>{received.push(request);return new Promise(resolve=>finish=resolve);}},{initialDraft:statement});
+ await flush();
+ const file=find("vatra-restriction-appeal-file-001"),clear=find("vatra-restriction-appeal-clear-001"),form=find("ui-vatra-restriction-appeal-form-001");
+ file.files=[{type:"image/png",size:100,name:"evidence.png"}];file.listeners.change();
+ const first=form.listeners.submit({preventDefault(){}});assert.equal(clear.disabled,true);clear.listeners.click();assert.equal(received[0].files.length,1);
+ finish({ok:false});await first;assert.equal(clear.disabled,false);clear.listeners.click();assert.equal(clear.hidden,true);
+ const second=form.listeners.submit({preventDefault(){}});await flush();assert.equal(received[1].files.length,0,"Cleared evidence must not be sent on retry");
+ finish({ok:true,ticket:{id,status:"pending",statement,response:null,created_at,reviewed_at:null}});await second;view.destroy();
+ console.log("VATRA appeal: evidence clear is locked during submission and excludes cleared files from retry.");
 }

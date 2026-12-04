@@ -47,3 +47,5 @@ The appeal view displays locally formatted submission and review timestamps in a
 The draft form reports trimmed Unicode code points against the 3000-character limit, exposes invalid state to assistive technology, and clears detached counters and evidence filenames on teardown.
 
 Ticket chronology validates real calendar dates and clock/offset ranges before comparing exact microseconds, rejecting normalization of impossible dates.
+
+In the optional evidence-enabled form, an eight-locale clear-selection action resets the native picker and all in-memory selected files, returns focus to the picker, and is unavailable during submission. This does not enable evidence in the restricted gateway or modify storage policy.

@@ -26,6 +26,7 @@ const words=()=>({
 const dateWords={
  uk:["Надіслано","Розглянуто"],en:["Submitted","Reviewed"],pl:["Wysłano","Rozpatrzono"],de:["Eingereicht","Geprüft"],fr:["Envoyé","Examiné"],it:["Inviato","Esaminato"],ka:["გაგზავნილია","განხილულია"],bg:["Изпратено","Разгледано"]
 };
+const clearEvidenceWords={uk:"Очистити вибрані файли",en:"Clear selected files",pl:"Wyczyść wybrane pliki",de:"Ausgewählte Dateien entfernen",fr:"Effacer les fichiers sélectionnés",it:"Rimuovi i file selezionati",ka:"არჩეული ფაილების გასუფთავება",bg:"Изчисти избраните файлове"};
 const boundedText=(value,min)=>{
  if(typeof value!=="string"||value.length>6000||/\u0000|[\uD800-\uDFFF]/u.test(value))return false;
  let count=0;for(const _ of value.trim())if(++count>3000)return false;
@@ -107,13 +108,16 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
   const updateCount=()=>{const count=Array.from(input.value.trim()).length;counter.textContent=count+" / 3000";input.setAttribute("aria-invalid",count>3000?"true":"false");};
   updateCount();input.addEventListener("input",()=>{if(disposed||formInput!==input||sending)return;draft=input.value;updateCount();status.textContent=""});
   form.append(make("p","vatra-restriction-appeal-description-001",w.description),label,input,counter);
-  let fileInput=null;
+  let fileInput=null,fileClear=null;
   if(api.attachments===true){
    const fileLabel=make("label","vatra-restriction-appeal-attachment-001",w.attachment);
    fileInput=make("input","vatra-restriction-appeal-file-001");formFiles=fileInput;fileInput.type="file";fileInput.multiple=true;fileInput.accept="image/jpeg,image/png,image/webp";fileInput.id="vatra-appeal-files";fileLabel.htmlFor=fileInput.id;
    const names=privateText("vatra-restriction-appeal-filenames-001","");
-   fileInput.addEventListener("change",()=>{if(disposed||formInput!==input||sending)return;const chosen=Array.from(fileInput.files||[]);if(!validFiles(chosen)){fileInput.value="";files=[];names.textContent="";status.textContent=w.attachmentError;return}files=chosen;names.textContent=files.map(f=>f.name).join(", ");status.textContent=""});
-   form.append(fileLabel,fileInput,names);
+   fileClear=make("button","vatra-restriction-appeal-clear-001",clearEvidenceWords[locale]||clearEvidenceWords.uk);fileClear.type="button";fileClear.hidden=true;
+   const resetFiles=()=>{fileInput.value="";files=[];names.textContent="";fileClear.hidden=true;};
+   fileClear.addEventListener("click",()=>{if(disposed||formInput!==input||sending||fileClear.hidden)return;resetFiles();status.textContent="";fileInput.focus();});
+   fileInput.addEventListener("change",()=>{if(disposed||formInput!==input||sending)return;const chosen=Array.from(fileInput.files||[]);if(!validFiles(chosen)){resetFiles();status.textContent=w.attachmentError;return}files=chosen;names.textContent=files.map(f=>f.name).join(", ");fileClear.hidden=!files.length;status.textContent=""});
+   form.append(fileLabel,fileInput,names,fileClear);
   }
   const submit=make("button","vatra-service-notice-action-001",w.submit);submit.type="submit";form.append(submit);body.append(form);
   let formVersion=version;
@@ -123,8 +127,8 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
    if(!validStatement(draft)){input.setAttribute("aria-invalid","true");status.textContent=w.invalid;input.focus();return}
    if(offline()){status.textContent=w.offline;return;}
    const statement=draft.trim(),attachments=files.slice();
-   const focused=doc.activeElement,restoreFocus=!!focused&&(focused===input||focused===submit||focused===fileInput);
-   busy=sending=true;const request=++version;formVersion=request;back.disabled=submit.disabled=input.disabled=true;if(fileInput)fileInput.disabled=true;status.textContent=w.sending;body.setAttribute("aria-busy","true");
+   const focused=doc.activeElement,restoreFocus=!!focused&&(focused===input||focused===submit||focused===fileInput||focused===fileClear);
+   busy=sending=true;const request=++version;formVersion=request;back.disabled=submit.disabled=input.disabled=true;if(fileInput)fileInput.disabled=fileClear.disabled=true;status.textContent=w.sending;body.setAttribute("aria-busy","true");
    const controller=new AbortController();submitController=controller;
    try{
     const result=await bounded(controller,25000,async (signal,check)=>{
@@ -143,7 +147,7 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
    finally{
     if(submitController===controller)submitController=null;
     if(request===version){
-     busy=sending=false;body.setAttribute("aria-busy","false");back.disabled=submit.disabled=input.disabled=false;if(fileInput)fileInput.disabled=false;
+     busy=sending=false;body.setAttribute("aria-busy","false");back.disabled=submit.disabled=input.disabled=false;if(fileInput)fileInput.disabled=fileClear.disabled=false;
      if(restoreFocus&&(!doc.activeElement||doc.activeElement===doc.body||doc.activeElement===focused)){
       const target=lastTicket?action:focused;target?.focus();
      }
