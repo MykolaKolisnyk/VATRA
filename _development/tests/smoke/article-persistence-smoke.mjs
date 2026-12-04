@@ -302,6 +302,11 @@ const readerClient={from(table){
 }};
 const published=await loadPublished(readerClient,post.toUpperCase(),{signal:controller.signal});
 assert.equal(published.postId,post);assert.equal(published.owner,"42");assert.equal(published.createdAt,"2026-12-02T12:00:00Z");assert.equal(published.article.blocks[0].text,"Full text");assert.equal(published.article.comments_enabled,false);assert.equal(published.article.visibility,"friends");
+for(const owner of [Number.MAX_SAFE_INTEGER+1,"9223372036854775808","042",0,{}]){
+ publishedRow.parent.author_member_id=owner;await assert.rejects(loadPublished(readerClient,post),/article-owner/);
+ assert.throws(()=>create(readerClient,{userId:uid,owner}),/article-session/);
+}
+publishedRow.parent.author_member_id="9223372036854775807";assert.equal((await loadPublished(readerClient,post)).owner,"9223372036854775807");publishedRow.parent.author_member_id=42;
 publishedRow.parent.created_at="invalid";assert.equal((await loadPublished(readerClient,post)).createdAt,null);
 publishedRow={...publishedRow,parent:null};assert.equal(await loadPublished(readerClient,post),null);
 publishedRow=null;assert.equal(await loadPublished(readerClient,post),null);
@@ -503,11 +508,11 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
 
 {
  const source=await readFile("assets/js/article-route.js","utf8"),tick=()=>new Promise(resolve=>setImmediate(resolve));
- const setup=({ready=new Promise(()=>{}),path="article?id="+post,state=null}={})=>{
+ const setup=({ready=new Promise(()=>{}),path="article?id="+post,state=null,member=42}={})=>{
   const timers=new Map(),reads=[],listeners=new Map();let seq=0,auth=0,mounts=0,unsubscribed=0;
   const elements=new Map(["#vatra-article-app","#vatra-article-status","#vatra-article-home"].map(k=>[k,{textContent:"",hidden:false,replaceChildren(){}}]));
   const client={auth:{async getUser(){auth++;return {data:{user:{id:uid,email_confirmed_at:"yes"}}}},onAuthStateChange(){return {data:{subscription:{unsubscribe(){unsubscribed++;}}}}}},from(table){
-   reads.push(table);const q={select(){return q},eq(){return q},abortSignal(){return q},async maybeSingle(){return {data:table==="accounts"?{member_id:42}:state,error:null}}};return q;
+   reads.push(table);const q={select(){return q},eq(){return q},abortSignal(){return q},async maybeSingle(){return {data:table==="accounts"?{member_id:member}:state,error:null}}};return q;
   }};
   const window={VATRA_HOST_ALLOWED:true,VATRA_LANGUAGE:{ready,locale:"en"},supabase:{createClient:()=>client},VATRA_FEATURES:{articleStorage:()=>true,articleWrite:()=>true,async load(){return {mountRoute(){mounts++;return ()=>{};}}}},addEventListener(k,v){listeners.set(k,v)}};
   runInNewContext(source,{window,document:{querySelector:k=>elements.get(k),documentElement:{lang:"uk"}},location:{href:"https://example.com/VATRA/"+path,replace(){}},URL,AbortController,setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq},clearTimeout(id){timers.delete(id)}});
@@ -516,6 +521,10 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const hung=setup();await tick();assert.deepEqual(hung.counts(),[0,0]);hung.expire(5000);await tick();assert.deepEqual(hung.counts(),[1,1]);assert.equal(hung.timers.size,0);
  const invalid=setup({ready:Promise.resolve(),path:"article?id=invalid"});await tick();assert.deepEqual(invalid.counts(),[0,0]);assert.match(invalid.elements.get("#vatra-article-status").textContent,/unavailable/i);
  const malformed=setup({ready:Promise.resolve(),state:{state:"blocked",blocked_until:"invalid"}});await tick();assert.deepEqual(malformed.counts(),[1,0]);assert.equal(malformed.timers.size,0);assert.equal(malformed.unsubscribed(),1,"Failed startup must release Auth subscription");malformed.listeners.get("pagehide")();assert.equal(malformed.unsubscribed(),1);
+ for(const member of [Number.MAX_SAFE_INTEGER+1,"9223372036854775808","042",null,{}]){
+  const denied=setup({ready:Promise.resolve(),member});await tick();assert.deepEqual(denied.counts(),[1,0]);assert.deepEqual(denied.reads,["accounts"]);assert.equal(denied.unsubscribed(),1);
+ }
+ const exact=setup({ready:Promise.resolve(),member:"9223372036854775807"});await tick();assert.deepEqual(exact.counts(),[1,1]);
  const rejected=setup({ready:Promise.reject(Error("Language offline"))});await tick();assert.deepEqual(rejected.counts(),[1,1]);assert.equal(rejected.timers.size,0);
  const closed=setup();closed.listeners.get("pagehide")();await tick();assert.deepEqual(closed.counts(),[0,0]);assert.equal(closed.timers.size,0);
  console.log("Article route: bounded language startup, invalid links, malformed restrictions, and disposal passed.");

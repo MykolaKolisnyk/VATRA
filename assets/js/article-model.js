@@ -4,6 +4,10 @@ if(window.VATRA_HOST_ALLOWED===false)return;
 const POST_LIMIT=20000,ARTICLE_LIMIT=200000,TITLE_LIMIT=200,BLOCK_LIMIT=1000,PREVIEW_LIMIT=280;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const member=/^[1-9][0-9]{0,18}$/;
+function validMember(value){
+ if(typeof value!=="string"&&!Number.isSafeInteger(value))return false;
+ const id=String(value);return member.test(id)&&(id.length<19||id<="9223372036854775807");
+}
 const audiences=new Set(["public","friends","only_me"]);
 const textTypes=new Set(["paragraph","heading","quote","list"]);
 const count=value=>{let n=0;for(const _ of value)n++;return n;};
@@ -13,7 +17,7 @@ function text(value,max){
  return value;
 }
 function media(item,owner){
- if(!item||!member.test(String(owner))||!["image","video"].includes(item.media_kind))throw Error("article-media");
+ if(!item||!validMember(owner)||!["image","video"].includes(item.media_kind))throw Error("article-media");
  const path=item.media_path;
  if(typeof path!=="string")throw Error("article-media-path");
  const parts=path.split("/"),file=parts[2]?.split(".")||[];
@@ -41,7 +45,7 @@ function gallery(blocks,cover){
  return items;
 }
 function normalize(article,owner,{publish=false}={}){
- if(!article||!member.test(String(owner))||!audiences.has(article.visibility)||typeof article.comments_enabled!=="boolean")throw Error("article-settings");
+ if(!article||!validMember(owner)||!audiences.has(article.visibility)||typeof article.comments_enabled!=="boolean")throw Error("article-settings");
  const title=text(article.title,TITLE_LIMIT).trim();
  if(!Array.isArray(article.blocks)||article.blocks.length>BLOCK_LIMIT)throw Error("article-block-count");
  let total=0;
@@ -91,5 +95,5 @@ function fromPost(body,visibility="public",comments_enabled=true){
  if(!audiences.has(visibility)||typeof comments_enabled!=="boolean")throw Error("article-settings");
  return {title:"",blocks:[{type:"paragraph",text:text(body,ARTICLE_LIMIT)}],cover:null,visibility,comments_enabled};
 }
-window.ARTICLE_MODEL=Object.freeze({POST_LIMIT,ARTICLE_LIMIT,TITLE_LIMIT,BLOCK_LIMIT,PREVIEW_LIMIT,normalize,preview,permalink,fromPost});
+window.ARTICLE_MODEL=Object.freeze({POST_LIMIT,ARTICLE_LIMIT,TITLE_LIMIT,BLOCK_LIMIT,PREVIEW_LIMIT,validMember,normalize,preview,permalink,fromPost});
 })();

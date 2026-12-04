@@ -31,7 +31,7 @@ const readBounded=(build,signal)=>bounded(build,signal);
 const writeBounded=(build,signal)=>bounded(build,signal,"write",WRITE_TIMEOUT);
 function create(client,{userId,owner,draftId=null}){
  const m=window.ARTICLE_MODEL;
- if(!m||!client||!uuid.test(userId)||!/^[1-9][0-9]{0,18}$/.test(String(owner))||(draftId!==null&&!uuid.test(draftId)))throw Error("article-session");
+ if(!m||!client||typeof userId!=="string"||!uuid.test(userId)||!m.validMember(owner)||(draftId!==null&&!uuid.test(draftId)))throw Error("article-session");
  let id=draftId,revision=null,confirmedSnapshot=null,closed=false,consumed=false,tail=Promise.resolve(),pendingInsert=null,pendingWrite=null,pendingPublish=null;
  const lifetime=new AbortController();
  const active=()=>{if(closed||consumed)throw Error("article-session-closed");};
@@ -142,7 +142,7 @@ async function loadPublished(client,postId,{signal}={}){
  if(error)throw error;
  if(!data||data.post_id!==id||data.parent?.id!==id)return null;
  const owner=data.parent.author_member_id;
- if(typeof owner!=="string"&&!Number.isSafeInteger(owner))throw Error("article-owner");
+ if(!m.validMember(owner))throw Error("article-owner");
  const article=m.normalize({title:data.title,blocks:data.blocks,cover:data.cover??null,visibility:data.parent.visibility,comments_enabled:data.parent.comments_enabled},String(owner),{publish:true});
  const stamp=data.parent.created_at;
  const createdAt=typeof stamp==="string"&&Number.isFinite(Date.parse(stamp))?stamp:null;

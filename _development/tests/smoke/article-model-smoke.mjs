@@ -79,3 +79,9 @@ console.log("Article media: private gallery formats, preview ownership, duplicat
  assert.equal(m.normalize({...article,blocks:[{type:"quote",text:unicode}]},"42").blocks[0].text,unicode);
  console.log("Article text: PostgreSQL-incompatible NUL and isolated surrogates rejected without changing valid Unicode.");
 }
+
+for(const bad of [0,-1,1.5,Number.MAX_SAFE_INTEGER+1,"9223372036854775808","9999999999999999999","042","42\n",{},true,42n]){
+ assert.equal(m.validMember(bad),false);assert.throws(()=>m.normalize(article,bad),/article-settings/);
+}
+for(const good of [42,"42",Number.MAX_SAFE_INTEGER,"9223372036854775807"])assert.equal(m.validMember(good),true);
+console.log("Article identity: canonical positive PostgreSQL bigint strings and safe numeric IDs only.");

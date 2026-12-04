@@ -6,6 +6,10 @@ const project="https://cxrcycxrlkufozomsxcs.supabase.co",key="sb_publishable_oKy
 const words={uk:["До стрічки","Завантаження…","Статті недоступні. Спробуйте пізніше."],en:["Back to feed","Loading…","Articles unavailable. Try again later."],pl:["Wróć do aktualności","Wczytywanie…","Artykuły niedostępne. Spróbuj później."],de:["Zum Feed","Wird geladen…","Artikel nicht verfügbar. Versuche es später erneut."],fr:["Retour au fil","Chargement…","Articles indisponibles. Réessayez plus tard."],it:["Torna al feed","Caricamento…","Articoli non disponibili. Riprova più tardi."],ka:["არხზე დაბრუნება","იტვირთება…","სტატიები მიუწვდომელია. მოგვიანებით სცადეთ."],bg:["Към емисията","Зареждане…","Статиите не са достъпни. Опитайте по-късно."]};
 let dispose=null,subscription=null,closed=false,client=null;
 const lifetime=new AbortController();
+function validMember(value){
+ if(typeof value!=="string"&&!Number.isSafeInteger(value))return false;
+ const id=String(value);return /^[1-9][0-9]{0,18}$/.test(id)&&(id.length<19||id<="9223372036854775807");
+}
 function deadline(start,ms=15000,controller=null,parent=null){
  let timer,onAbort;const expires=Date.now()+ms,signal=lifetime.signal;
  const expire=()=>{controller?.abort();throw Error("Article request timed out");};
@@ -47,7 +51,7 @@ async function init(){
   if(closed){created?.unsubscribe?.();return;}subscription=created;
   const account=await accountRead(()=>client.from("accounts").select("member_id").eq("user_id",userId));
   if(closed)return;
-  if(account.error||!(/^[1-9][0-9]{0,18}$/.test(String(account.data?.member_id||""))))throw Error("Article account unavailable");
+  if(account.error||!validMember(account.data?.member_id))throw Error("Article account unavailable");
   const owner=String(account.data.member_id);
   const state=await accountRead(()=>client.from("account_states").select("state,blocked_until").eq("member_id",owner));
   if(closed)return;
