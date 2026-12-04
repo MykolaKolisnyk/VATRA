@@ -206,10 +206,10 @@
   const changed=typeof ids.onChange==="function"?ids.onChange:()=>{};
   if(!input||!choose||!clear||!preview)throw Error("Gallery picker markup is incomplete");
   input.multiple=true;input.accept=MEDIA_ACCEPT;
-  let selected=[],urls=[];
+  let selected=[],urls=[],generation=0;
   const release=()=>{urls.forEach(url=>URL.revokeObjectURL(url));urls=[];};
   function display(){
-   release();preview.replaceChildren();
+   const current=++generation;release();preview.replaceChildren();
    clear.hidden=!selected.length;preview.hidden=!selected.length;
    if(selected.length){
     const count=document.createElement("p");count.className="vatra-gallery-selection-count-001";
@@ -238,6 +238,7 @@
     iconPath.setAttribute("d","M6 6l12 12M18 6 6 18");
     icon.append(iconPath);remove.append(icon);
     remove.addEventListener("click",()=>{
+     if(current!==generation||selected[index]!==file)return;
      selected.splice(index,1);display();changed();
     });
     const label=document.createElement("small");label.className="vatra-gallery-picker-name-"+index;

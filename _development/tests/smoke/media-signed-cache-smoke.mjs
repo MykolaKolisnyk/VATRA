@@ -1277,3 +1277,25 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  assert.equal(timers.size,0);assert.equal(listeners.size,0);
  console.log("VATRA video: pagehide cancels active and queued conversions, releases listeners, and allows a fresh retry after restoration.");
 }
+
+{
+ const source=await readFile("assets/js/post-media.js","utf8");
+ const start=source.indexOf(" const GALLERY_LIMIT="),end=source.indexOf(" async function removeGallery(",start);
+ const elements={},created=[],revoked=[],changes=[];
+ const node=tag=>({tagName:tag.toUpperCase(),children:[],events:{},append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},setAttribute(){},addEventListener(name,fn){this.events[name]=fn;}});
+ for(const key of ["input","choose","clear","preview"])elements[key]=node(key);
+ const env={document:{querySelector:key=>elements[key],createElement:node,createElementNS:(_,tag)=>node(tag)},MEDIA_ACCEPT:"image/webp,video/*",isVideoInput:f=>f.type.startsWith("video/"),formatFor:f=>({kind:f.type.startsWith("video/")?"video":"image"}),tr:(uk,en)=>en,URL:{createObjectURL:file=>{const url="blob:"+created.length;created.push(url);return url;},revokeObjectURL:url=>revoked.push(url)}};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.bind=bindGalleryPicker;",env);
+ const picker=env.bind({input:"input",choose:"choose",clear:"clear",preview:"preview",onChange:()=>changes.push(1)});
+ const files=[{name:"first.mp4",type:"video/mp4",size:42},{name:"second.webp",type:"image/webp",size:42},{name:"third.mp4",type:"video/mp4",size:42}];
+ elements.input.files=files;elements.input.events.change();
+ const walk=n=>[n,...n.children.flatMap(walk)],buttons=()=>walk(elements.preview).filter(n=>n.tagName==="BUTTON");
+ const staleFirst=buttons()[0],staleSecond=buttons()[1];staleFirst.events.click();
+ assert.deepEqual(Array.from(picker.getFiles()),files.slice(1));const count=changes.length,urls=created.length;
+ staleFirst.events.click();staleSecond.events.click();
+ assert.deepEqual(Array.from(picker.getFiles()),files.slice(1),"Detached gallery tiles must not remove a different file");assert.equal(changes.length,count);assert.equal(created.length,urls);
+ const oldButton=buttons()[0];picker.reset();elements.input.files=[files[0]];elements.input.events.change();
+ oldButton.events.click();assert.deepEqual(Array.from(picker.getFiles()),[files[0]]);
+ picker.reset();assert.deepEqual(revoked.sort(),created.sort(),"All preview object URLs must be revoked exactly once");
+ console.log("VATRA gallery picker: stale tile events cannot remove current media; all preview URLs released on reset.");
+}
