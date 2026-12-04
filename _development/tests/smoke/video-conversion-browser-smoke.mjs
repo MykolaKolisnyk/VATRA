@@ -137,12 +137,19 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.equal(checkStreams([{...video,width:1280,height:1280,avg_frame_rate:"30/1",r_frame_rate:"30/1",level:41}]),true);
  console.log("VATRA video: mapped primary video and level 4.1 macroblock throughput guards passed.");
  const outputVideo={...video,nb_frames:"12"},outputInfo={streams:[outputVideo],format:{duration:"1",format_name:"mov,mp4,m4a,3gp,3g2,mj2"}};
- const outputCheck=info=>{const bytes=new TextEncoder().encode(JSON.stringify(info));return context.validOutput(mock(bytes.length,bytes));};
+ const outputCheck=(info,input)=>{const bytes=new TextEncoder().encode(JSON.stringify(info));return context.validOutput(mock(bytes.length,bytes),input);};
  assert.equal(outputCheck(outputInfo),true);
  const audio={codec_type:"audio",codec_name:"aac",profile:"LC",channels:2,sample_rate:"48000"};
  assert.equal(outputCheck({...outputInfo,streams:[outputVideo,audio]}),true);
  for(const streams of [[],[audio],[{...outputVideo,nb_frames:"0"}],[{...outputVideo,nb_frames:undefined}],[{...outputVideo,field_order:"tt"}],[outputVideo,cover],[outputVideo,{...audio,channels:6}],[outputVideo,{codec_type:"subtitle"}]])assert.equal(outputCheck({...outputInfo,streams}),false);
  for(const format of [{duration:"0",format_name:"mp4"},{duration:"1",format_name:"matroska,webm"}])assert.equal(outputCheck({...outputInfo,format}),false);
+ const inputInfo={streams:[{...video,duration:"10"},{...audio,duration:"12"}]};
+ const preserved={...outputInfo,streams:[{...outputVideo,duration:"9.8"},{...audio,duration:"11.8"}],format:{...outputInfo.format,duration:"12"}};
+ assert.equal(outputCheck(preserved,inputInfo),true);
+ assert.equal(outputCheck({...preserved,streams:[{...preserved.streams[0],duration:"1"},preserved.streams[1]]},inputInfo),false,"Long audio must not hide truncated video");
+ assert.equal(outputCheck({...preserved,streams:[preserved.streams[0]]},inputInfo),false,"Mapped audio may not silently vanish");
+ assert.equal(outputCheck({...preserved,streams:[preserved.streams[0],{...preserved.streams[1],duration:"2"}]},inputInfo),false,"Mapped audio may not silently truncate");
+ assert.equal(outputCheck(outputInfo,{streams:[video]}),true,"Missing input stream duration cannot prove truncation");
  console.log("VATRA video: converted output must contain playable H.264 frames, permitted audio and MP4 metadata before transfer.");
 
  const coverTemp=await mkdtemp(join(tmpdir(),"vatra-video-cover-"));
@@ -160,6 +167,12 @@ const source=await readFile("assets/js/video-converter.js","utf8");
   const withAudio=join(coverTemp,"audio.mp4");
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",out,"-f","lavfi","-i","sine=frequency=440:sample_rate=48000","-map","0:v","-map","1:a","-c:v","copy","-c:a","aac","-ac","2","-shortest","-threads","1",withAudio],{timeout:30000});
   assert.equal(outputCheck(probe(withAudio)),true,"Native H.264/AAC output satisfies the receipt guard");
+  const short=join(coverTemp,"short.mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",out,"-map","0:v","-c:v","copy","-t","0.2",short],{timeout:30000});
+  const shortened=probe(short);
+  assert.equal(outputCheck(shortened),true,"Truncated MP4 can still have valid output metadata");
+  assert.equal(outputCheck(shortened,mapped),false,"Real shortened MP4 must fail the source duration guard");
+
  }finally{await rm(coverTemp,{recursive:true,force:true});}
  console.log("VATRA native video: a real attached-cover fixture maps only playable video.");
 

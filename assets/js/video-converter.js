@@ -66,9 +66,9 @@ function readProbe(core,path){
  }catch(_){return null;}
  finally{core.setLogger(()=>{});core.reset();try{core.FS.unlink("probe.json");}catch(_){}}
 }
-function compatibleStreams(core){
+function compatibleStreams(core,info=readProbe(core,"input.bin")){
  try{
-  const info=readProbe(core,"input.bin");if(!info)return false;
+  if(!info)return false;
   const streams=info.streams||[],v=streams.find(s=>s.codec_type==="video"&&!s.disposition?.attached_pic&&!s.disposition?.timed_thumbnails),a=streams.find(s=>s.codec_type==="audio");
   const boundedRate=value=>{
    if(typeof value!=="string"||!/^\d{1,16}\/\d{1,16}$/.test(value))return 0;
@@ -85,11 +85,21 @@ function compatibleStreams(core){
    (!a||(a.codec_name==="aac"&&a.profile==="LC"&&a.channels>0&&a.channels<=2&&Number(a.sample_rate)<=48000&&Number(a.sample_rate)>0));
  }catch(_){return false;}
 }
-function validOutput(core){
+function durationPreserved(before,after){
+ const expected=Number(before?.duration),actual=Number(after?.duration);
+ if(!Number.isFinite(expected)||expected<=0)return true;
+ if(!Number.isFinite(actual)||actual<=0)return false;
+ const [n,d]=String(before.avg_frame_rate||"").split("/").map(Number),rate=n/d;
+ const tolerance=Number.isFinite(rate)&&rate>0?Math.max(0.5,Math.min(2,2/rate)):0.5;
+ return actual+tolerance>=expected;
+}
+function validOutput(core,input=null){
  try{
   const info=readProbe(core,"output.mp4");if(!info)return false;
   const streams=info.streams,video=streams.filter(s=>s.codec_type==="video"),audio=streams.filter(s=>s.codec_type==="audio");
   const v=video[0],a=audio[0],duration=Number(info.format?.duration),frames=Number(v?.nb_frames);
+  const sourceVideo=input?.streams.find(s=>s.codec_type==="video"&&!s.disposition?.attached_pic&&!s.disposition?.timed_thumbnails),sourceAudio=input?.streams.find(s=>s.codec_type==="audio");
+  if(sourceVideo&&!durationPreserved(sourceVideo,v)||sourceAudio&&(!a||!durationPreserved(sourceAudio,a)))return false;
   return video.length===1&&audio.length<=1&&streams.length===video.length+audio.length&&
    String(info.format?.format_name||"").split(",").includes("mp4")&&Number.isFinite(duration)&&duration>0&&
    v.codec_name==="h264"&&v.pix_fmt==="yuv420p"&&v.field_order==="progressive"&&!v.disposition?.attached_pic&&
@@ -123,11 +133,12 @@ self.onmessage=async({data:file})=>{
   core.FS.writeFile("input.bin",new Uint8Array(await file.arrayBuffer()));
   let mode="transcode";
   const common=["-nostdin","-protocol_whitelist","file,pipe","-i","input.bin","-map","0:V:0","-map","0:a:0?","-sn","-dn","-map_metadata","-1","-map_metadata:s","-1","-map_chapters","-1"];
-  if(compatibleStreams(core)){
+  const input=readProbe(core,"input.bin");
+  if(compatibleStreams(core,input)){
    try{
     core.setTimeout(15000);
     core.exec(...common,"-c","copy",...outputArgs());
-    if(core.ret===0){const bytes=core.FS.stat("output.mp4").size;if(bytes>0&&bytes<=limit&&validOutput(core))mode="remux";}
+    if(core.ret===0){const bytes=core.FS.stat("output.mp4").size;if(bytes>0&&bytes<=limit&&validOutput(core,input))mode="remux";}
    }catch(_){}
    if(mode!=="remux"){core.reset();try{core.FS.unlink("output.mp4");}catch(_){}}
   }
@@ -135,7 +146,7 @@ self.onmessage=async({data:file})=>{
    core.setTimeout(140000);
    core.exec(...common,"-vf","yadif=mode=send_frame:parity=auto:deint=interlaced,scale=w='max(2,trunc(min(min(iw,1280),min(ih,1280)*dar)/2)*2)':h='max(2,trunc(min(min(ih,1280),min(iw,1280)/dar)/2)*2)',setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k",...outputArgs());
    if(core.ret!==0)throw Error("conversion failed");
-   outputSize(core);if(!validOutput(core))throw Error("invalid converted video");
+   outputSize(core);if(!validOutput(core,input))throw Error("invalid converted video");
   }
   try{core.FS.unlink("input.bin");}catch(_){}
   const bytes=transferableOutput(boundedOutput(core));
