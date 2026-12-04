@@ -104,10 +104,11 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
   const label=make("label","vatra-restriction-appeal-label-001",w.label);
   const input=make("textarea","vatra-restriction-appeal-input-001");input.id="vatra-appeal-statement";label.htmlFor=input.id;formInput=input;
   input.required=true;input.rows=5;input.maxLength=6000;input.placeholder=w.placeholder;input.value=draft;
-  const counter=make("output","vatra-restriction-appeal-counter-001");counter.id="vatra-appeal-counter";input.setAttribute("aria-describedby",counter.id);counter.setAttribute("for",input.id);counter.setAttribute("aria-live","off");privateNodes.add(counter);
-  const updateCount=()=>{const count=Array.from(input.value.trim()).length;counter.textContent=count+" / 3000";input.setAttribute("aria-invalid",count>3000?"true":"false");};
+  const hint=make("p","vatra-restriction-appeal-hint-001",w.invalid);hint.id="vatra-appeal-hint";
+  const counter=make("output","vatra-restriction-appeal-counter-001");counter.id="vatra-appeal-counter";input.setAttribute("aria-describedby",hint.id+" "+counter.id);counter.setAttribute("for",input.id);counter.setAttribute("aria-live","off");privateNodes.add(counter);
+  const updateCount=()=>{const count=Array.from(input.value.trim()).length;counter.textContent=count+" / 3000";input.setAttribute("aria-invalid",count>3000||/\u0000|[\uD800-\uDFFF]/u.test(input.value)?"true":"false");};
   updateCount();input.addEventListener("input",()=>{if(disposed||formInput!==input||sending)return;draft=input.value;updateCount();status.textContent=""});
-  form.append(make("p","vatra-restriction-appeal-description-001",w.description),label,input,counter);
+  form.append(make("p","vatra-restriction-appeal-description-001",w.description),label,hint,input,counter);
   let fileInput=null,fileClear=null;
   if(api.attachments===true){
    const fileLabel=make("label","vatra-restriction-appeal-attachment-001",w.attachment);

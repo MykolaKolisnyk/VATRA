@@ -343,10 +343,11 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  const view=a.mount(host,{attachments:true,read:async()=>({ok:true,ticket:null}),submit:async()=>{sent++;throw Error("Unexpected submit");}});
  await flush();
  const input=find("vatra-restriction-appeal-input-001"),counter=find("vatra-restriction-appeal-counter-001"),file=find("vatra-restriction-appeal-file-001"),names=find("vatra-restriction-appeal-filenames-001");
- assert.equal(counter.textContent,"0 / 3000");assert.equal(input.attributes["aria-describedby"],counter.id);
+ assert.equal(counter.textContent,"0 / 3000");assert.equal(input.attributes["aria-describedby"],"vatra-appeal-hint "+counter.id);assert.ok(find("vatra-restriction-appeal-hint-001").textContent.includes("3000"));
  input.value="  "+"😀".repeat(3000)+"  ";input.listeners.input();assert.equal(counter.textContent,"3000 / 3000");assert.equal(input.attributes["aria-invalid"],"false");
  input.value="а".repeat(3001);input.listeners.input();assert.equal(counter.textContent,"3001 / 3000");assert.equal(input.attributes["aria-invalid"],"true");
  await find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});assert.equal(sent,0);
+ input.value=statement+"\u0000";input.listeners.input();assert.equal(input.attributes["aria-invalid"],"true");
  input.value=statement;input.listeners.input();assert.equal(input.attributes["aria-invalid"],"false");
  const clear=find("vatra-restriction-appeal-clear-001");assert.equal(clear.hidden,true);
  file.files=[{type:"image/png",size:100,name:"private-evidence.png"}];file.listeners.change();assert.equal(names.textContent,"private-evidence.png");assert.equal(clear.hidden,false);
