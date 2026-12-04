@@ -103,7 +103,7 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.ok(start>=0&&end>start);
  const context={TextDecoder};
  runInNewContext(source.slice(start,end)+"\nglobalThis.compatible=compatibleStreams;",context);
- const metadata=new TextEncoder().encode(JSON.stringify({streams:[{codec_type:"video",codec_name:"h264",profile:"Main",pix_fmt:"yuv420p",width:96,height:64,level:31,sample_aspect_ratio:"1:1",avg_frame_rate:"12/1",r_frame_rate:"12/1",bit_rate:"100000"}],format:{duration:"1"}}));
+ const metadata=new TextEncoder().encode(JSON.stringify({streams:[{codec_type:"video",codec_name:"h264",profile:"Main",pix_fmt:"yuv420p",field_order:"progressive",width:96,height:64,level:31,sample_aspect_ratio:"1:1",avg_frame_rate:"12/1",r_frame_rate:"12/1",bit_rate:"100000"}],format:{duration:"1"}}));
  let reads=0,resets=0,unlinks=0;
  const mock=(size,bytes)=>({setLogger(){},setTimeout(){},ffprobe(){return 0;},reset(){resets++;},FS:{stat(){return {size};},readFile(){reads++;return bytes;},unlink(){unlinks++;}}});
  for(const size of [0,-1,1048577,NaN,Infinity,1.5])assert.equal(context.compatible(mock(size,metadata)),false);
@@ -121,6 +121,26 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  for(const [avg,nominal] of [["12/1","90/1"],["90/1","12/1"],["12/1",undefined],["12/1","0/0"],["12/1","-12/-1"],["12/1","12/1/1"],["12/1","1e1/1"],["12/1","9007199254740992/9007199254740992"]])assert.equal(checkRates(avg,nominal),false,"Uncertain or excessive frame rate must transcode");
  for(const rate of ["12/1","30000/1001","60000/1001","60/1"])assert.equal(checkRates(rate,rate),true);
  console.log("VATRA video: both average and nominal frame rates must be valid and within the remux ceiling.");
+ for(const field_order of ["tt","bb","tb","bt","unknown",undefined]){
+  const bytes=new TextEncoder().encode(JSON.stringify({...valid,streams:[{...valid.streams[0],field_order}]}));
+  assert.equal(context.compatible(mock(bytes.length,bytes)),false,"Interlaced or unknown field order must not remux");
+ }
+ const temp=await mkdtemp(join(tmpdir(),"vatra-video-interlace-"));
+ try{
+  const input=join(temp,"interlaced.mp4"),out=join(temp,"progressive.mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=96x64:rate=24","-t","2","-vf","tinterlace=mode=interleave_top","-c:v","libx264","-flags","+ilme+ildct","-x264-params","tff=1","-pix_fmt","yuv420p","-threads","1","-an",input],{timeout:30000});
+  const probe=path=>JSON.parse(execFileSync("ffprobe",["-v","error","-show_streams","-show_format","-of","json",path],{encoding:"utf8"}));
+  const before=probe(input);assert.notEqual(before.streams[0].field_order,"progressive");
+  const bytes=new TextEncoder().encode(JSON.stringify(before));
+  assert.equal(context.compatible(mock(bytes.length,bytes)),false);
+  const filter=source.match(/"-vf","([^"]+)"/)?.[1];
+  assert.ok(filter?.startsWith("yadif="),"Exercise production deinterlacing filter");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",input,"-vf",filter,"-c:v","libx264","-pix_fmt","yuv420p","-threads","1","-an",out],{timeout:30000});
+  const after=probe(out);assert.equal(after.streams[0].field_order,"progressive");
+  assert.equal(after.streams[0].width,96);assert.equal(after.streams[0].height,64);
+  assert.ok(Math.abs(Number(after.format.duration)-Number(before.format.duration))<0.15);
+ }finally{await rm(temp,{recursive:true,force:true});}
+ console.log("VATRA video: interlaced inputs bypass remux; native conversion produces progressive frames with preserved dimensions and duration.");
 }
 
 {
@@ -179,15 +199,19 @@ try{
  const page=await browser.newPage();
  await page.goto("http://127.0.0.1:"+server.address().port+"/");
  assert.equal(engineRequests,0,"Conversion engine must not be fetched on page load");
- const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true],["mov","mpeg4",null,"transcode",false,false,"4/3"],["mov","mpeg4",null,"transcode",false,true,"3/4"],["mp4","libx264",null,"transcode",false,false,null,true]];
- for(const [ext,v,a,mode,highRate=false,portrait=false,sar=null,variableRate=false] of cases){
-  const variant=ext+(variableRate?"-variable-rate":sar?(portrait?"-anamorphic-portrait":"-anamorphic-landscape"):highRate?"-high-rate":portrait?"-silent-portrait":"");
+ const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true],["mov","mpeg4",null,"transcode",false,false,"4/3"],["mov","mpeg4",null,"transcode",false,true,"3/4"],["mp4","libx264",null,"transcode",false,false,null,true],["mp4","libx264",null,"transcode",false,false,null,false,true]];
+ for(const [ext,v,a,mode,highRate=false,portrait=false,sar=null,variableRate=false,interlaced=false] of cases){
+  const variant=ext+(interlaced?"-interlaced":variableRate?"-variable-rate":sar?(portrait?"-anamorphic-portrait":"-anamorphic-landscape"):highRate?"-high-rate":portrait?"-silent-portrait":"");
   const input=join(temp,"input-"+variant+"."+ext),out=join(temp,"output-"+variant+".mp4");
-  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size="+(portrait?"64x96":"96x64")+":rate="+(highRate||variableRate?90:12),...(a?["-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100"]:[]),"-t",variableRate?"2":"1","-c:v",v,...(a?["-c:a",a]:["-an"]),"-threads","1",...(sar?["-vf","setsar="+sar]:[]),...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),...(variableRate?["-vf","select='lt(n,6)+not(mod(n,9))'","-fps_mode","vfr","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1"]:[]),input],{timeout:30000});
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size="+(portrait?"64x96":"96x64")+":rate="+(interlaced?24:highRate||variableRate?90:12),...(a?["-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100"]:[]),"-t",variableRate?"2":"1","-c:v",v,...(a?["-c:a",a]:["-an"]),"-threads","1",...(sar?["-vf","setsar="+sar]:[]),...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),...(interlaced?["-vf","tinterlace=mode=interleave_top","-flags","+ilme+ildct","-x264-params","tff=1","-pix_fmt","yuv420p"]:[]),...(variableRate?["-vf","select='lt(n,6)+not(mod(n,9))'","-fps_mode","vfr","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1"]:[]),input],{timeout:30000});
   const rate=value=>{const [n,d]=value.split("/").map(Number);return n/d;};
   if(variableRate){
    const video=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_streams","-of","json",input],{encoding:"utf8"})).streams[0];
    assert.ok(rate(video.avg_frame_rate)<60&&rate(video.r_frame_rate)>60,"Fixture must have low average and high nominal frame rate");
+  }
+  if(interlaced){
+   const video=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_streams","-of","json",input],{encoding:"utf8"})).streams[0];
+   assert.ok(["tt","bb","tb","bt"].includes(video.field_order),"Fixture must be interlaced");
   }
   const bytes=Array.from(await readFile(input));
   const result=await page.evaluate(async ({bytes,ext})=>await new Promise((resolve,reject)=>{
@@ -203,6 +227,7 @@ try{
   const info=JSON.parse(execFileSync("ffprobe",["-v","error","-show_streams","-show_format","-of","json",out],{encoding:"utf8"}));
   assert.equal(info.streams.find(x=>x.codec_type==="video")?.codec_name,"h264");
   assert.equal(info.streams.find(x=>x.codec_type==="video")?.pix_fmt,"yuv420p");
+  if(interlaced)assert.equal(info.streams.find(x=>x.codec_type==="video")?.field_order,"progressive");
   if(a)assert.equal(info.streams.find(x=>x.codec_type==="audio")?.codec_name,"aac");
   else assert.equal(info.streams.some(x=>x.codec_type==="audio"),false,"Silent input must not gain an audio track");
   if(sar){

@@ -57,7 +57,7 @@
  function convertVideo(file,signal){
   return new Promise((resolve,reject)=>{
    if(signal?.aborted){reject(Error("cancelled"));return;}
-   const worker=new Worker(new URL("video-converter.js?rev=f58378b84d65de03d4c87d257e983420111dfa30",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
+   const worker=new Worker(new URL("video-converter.js?rev=2461fd3cd84855a99f45aee733dfc5d76a978f2f",mediaScript||new URL("assets/js/post-media.js",location.href)),{type:"module"});
    let done=false,timer;
    const expires=Date.now()+180000;
    const finish=(error,value)=>{

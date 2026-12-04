@@ -69,7 +69,7 @@ function compatibleStreams(core){
   };
   const duration=Number(info.format?.duration),bitrate=Number(v?.bit_rate);
   return !!v&&v.codec_name==="h264"&&["Baseline","Constrained Baseline","Main","High"].includes(v.profile)&&
-   v.pix_fmt==="yuv420p"&&v.width>0&&v.width<=1280&&v.height>0&&v.height<=1280&&v.width%2===0&&v.height%2===0&&
+   v.pix_fmt==="yuv420p"&&v.field_order==="progressive"&&v.width>0&&v.width<=1280&&v.height>0&&v.height<=1280&&v.width%2===0&&v.height%2===0&&
    v.level>0&&v.level<=41&&v.sample_aspect_ratio==="1:1"&&boundedRate(v.avg_frame_rate)&&boundedRate(v.r_frame_rate)&&
    Number.isFinite(duration)&&duration>0&&bitrate>0&&bitrate<=4000000&&
    !v.disposition?.attached_pic&&!v.side_data_list?.length&&!v.tags?.rotate&&
@@ -109,7 +109,7 @@ self.onmessage=async({data:file})=>{
   }
   if(mode==="transcode"){
    core.setTimeout(140000);
-   core.exec(...common,"-vf","scale=w='max(2,trunc(min(min(iw,1280),min(ih,1280)*dar)/2)*2)':h='max(2,trunc(min(min(ih,1280),min(iw,1280)/dar)/2)*2)',setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k",...outputArgs());
+   core.exec(...common,"-vf","yadif=mode=send_frame:parity=auto:deint=interlaced,scale=w='max(2,trunc(min(min(iw,1280),min(ih,1280)*dar)/2)*2)':h='max(2,trunc(min(min(ih,1280),min(iw,1280)/dar)/2)*2)',setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k",...outputArgs());
   }
   if(core.ret!==0)throw Error("conversion failed");
   try{core.FS.unlink("input.bin");}catch(_){}
