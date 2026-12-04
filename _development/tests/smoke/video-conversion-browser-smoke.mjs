@@ -149,7 +149,7 @@ const rotateFixture=(input,output)=>execFileSync("ffmpeg",["-hide_banner","-logl
  assert.equal(outputCheck({...outputInfo,streams:[{...outputVideo,width:1280,height:720,avg_frame_rate:"60/1",r_frame_rate:"60/1",level:41}]}),true);
  const audio={codec_type:"audio",codec_name:"aac",profile:"LC",channels:2,sample_rate:"48000"};
  assert.equal(outputCheck({...outputInfo,streams:[outputVideo,audio]}),true);
- for(const streams of [[],[audio],[{...outputVideo,nb_frames:"0"}],[{...outputVideo,nb_frames:undefined}],[{...outputVideo,field_order:"tt"}],[outputVideo,cover],[outputVideo,{...audio,channels:6}],[outputVideo,{codec_type:"subtitle"}]])assert.equal(outputCheck({...outputInfo,streams}),false);
+ for(const streams of [[],[audio],[{...outputVideo,nb_frames:"0"}],[{...outputVideo,nb_frames:undefined}],[{...outputVideo,field_order:"tt"}],[outputVideo,cover],[outputVideo,{...audio,channels:6}],[outputVideo,{...audio,channels:1.5}],[outputVideo,{...audio,channels:"2"}],[outputVideo,{codec_type:"subtitle"}]])assert.equal(outputCheck({...outputInfo,streams}),false);
  for(const format of [{duration:"0",format_name:"mp4"},{duration:"1",format_name:"matroska,webm"}])assert.equal(outputCheck({...outputInfo,format}),false);
  const inputInfo={streams:[{...video,duration:"10"},{...audio,duration:"12"}]};
  const preserved={...outputInfo,streams:[{...outputVideo,duration:"9.8"},{...audio,duration:"11.8"}],format:{...outputInfo.format,duration:"12"}};
@@ -157,6 +157,8 @@ const rotateFixture=(input,output)=>execFileSync("ffmpeg",["-hide_banner","-logl
  assert.equal(outputCheck({...preserved,streams:[{...preserved.streams[0],duration:"1"},preserved.streams[1]]},inputInfo),false,"Long audio must not hide truncated video");
  assert.equal(outputCheck({...preserved,streams:[preserved.streams[0]]},inputInfo),false,"Mapped audio may not silently vanish");
  assert.equal(outputCheck({...preserved,streams:[preserved.streams[0],{...preserved.streams[1],duration:"2"}]},inputInfo),false,"Mapped audio may not silently truncate");
+ assert.equal(outputCheck({...preserved,streams:[{...preserved.streams[0],duration:"20"},preserved.streams[1]]},inputInfo),false,"Mapped video must not unexpectedly extend");
+ assert.equal(outputCheck({...preserved,streams:[preserved.streams[0],{...preserved.streams[1],duration:"24"}]},inputInfo),false,"Mapped audio must not unexpectedly extend");
  assert.equal(outputCheck(outputInfo,{streams:[video]}),true,"Missing input stream duration cannot prove truncation");
  assert.equal(outputCheck({...outputInfo,streams:[outputVideo,audio]},{streams:[video]}),false,"Silent input cannot gain audio");
  assert.equal(outputCheck(outputInfo,{streams:[cover]}),false,"Cover-only source cannot validate output");
@@ -195,6 +197,7 @@ const rotateFixture=(input,output)=>execFileSync("ffmpeg",["-hide_banner","-logl
   const shortened=probe(short);
   assert.equal(outputCheck(shortened),true,"Truncated MP4 can still have valid output metadata");
   assert.equal(outputCheck(shortened,mapped),false,"Real shortened MP4 must fail the source duration guard");
+  assert.equal(outputCheck(mapped,shortened),false,"Real extended MP4 must fail the source duration guard");
 
  }finally{await rm(coverTemp,{recursive:true,force:true});}
  console.log("VATRA native video: a real attached-cover fixture maps only playable video.");

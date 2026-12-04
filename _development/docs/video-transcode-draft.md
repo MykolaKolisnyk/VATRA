@@ -86,3 +86,5 @@ The optional WebP generation shares one absolute ten-second deadline across bitm
 Output validation rejects residual display rotation and unexpected audio; native and isolated browser fixtures exercise a 90-degree smartphone-style display matrix and verify upright square-pixel frames.
 
 The remux decision and final output receipt share the H.264 profile, level, dimensions, square-pixel, progressive, frame-rate and macroblock throughput envelope; malformed probe fields cannot bypass it after encoding.
+
+Known input stream durations now bound both unexpected truncation and extension, with the existing timing tolerance; AAC channel counts must be exact integers. Native shortened/extended fixtures exercise the symmetric output guard.

@@ -88,7 +88,7 @@ function compatibleStreams(core,info=readProbe(core,"input.bin")){
   return compatibleVideoShape(v)&&
    Number.isFinite(duration)&&duration>0&&bitrate>0&&bitrate<=4000000&&
    !v.disposition?.attached_pic&&!v.side_data_list?.length&&!v.tags?.rotate&&
-   (!a||(a.codec_name==="aac"&&a.profile==="LC"&&a.channels>0&&a.channels<=2&&Number(a.sample_rate)<=48000&&Number(a.sample_rate)>0));
+   (!a||(a.codec_name==="aac"&&a.profile==="LC"&&Number.isSafeInteger(a.channels)&&a.channels>0&&a.channels<=2&&Number(a.sample_rate)<=48000&&Number(a.sample_rate)>0));
  }catch(_){return false;}
 }
 function durationPreserved(before,after){
@@ -97,7 +97,7 @@ function durationPreserved(before,after){
  if(!Number.isFinite(actual)||actual<=0)return false;
  const [n,d]=String(before.avg_frame_rate||"").split("/").map(Number),rate=n/d;
  const tolerance=Number.isFinite(rate)&&rate>0?Math.max(0.5,Math.min(2,2/rate)):0.5;
- return actual+tolerance>=expected;
+ return Math.abs(actual-expected)<=tolerance;
 }
 function validOutput(core,input=null){
  try{
@@ -111,7 +111,7 @@ function validOutput(core,input=null){
    String(info.format?.format_name||"").split(",").includes("mp4")&&Number.isFinite(duration)&&duration>0&&
    compatibleVideoShape(v)&&!v.disposition?.attached_pic&&!v.disposition?.timed_thumbnails&&!v.tags?.rotate&&!v.side_data_list?.some(item=>item.side_data_type==="Display Matrix"||Number(item.rotation||0)!==0)&&
    Number.isSafeInteger(frames)&&frames>0&&
-   (!a||(a.codec_name==="aac"&&a.profile==="LC"&&a.channels>0&&a.channels<=2&&Number(a.sample_rate)>0&&Number(a.sample_rate)<=48000));
+   (!a||(a.codec_name==="aac"&&a.profile==="LC"&&Number.isSafeInteger(a.channels)&&a.channels>0&&a.channels<=2&&Number(a.sample_rate)>0&&Number(a.sample_rate)<=48000));
  }catch(_){return false;}
 }
 function outputArgs(maxBytes=limit){return ["-fs",String(maxBytes+1048576),"-movflags","+faststart","output.mp4"];}
