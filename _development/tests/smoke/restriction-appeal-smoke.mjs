@@ -39,7 +39,7 @@ let input=find("vatra-restriction-appeal-input-001");
 assert.equal(input.value,"Previously typed text");
 input.value="A longer unsent appeal statement"; // Browser restoration need not emit input.
 find("vatra-restriction-appeal-back-001").listeners.click();
-assert.equal(savedDraft,"A longer unsent appeal statement");
+assert.equal(savedDraft,"A longer unsent appeal statement");assert.equal(input.value,"","Detached textarea must not retain unsent personal text");
 view=a.mount(host,api,{initialDraft:savedDraft,onBack:value=>{savedDraft=value;}});
 await flush();
 input=find("vatra-restriction-appeal-input-001");
@@ -54,7 +54,7 @@ const oldForm=find("ui-vatra-restriction-appeal-form-001");
 pending=oldForm.listeners.submit({preventDefault(){}});
 await flush();
 settle({ok:true,ticket:{id,status:"pending",statement:savedDraft,response:null}});await pending;
-assert.equal(find("vatra-restriction-appeal-input-001"),undefined);
+assert.equal(find("vatra-restriction-appeal-input-001"),undefined);assert.equal(input.value,"","Accepted appeal must clear detached textarea");
 const acceptedSubmits=submits;input.value="Stale detached draft text";input.listeners.input();await oldForm.listeners.submit({preventDefault(){}});assert.equal(submits,acceptedSubmits,"Detached form cannot submit a second appeal");
 find("vatra-restriction-appeal-back-001").listeners.click();assert.equal(savedDraft,"");
 readResult={ok:true,ticket:{id,status:"pending",statement,response:null}};
@@ -69,7 +69,7 @@ console.log("VATRA appeal: in-session draft restoration, pending submit lock and
  const view=a.mount(host,api);await flush();
  const refresh=()=>all(host).find(n=>n.className==="vatra-service-notice-action-001");
  assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement);
- const loading=refresh().listeners.click();
+ const previousRefresh=refresh();const loading=previousRefresh.listeners.click();
  assert.equal(find("vatra-restriction-appeal-statement-001").textContent,statement,"Keep the last known ticket during refresh");
  await refresh().listeners.click();assert.equal(reads,2,"Do not duplicate in-flight refresh");
  resolveRead({ok:false});await loading;
@@ -77,6 +77,7 @@ console.log("VATRA appeal: in-session draft restoration, pending submit lock and
  assert.ok(find("vatra-restriction-appeal-status-001").textContent);
  await refresh().listeners.click();
  assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+ await previousRefresh.listeners.click();assert.equal(reads,3,"Detached refresh cannot start a request");
  view.destroy();
 }
 console.log("VATRA appeal: last confirmed status stays visible during failed refresh; retry remains available.");
@@ -100,7 +101,7 @@ console.log("VATRA appeal: last confirmed status stays visible during failed ref
  const nextRefresh=action().listeners.click();requests[3].resolve({ok:true,ticket:{...ticket,status:"resolved",response:"Reviewed"}});await nextRefresh;
  requests[2].resolve({ok:true,ticket:null});await flush();assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
  const leaving=action().listeners.click();view.destroy();await leaving;assert.equal(requests[4].signal.aborted,true);assert.equal(clock.size,0);
- requests[4].resolve({ok:true,ticket:null});await flush();assert.equal(find("ui-vatra-restriction-appeal-001").removed,true);assert.equal(find("vatra-restriction-appeal-response-001").textContent,"Reviewed");
+ requests[4].resolve({ok:true,ticket:null});await flush();assert.equal(find("ui-vatra-restriction-appeal-001").removed,true);assert.equal(find("vatra-restriction-appeal-response-001"),undefined,"Disposed view must release private ticket DOM");
 }
 console.log("VATRA appeal: bounded read, retry, retained ticket, and disposal ignore late replies.");
 
