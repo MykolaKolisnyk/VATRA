@@ -292,3 +292,24 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  assert.equal(submits,1,"Offline transition during reconciliation cannot dispatch the mutation");assert.equal(find("vatra-restriction-appeal-input-001").value,statement);
  uncertain.destroy();console.log("VATRA appeal: offline load, submission and reconciliation avoid transport, preserve draft and require explicit retry.");
 }
+
+{
+ const valid="Українське звернення 🇺🇦 😀 e\u0301 𐍈";
+ assert.equal(a.validStatement(valid),true);
+ for(const invalid of ["\u0000","\uD800","\uDC00","\uDC00\uD800"]){
+  assert.equal(a.validStatement(valid+invalid),false);
+  assert.equal(a.normalizeTicket({id,status:"pending",statement:valid+invalid}),null);
+  assert.equal(a.normalizeTicket({id,status:"resolved",statement:valid,response:"Reviewed"+invalid}),null);
+ }
+ let calls=0;
+ const view=a.mount(host,{read:async()=>({ok:true,ticket:null}),submit:async()=>{calls++;throw Error("Invalid request");}});
+ await flush();
+ const input=find("vatra-restriction-appeal-input-001");
+ input.value=valid+"\u0000";
+ await find("ui-vatra-restriction-appeal-form-001").listeners.submit({preventDefault(){}});
+ assert.equal(calls,0,"Invalid encoding must never dispatch");
+ assert.equal(input.value,valid+"\u0000","Do not silently change an invalid draft");
+ assert.ok(find("vatra-restriction-appeal-status-001").textContent);
+ view.destroy();
+ console.log("VATRA appeal: malformed Unicode rejected in drafts and tickets before network dispatch.");
+}

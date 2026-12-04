@@ -24,7 +24,7 @@ const words=()=>({
  statement:tr("Ваше звернення","Your appeal")
 });
 const boundedText=(value,min)=>{
- if(typeof value!=="string"||value.length>6000)return false;
+ if(typeof value!=="string"||value.length>6000||/\u0000|[\uD800-\uDFFF]/u.test(value))return false;
  let count=0;for(const _ of value.trim())if(++count>3000)return false;
  return count>=min;
 };
