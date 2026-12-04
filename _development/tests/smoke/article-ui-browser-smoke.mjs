@@ -221,6 +221,17 @@ try{
  assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"<img src=x onerror=alert(1)>");
  assert.equal(await page.locator("#app img,#app script").count(),0);
  assert.equal(await page.locator(".vatra-article-reader-list-item").count(),2);
+ await page.evaluate(id=>{
+  const host=document.createElement("div");host.id="large-list-fixture";document.body.append(host);
+  const lines=Array.from({length:4000},(_,i)=>"Item "+i);
+  window.largeListDispose=ARTICLE_UI.mountReader(host,{owner:"42",postId:id,root:location.href.startsWith("http")?location.href:"https://example.test/VATRA/",article:{title:"Large list",visibility:"public",comments_enabled:false,cover:null,blocks:[{type:"list",text:lines.join("\n")}]}});
+  window.initialListCount=host.querySelectorAll("li").length;
+ },id);
+ assert.ok(await page.evaluate(()=>initialListCount<=256),"Mount must not construct thousands of list nodes synchronously");
+ await page.waitForFunction(()=>document.querySelectorAll("#large-list-fixture li").length===4000);
+ assert.equal(await page.locator("#large-list-fixture li").last().textContent(),"Item 3999");
+ await page.evaluate(()=>{largeListDispose();document.querySelector("#large-list-fixture").remove();});
+
  assert.equal(await page.evaluate(()=>mounted),0);
  await page.locator(".vatra-article-comments-toggle").click();
  await page.waitForFunction(()=>mounted===1);

@@ -11,7 +11,7 @@ const features=Object.freeze({
  "link-preview":{css:"assets/css/link-preview.css?rev=d58e23c74608913734e1f174f7cd59a00f349989",js:"assets/js/link-preview.js?rev=aac05aa23e20753d273b9f3c7483998c9fe6992d",key:"VATRA_LINK_PREVIEW"},
  "article-model":{js:"assets/js/article-model.js?rev=a470f0d6a80771a8f5ffe24a3aaa455e85106590",key:"ARTICLE_MODEL"},
  "article-persistence":{js:"assets/js/article-persistence.js?rev=2f3ad7ec8c23207fcb2299b9ea67fc17ecb55a19",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
- article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=6dcc91cc7c6a5840c2001dfa1447a5e20ae262dc",key:"ARTICLE_UI",requires:["article-persistence"]},
+ article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=b1a5a5fb559e84a559aa6f950149c5ec6383fe36",key:"ARTICLE_UI",requires:["article-persistence"]},
  "column-contract":{js:"assets/js/column-contract.js?rev=687b67d7e02464ea8bc3e585e06a1b260cbc5a6a",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
  "comment-avatars":{js:"assets/js/avatar.js?rev=57d347d394a8c15453604a9263a38c603fad532c",key:"VATRA_AVATAR",requires:["column-contract"]},
  "comment-names":{js:"assets/js/public-name-cache.js?rev=c92f0c59a72cb95bc071ace52b7595098f3e2207",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},

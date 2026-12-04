@@ -890,3 +890,19 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.equal(await scope.deadline(()=>42,15000),42);assert.equal(timers.size,0);
  console.log("Article route: delayed browser timer cannot dispatch or accept an expired account/feature request.");
 }
+
+{
+ const tasks=new Map();let seq=0,created=0;
+ function node(tag){if(tag==="li")created++;return {tag,children:[],textContent:"",append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},remove(){this.removed=true;},setAttribute(){}};}
+ const host=node("main"),window={},document={documentElement:{lang:"en"},createElement:node};
+ const scope={window,document,URL,AbortController,setTimeout(fn,ms){assert.equal(ms,0);tasks.set(++seq,fn);return seq;},clearTimeout(id){tasks.delete(id);}};
+ for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),scope);
+ const rows=Array.from({length:2000},(_,i)=>i%7===0?"":"line "+i+" 🔥");
+ const opts={owner:"42",postId:post,root:"https://example.test/VATRA/",article:{title:"Large lists",visibility:"public",comments_enabled:false,cover:null,blocks:[{type:"list",text:rows.join("\n")},{type:"list",text:"last\n\nend"}]}};
+ const walk=n=>[n,...n.children.flatMap(walk)],lists=()=>walk(host).filter(n=>n.tag==="ul");
+ const dispose=window.ARTICLE_UI.mountReader(host,opts);assert.ok(created<=256,"Initial reader mount must not build the entire huge list");assert.equal(tasks.size,1);assert.equal(lists()[1].children.length,0);
+ while(tasks.size){const [id,run]=tasks.entries().next().value;tasks.delete(id);const before=created;run();assert.ok(created-before<=256);}
+ assert.deepEqual(lists()[0].children.map(n=>n.textContent),rows.filter(Boolean));assert.deepEqual(lists()[1].children.map(n=>n.textContent),["last","end"]);dispose();
+ const cleanup=window.ARTICLE_UI.mountReader(host,opts),late=[...tasks.values()][0],initial=created;cleanup();assert.equal(tasks.size,0);late();assert.equal(created,initial);
+ console.log("Article large lists: bounded DOM batches, line order, Unicode, blank lines and disposal passed.");
+}

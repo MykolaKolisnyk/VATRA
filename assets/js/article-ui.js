@@ -287,10 +287,31 @@ function mountEditor(container,{owner,initial,saveDraft,publish,onPublished=()=>
  return Object.freeze({read,save:persist,setMediaSupport,hasChanges:()=>revision!==0||attemptedSave,canLeave:()=>!busy&&!published,dispose(){disposed=true;uploadGate.dispose();setReconnect(false);syncLeaveGuard();clearTimeout(timer);for(const clear of previews.values())clear();previews.clear();for(const item of uncommittedMedia.values())discardFresh(item);uncommittedMedia.clear();form.remove();}});
 }
 const mediaWords={uk:["Медіа недоступне.","Повторити"],en:["Media unavailable.","Retry"],pl:["Multimedia niedostępne.","Ponów"],de:["Medium nicht verfügbar.","Erneut versuchen"],fr:["Média indisponible.","Réessayer"],it:["Contenuto multimediale non disponibile.","Riprova"],ka:["მედია მიუწვდომელია.","ხელახლა ცდა"],bg:["Медията е недостъпна.","Опитай отново"]};
+function createArticleListRenderer(){
+ const queue=[];let timer=null,disposed=false;
+ function run(){
+  timer=null;if(disposed)return;
+  let budget=256;
+  while(queue.length&&budget>0){
+   const item=queue[0];
+   while(item.index<item.lines.length&&budget>0){
+    const line=item.lines[item.index++];budget--;
+    if(line)item.list.append(make("li","vatra-article-reader-list-item",line));
+   }
+   if(item.index===item.lines.length)queue.shift();
+  }
+  if(queue.length)timer=setTimeout(run,0);
+ }
+ return Object.freeze({
+  add(list,text){if(!disposed)queue.push({list,lines:text.split("\n"),index:0});},
+  start:run,
+  dispose(){disposed=true;clearTimeout(timer);timer=null;queue.length=0;}
+ });
+}
 function mountReader(container,{article,owner,postId,root,author="",date="",resolveAuthor,mountComments,openComments=false,resolveMedia,forgetMedia}){
  const m=model(),t=labels(),data=m.normalize(article,owner,{publish:true});m.permalink(postId,root);
  const mt=mediaWords[window.VATRA_LANGUAGE?.locale||document.documentElement.lang]||mediaWords.uk;
- let disposed=false;const mediaNodes=[],loaders=new Map(),mediaLifetime=new AbortController();
+ let disposed=false;const mediaNodes=[],loaders=new Map(),mediaLifetime=new AbortController(),listRenderer=createArticleListRenderer();
  const observer=typeof IntersectionObserver==="function"?new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);void loaders.get(entry.target)?.();}
  },{rootMargin:"250px"}):null;
@@ -336,7 +357,7 @@ function mountReader(container,{article,owner,postId,root,author="",date="",reso
  if(data.cover)head.append(figure(data.cover,"",true));
  for(const b of data.blocks){
   if(b.type==="media"){body.append(figure(b.media,b.caption));continue;}
-  if(b.type==="list"){const ul=make("ul","vatra-article-reader-list");for(const line of b.text.split("\n").filter(Boolean))ul.append(make("li","vatra-article-reader-list-item",line));body.append(ul);}
+  if(b.type==="list"){const ul=make("ul","vatra-article-reader-list");listRenderer.add(ul,b.text);body.append(ul);}
   else body.append(make(b.type==="heading"?"h2":b.type==="quote"?"blockquote":"p","vatra-article-reader-"+b.type,b.text));
  }
  shell.append(head,body);
@@ -363,12 +384,12 @@ function mountReader(container,{article,owner,postId,root,author="",date="",reso
   });
   if(openComments)queueMicrotask(()=>{if(!disposed&&panel.hidden)toggle.click();});
  }
- container.replaceChildren(shell);
+ container.replaceChildren(shell);listRenderer.start();
  if(typeof resolveAuthor==="function")void mediaDeadline(resolveAuthor,mediaLifetime.signal,12000).then(name=>{
   if(!disposed&&typeof name==="string"&&name.trim()&&name.length<=160)byline.textContent=[name,date].filter(Boolean).join(" · ");
  }).catch(()=>{});
  for(const [fig,load] of loaders){if(observer)observer.observe(fig);else void load();}
- return ()=>{if(disposed)return;disposed=true;attempt?.abort();attempt=null;mediaLifetime.abort();observer?.disconnect();loaders.clear();for(const clear of mediaNodes)clear();cleanup?.();shell.remove();};
+ return ()=>{if(disposed)return;disposed=true;attempt?.abort();attempt=null;mediaLifetime.abort();listRenderer.dispose();observer?.disconnect();loaders.clear();for(const clear of mediaNodes)clear();cleanup?.();shell.remove();};
 }
 function mountPreview(container,{id,root,title,excerpt}){
  const url=model().permalink(id,root);
