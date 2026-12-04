@@ -154,3 +154,47 @@ console.log("VATRA avatar-path cache: overlap, TTL, invalidation, auth isolation
  assert.equal((await fresh).data[0].avatar_path,"7/avatar/new.webp");
 }
 console.log("VATRA avatar paths: same-turn batching and immediate session cancellation passed.");
+
+{
+ const f=clientFixture(),tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const groups=Array.from({length:6},(_,i)=>paths(f.client,Array.from({length:100},(_,j)=>String(i*100+j+1))));
+ await tick();assert.equal(f.queries,3,"Avatar paths limit active batches to three");
+ for(let i=0;i<6;i++){assert.ok(f.pending<=3);f.finish();await tick();}
+ assert.ok((await Promise.all(groups)).every(result=>!result.error));assert.equal(f.queries,6);
+ const old=Array.from({length:4},(_,i)=>paths(f.client,Array.from({length:100},(_,j)=>String(1000+i*100+j))));
+ await tick();assert.equal(f.queries,9);f.auth("SIGNED_OUT");
+ assert.ok((await Promise.all(old)).every(result=>result.error));
+ const next=paths(f.client,["9999"]);await tick();assert.equal(f.queries,9,"New generation must respect occupied request slots");
+ f.finish();await tick();assert.equal(f.queries,10);
+ f.finish();f.finish();f.finish([{vatra_id:9999,avatar_path:"9999/avatar/new.webp"}]);
+ assert.equal((await next).data[0].avatar_path,"9999/avatar/new.webp");
+ assert.equal(f.queries,10,"Old queued work must never start");
+}
+console.log("VATRA avatar paths: bounded request slots across session changes passed.");
+
+// Use a deterministic clock and actual column contract to exercise outage backoff.
+{
+ const timers=new Map(),requests=[],tick=()=>new Promise(resolve=>setImmediate(resolve));
+ let serial=0,clock=1000000;
+ class Clock extends Date{static now(){return clock;}}
+ const window={},scope={window,Date:Clock,AbortController,Map,Set,WeakMap,Promise,Error,JSON,Number,String,
+  setTimeout(fn){timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);}};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
+ runInNewContext(source.slice(start,end)+"\nglobalThis.read=paths;",scope); const read=scope.read;
+ const client={from:()=>({select:()=>({in:(_key,ids)=>({abortSignal(signal){
+  return new Promise(resolve=>requests.push({ids,signal,resolve}));
+ }})})})};
+ const groups=Array.from({length:4},(_,i)=>read(client,Array.from({length:100},(_,j)=>String(i*100+j+1))));
+ await tick();assert.equal(requests.length,3);
+ for(const fn of [...timers.values()])fn();
+ const failed=await Promise.all(groups);
+ assert.ok(failed.every(r=>r.error));assert.equal(requests.length,3,"Timeout must not start queued requests");
+ assert.ok(requests.every(r=>r.signal.aborted));assert.equal(timers.size,0);
+ assert.ok((await read(client,[999])).error);assert.equal(requests.length,3);
+ clock+=15001;
+ const fresh=read(client,[999]);await tick();assert.equal(requests.length,4);
+ for(const request of requests.slice(0,3))request.resolve({data:[],error:null});
+ requests[3].resolve({data:[{vatra_id:999,avatar_path:"999/avatar/new.webp"}],error:null});
+ assert.equal((await fresh).data.length,1);assert.equal(timers.size,0);
+}
+console.log("VATRA avatar: timeout stops queued reads, short backoff and explicit recovery passed.");

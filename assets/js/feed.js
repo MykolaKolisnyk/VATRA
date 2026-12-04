@@ -49,12 +49,17 @@
  let client=null,user=null,vatraId=null,displayName="",loading=false,refreshQueued=false,offset=0,searchTerm="",feedFilter="all";
  let feedRequestVersion=0;
  let feedMetadataController=new AbortController();
- window.addEventListener("pagehide",event=>{if(!event.persisted)feedMetadataController.abort();});
+ let feedPager=null,feedAuthSubscription=null;
+ const feedStartupController=new AbortController();
+ function stopFeedStartup(){feedStartupController.abort();const subscription=feedAuthSubscription;feedAuthSubscription=null;subscription?.unsubscribe();}
+ window.addEventListener("pagehide",event=>{
+  if(!event.persisted){stopFeedStartup();feedRequestVersion++;refreshQueued=false;feedMetadataController.abort();feedPager?.dispose();cancelSubscriptions();clearFeedMetadata();cancelStoryRead();storyPreviewObserver?.disconnect();storyPreviewObserver=null;storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();}
+ });
  let pendingDeleteFlush=Promise.resolve();
  let visibleFeed=[],friends=new Set(),hiddenPostAuthors=new Set(),publicNames=new Map(),followedClubs=new Map();
  const posts=q("#feed-posts"),status=q("#feed-status"),more=q("#feed-more");
  const filterSummary=q("#feed-filter-summary");
- let subscriptionsLoadedAt=0,subscriptionsInflight=null;
+ let subscriptionsLoadedAt=0,subscriptionsInflight=null,subscriptionsRetryAt=0,subscriptionsController=null;
  const describeFilter=()=>{
   if(!filterSummary)return;
   filterSummary.textContent=feedFilter==="friends"?
@@ -99,6 +104,25 @@
    new Intl.DateTimeFormat(locale,{day:"numeric",month:"short",year:"numeric"}).format(date);
  }
  const mediaAvatars=new Map(),avatarChecks=new Map(),avatarStates=new Map();
+ let metadataEpoch=0,metadataInvalidated=false;
+ function rememberFeedMetadata(cache,key,value,limit=512){
+  cache.delete(key);cache.set(key,value);
+  while(cache.size>limit)cache.delete(cache.keys().next().value);
+ }
+ function clearFeedMetadata(){
+  metadataEpoch++;metadataInvalidated=true;
+  publicNames.clear();mediaAvatars.clear();avatarChecks.clear();avatarStates.clear();
+ }
+ function checkFeedAvatar(url,{ImageClass=Image,startTimer=setTimeout,stopTimer=clearTimeout}={}){
+  return new Promise(resolve=>{
+   const image=new ImageClass();let timer,done=false;
+   const finish=result=>{if(done)return;done=true;stopTimer(timer);image.onload=null;image.onerror=null;resolve(result);};
+   image.onload=()=>finish(image.naturalWidth>0);
+   image.onerror=()=>finish(false);
+   timer=startTimer(()=>finish(null),8000);
+   try{image.src=url;}catch(_){finish(false);}
+  });
+ }
  const avatarURL=id=>{
   const path=mediaAvatars.get(String(id));
   if(typeof path!=="string"||!path.startsWith(String(id)+"/avatar/"))return null;
@@ -110,8 +134,8 @@
   }catch(_){return null;}
  };
  const applyAvatar=(element,id)=>{
-  if(!element)return;
-  const key=String(id),state=avatarStates.get(key),url=state?null:avatarURL(id);
+  if(!element||metadataInvalidated)return;
+  const epoch=metadataEpoch,key=String(id),state=avatarStates.get(key),url=state?null:avatarURL(id);
   element.dataset.vatraAvatarUrl=url||"";
   if(!url){
    window.VATRA_AVATAR?.fallback(element,state||"default");
@@ -120,18 +144,14 @@
   window.VATRA_AVATAR?.clearFallback(element);
   let check=avatarChecks.get(url);
   if(!check){
-   check=new Promise(resolve=>{
-    const image=new Image();
-    image.onload=()=>resolve(image.naturalWidth>0);
-    image.onerror=()=>resolve(false);
-    image.src=url;
-   });
-   avatarChecks.set(url,check);
-   while(avatarChecks.size>256)avatarChecks.delete(avatarChecks.keys().next().value);
+   check=checkFeedAvatar(url);
+   rememberFeedMetadata(avatarChecks,url,check,256);
   }
   void check.then(valid=>{
-   if(!valid)avatarChecks.delete(url);
-   if(!element.isConnected||element.dataset.vatraAvatarUrl!==url)return;
+   if(epoch!==metadataEpoch||metadataInvalidated)return;
+   if(valid!==true&&avatarChecks.get(url)===check)avatarChecks.delete(url);
+   if(!element.isConnected||element.dataset.vatraAvatarUrl!==url||avatarStates.has(key)||avatarURL(key)!==url)return;
+   if(valid===null)return; // Slow transport is not proof of a missing avatar.
    if(!valid){
     if(avatarURL(key)===url){
      mediaAvatars.delete(key);
@@ -149,28 +169,33 @@
  };
  async function loadAvatars(ids){
   const lookup=[...new Set(ids.map(String).filter(validId))].slice(0,100);
-  if(!lookup.length)return;
+  if(!lookup.length||metadataInvalidated)return;
+  const epoch=metadataEpoch,allowed=new Set(lookup);
   try{
    const [stateResult,pathResult]=await Promise.allSettled([
-    window.VATRA_AVATAR?.states(client,lookup)||Promise.resolve(new Map()),
+    window.VATRA_AVATAR?.states(client,lookup,{strict:true})||Promise.reject(Error("Account state service unavailable")),
     window.VATRA_AVATAR?.paths?.(client,lookup)||
      window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),lookup))
    ]);
+   if(epoch!==metadataEpoch||metadataInvalidated)return;
    if(stateResult.status==="rejected")throw stateResult.reason;
    const states=stateResult.value;
    for(const id of lookup){
     avatarStates.delete(id);
-    if(states.has(id))avatarStates.set(id,states.get(id));
+    if(states.has(id)){
+     rememberFeedMetadata(avatarStates,id,states.get(id));
+     mediaAvatars.delete(id);publicNames.delete(id);
+    }
    }
    if(pathResult.status==="rejected")throw pathResult.reason;
    const {data,error}=pathResult.value;
    if(error)throw error;
    for(const id of lookup)mediaAvatars.delete(id);
-   for(const row of data||[])if(row.avatar_path&&!avatarStates.has(String(row.vatra_id)))
-    mediaAvatars.set(String(row.vatra_id),row.avatar_path);
+   for(const row of data||[])if(allowed.has(String(row.vatra_id))&&row.avatar_path&&!avatarStates.has(String(row.vatra_id)))
+    rememberFeedMetadata(mediaAvatars,String(row.vatra_id),row.avatar_path);
    if(vatraId&&lookup.includes(vatraId)){
     const mine=(data||[]).find(row=>String(row.vatra_id)===vatraId);
-    window.VATRA_AVATAR?.fromPath(client,user?.email,vatraId,mine?.avatar_path||null);
+    window.VATRA_AVATAR?.fromPath(client,user?.email,vatraId,avatarStates.has(vatraId)?null:mine?.avatar_path||null);
    }
    applyAvatar(q("#feed-header-avatar"),vatraId);
   }catch(_){ }
@@ -183,75 +208,78 @@
    (String(id)===vatraId?displayName:t("Користувач VATRA","VATRA user"));
  };
  async function loadPublicNames(ids){
-  const needed=[...new Set(ids.map(String).filter(validId))].filter(id=>!publicNames.has(id));
-  if(!needed.length)return;
+  const needed=[...new Set(ids.map(String).filter(validId))].filter(id=>!avatarStates.has(id));
+  if(!needed.length||metadataInvalidated)return;
+  const epoch=metadataEpoch,allowed=new Set(needed.slice(0,100));
   try{
    const {data,error}=await (window.VATRA_PUBLIC_NAMES?.get(client,needed.slice(0,100))||
     window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),needed.slice(0,100))));
+   if(epoch!==metadataEpoch||metadataInvalidated)return;
    if(error)throw error;
-   for(const profile of data||[])publicNames.set(String(profile.vatra_id),profile.display_name);
+   if(!Array.isArray(data))return;
+   for(const id of allowed)publicNames.delete(id);
+   for(const profile of data)if(allowed.has(String(profile?.vatra_id))&&!avatarStates.has(String(profile.vatra_id))&&typeof profile.display_name==="string")rememberFeedMetadata(publicNames,String(profile.vatra_id),profile.display_name);
   }catch(_){ }
  }
- async function loadSubscriptions(){
-  const viewerId=vatraId;
+ async function loadSubscriptions(signal){
+  const viewerId=vatraId,viewerClient=client;
+  const isCurrent=()=>!signal?.aborted&&viewerId===vatraId&&viewerClient===client;
   if(!validId(viewerId)){
    friends=new Set();hiddenPostAuthors=new Set();followedClubs=new Map();
    return false;
   }
+  if(!isCurrent())return false;
   if(!friends.size)friends.add(viewerId);
-  let connectionQuery=Promise.resolve({data:[],error:null});
-  let followedQuery=Promise.resolve({data:[],error:null});
-  let connectionsAvailable=false,followsAvailable=false;
-  try{
-   const query=client.from("friendships").select("requester_id,recipient_id,status");
-   connectionQuery=query.or("requester_id.eq."+viewerId+",recipient_id.eq."+viewerId)
-    .eq("status","accepted").limit(500);
-   connectionsAvailable=true;
-  }catch(_){ }
-  try{
-   followedQuery=window.COLUMN_CONTRACT.run(client,"community_follows",fields=>client.from("community_follows").select("club_id")
-    .eq(fields.column("member_vatra_id"),viewerId).limit(500));
-   followsAvailable=true;
-  }catch(_){ }
-  const [connections,subscriptions]=await Promise.allSettled([feedQueryDeadline(connectionQuery,7000),feedQueryDeadline(followedQuery,7000)]);
-  const hasRows=result=>result.status==="fulfilled"&&!result.value?.error&&
-   Array.isArray(result.value?.data);
-  if(!connectionsAvailable||!followsAvailable||
-   !hasRows(connections)||!hasRows(subscriptions)||viewerId!==vatraId)return false;
-  const nextFriends=new Set([viewerId]),nextClubs=new Map();
+  const read=query=>signal&&typeof query?.abortSignal==="function"?query.abortSignal(signal):query;
+  const hasRows=result=>result.status==="fulfilled"&&!result.value?.error&&Array.isArray(result.value?.data);
+  const [connections,subscriptions]=await Promise.allSettled([
+   (async()=>read(viewerClient.from("friendships").select("requester_id,recipient_id,status")
+    .or("requester_id.eq."+viewerId+",recipient_id.eq."+viewerId).eq("status","accepted").limit(500)))(),
+   (async()=>window.COLUMN_CONTRACT.run(viewerClient,"community_follows",fields=>read(viewerClient.from("community_follows")
+    .select("club_id").eq(fields.column("member_vatra_id"),viewerId).limit(500)),{signal}))()
+  ]);
+  if(!isCurrent()||!hasRows(connections)||!hasRows(subscriptions))return false;
+  const nextFriends=new Set([viewerId]),nextClubs=new Map(),nextHidden=new Set();
   for(const item of connections.value.data){
-   const other=String(item.requester_id)===viewerId?
-    String(item.recipient_id):String(item.requester_id);
+   const other=String(item.requester_id)===viewerId?String(item.recipient_id):String(item.requester_id);
    if(validId(other))nextFriends.add(other);
   }
-  const ids=subscriptions.value.data.map(x=>String(x.club_id)).filter(validId);
-  const nextHidden=new Set([...hiddenPostAuthors].filter(id=>nextFriends.has(id)));
+  const ids=[...new Set(subscriptions.value.data.map(x=>String(x.club_id)).filter(validId))];
   const authors=[...nextFriends].filter(id=>id!==viewerId);
   const [groups,preferences]=await Promise.allSettled([
-   Promise.resolve().then(()=>ids.length?feedQueryDeadline(client.from("communities").select("club_id,name").in("club_id",ids),7000):{data:[],error:null}),
-   Promise.resolve().then(()=>authors.length?feedQueryDeadline(client.from("member_content_preferences").select("author_vatra_id")
-    .eq("viewer_vatra_id",viewerId).eq("hide_posts",true).in("author_vatra_id",authors).limit(500),7000):{data:[],error:null})
+   (async()=>ids.length?read(viewerClient.from("communities").select("club_id,name").in("club_id",ids)):{data:[],error:null})(),
+   (async()=>authors.length?read(viewerClient.from("member_content_preferences").select("author_vatra_id")
+    .eq("viewer_vatra_id",viewerId).eq("hide_posts",true).in("author_vatra_id",authors).limit(500)):{data:[],error:null})()
   ]);
-  if(!hasRows(groups)||viewerId!==vatraId)return false;
-  for(const group of groups.value.data)nextClubs.set(String(group.club_id),group.name);
-  if(hasRows(preferences)){
-   nextHidden.clear();
-   for(const row of preferences.value.data){const id=String(row.author_vatra_id);if(nextFriends.has(id)&&id!==viewerId)nextHidden.add(id);}
+  if(!isCurrent()||!hasRows(groups)||!hasRows(preferences))return false;
+  const allowedClubs=new Set(ids);
+  for(const group of groups.value.data)if(allowedClubs.has(String(group.club_id)))nextClubs.set(String(group.club_id),group.name);
+  for(const row of preferences.value.data){
+   const id=String(row.author_vatra_id);if(nextFriends.has(id)&&id!==viewerId)nextHidden.add(id);
   }
-  if(viewerId!==vatraId)return false;
   friends=nextFriends;followedClubs=nextClubs;hiddenPostAuthors=nextHidden;
   return true;
  }
+ function cancelSubscriptions(){
+  subscriptionsController?.abort();subscriptionsController=null;subscriptionsInflight=null;
+  subscriptionsLoadedAt=0;subscriptionsRetryAt=0;
+  friends=new Set();followedClubs=new Map();hiddenPostAuthors=new Set();
+ }
  function ensureSubscriptions(){
   if(subscriptionsInflight)return subscriptionsInflight;
+  if(!validId(vatraId)||Date.now()<subscriptionsRetryAt)return Promise.resolve();
   if(subscriptionsLoadedAt&&Date.now()-subscriptionsLoadedAt<60000)return Promise.resolve();
-  const request=loadSubscriptions().then(success=>{
-   if(success)subscriptionsLoadedAt=Date.now();
+  const controller=new AbortController();
+  subscriptionsController=controller;
+  const request=feedDeadline(loadSubscriptions(controller.signal),12000,controller).catch(()=>false).then(success=>{
+   if(subscriptionsController!==controller)return;
+   if(success){subscriptionsLoadedAt=Date.now();subscriptionsRetryAt=0;}
+   else subscriptionsRetryAt=Date.now()+15000;
+  }).finally(()=>{
+   if(subscriptionsController===controller)subscriptionsController=null;
+   if(subscriptionsInflight===request)subscriptionsInflight=null;
   });
   subscriptionsInflight=request;
-  void request.finally(()=>{
-   if(subscriptionsInflight===request)subscriptionsInflight=null;
-  }).catch(()=>{});
   return request;
  }
  function reportFeedFailure(stage,error){
@@ -310,15 +338,16 @@
    });
   }
   item.append(head);
-   if(post.body){
+   const articleCard=window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post,client);
+   if(!articleCard&&post.body){
      const body=node("p","feed-post-body vatra-feed-post-body-001",post.body);
      optionalFeedFeature("hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
      item.append(body);
      optionalFeedFeature("post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
      window.VATRA_FEATURES?.linkCard?.(item,post.body,location.href,post.link_preview);
     }
-   if(post.media_items?.length||(post.media_kind&&post.media_path))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
-   if(post.shared_post_id)optionalFeedFeature("shared preview",()=>window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,item));
+   if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
+   if(post.shared_post_id)optionalFeedFeature("shared preview",()=>window.VATRA_POST_INTERACTIONS?.renderSharedPreview(client,post,item,{defer:true}));
    optionalFeedFeature("interactions",()=>window.VATRA_POST_INTERACTIONS?.mount(client,post,item,{
     ownId:vatraId,userId:user?.id,
     engagementPromise:engagement,
@@ -334,13 +363,14 @@
    item.dataset.postId=String(post.id);item.dataset.postKind=post.kind;
    const name=node("a","feed-post-name vatra-feed-post-name-001",memberName(String(post.author_vatra_id)));
    name.href=new URL("id"+String(post.author_vatra_id),home).href;item.append(name);
-   if(post.body){
+   const articleCard=window.VATRA_POST_INTERACTIONS?.appendArticlePreview?.(item,post,client);
+   if(!articleCard&&post.body){
     const body=node("p","feed-post-body vatra-feed-post-body-001",String(post.body));item.append(body);
     optionalFeedFeature("recovered hashtags",()=>window.VATRA_POST_MEDIA?.linkifyHashtags(body));
     optionalFeedFeature("recovered post text",()=>window.VATRA_POST_MEDIA?.collapsibleBody(body));
     window.VATRA_FEATURES?.linkCard?.(item,post.body,location.href,post.link_preview);
    }
-   if(post.media_items?.length||(post.media_kind&&post.media_path))optionalFeedFeature("recovered media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
+   if(!articleCard&&(post.media_items?.length||(post.media_kind&&post.media_path)))optionalFeedFeature("recovered media",()=>window.VATRA_POST_MEDIA?.mount(client,post,item));
    return item;
   }
  }
@@ -361,6 +391,7 @@
   section.append(list);searchGroups.append(section);
  };
  async function loadGlobalResults(){
+  if(typeof metadataInvalidated!=="undefined"&&metadataInvalidated)return;
   const phrase=searchTerm.trim();
   if(globalSearchPending&&globalSearchPhrase===phrase)return globalSearchPending;
   const ticket=++globalSearchTicket;
@@ -374,29 +405,31 @@
   searchHeading.textContent=t("Пошук у VATRA","Search VATRA")+": "+phrase;
   const escaped=phrase.replace(/[\\%_]/g,character=>String.fromCharCode(92)+character);
   const exact=phrase.match(/^(?:(?:vatra *)?id *#? *)?([1-9][0-9]{0,18})$/i);
-  const abortable=query=>typeof query.abortSignal==="function"?query.abortSignal(controller.signal):query;
+  const read=operation=>boundedFeedRead(operation,{signal:controller.signal,timeoutMs:12000});
+  const profileRead=build=>read(signal=>window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>{
+   if(signal?.aborted)throw Error("Search read cancelled");
+   return withFeedReadSignal(build(fields),signal);
+  },{signal}));
   const queries=[
-   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>{
+   profileRead(fields=>{
     const memberQuery=client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"));
-    return abortable((exact?memberQuery.eq(fields.column("vatra_id"),exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8));
-   },{signal:controller.signal}),
-   window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>abortable(client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"))
-    .ilike("status_text","%"+escaped+"%").limit(8)),{signal:controller.signal}),
-   client.from("communities").select("club_id,name,description").ilike("name","%"+escaped+"%").limit(8),
-   client.from("communities").select("club_id,name,description").ilike("description","%"+escaped+"%").limit(8)
+    return (exact?memberQuery.eq(fields.column("vatra_id"),exact[1]):memberQuery.ilike("display_name","%"+escaped+"%")).limit(8);
+   }),
+   profileRead(fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name,status_text"))
+    .ilike("status_text","%"+escaped+"%").limit(8)),
+   read(signal=>withFeedReadSignal(client.from("communities").select("club_id,name,description").ilike("name","%"+escaped+"%").limit(8),signal)),
+   read(signal=>withFeedReadSignal(client.from("communities").select("club_id,name,description").ilike("description","%"+escaped+"%").limit(8),signal))
   ];
-  if(typeof client.rpc==="function")queries.push(client.rpc("search_restricted-members",{search_term:phrase,result_limit:8}));
-  const [membersByName,membersByStatus,clubsByName,clubsByDescription,restrictedMembers]=await Promise.allSettled(
-   queries.map(query=>typeof query.abortSignal==="function"?
-    query.abortSignal(controller.signal):query));
+  if(typeof client.rpc==="function")queries.push(read(signal=>withFeedReadSignal(client.rpc("search_restricted-members",{search_term:phrase,result_limit:8}),signal)));
+  const [membersByName,membersByStatus,clubsByName,clubsByDescription,restrictedMembers]=await Promise.allSettled(queries);
   if(controller.signal.aborted||ticket!==globalSearchTicket||!globalResults.isConnected)return;
-  const successful=r=>r.status==="fulfilled"&&!r.value.error?r.value.data||[]:[];
-  const restricted=restrictedMembers?successful(restrictedMembers).filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p.member_id))&&typeof p.display_name==="string"&&p.display_name.trim()).map(p=>({vatra_id:String(p.member_id),display_name:p.display_name.slice(0,100),state:"blocked"})):[];
+  const successful=r=>r?.status==="fulfilled"&&!r.value?.error&&Array.isArray(r.value?.data)?r.value.data.slice(0,8):[];
+  const restricted=restrictedMembers?successful(restrictedMembers).filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p?.member_id))&&typeof p.display_name==="string"&&p.display_name.trim()).map(p=>({vatra_id:String(p.member_id),display_name:p.display_name.slice(0,100),state:"blocked"})):[];
   const people=[...new Map([...successful(membersByName),...successful(membersByStatus),...restricted]
-   .map(p=>[String(p.vatra_id),p])).values()].sort((a,b)=>Number(b.state==="blocked")-Number(a.state==="blocked")).slice(0,8);
+   .filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p?.vatra_id))).map(p=>[String(p.vatra_id),p])).values()].sort((a,b)=>Number(b.state==="blocked")-Number(a.state==="blocked")).slice(0,8);
   const clubs=[...new Map([...successful(clubsByName),...successful(clubsByDescription)]
-   .map(p=>[String(p.club_id),p])).values()].slice(0,8);
-  await loadAvatars(people.map(p=>p.vatra_id));
+   .filter(p=>/^[1-9][0-9]{0,18}$/.test(String(p?.club_id))).map(p=>[String(p.club_id),p])).values()].slice(0,8);
+  await boundedFeedRead(()=>loadAvatars(people.map(p=>p.vatra_id)),{signal:controller.signal,timeoutMs:4000}).catch(()=>{});
   if(controller.signal.aborted||ticket!==globalSearchTicket||!globalResults.isConnected)return;
   searchGroups.replaceChildren();
   drawGlobalGroup(t("Люди","People"),people,person=>{
@@ -410,7 +443,7 @@
    const resultName=node("strong","vatra-global-search-name-001",avatarStates.get(id)?memberName(id):person.display_name||t("Користувач VATRA","VATRA user"));
    info.append(resultName);
    if(!avatarStates.get(id))void window.VATRA_VERIFIED?.attach(client,resultName,id);
-   info.append(node("small","vatra-global-search-description-001","VATRA ID "+id+(person.status_text?" · "+person.status_text.slice(0,100):"")));
+   info.append(node("small","vatra-global-search-description-001","VATRA ID "+id+(typeof person.status_text==="string"&&person.status_text?" · "+person.status_text.slice(0,100):"")));
    link.append(avatar,info);return link;
   });
   drawGlobalGroup(t("Спільноти","Communities"),clubs,club=>{
@@ -428,7 +461,7 @@
    symbol.append(path);icon.append(symbol);
    const info=node("span","vatra-global-search-info ui-vatra-global-search-club-info-001");
    info.append(node("strong","vatra-global-search-club-name-001",club.name));
-   if(club.description)info.append(node("small","vatra-global-search-club-description-001",club.description.slice(0,100)));
+   if(typeof club.description==="string"&&club.description)info.append(node("small","vatra-global-search-club-description-001",club.description.slice(0,100)));
    link.append(icon,info);return link;
   });
   if(!people.length&&!clubs.length)globalResults.hidden=true;
@@ -444,32 +477,43 @@
  let sourceState=null,renderedIds=new Set(),lastFeedScope=null;
  const FEED_PAGE_TTL_MS=12_000,FEED_PAGE_MAX=16;
  const feedPageCaches=new WeakMap();
+ function clearFeedPageState(state){
+  state.generation++;state.entries.clear();
+  const pending=[...state.pending.values()];
+  state.pending.clear();
+  for(const request of pending)request.cancel?.();
+ }
  function feedPageState(client){
   let state=feedPageCaches.get(client);
   if(state)return state;
-  state={entries:new Map(),pending:new Map(),generation:0,viewer:typeof user!=="undefined"?user?.id||null:null};
+  state={entries:new Map(),pending:new Map(),generation:0,viewer:typeof user!=="undefined"?user?.id||null:null,token:null,seen:false};
   feedPageCaches.set(client,state);
   if(typeof client.auth?.onAuthStateChange==="function"){
    client.auth.onAuthStateChange((event,session)=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
-    const next=session?.user?.id||null;
-    if(event==="SIGNED_IN"&&next&&next===state.viewer)return;
-    state.viewer=next;
-    state.generation++;state.entries.clear();state.pending.clear();
+    const next=session?.user?.id||null,token=session?.access_token||null;
+    const initial=!state.seen&&event==="INITIAL_SESSION"&&(!state.viewer||next===state.viewer);
+    const same=state.seen&&next&&token&&next===state.viewer&&token===state.token;
+    state.seen=true;state.viewer=next;state.token=token;
+    if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
+    clearFeedPageState(state);
    });
   }
   return state;
  }
  function invalidateFeedPages(client){
   const state=client&&feedPageCaches.get(client);
-  if(state){state.generation++;state.entries.clear();state.pending.clear();}
+  if(state)clearFeedPageState(state);
  }
- async function readFeedPage(client,key,queryPage){
+ async function readFeedPage(client,key,queryPage,{signal}={}){
+  const cancelled=()=>Object.assign(Error("Feed read cancelled"),{code:"VATRA_FEED_CANCELLED"});
+  if(signal?.aborted)return {data:null,error:cancelled()};
   const state=feedPageState(client),generation=state.generation;
-  const shared=state.pending.get(key);
+  let shared=state.pending.get(key);
+  if(shared?.cancelled){state.pending.delete(key);shared=null;}
   if(shared){
     try{
-     const rows=await shared;
+     const rows=await shared.promise;
+     if(signal?.aborted||shared.cancelled)throw cancelled();
      if(state.generation!==generation)throw Error("Viewer changed");
      return {data:rows.map(row=>({...row})),error:null};
     }catch(error){return {data:null,error};}
@@ -482,18 +526,32 @@
    }
    state.entries.delete(key);
   }
-  const pending=(async()=>{
-   const result=await queryPage(),{data,error}=result;
+  const controller=typeof AbortController==="function"?new AbortController():null;
+  let rejectCancellation;
+  const request={promise:null,cancelled:false,cancel(){
+   if(request.cancelled)return;
+   request.cancelled=true;rejectCancellation(cancelled());controller?.abort();
+  }};
+  const cancellation=new Promise((_,reject)=>{rejectCancellation=reject;});
+  const onAbort=()=>request.cancel();
+  signal?.addEventListener("abort",onAbort,{once:true});
+  if(signal?.aborted)request.cancel();
+  const operation=(async()=>{
+   if(request.cancelled)throw cancelled();
+   const result=await queryPage(controller?.signal||signal),{data,error}=result;
    if(error)throw result.status?Object.assign(new Error(error.message),error,{status:result.status}):error;
+   if(request.cancelled)throw cancelled();
    if(state.generation!==generation)throw Error("Viewer changed");
    if(!Array.isArray(data))throw Error("Invalid feed cursor response");
    return data;
   })();
-  state.pending.set(key,pending);
+  request.promise=Promise.race([operation,cancellation]);
+  state.pending.set(key,request);
   try{
-   const rows=await pending;
+   const rows=await request.promise;
+   if(request.cancelled||signal?.aborted)throw cancelled();
    if(state.generation!==generation)throw Error("Viewer changed");
-   if(state.pending.get(key)===pending){
+   if(state.pending.get(key)===request){
     state.entries.delete(key);
     state.entries.set(key,{rows:rows.map(row=>({...row})),expires:Date.now()+FEED_PAGE_TTL_MS});
     while(state.entries.size>FEED_PAGE_MAX)state.entries.delete(state.entries.keys().next().value);
@@ -502,7 +560,8 @@
   }catch(error){
    return {data:null,error};
   }finally{
-   if(state.pending.get(key)===pending)state.pending.delete(key);
+   signal?.removeEventListener("abort",onAbort);
+   if(state.pending.get(key)===request)state.pending.delete(key);
   }
  }
  const makeSourceState=()=>({
@@ -511,10 +570,11 @@
  });
  const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled,post_origin";
  const clubFields="id,club_id,author_vatra_id,body,created_at,media_kind,media_path,media_items";
+ const previewProjection=fields=>window.VATRA_FEATURES?.previewFields?.(fields)||fields;
  const comparePosts=(a,b)=>
   Date.parse(b.created_at)-Date.parse(a.created_at)||String(b.id).localeCompare(String(a.id));
- const displayEmpty=()=>{
-  q("#feed-empty").hidden=visibleFeed.length>0;
+ const displayEmpty=(outstanding=false)=>{
+  q("#feed-empty").hidden=visibleFeed.length>0||outstanding;
   const title=q(".feed-empty-title"),detail=q(".feed-empty-subtitle");
   if(title)title.textContent=searchTerm?t("Нічого не знайдено","No matches"):
    feedFilter==="friends"?t("Друзі поки не публікували дописів","No posts from friends yet"):
@@ -526,9 +586,30 @@
    t("Додайте друзів або підпишіться на спільноту. Тут будуть ваші публікації та їхні дописи.",
     "Add friends or follow a community to see their posts alongside yours.");
  };
- async function fillSource(source){
-  let attempts=0;
-  while(!source.done&&!source.queue.length&&attempts++<12){
+ function withFeedReadSignal(query,signal){
+  return signal&&typeof query?.abortSignal==="function"?query.abortSignal(signal):query;
+ }
+ function boundedFeedRead(operation,{signal,startTimer,stopTimer,timeoutMs=15000}={}){
+  const cancelled=()=>Object.assign(Error("Feed read cancelled"),{code:"VATRA_FEED_CANCELLED"});
+  if(signal?.aborted)return Promise.reject(cancelled());
+  if(typeof AbortController!=="function"||(!startTimer&&typeof setTimeout!=="function")||(!stopTimer&&typeof clearTimeout!=="function"))
+   return feedQueryDeadline(operation(signal),timeoutMs);
+  const controller=new AbortController();
+  const start=startTimer||setTimeout,stop=stopTimer||clearTimeout;
+  let timer,onAbort;
+  const deadline=new Promise((_,reject)=>{
+   onAbort=()=>{reject(cancelled());controller.abort();};
+   signal?.addEventListener("abort",onAbort,{once:true});
+   timer=start(()=>{reject(Object.assign(Error("Feed request timed out"),{code:"VATRA_FEED_TIMEOUT"}));controller.abort();},timeoutMs);
+  });
+  const run=Promise.resolve().then(()=>{
+   if(controller.signal.aborted)throw cancelled();
+   return operation(controller.signal);
+  });
+  return Promise.race([deadline,run]).finally(()=>{stop(timer);signal?.removeEventListener("abort",onAbort);});
+ }
+ async function fillSource(source,isCurrent=()=>true,budget={reads:6},signal){
+  while(isCurrent()&&!source.done&&!source.queue.length&&budget.reads>0){
    const isPerson=source.kind==="person";
    const personIds=isPerson?[...friends].filter(id=>(feedFilter!=="friends"||id!==vatraId)&&!hiddenPostAuthors.has(id)):[];
    if(isPerson&&!personIds.length&&!searchTerm){source.done=true;return;}
@@ -537,8 +618,10 @@
    const sourceKey=JSON.stringify([source.kind,feedFilter,searchTerm,source.offset,
     [...personIds].sort(),[...clubIds].sort()]);
    const table=isPerson?"feed_posts":"community_posts";
-   const {data,error}=await readFeedPage(client,sourceKey,()=>feedQueryDeadline(window.COLUMN_CONTRACT.run(client,table,fields=>{
-    let query=client.from(table).select(fields.select(window.VATRA_FEATURES?.previewFields?.(isPerson?personFields:clubFields)||(isPerson?personFields:clubFields)));
+   budget.reads--;
+   const {data,error}=await readFeedPage(client,sourceKey,cacheSignal=>boundedFeedRead(readSignal=>(window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,table,(fields,includeArticle=true)=>{
+    if(readSignal?.aborted)throw Error("Feed read cancelled");
+    let query=client.from(table).select(isPerson?(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))):fields.select(previewProjection(clubFields)));
     if(isPerson&&!searchTerm&&typeof query.in==="function"){
      query=query.in(fields.column("author_vatra_id"),personIds);
     }
@@ -546,11 +629,12 @@
     if(!isPerson&&!searchTerm&&typeof query.in==="function")
      query=query.in("club_id",clubIds);
     if(searchTerm&&typeof query.ilike==="function")
-     query=query.ilike("body","%"+searchTerm.replace(/[\%_]/g,"\\$&")+"%");
-    return query.order("created_at",{ascending:false})
-     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1);
-   })));
-   if(error){if(isPerson)throw error;source.done=true;return;}
+     query=query.ilike("body","%"+searchTerm.replace(/[\\%_]/g,"\\$&")+"%");
+    return withFeedReadSignal(query.order("created_at",{ascending:false})
+     .order("id",{ascending:false}).range(source.offset,source.offset+PAGE_SIZE-1),readSignal);
+   }),{signal:cacheSignal}),{signal});
+   if(!isCurrent())return;
+   if(error)throw error;
    const raw=data||[];
    source.offset+=raw.length;
    if(raw.length<PAGE_SIZE)source.done=true;
@@ -563,22 +647,33 @@
    source.queue.push(...rows);
   }
  }
- async function takePage(){
-  const result=[];
-  for(let index=0;index<PAGE_SIZE;index++){
-   const sources=[sourceState.person,sourceState.group].filter(source=>!source.done&&!source.queue.length);
-   if(sources.length===2)await Promise.all(sources.map(fillSource));
-   else if(sources.length===1)await fillSource(sources[0]);
-   const p=sourceState.person.queue[0],g=sourceState.group.queue[0];
+ async function takePage({deferCommit=false,isCurrent=()=>true,signal}={}){
+  const base=sourceState;
+  const working={person:{...base.person,queue:[...base.person.queue]},group:{...base.group,queue:[...base.group.queue]}};
+  const result=[],newIds=new Set(),budget={reads:6};
+  let examined=0;
+  while(result.length<PAGE_SIZE&&examined<PAGE_SIZE*4&&isCurrent()){
+   const sources=[working.person,working.group].filter(source=>!source.done&&!source.queue.length);
+   if(sources.length===2)await Promise.all(sources.map(source=>fillSource(source,isCurrent,budget,signal)));
+   else if(sources.length===1)await fillSource(sources[0],isCurrent,budget,signal);
+   if(!isCurrent())break;
+   if([working.person,working.group].some(source=>!source.done&&!source.queue.length))break;
+   const p=working.person.queue[0],g=working.group.queue[0];
    if(!p&&!g)break;
-   const chosen=!p?sourceState.group:!g?sourceState.person:
-    comparePosts(p,g)<=0?sourceState.person:sourceState.group;
-   const next=chosen.queue.shift();
+   const chosen=!p?working.group:!g?working.person:
+    comparePosts(p,g)<=0?working.person:working.group;
+   const next=chosen.queue.shift();examined++;
    const key=next.kind+":"+next.id;
-   if(renderedIds.has(key)){index--;continue;}
-   renderedIds.add(key);result.push(next);
+   if(renderedIds.has(key)||newIds.has(key))continue;
+   newIds.add(key);result.push(next);
   }
-  return result;
+  const commit=()=>{
+   if(!isCurrent()||sourceState!==base)return false;
+   sourceState=working;for(const key of newIds)renderedIds.add(key);
+   return true;
+  };
+  if(deferCommit)return {page:result,commit,budgetExhausted:budget.reads===0||examined>=PAGE_SIZE*4};
+  commit();return result;
  }
  function scheduleFeedMetadata(cards,page,{signal,isCurrent,update,scheduler}){
   if(signal.aborted||!isCurrent())return Promise.resolve();
@@ -596,14 +691,27 @@
   }
   return Promise.allSettled(jobs);
  }
+ function linkedFeedPostId(value){
+  return typeof value==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)?value.toLowerCase():null;
+ }
+ function restrictLinkedPost(query){
+  return query.is("archived_at",null);
+ }
+ function restrictedFeedAuthors(data,now=Date.now()){
+  if(!Array.isArray(data))throw Error("Invalid feed account state response");
+  return new Set(data.filter(row=>row?.state==="deleted"||(row?.state==="blocked"&&(!row.blocked_until||!Number.isFinite(Date.parse(row.blocked_until))||Date.parse(row.blocked_until)>now))).map(row=>String(row.vatra_id)));
+ }
  async function loadPosts(reset=false){
-  if(reset){feedRequestVersion++;feedMetadataController.abort();feedMetadataController=new AbortController();}
+  if(typeof metadataInvalidated!=="undefined"&&metadataInvalidated)return;
+  if(reset){feedRequestVersion++;feedMetadataController.abort();feedMetadataController=new AbortController();feedPager?.resume();}
   if(loading){if(reset)refreshQueued=true;return;}
   const version=feedRequestVersion,metadataSignal=feedMetadataController.signal;
   loading=true;posts.setAttribute("aria-busy","true");more.disabled=true;more.setAttribute("aria-busy","true");
   const scope=JSON.stringify([feedFilter,searchTerm]);
   const keepExisting=reset&&scope===lastFeedScope;
-  const previousFeed=keepExisting?[...visibleFeed]:null;
+  let previousFeed=keepExisting?[...visibleFeed]:null;
+  const previousSource=keepExisting?sourceState:null;
+  const previousMoreHidden=more.hidden;
   const previousItems=keepExisting?
    new Map([...posts.querySelectorAll(".feed-post-card[data-post-id]")]
     .map(item=>[item.dataset.postKind+":"+item.dataset.postId,item])):null;
@@ -619,14 +727,14 @@
    if(version!==feedRequestVersion)return;
    stage="posts";
    if(!sourceState)sourceState=makeSourceState();
-   const page=await takePage();
+   const {page,commit,budgetExhausted}=await takePage({deferCommit:true,isCurrent:()=>version===feedRequestVersion,signal:metadataSignal});
    if(version!==feedRequestVersion)return;
-   const requested=reset?new URLSearchParams(location.search).get("post"):null;
-   if(feedFilter==="all"&&requested&&/^[a-f0-9-]{36}$/i.test(requested)&&!searchTerm&&
+   const requested=reset?linkedFeedPostId(new URLSearchParams(location.search).get("post")):null;
+   if(feedFilter==="all"&&requested&&!searchTerm&&
     !page.some(p=>p.id===requested)){
     const found=await Promise.allSettled([
-     window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").select(fields.select(window.VATRA_FEATURES?.previewFields?.(personFields)||personFields)).eq("id",requested).maybeSingle()),
-     window.COLUMN_CONTRACT.run(client,"community_posts",fields=>client.from("community_posts").select(fields.select(window.VATRA_FEATURES?.previewFields?.(clubFields)||clubFields)).eq("id",requested).maybeSingle())
+     boundedFeedRead(readSignal=>(window.VATRA_POST_INTERACTIONS?.articleRead||window.COLUMN_CONTRACT.run)(client,"feed_posts",(fields,includeArticle=true)=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(restrictLinkedPost(client.from("feed_posts").select(window.VATRA_POST_INTERACTIONS?.articleProjection?.(fields,previewProjection(personFields),includeArticle)||fields.select(previewProjection(personFields))).eq("id",requested)),readSignal).maybeSingle();}),{signal:metadataSignal}),
+     boundedFeedRead(readSignal=>window.COLUMN_CONTRACT.run(client,"community_posts",fields=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("community_posts").select(fields.select(previewProjection(clubFields))).eq("id",requested).maybeSingle(),readSignal);},{signal:readSignal}),{signal:metadataSignal})
     ]);
     if(version!==feedRequestVersion)return;
     const person=found[0].status==="fulfilled"&&!found[0].value.error?found[0].value.data:null;
@@ -635,18 +743,26 @@
     const direct=person?{...person,kind:"person"}:group?{...group,kind:"group"}:null;
     if(direct){
      page.unshift(direct);
-     renderedIds.add(direct.kind+":"+direct.id);
     }
    }
    stage="author-visibility";
    const authorIds=[...new Set(page.map(post=>String(post.author_vatra_id)).filter(validId))];
    if(authorIds.length){
-    const {data,error}=await feedQueryDeadline(window.COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),authorIds)));
+    const {data,error}=await boundedFeedRead(readSignal=>window.COLUMN_CONTRACT.run(client,"account_states",fields=>{if(readSignal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),authorIds),readSignal);},{signal:readSignal}),{signal:metadataSignal});
     if(error)throw error;
     if(version!==feedRequestVersion)return;
-    const restricted=new Set((data||[]).filter(row=>row.state==="deleted"||(row.state==="blocked"&&(!row.blocked_until||Date.parse(row.blocked_until)>Date.now()))).map(row=>String(row.vatra_id)));
+    const restricted=restrictedFeedAuthors(data);
     page.splice(0,page.length,...page.filter(post=>!restricted.has(String(post.author_vatra_id))));
-    if(restricted.size){invalidateFeedPages(client);visibleFeed=visibleFeed.filter(post=>!restricted.has(String(post.author_vatra_id)));for(const [key,element] of previousItems||[]){const item=previousFeed?.find(p=>p.kind+":"+p.id===key);if(item&&restricted.has(String(item.author_vatra_id)))element.remove();}}
+    if(restricted.size){
+     invalidateFeedPages(client);
+     const affected=new Set([...visibleFeed,...(previousFeed||[])].filter(post=>restricted.has(String(post.author_vatra_id))).map(post=>post.kind+":"+post.id));
+     visibleFeed=visibleFeed.filter(post=>!affected.has(post.kind+":"+post.id));
+     if(previousFeed)previousFeed=previousFeed.filter(post=>!affected.has(post.kind+":"+post.id));
+     for(const element of posts.querySelectorAll(".feed-post-card[data-post-id]")){
+      const key=element.dataset.postKind+":"+element.dataset.postId;
+      if(affected.has(key)){element.remove();previousItems?.delete(key);}
+     }
+    }
    }
    stage="metadata";
    const engagement=feedDeadline(Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.prefetchEngagement(client,page)||new Map()),4000).catch(error=>{reportFeedFailure("engagement",error);return new Map();});
@@ -668,6 +784,8 @@
    const metadataCards=Array.from(batch.children);
    if(reset){posts.replaceChildren(batch);lastFeedScope=scope;}
    else posts.append(batch);
+   commit();
+   for(const item of page)renderedIds.add(item.kind+":"+item.id);
    void metadata.then(()=>scheduleFeedMetadata(metadataCards,page,{
     signal:metadataSignal,isCurrent:()=>version===feedRequestVersion,
     scheduler:window.VATRA_SCHEDULER,
@@ -679,20 +797,23 @@
    }));
    const outstanding=[sourceState.person,sourceState.group].some(x=>x.queue.length||!x.done);
    more.hidden=!outstanding;
-   displayEmpty();
+   if(outstanding&&(!page.length||budgetExhausted))feedPager?.fail();else feedPager?.resume();
+   displayEmpty(outstanding);
    if(requested){
     const target=[...posts.querySelectorAll("[data-post-id]")].find(el=>el.dataset.postId===requested);
     if(target){target.classList.add("is-linked-post");target.scrollIntoView({block:"center",behavior:"auto"});}
    }
   }catch(error){
    if(version===feedRequestVersion){
+    feedPager?.fail();
     posts.querySelectorAll(".feed-post-placeholder").forEach(el=>el.remove());
     reportFeedFailure(stage,error);
-    const retryFeed=()=>{invalidateFeedPages(client);subscriptionsLoadedAt=0;return loadPosts(true);};
+    const retryFeed=()=>{invalidateFeedPages(client);subscriptionsLoadedAt=0;subscriptionsRetryAt=0;return loadPosts(reset);};
     const illustrated=window.VATRA_SERVICE_NOTICE?.report(error,{session:!["PGRST301","PGRST303","bad_jwt","refresh_token_already_used"].includes(error?.code),retry:retryFeed});
     if(reset){
      visibleFeed=previousFeed||[];
      renderedIds=new Set(visibleFeed.map(item=>item.kind+":"+item.id));
+     if(keepExisting){sourceState=previousSource;more.hidden=previousMoreHidden;}
     }
     if(illustrated)clearMessage();
     else{
@@ -706,21 +827,35 @@
   }finally{
    loading=false;posts.setAttribute("aria-busy","false");more.disabled=false;more.removeAttribute("aria-busy");
    if(refreshQueued){refreshQueued=false;void loadPosts(true);}
+   else if(version===feedRequestVersion)feedPager?.sync();
   }
  }
  const storyRail=q(".feed-stories"),storyTrack=q(".feed-stories-track"),storiesNext=q("#feed-stories-next");
  function updateStoryArrow(){
   if(!storyTrack||!storiesNext)return;
-  storiesNext.hidden=storyRail?.hidden||storyTrack.scrollWidth-storyTrack.clientWidth-storyTrack.scrollLeft<8;
+  const hidden=!!storyRail?.hidden||storyTrack.scrollWidth-storyTrack.clientWidth-storyTrack.scrollLeft<8;
+  if(storiesNext.hidden!==hidden)storiesNext.hidden=hidden;
  }
  if(storyTrack&&storiesNext){
   storiesNext.addEventListener("click",()=>storyTrack.scrollBy({
    left:Math.max(120,storyTrack.clientWidth*.72),behavior:"smooth"
   }));
-  storyTrack.addEventListener("scroll",updateStoryArrow,{passive:true});
-  window.addEventListener("resize",updateStoryArrow,{passive:true});
+  let arrowFrame=null;
+  const queueArrowUpdate=()=>{
+   if(arrowFrame!==null)return;
+   arrowFrame=requestAnimationFrame(()=>{arrowFrame=null;updateStoryArrow();});
+  };
+  storyTrack.addEventListener("scroll",queueArrowUpdate,{passive:true});
+  window.addEventListener("resize",queueArrowUpdate,{passive:true});
+  window.addEventListener("pagehide",()=>{if(arrowFrame!==null){cancelAnimationFrame(arrowFrame);arrowFrame=null;}});
+  window.addEventListener("pageshow",event=>{if(event.persisted)queueArrowUpdate();});
  }
  let storyPreviewObserver=null,storyLoadGeneration=0,storySequence=[],viewSequence=[],viewIndex=-1;
+ let storyReadController=null;
+ function cancelStoryRead(){
+  storyLoadGeneration++;
+  storyReadController?.abort();storyReadController=null;
+ }
  let storyRingExpirations=new Map(),storyRingTimer=null;
  function collectStoryRingExpirations(sequence,now=Date.now()){
   const authors=new Map();
@@ -734,15 +869,27 @@
  function paintFeedStoryRing(avatar){
   avatar.classList.toggle("has-active-story",(storyRingExpirations.get(avatar.dataset.vatraStoryAuthor)||0)>Date.now());
  }
- function refreshFeedStoryRings(){
+ function refreshFeedStoryRings(force=false){
   if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}
-  storyRingExpirations=collectStoryRingExpirations(storySequence);
+  const previous=storyRingExpirations,next=collectStoryRingExpirations(storySequence);
+  const changed=new Set();
+  for(const id of previous.keys())if(!next.has(id))changed.add(id);
+  for(const id of next.keys())if(!previous.has(id))changed.add(id);
+  storyRingExpirations=next;
   const root=q("#feed-posts");
   if(!root)return;
-  for(const avatar of root.querySelectorAll(".feed-post-avatar[data-vatra-story-author]"))paintFeedStoryRing(avatar);
-  if(storyRingExpirations.size){
-   const next=Math.min(...storyRingExpirations.values());
-   storyRingTimer=setTimeout(refreshFeedStoryRings,Math.max(1,next-Date.now()));
+  if(force||changed.size){
+   const roots=new Set([root,q(".vatra-post-comment-dialog")]);
+   for(const surface of roots){
+    if(!surface)continue;
+    for(const avatar of surface.querySelectorAll(".feed-post-avatar[data-vatra-story-author]")){
+     if(force||changed.has(avatar.dataset.vatraStoryAuthor))paintFeedStoryRing(avatar);
+    }
+   }
+  }
+  if(storyRingExpirations.size&&!(typeof document!=="undefined"&&document.hidden)){
+   const expires=Math.min(...storyRingExpirations.values());
+   storyRingTimer=setTimeout(refreshFeedStoryRings,Math.max(1,expires-Date.now()));
   }
  }
  let storyOpenTicket=0;
@@ -790,23 +937,30 @@
  };
  async function loadStories(){
   const holder=q("#feed-friend-stories"),storyRail=q(".feed-stories");
-  if(!holder||!vatraId)return;
-  const generation=++storyLoadGeneration;
+  if(!holder||!vatraId||(typeof metadataInvalidated!=="undefined"&&metadataInvalidated))return;
+  cancelStoryRead();
+  const generation=storyLoadGeneration,controller=new AbortController();storyReadController=controller;
+  const current=()=>generation===storyLoadGeneration&&!controller.signal.aborted;
   storyPreviewObserver?.disconnect();storyPreviewObserver=null;
   holder.setAttribute("aria-busy","true");
   try{
    await feedDeadline(ensureSubscriptions());
-   if(generation!==storyLoadGeneration)return;
-   const {data,error}=await feedDeadline(window.COLUMN_CONTRACT.run(client,"stories",fields=>client.from("stories")
-    .select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))
-    .gt("expires_at",new Date().toISOString())
-    .order("created_at",{ascending:false}).limit(60)));
-   if(generation!==storyLoadGeneration)return;
+   if(!current())return;
+   const {data,error}=await boundedFeedRead(signal=>window.COLUMN_CONTRACT.run(client,"stories",fields=>{
+    if(signal?.aborted)throw Error("Story read cancelled");
+    return withFeedReadSignal(client.from("stories")
+     .select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))
+     .gt("expires_at",new Date().toISOString())
+     .order("created_at",{ascending:false}).limit(60),signal);
+   },{signal}),{signal:controller.signal,timeoutMs:12000});
+   if(!current())return;
    if(error)throw error;
-   const items=[],seen=new Set(),groups=new Map();
-   for(const story of data||[]){
-    const id=String(story.author_vatra_id);
-    if(!storyLive(story)||(id!==vatraId&&!friends.has(id)&&story.visibility!=="public"))continue;
+   if(!Array.isArray(data))throw Error("Invalid stories response");
+   const items=[],seen=new Set(),groups=new Map(),seenStories=new Set();
+   for(const story of data.slice(0,60)){
+    const id=String(story?.author_vatra_id),storyId=String(story?.id||"");
+    if(!validId(id)||!storyLive(story)||(id!==vatraId&&!friends.has(id)&&story.visibility!=="public"))continue;
+    if(storyId){if(seenStories.has(storyId))continue;seenStories.add(storyId);}
     if(!groups.has(id))groups.set(id,[]);groups.get(id).push(story);
     if(seen.has(id))continue;items.push(story);seen.add(id);
    }
@@ -824,7 +978,7 @@
      const preview=pendingPreviews.get(entry.target);
      if(!preview)continue;
      pendingPreviews.delete(entry.target);observer.unobserve(entry.target);
-     if(holder.contains(entry.target))void window.VATRA_POST_MEDIA?.renderStory(client,preview.story,preview.cover,true);
+     if(holder.contains(entry.target)&&storyLive(preview.story))void window.VATRA_POST_MEDIA?.renderStory(client,preview.story,preview.cover,true);
     }
     if(!pendingPreviews.size){observer.disconnect();if(storyPreviewObserver===observer)storyPreviewObserver=null;}
    }):null;
@@ -874,7 +1028,10 @@
    }).catch(error=>reportFeedFailure("story metadata",error));
   }catch(error){
    if(generation===storyLoadGeneration){storyPreviewObserver?.disconnect();storyPreviewObserver=null;reportFeedFailure("stories",error);holder.replaceChildren();storySequence=[];refreshFeedStoryRings();if(storyRail){storyRail.hidden=true;storyRail.classList.add("is-empty");}}
-  }finally{if(generation===storyLoadGeneration){holder.setAttribute("aria-busy","false");requestAnimationFrame(updateStoryArrow);}}
+  }finally{
+   if(storyReadController===controller)storyReadController=null;
+   if(current()){holder.setAttribute("aria-busy","false");requestAnimationFrame(updateStoryArrow);}
+  }
  }
  function bindCreateMenu(){
   for(const root of document.querySelectorAll("[data-create-menu]")){
@@ -930,7 +1087,7 @@
   const dialog=q("#feed-compose-dialog"),form=q("#feed-compose-form");
   const text=q("#feed-compose-text"),error=q("#feed-compose-error");
   const visibility=q("#feed-compose-visibility");
-  const submit=q("#feed-compose-save"),counter=q("#feed-compose-counter");
+  const submit=q("#feed-compose-save");
   const showError=value=>{error.textContent=value;error.hidden=!value;};
   let composerUI=null,composerLoading=null;
   const picker=window.VATRA_POST_MEDIA?.bindGalleryPicker({
@@ -942,7 +1099,7 @@
    if(dialog.open)return true;
    if(!composerLoading){
     composerLoading=window.VATRA_FEATURES.load("composer").then(module=>{
-     composerUI=module.bind({prefix:"feed",ownerId:vatraId,client,getFile:()=>picker?.getFile()});
+     composerUI=module.bind({prefix:"feed",ownerId:vatraId,userId:user.id,client,getFile:()=>picker?.getFiles()?.length>0});
     }).catch(error=>{composerLoading=null;throw error;});
    }
    const trigger=q("#feed-compose-open");
@@ -957,44 +1114,33 @@
    }finally{trigger.disabled=false;trigger.removeAttribute("aria-busy");}
   };
   q("#feed-compose-open").addEventListener("click",()=>void open());
+  const articleTrigger=q("#feed-create-menu-article");
+  if(articleTrigger){
+   articleTrigger.hidden=window.VATRA_FEATURES?.articleWrite?.()!==true;
+   articleTrigger.addEventListener("click",()=>{if(window.VATRA_FEATURES?.articleWrite?.()===true)location.assign(new URL("article",home).href);});
+  }
   q("#feed-compose-cancel").addEventListener("click",()=>dialog.close());
-  const updateCounter=()=>{counter.textContent=text.value.length+" / "+POST_LIMIT;counter.hidden=text.value.length<POST_LIMIT*0.9;};
-  text.addEventListener("input",updateCounter);updateCounter();
   form.addEventListener("submit",async event=>{
    event.preventDefault();
    if(submit.disabled||!validId(vatraId))return;
    const body=text.value.trim(),files=picker?.getFiles()||[];
    const poll=composerUI?.getPoll?.()||null;
    const publishAt=composerUI?.getScheduledAt?.()||null;
-   const linkPreview=composerUI?.getLinkPreview?.()||null;
    if((!body&&!files.length&&!poll)||body.length>POST_LIMIT||
      composerUI?.hasInvalidPoll?.()||composerUI?.hasInvalidSchedule?.()){
     showError(t("Перевірте текст, опитування та дату публікації.",
      "Check the text, poll and scheduled date."));return;
    }
    submit.disabled=true;showError("");
-   let uploaded=null;
    try{
-    if(files.length)uploaded=await window.VATRA_POST_MEDIA.uploadGallery(client,vatraId,files);
-    const payload={
-     author_id:user.id,author_vatra_id:vatraId,body,
-     visibility:["public","friends","only_me"].includes(visibility?.value)?visibility.value:"public",
-     media_items:uploaded||[],poll
-    };
-    if(window.VATRA_FEATURES?.previewStorage?.()&&linkPreview&&body.includes(linkPreview.url))payload.link_preview=linkPreview;
-    if(publishAt)payload.publish_at=publishAt;
-    const table=publishAt?"scheduled_feed-posts":"feed_posts";
-    const {error:insertError}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
-     .insert(fields.payload(payload)));
-    if(insertError)throw insertError;
+    await window.VATRA_COMPOSER_UI.publishNewPost(client,{userId:user.id,owner:vatraId,body,visibility:visibility?.value,files,poll,publishAt,linkPreview:await composerUI?.settleLinkPreview?.()||null});
    }catch(ex){
-    if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}
     showError(ex?.message||t("Не вдалося опублікувати допис.","Could not publish post."));
     submit.disabled=false;return;
    }
    submit.disabled=false;
    invalidateFeedPages(client);
-   dialog.close();text.value="";updateCounter();picker?.reset();composerUI?.reset();
+   dialog.close();text.value="";picker?.reset();composerUI?.reset();
    message(publishAt?
     t("Публікацію заплановано. Вона з’явиться автоматично у вибраний час.",
       "Post scheduled. It will publish automatically at the selected time."):
@@ -1092,17 +1238,20 @@
   return feedDeadline(controller?query.abortSignal(controller.signal):query,ms,controller);
  }
  async function init(){
+  const startupSignal=feedStartupController.signal;
   try{
-   const languageReady=feedDeadline(window.VATRA_LANGUAGE?.ready,5000);
+   const languageReady=boundedFeedRead(()=>window.VATRA_LANGUAGE?.ready,{signal:startupSignal,timeoutMs:5000});
    if(!window.supabase?.createClient){
     await languageReady;
+    if(startupSignal.aborted)return;
     localizeSocial();
     showErrorAtGate(t("Не вдалося завантажити VATRA.","Could not load VATRA."));return;
    }
    client=window.supabase.createClient(PROJECT_URL,PUBLIC_KEY,{
     auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}
    });
-   const [{data,error}]=await Promise.all([feedDeadline(client.auth.getUser()),languageReady]);
+   const [{data,error}]=await Promise.all([boundedFeedRead(()=>client.auth.getUser(),{signal:startupSignal}),languageReady]);
+   if(startupSignal.aborted)return;
    localizeSocial();
    if(error||!data?.user?.id){
     if(error){
@@ -1117,20 +1266,27 @@
     window.location.replace(new URL("./",location.href).href);return;
    }
    user=data.user;
-   client.auth.onAuthStateChange?.((event,session)=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+   const subscription=client.auth.onAuthStateChange?.((event,session)=>{
     if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==user.id)){
-     storyLoadGeneration++;storySequence=[];refreshFeedStoryRings();
+     stopFeedStartup();cancelSubscriptions();vatraId=null;feedRequestVersion++;feedMetadataController.abort();feedPager?.dispose();clearFeedMetadata();
+     cancelStoryRead();storyOpenTicket++;storyPreviewObserver?.disconnect();storyPreviewObserver=null;storySequence=[];refreshFeedStoryRings();
+     globalSearchTicket++;globalSearchController?.abort();refreshQueued=false;visibleFeed=[];renderedIds.clear();sourceState=null;
+     posts.replaceChildren();q("#feed-friend-stories")?.replaceChildren();q("#feed-story-view")?.close();
+     q("#feed-app").hidden=true;
     }
-   });
+   })?.data?.subscription;
+   if(startupSignal.aborted){subscription?.unsubscribe();return;}
+   feedAuthSubscription=subscription;
    window.addEventListener("pagehide",()=>{if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}});
-   window.addEventListener("pageshow",event=>{if(event.persisted)refreshFeedStoryRings();});
+   window.addEventListener("pageshow",event=>{if(event.persisted)refreshFeedStoryRings(true);});
+   document.addEventListener("visibilitychange",()=>{if(document.hidden){if(storyRingTimer!==null){clearTimeout(storyRingTimer);storyRingTimer=null;}}else refreshFeedStoryRings(true);});
    const metadata=user.user_metadata||{};
    const parts=[metadata.first_name,metadata.last_name].filter(v=>typeof v==="string"&&v.trim()).map(v=>v.trim());
    displayName=parts.join(" ")||String(metadata.full_name||"").trim()||t("Мій акаунт","My account");
    displayName=Array.from(displayName).slice(0,80).join("");
-   const profile=await feedDeadline(window.COLUMN_CONTRACT.run(client,"accounts",fields=>client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle()));
-   if(profile.error||!validId(profile.data?.vatra_id))throw profile.error||Error("Account unavailable");
+   const profile=await boundedFeedRead(signal=>window.COLUMN_CONTRACT.run(client,"accounts",fields=>{if(signal?.aborted)throw Error("Feed read cancelled");return withFeedReadSignal(client.from("accounts").select(fields.select("vatra_id")).eq("user_id",user.id).maybeSingle(),signal);},{signal}),{signal:startupSignal});
+   if(startupSignal.aborted||metadataInvalidated)return;
+    if(profile.error||!validId(profile.data?.vatra_id))throw profile.error||Error("Account unavailable");
    vatraId=String(profile.data.vatra_id);
    pendingDeleteFlush=Promise.resolve().then(()=>window.VATRA_POST_INTERACTIONS?.flushPendingPostDeletes(client,vatraId));
    void pendingDeleteFlush.catch(()=>{});
@@ -1172,15 +1328,8 @@
     if(event.key==="Escape"&&accountMenu?.open)accountMenu.open=false;
    });
    more.addEventListener("click",()=>{clearMessage();void loadPosts(false);});
-   if(typeof IntersectionObserver==="function"){
-    const postPager=new IntersectionObserver(entries=>{
-     if(entries.some(entry=>entry.isIntersecting)&&
-      !more.hidden&&!more.disabled&&!loading&&document.visibilityState!=="hidden"){
-      void loadPosts(false);
-     }
-    },{rootMargin:"0px 0px 260px 0px"});
-    postPager.observe(more);
-   }
+   feedPager=window.VATRA_POST_INTERACTIONS?.bindPostPager?.(more,{canLoad:()=>!loading,load:()=>void loadPosts(false)});
+   feedPager?.sync();
    describeFilter();
    for(const button of document.querySelectorAll("[data-feed-filter]")){
     button.addEventListener("click",()=>{
@@ -1202,7 +1351,7 @@
     const button=q("#feed-logout");button.disabled=true;
     const {error}=await client.auth.signOut({scope:"local"});
     if(error){button.disabled=false;message(t("Не вдалося вийти. Повторіть спробу.","Could not sign out. Please retry."));return;}
-    feedMetadataController.abort();storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();
+    feedMetadataController.abort();cancelStoryRead();storyOpenTicket++;globalSearchTicket++;globalSearchController?.abort();
     window.VATRA_ONBOARDING?.stop();
     try{sessionStorage.setItem("vatra-just-signed-out","1");}catch(_){}
     window.VATRA_AVATAR?.clearHeader();
@@ -1225,7 +1374,9 @@
    window.VATRA_ONBOARDING?.start({client,memberId:vatraId,authUserId:user.id,createdAt:user.created_at});
    void Promise.allSettled([loadPosts(true),loadStories(),loadGlobalResults()]);
   }catch(error){
+   if(startupSignal.aborted||metadataInvalidated)return;
    if(document.body.dataset.authReady!=="true"){
+    stopFeedStartup();
     showErrorAtGate(t("Не вдалося підключитися до VATRA.","Could not connect to VATRA."));
     return;
    }

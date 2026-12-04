@@ -167,6 +167,7 @@ body.profile-page .vatra-post-composer-dialog textarea{
  width:220px;margin:0;padding:8px 0;color:#7c8ca5;font:520 11px/1.55 "Onest",system-ui,sans-serif
 }
 .vatra-post-composer-footer-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-left:auto}
+.vatra-post-composer-footer .vatra-post-composer-convert-article-001,
 .vatra-post-composer-footer .vatra-post-composer-draft-save-001{
  background:#f0f4fc;color:#47618a;border:1px solid #e1e8f5
 }

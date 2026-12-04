@@ -135,6 +135,16 @@ jobs:
           npx playwright install --with-deps chromium firefox webkit
       - name: Verify VATRA photo editor rendering and export
         run: node _development/tests/smoke/photo-editor-browser-smoke.mjs
+      - name: Verify native WebP preview generation and cancellation in Chromium
+        run: node _development/tests/smoke/media-preview-browser-smoke.mjs
+      - name: Verify article content model and preview contract
+        run: node _development/tests/smoke/article-model-smoke.mjs
+      - name: Verify staged authenticated article persistence adapter
+        run: node _development/tests/smoke/article-persistence-smoke.mjs
+      - name: Verify local recovery evidence comparison
+        run: node --test _development/tests/smoke/verify-release-recovery.mjs
+      - name: Verify staged article editor and reader in Chromium
+        run: node _development/tests/smoke/article-ui-browser-smoke.mjs
       - name: Check staged external link preview lifecycle
         run: node _development/tests/smoke/link-preview-smoke.mjs
       - name: Verify isolated external metadata resolver
@@ -338,6 +348,28 @@ jobs:
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/comment_likes_rename_ci
         run: node _development/tests/smoke/comment-likes-rename-rest-smoke.mjs
+      - name: Verify staged article access on isolated PostgreSQL
+        env:
+          DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from "pg";
+          import {readFile} from "node:fs/promises";
+          const admin=new pg.Client({connectionString:process.env.DATABASE_URL});
+          await admin.connect();
+          try { await admin.query("CREATE DATABASE articles_ci"); } finally { await admin.end(); }
+          const db=new pg.Client({connectionString:"postgresql://vatra_test:test_password@localhost:5432/articles_ci"});
+          await db.connect();
+          try {
+            for(const suffix of ["ci-fixture","staged","isolated-test"]){
+              await db.query(await readFile("_development/supabase/articles-"+suffix+".sql","utf8"));
+              console.log("VATRA articles: "+suffix+" passed");
+            }
+            const postflight=await db.query(await readFile("_development/supabase/articles-release-postflight.sql","utf8"));
+            if(!postflight.rows.length||postflight.rows.some(row=>row.ok!==true))throw Error("Article postflight failed: "+JSON.stringify(postflight.rows.filter(row=>row.ok!==true)));
+            console.log("VATRA articles: "+postflight.rows.length+" postflight metadata checks passed");
+          } finally { await db.end(); }
+          NODE
       - name: Verify restricted member name access on disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://vatra_test:test_password@localhost:5432/postgres

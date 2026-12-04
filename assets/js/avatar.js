@@ -33,11 +33,12 @@ function clearFallback(element){
  if(element)element.removeAttribute("data-vatra-avatar-state");
 }
 const STATE_TTL_MS=10_000,STATE_CACHE_MAX=256;
+const STATE_READ_TIMEOUT=12000,STATE_BACKOFF=15000,STATE_MAX_ACTIVE=6;
 const stateLookupCaches=new WeakMap();
 function stateForClient(client){
  let bucket=stateLookupCaches.get(client);
  if(bucket)return bucket;
- bucket={rows:new Map(),pending:new Map(),generation:0};
+ bucket={rows:new Map(),pending:new Map(),generation:0,active:0,retryAt:0,controllers:new Set()};
  stateLookupCaches.set(client,bucket);
  if(typeof client.auth?.onAuthStateChange==="function"){
   client.auth.onAuthStateChange((event,session)=>{
@@ -48,12 +49,14 @@ function stateForClient(client){
    bucket.authViewer=viewer;
    bucket.generation++;
    bucket.rows.clear();
-   bucket.pending.clear();
+   bucket.pending.clear();bucket.retryAt=0;
+   for(const controller of bucket.controllers)controller.abort();
+   bucket.controllers.clear();
   });
  }
  return bucket;
 }
-async function states(client,ids){
+async function states(client,ids,{strict=false}={}){
  const valid=[...new Set((ids||[]).map(String)
   .filter(id=>/^[1-9][0-9]{0,18}$/.test(id)))].slice(0,100);
  const result=new Map();
@@ -68,12 +71,22 @@ async function states(client,ids){
   if(entry)bucket.rows.delete(id);
   return !bucket.pending.has(id);
  });
- if(missing.length){
+ const busy=bucket.active>=STATE_MAX_ACTIVE||Date.now()<bucket.retryAt;
+ if(missing.length&&busy&&strict)throw Error("Account state reads busy");
+ if(missing.length&&!busy){
+  const controller=typeof AbortController==="function"?new AbortController():null;
+  if(controller)bucket.controllers.add(controller);
+  bucket.active++;
   const task=(async()=>{
-   const {data,error}=await window.COLUMN_CONTRACT.run(client,"account_states",fields=>client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),missing));
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"account_states",(fields,signal)=>{
+    if(signal?.aborted)throw Error("Account state read cancelled");
+    const query=client.from("account_states").select(fields.select("vatra_id,state,blocked_until")).in(fields.column("vatra_id"),missing);
+    return signal&&typeof query.abortSignal==="function"?query.abortSignal(signal):query;
+   },{signal:controller?.signal,timeoutMs:STATE_READ_TIMEOUT});
    if(error)throw error;
    if(bucket.generation!==generation)return;
-   const found=new Map((data||[]).map(row=>[String(row.vatra_id),row]));
+   if(!Array.isArray(data))throw Error("Invalid account state response");
+   const allowed=new Set(missing),found=new Map(data.filter(row=>allowed.has(String(row?.vatra_id))).map(row=>[String(row.vatra_id),row]));
    const expires=Date.now()+STATE_TTL_MS,results=new Map();
    for(const id of missing){
     const entry={record:found.get(id)||null,expires};
@@ -84,19 +97,21 @@ async function states(client,ids){
    return results;
   })();
   for(const id of missing)bucket.pending.set(id,task);
-  void task.finally(()=>{
+  void task.catch(error=>{if(bucket.generation===generation&&error?.code==="VATRA_READ_TIMEOUT")bucket.retryAt=Date.now()+STATE_BACKOFF;}).finally(()=>{
+   bucket.active--;if(controller)bucket.controllers.delete(controller);
    for(const id of missing)
     if(bucket.pending.get(id)===task)bucket.pending.delete(id);
   }).catch(()=>{});
  }
  const waiting=[...new Set(valid.map(id=>bucket.pending.get(id)).filter(Boolean))];
  const responses=await Promise.allSettled(waiting);
- if(bucket.generation!==generation)return new Map();
+ if(bucket.generation!==generation){if(strict)throw Error("Account state session changed");return new Map();}
+ if(strict&&responses.some(response=>response.status==="rejected"))throw Error("Account state read failed");
  for(const response of responses)if(response.status==="fulfilled")
   for(const [id,entry] of response.value||[])snapshot.set(id,entry);
  for(const id of valid){
   const entry=snapshot.get(id);
-  if(!entry||entry.expires<=Date.now())continue;
+  if(!entry||entry.expires<=Date.now()){if(strict)throw Error("Account state unavailable");continue;}
   const row=entry.record;
   if(row?.state==="deleted")result.set(id,"deleted");
   else if(row?.state==="blocked"&&(!row.blocked_until||
@@ -105,11 +120,12 @@ async function states(client,ids){
  return result;
 }
 const PATH_TTL_MS=15_000,PATH_MISSING_TTL_MS=5_000,PATH_CACHE_MAX=256;
+const PATH_MAX_ACTIVE=3,PATH_READ_TIMEOUT=12000,PATH_BACKOFF=15000,PATH_MAX_PENDING=1024;
 const pathLookupCaches=new WeakMap();
 function pathsFor(client){
  let state=pathLookupCaches.get(client);
  if(state)return state;
- state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0};
+ state={rows:new Map(),pending:new Map(),queued:new Map(),scheduled:false,generation:0,active:0,retryAt:0,controllers:new Set()};
  pathLookupCaches.set(client,state);
  if(typeof client.auth?.onAuthStateChange==="function"){
   client.auth.onAuthStateChange((event,session)=>{
@@ -120,9 +136,11 @@ function pathsFor(client){
    state.authViewer=viewer;
    state.generation++;
    state.rows.clear();
-   state.queued.clear();
+   state.queued.clear();state.retryAt=0;
    for(const entry of state.pending.values())entry.reject(Error("Session changed while loading avatar paths"));
    state.pending.clear();
+   for(const controller of state.controllers)controller.abort();
+   state.controllers.clear();
   });
  }
  return state;
@@ -144,29 +162,35 @@ function rememberPath(state,id,row){
  while(state.rows.size>PATH_CACHE_MAX)
   state.rows.delete(state.rows.keys().next().value);
 }
-function enqueuePath(client,state,id){
- const existing=state.pending.get(id);
- if(existing)return existing.promise;
- const entry={resolve:null,reject:null,promise:null};
- entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
- state.pending.set(id,entry);state.queued.set(id,entry);
- if(!state.scheduled){
-  state.scheduled=true;
-  void Promise.resolve().then(()=>{
-   state.scheduled=false;
-   const generation=state.generation,queued=[...state.queued];
-   state.queued.clear();
-   for(let offset=0;offset<queued.length;offset+=100){
-    const batch=queued.slice(offset,offset+100);
-    void (async()=>{
+function schedulePaths(client,state){
+ if(state.scheduled||!state.queued.size||state.active>=PATH_MAX_ACTIVE||Date.now()<state.retryAt)return;
+ state.scheduled=true;
+ void Promise.resolve().then(()=>{
+  state.scheduled=false;
+  const generation=state.generation;
+  while(state.active<PATH_MAX_ACTIVE&&state.queued.size&&Date.now()>=state.retryAt){
+   const batch=[];
+   for(const pair of state.queued){
+    batch.push(pair);state.queued.delete(pair[0]);
+    if(batch.length===100)break;
+   }
+   state.active++;
+   const controller=typeof AbortController==="function"?new AbortController():null;
+   if(controller)state.controllers.add(controller);
+   void (async()=>{
      try{
       const needed=batch.map(([key])=>key);
-      const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),needed));
+      const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_media",(fields,signal)=>{
+       if(signal?.aborted)throw Error("Avatar read cancelled");
+       const query=client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),needed);
+       return signal&&typeof query.abortSignal==="function"?query.abortSignal(signal):query;
+      },{timeoutMs:PATH_READ_TIMEOUT,signal:controller?.signal});
       if(error)throw error;
       if(state.generation!==generation)return;
       const allowed=new Set(needed),found=new Map();
-      for(const row of data||[]){
-       const key=String(row.vatra_id);
+      if(!Array.isArray(data))throw Error("Invalid avatar path response");
+      for(const row of data){
+       const key=String(row?.vatra_id);
        if(allowed.has(key)&&typeof row.avatar_path==="string"&&row.avatar_path.startsWith(key+"/avatar/"))
         found.set(key,{vatra_id:row.vatra_id,avatar_path:row.avatar_path});
       }
@@ -177,15 +201,30 @@ function enqueuePath(client,state,id){
        state.pending.delete(key);waiting.resolve(row);
       }
      }catch(error){
+      if(state.generation===generation&&error?.code==="VATRA_READ_TIMEOUT"){
+       state.retryAt=Date.now()+PATH_BACKOFF;
+       for(const [key,waiting] of state.queued){state.pending.delete(key);waiting.reject(error);}
+       state.queued.clear();
+      }
       for(const [key,waiting] of batch){
        if(state.pending.get(key)!==waiting)continue;
        state.pending.delete(key);waiting.reject(error);
       }
+     }finally{
+      state.active--;if(controller)state.controllers.delete(controller);schedulePaths(client,state);
      }
     })();
    }
   });
- }
+}
+function enqueuePath(client,state,id){
+ const existing=state.pending.get(id);
+ if(existing)return existing.promise;
+ if(Date.now()<state.retryAt)return Promise.reject(Error("Avatar reads paused after timeout"));
+ const entry={resolve:null,reject:null,promise:null};
+ entry.promise=new Promise((resolve,reject)=>{entry.resolve=resolve;entry.reject=reject;});
+ state.pending.set(id,entry);state.queued.set(id,entry);
+ schedulePaths(client,state);
  return entry.promise;
 }
 async function paths(client,ids){
@@ -195,10 +234,10 @@ async function paths(client,ids){
  if(!client)return {data:[],error:Error("Missing Supabase client")};
  const state=pathsFor(client),generation=state.generation;
  try{
-  const rows=await Promise.all(valid.map(id=>{
-   const cached=cachedPath(state,id);
-   return cached===undefined?enqueuePath(client,state,id):cached;
-  }));
+  const plan=valid.map(id=>[id,cachedPath(state,id)]);
+  const fresh=plan.filter(([id,value])=>value===undefined&&!state.pending.has(id)).length;
+  if(state.pending.size+fresh>PATH_MAX_PENDING)throw Object.assign(Error("Avatar read queue full"),{code:"VATRA_METADATA_BUSY"});
+  const rows=await Promise.all(plan.map(([id,cached])=>cached===undefined?enqueuePath(client,state,id):cached));
   if(state.generation!==generation)throw Error("Session changed while loading avatar paths");
   return {data:rows.filter(Boolean).map(row=>({...row})),error:null};
  }catch(error){return {data:[],error};}

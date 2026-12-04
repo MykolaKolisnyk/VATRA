@@ -214,3 +214,36 @@ console.log("VATRA Redis: bounded connection/read/write operations, stalled sock
  assert.equal(unauthorized.status,401);assert.equal(unauthorized.authChecks,1);assert.equal(unauthorized.cacheReads,0);assert.equal(unauthorized.reads.length,0);
 }
 console.log("VATRA profile-name Edge handler: legacy/canonical/mixed schema reads, JWT gate and fail-closed errors verified.");
+
+// Friends presence should not read blocked/deleted/pending profiles, redraw an
+// unchanged list, or leave polling alive while hidden or in BFCache.
+{
+ const source=friends.slice(friends.indexOf("function presenceIds(){"),friends.indexOf("function online(id)"));
+ const win=new EventTarget(),doc=new EventTarget(),timers=new Map(),calls=[];
+ let serial=0,auth,unsubscribed=false;
+ doc.hidden=false;win.navigator={onLine:true};
+ win.VATRA_PRESENCE={format(row){return row?{online:row.last_seen_at==="online",text:row.last_seen_at,date:true}:{online:false,text:"",date:false};}};
+ win.COLUMN_CONTRACT={async run(client,table,operation,options){assert.equal(table,"profile_presence");assert.equal(options.timeoutMs,12000);return operation({column:x=>x,select:x=>x},options.signal);}};
+ const client={auth:{onAuthStateChange(fn){auth=fn;return {data:{subscription:{unsubscribe(){unsubscribed=true;}}}};}},from(){return {select(){return {in(_,ids){return {abortSignal(signal){calls.push({ids:Array.from(ids),signal});return Promise.resolve({data:ids.map(id=>({vatra_id:id,last_seen_at:"online",device_type:"desktop"})),error:null});}};}};}};}};
+ const rows=[{id:"1",status:"accepted"},{id:"2",status:"accepted"},{id:"3",status:"accepted"},{id:"4",status:"pending"}];
+ const env={window:win,document:doc,client,rows,accountStates:new Map([["2","blocked"],["3","deleted"]]),stateFor:item=>item.status,counterpart:item=>item.id,validId:()=>true,language:()=>"en",Map,Set,JSON,AbortController,
+  setInterval(fn,ms){assert.equal(ms,90000);timers.set(++serial,fn);return serial;},clearInterval(id){timers.delete(id);},render(){env.renders++;},renders:0};
+ runInNewContext("let presence=new Map(),presenceBusy=false,presenceAvailable=false,presenceController=null,presenceSignature=null,presenceStopped=false,presenceSuspended=false,syncFriendPresence=()=>{};const FRIEND_PRESENCE_INTERVAL=90000;"+source+"\nglobalThis.api={refreshPresence,bindFriendPresence};",env);
+ const {refreshPresence,bindFriendPresence}=env.api;
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ bindFriendPresence("viewer");
+ assert.equal(timers.size,1);assert.equal(await refreshPresence(),true);
+ assert.deepEqual(calls[0].ids,["1"]);assert.equal(await refreshPresence(),false);
+ [...timers.values()][0]();await flush();assert.equal(env.renders,0);
+ doc.hidden=true;doc.dispatchEvent(new Event("visibilitychange"));assert.equal(timers.size,0);
+ doc.hidden=false;doc.dispatchEvent(new Event("visibilitychange"));await flush();assert.equal(timers.size,1);
+ win.navigator.onLine=false;win.dispatchEvent(new Event("offline"));assert.equal(timers.size,0);
+ const prior=calls.length;assert.equal(await refreshPresence(),false);assert.equal(calls.length,prior);
+ win.navigator.onLine=true;win.dispatchEvent(new Event("online"));await flush();assert.equal(timers.size,1);
+ win.dispatchEvent(Object.assign(new Event("pagehide"),{persisted:true}));assert.equal(timers.size,0);
+ win.dispatchEvent(new Event("online"));assert.equal(timers.size,0);
+ win.dispatchEvent(Object.assign(new Event("pageshow"),{persisted:true}));await flush();assert.equal(timers.size,1);
+ auth("TOKEN_REFRESHED",{user:{id:"other"}});assert.equal(timers.size,0);assert.equal(unsubscribed,true);
+ const stopped=calls.length;win.dispatchEvent(new Event("online"));assert.equal(await refreshPresence(),false);assert.equal(calls.length,stopped);
+}
+console.log("VATRA friends presence: filtered reads, stable rendering, 90s polling, visibility, offline, BFCache and auth cleanup passed.");

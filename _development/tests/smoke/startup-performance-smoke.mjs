@@ -46,15 +46,16 @@ for(const [file,accountAnchor,binding] of [
  const start=source.indexOf("async function data(){"),end=source.indexOf("function online(id)",start);
  assert.ok(helperStart>=0&&helperEnd>helperStart);
  assert.ok(start>=0&&end>start);
- const calls=[],pending=[];
+ const calls=[],pending=[],presenceBatches=[];
  const client={from(table){
   const chain={select(){return chain;},or(){return chain;},eq(){return chain;},order(){return chain;},limit(){
    calls.push(table);return new Promise(resolve=>pending.push(resolve));
-  },in(_key,ids){calls.push(table);return new Promise(resolve=>pending.push(()=>resolve({data:ids.map(vatra_id=>({vatra_id})),error:null})));}};
+  },in(_key,ids){calls.push(table);if(table==="profile_presence")presenceBatches.push([...ids]);return new Promise(resolve=>pending.push(()=>resolve({data:ids.map(vatra_id=>({vatra_id})),error:null})));}};
   return chain;
  }};
- const factory=new Function("client","window",`
- let me=false,ownId="1",targetId="2",rows=[],ownRelations,names,photos,accountStates,blockedNames=new Map(),presence,presenceBusy=false,presenceAvailable=false;
+ const factory=new Function("client","window","document",`
+ let me=false,ownId="1",targetId="2",rows=[],ownRelations,names,photos,accountStates,blockedNames=new Map(),presence,presenceBusy=false,presenceAvailable=false,presenceStopped=false,presenceSuspended=false,presenceController=null,presenceSignature=null;
+ const language=()=>"en";
  const counterpart=item=>String(item.recipient_id);
  const validId=id=>/^\\d+$/.test(id);
  const stateFor=item=>item.status;
@@ -65,7 +66,7 @@ for(const [file,accountAnchor,binding] of [
  const contract=await readFile("assets/js/column-contract.js","utf8");
  new Function("window",contract)(testWindow);
  assert.equal(typeof testWindow.COLUMN_CONTRACT?.run,"function");
- const api=factory(client,testWindow);
+ const api=factory(client,testWindow,{hidden:false});
  const work=api.data();
  await Promise.resolve();
  assert.deepEqual(calls,["friendships","friendships"],"Independent friend relationship queries must start together");
@@ -75,9 +76,17 @@ for(const [file,accountAnchor,binding] of [
  calls.length=0;api.setRows(Array.from({length:201},(_,i)=>({recipient_id:i+3,status:"accepted"})));
  const status=api.refreshPresence();
  await Promise.resolve();
- assert.deepEqual(calls,Array(3).fill("profile_presence"),"Presence batches must start together without additional requests");
- for(const finish of pending.splice(0))finish();
+ assert.deepEqual(calls,["profile_presence"],"Only one presence batch may start before it completes");
+ for(let i=0;i<3;i++){
+  assert.equal(pending.length,1,"Presence batches must remain sequential");
+  pending.shift()();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,Math.min(i+2,3));
+ }
  await status;assert.equal(api.getPresence().size,201);
+ assert.deepEqual(presenceBatches.map(ids=>ids.length),[100,100,1]);
+ assert.equal(new Set(presenceBatches.flat()).size,201);
+ console.log("VATRA friends: bounded sequential presence batches and complete snapshot passed.");
 }
 
 {
@@ -105,3 +114,67 @@ for(const [file,accountAnchor,binding] of [
  assert.ok(keys.has(prefix+ids[1]));
 }
 console.log("VATRA startup: bounded three-way delete recovery, single-flight and owner-scoped media cleanup passed.");
+
+{
+ const source=await readFile("assets/js/feed.js","utf8");
+ const hooks=source.slice(source.indexOf(" let feedPager=null,feedAuthSubscription=null;"),source.indexOf(" let pendingDeleteFlush="));
+ const helpers=source.slice(source.indexOf(" function withFeedReadSignal("),source.indexOf(" async function fillSource("));
+ const initStart=source.indexOf(" async function init(){"),initEnd=source.indexOf("   pendingDeleteFlush=Promise.resolve().then(",initStart);
+ const catchStart=source.indexOf("  }catch(error){\n   if(startupSignal.aborted||metadataInvalidated)return;",initEnd);
+ const catchEnd=source.indexOf("\n init();",catchStart);
+ assert.ok(hooks.includes("stopFeedStartup()")&&initStart>=0&&initEnd>initStart&&catchStart>initEnd&&catchEnd>catchStart);
+ const factory=new Function("window","document","setTimeout","clearTimeout",`
+ let client,user,vatraId,displayName,metadataInvalidated=false,feedRequestVersion=0,refreshQueued=false;
+ let feedMetadataController=new AbortController(),storyPreviewObserver=null,storyOpenTicket=0,globalSearchTicket=0,globalSearchController=null;
+ let storySequence=[],visibleFeed=[],renderedIds=new Set(),sourceState=null,storyRingTimer=null;
+ const PROJECT_URL="https://example.invalid",PUBLIC_KEY="test",location={href:"https://example.invalid/feed"};
+ const t=(uk,en)=>en,validId=id=>/^\\d+$/.test(id),q=()=>({replaceChildren(){},close(){}});
+ const posts=q(),localizeSocial=()=>window.localized++,showErrorAtGate=()=>window.errors++;
+ const cancelSubscriptions=()=>{},clearFeedMetadata=()=>{metadataInvalidated=true;},cancelStoryRead=()=>{},refreshFeedStoryRings=()=>{};
+ `+hooks+helpers+source.slice(initStart,initEnd)+"return vatraId;\n"+source.slice(catchStart,catchEnd)+`
+ return {init,getId:()=>vatraId};
+ `);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const authResult={data:{user:{id:"auth-1",email_confirmed_at:"yes",user_metadata:{}}},error:null};
+ function fixture({synchronousSignout=false}={}){
+  const listeners=new Map(),timers=new Map();let n=0,authResolve,accountResolve,accountSignal,accountCalls=0,unsubscribed=0,authCallback;
+  const auth={getUser:()=>new Promise(resolve=>{authResolve=resolve}),onAuthStateChange(fn){authCallback=fn;if(synchronousSignout)fn("SIGNED_OUT",null);return {data:{subscription:{unsubscribe(){unsubscribed++}}}}}};
+  const client={auth,from(table){assert.equal(table,"accounts");accountCalls++;const chain={select:()=>chain,eq:()=>chain,maybeSingle:()=>chain,abortSignal(signal){accountSignal=signal;return new Promise(resolve=>{accountResolve=resolve})}};return chain}};
+  const window={localized:0,errors:0,VATRA_LANGUAGE:{ready:Promise.resolve()},supabase:{createClient:()=>client},COLUMN_CONTRACT:{run:(_client,_table,fn,{signal})=>{assert.equal(signal.aborted,false);return fn({select:value=>value})}},addEventListener(event,fn){const array=listeners.get(event)||[];array.push(fn);listeners.set(event,array)}};
+  const api=factory(window,{body:{dataset:{}},addEventListener(){}},fn=>{timers.set(++n,fn);return n},id=>timers.delete(id));
+  return {api,window,timers,resolveAuth:()=>authResolve(authResult),resolveAccount:()=>accountResolve({data:{vatra_id:7},error:null}),hide:persisted=>(listeners.get("pagehide")||[]).forEach(fn=>fn({persisted})),signout:()=>authCallback("SIGNED_OUT",null),get accountSignal(){return accountSignal},get calls(){return accountCalls},get unsubscribed(){return unsubscribed}};
+ }
+ {
+  const f=fixture(),pending=f.api.init();await tick();f.hide(false);await pending;
+  f.resolveAuth();await tick();assert.equal(f.calls,0);assert.equal(f.window.localized,0);assert.equal(f.window.errors,0);assert.equal(f.timers.size,0);
+ }
+ {
+  const f=fixture(),pending=f.api.init();await tick();f.resolveAuth();await tick();assert.equal(f.calls,1);
+  f.hide(true);assert.equal(f.accountSignal.aborted,false,"BFCache preserves startup");f.hide(false);await pending;
+  assert.equal(f.accountSignal.aborted,true);assert.equal(f.unsubscribed,1);assert.equal(f.timers.size,0);
+  f.resolveAccount();await tick();assert.equal(f.api.getId(),undefined);assert.equal(f.window.errors,0);
+ }
+ {
+  const f=fixture({synchronousSignout:true}),pending=f.api.init();await tick();f.resolveAuth();await pending;
+  assert.equal(f.calls,0);assert.equal(f.unsubscribed,1);assert.equal(f.timers.size,0);
+ }
+ {
+  const f=fixture(),pending=f.api.init();await tick();f.resolveAuth();await tick();f.signout();await pending;
+  assert.equal(f.accountSignal.aborted,true);assert.equal(f.unsubscribed,1);f.resolveAccount();await tick();assert.equal(f.api.getId(),null);assert.equal(f.window.errors,0);
+ }
+ {
+  const f=fixture(),pending=f.api.init();await tick();f.resolveAuth();await tick();f.resolveAccount();assert.equal(await pending,"7");assert.equal(f.timers.size,0);
+  f.hide(false);assert.equal(f.unsubscribed,1);
+ }
+ {
+  const f=fixture(),pending=f.api.init();await tick();assert.equal(f.timers.size,1);[...f.timers.values()][0]();await pending;
+  assert.equal(f.window.errors,1);assert.equal(f.calls,0);assert.equal(f.timers.size,0);
+  f.resolveAuth();await tick();assert.equal(f.calls,0);assert.equal(f.window.localized,0);
+ }
+ {
+  const f=fixture(),pending=f.api.init();await tick();f.resolveAuth();await tick();assert.equal(f.timers.size,1);[...f.timers.values()][0]();await pending;
+  assert.equal(f.accountSignal.aborted,true);assert.equal(f.window.errors,1);assert.equal(f.unsubscribed,1);assert.equal(f.timers.size,0);
+  f.resolveAccount();await tick();assert.equal(f.api.getId(),undefined);f.hide(false);assert.equal(f.unsubscribed,1);
+ }
+ console.log("VATRA feed startup: pagehide, BFCache, synchronous sign-out, account cancellation, deadlines and late replies passed.");
+}

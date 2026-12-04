@@ -17,7 +17,7 @@ for(const [index,ext] of [[0,"jpg"],[0,"png"],[0,"webp"],[1,"mp4"],[1,"webm"]]){
 }
 assert.ok(storyMediaMigration.includes("IS TRUE"),"Incomplete media metadata must fail the database check");
 
-assert.ok(source.includes("collapsibleBody,signed};"),"Expose the shared signed URL helper");
+assert.ok(source.includes("collapsibleBody,signed,forgetFailedSignedURL};"),"Expose shared signed URL and failure invalidation helpers");
 assert.ok(source.includes("if(missing.length>1)await preSignGallery(client,missing,ttl);")&&source.includes("await preSignVisible(client,imageTiles)"),
  "Only multiple uncached visible previews may trigger bulk signing");
 assert.ok(interactions.includes("getSigned(client,kind,path,300)")&&
@@ -214,6 +214,52 @@ console.log("VATRA signed media cache: viewer isolation, auth invalidation, in-f
 console.log("VATRA media: bounded signing concurrency, timeout and retry verified.");
 
 {
+ const paths=["9/posts/reordered-a.jpg","9/posts/reordered-b.jpg","9/posts/ambiguous.jpg","9/posts/unlabelled.jpg"];
+ const rows=paths.map(path=>({media_kind:"image",media_path:path}));
+ const url=(path,token)=>host+"/storage/v1/object/sign/post-images/"+path+"?token="+token;
+ const singles=[];
+ const client={storage:{from:()=>({
+  async createSignedUrls(){return {data:[
+   {path:paths[1],signedUrl:url(paths[1],"batch-b")},
+   {path:paths[0],signedUrl:url(paths[0],"batch-a")},
+   {path:paths[2],signedUrl:url(paths[2],"duplicate-one")},
+   {path:paths[2],signedUrl:url(paths[2],"duplicate-two")},
+   {signedUrl:url(paths[3],"unlabelled")},
+   {path:"9/posts/unrequested.jpg",signedUrl:url("9/posts/unrequested.jpg","unexpected")}
+  ],error:null};},
+  async createSignedUrl(path){singles.push(path);return {data:{signedUrl:url(path,"single")},error:null};}
+ })}};
+ await preSignGallery(client,rows,300);
+ assert.equal(await signed(client,"image",paths[0],300),url(paths[0],"batch-a"));
+ assert.equal(await signed(client,"image",paths[1],300),url(paths[1],"batch-b"));
+ for(const path of paths.slice(2))assert.equal(await signed(client,"image",path,300),url(path,"single"));
+ assert.deepEqual(singles,paths.slice(2),"Unlabelled or ambiguous batch entries must fall back to individual signing");
+ await signed(client,"image","9/posts/unrequested.jpg",300);
+ assert.equal(singles.length,3,"Unrequested paths must not enter the cache");
+}
+{
+ let now=100000,finish,singles=0;
+ const env={Map,WeakMap,Set,Date:{now:()=>now},URL,Promise,Number,setTimeout,clearTimeout,
+  location:{origin:"https://example.test"},bucketFor:()=> "post-images"};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.test={signed,preSignGallery};",env);
+ const path="9/posts/delayed.jpg",url=token=>host+"/storage/v1/object/sign/post-images/"+path+"?token="+token;
+ const client={storage:{from:()=>({
+  createSignedUrls(){return new Promise(resolve=>{finish=()=>resolve({data:[{path,signedUrl:url("batch")}],error:null});});},
+  async createSignedUrl(){singles++;return {data:{signedUrl:url("fresh")},error:null};}
+ })}};
+ const pending=env.test.preSignGallery(client,[{media_kind:"image",media_path:path}],300);
+ await Promise.resolve();now+=10000;finish();await pending;
+ now=369999;
+ assert.equal(await env.test.signed(client,"image",path,300),url("batch"));
+ assert.equal(singles,0);
+ now=370000;
+ assert.equal(await env.test.signed(client,"image",path,300),url("fresh"));
+ assert.equal(singles,1,"Batch cache lifetime must not be extended by response latency");
+}
+console.log("VATRA media: batch path identity, ambiguous response fallback and conservative expiry verified.");
+
+
+{
  let handler,finish,calls=0;
  const session={user:{id:"same"},access_token:"same-session"};
  const client={auth:{onAuthStateChange(fn){handler=fn;}},storage:{from:()=>({
@@ -269,17 +315,17 @@ console.log("VATRA media: failed image URL invalidation and fresh retry verified
 // Inline video requests are deferred; a failed media download returns the
 // real retry button, discards only its failed URL, and leaves autoplay denial alone.
 {
- const a=source.indexOf(" async function mount(client,post,container){");
+ const a=source.indexOf(" function createInlinePlaybackLifecycle(");
  const b=source.indexOf(" async function openPostPhoto(",a);
  assert.ok(a>=0&&b>a);
  const el=tag=>({tag,children:[],dataset:{},isConnected:true,parentNode:null,events:{},
   classList:{add(){},remove(){}},setAttribute(){},removeAttribute(){},
   append(...children){for(const c of children){c.parentNode=this;this.children.push(c);}},
   replaceChildren(...children){for(const c of this.children)c.parentNode=null;this.children=[];this.append(...children);},
-  addEventListener(k,fn){this.events[k]=fn;},pause(){},load(){},
+  addEventListener(k,fn){const prior=this.events[k];this.events[k]=prior?event=>{prior(event);fn(event);}:fn;},pause(){},load(){},
   play(){return Promise.reject(Error("Autoplay blocked"));}});
  let signedCalls=0,invalidated=[],opened=[];
- const env={document:{createElement:el,createElementNS:(_ns,tag)=>el(tag)},
+ const env={window:{},document:{createElement:el,createElementNS:(_ns,tag)=>el(tag)},
   tr:(_uk,en)=>en,name:()=>true,
   registerFeedPhotos:(_client,post)=>assert.equal(post.media_kind,"video"),
   signed:async()=>host+"/video?token="+(++signedCalls),
@@ -646,7 +692,7 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
 }
 
 {
- const env={Map,WeakMap,Set,Date,URL,Promise,Number,setTimeout,clearTimeout,
+ const env={Map,WeakMap,Set,Date,URL,Promise,Number,AbortController,setTimeout,clearTimeout,
   location:{origin:"https://example.test"},tr:(uk,en)=>en,
   crypto:{randomUUID:()=>"01234567-89ab-4def-8123-456789abcdef"}};
  const part=(a,b)=>{const x=source.indexOf(a),y=source.indexOf(b,x);assert.ok(x>=0&&y>x);return source.slice(x,y);};
@@ -664,6 +710,20 @@ console.log("VATRA story photo previews: shared signing, cache reuse, path valid
  })}};
  const file={type:"video/mp4",size:42};
  const video=await api.upload(client,7,file),clip=await api.uploadClip(client,7,file);
+ {
+  const cancelled=new AbortController();cancelled.abort();const count=events.length;
+  for(const upload of [api.upload,api.uploadClip,api.uploadStory])await assert.rejects(upload(client,7,file,{signal:cancelled.signal}),/cancelled/);
+  assert.equal(events.length,count,"Cancelled input must not reach Storage");
+  let finishMain;const writes=[];
+  const slow={storage:{from:bucket=>({upload(path){writes.push([bucket,path]);return new Promise(resolve=>finishMain=resolve);}})}};
+  const controller=new AbortController();
+  env.makeImagePreview=async()=>new File(["preview"],"preview.webp",{type:"image/webp"});
+  const late=api.upload(slow,7,{type:"image/webp",size:42},{signal:controller.signal});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(writes.length,1);
+  controller.abort();finishMain({error:null});
+  const receipt=await late;assert.equal(receipt.media_path,"7/posts/01234567-89ab-4def-8123-456789abcdef.webp");assert.equal(receipt.preview_path,undefined);
+  assert.equal(writes.length,1,"Confirmed late upload returns its cleanup receipt and never starts preview upload");
+ }
  assert.equal(video.media_path,"7/posts/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(clip.media_path,"7/clips/01234567-89ab-4def-8123-456789abcdef.mp4");
  assert.equal(api.clipPathValid(video.media_path,7),false);
@@ -854,11 +914,12 @@ console.log("VATRA album thumbnails: shared observer, four/two concurrency, deta
  const api=new Function("client","BUCKET","userId","location","queueMicrotask","setTimeout","clearTimeout",code.slice(start,end)+"return {signedUrl};")(client,"album-photos",viewer,{origin:host},queueMicrotask,setTimeout,clearTimeout);
  const pending=Promise.allSettled(Array.from({length:70},(_,i)=>api.signedUrl("7/albums/photo-"+i+".webp")));
  await Promise.resolve();assert.equal(batches,1);
- listener("SIGNED_OUT",null);finish();
+ listener("SIGNED_OUT",null);
  const results=await pending;assert.ok(results.every(result=>result.status==="rejected"));
  assert.equal(batches,1,"Do not send remaining old-session signing batches");
  const next=api.signedUrl("8/albums/fresh.webp");
- await Promise.resolve();assert.equal(batches,2);finish();assert.ok(await next);
+ await Promise.resolve();assert.equal(batches,1,"New account cannot overlap an old signing batch");
+ finish();await new Promise(resolve=>setImmediate(resolve));assert.equal(batches,2);finish();assert.ok(await next);
 }
 console.log("VATRA album signing: queued old-session requests are rejected before network dispatch.");
 
@@ -889,3 +950,239 @@ console.log("VATRA album signing: queued old-session requests are rejected befor
  assert.ok(code.includes('signed(client,"video",item.media_path,900,true)'));
 }
 console.log("VATRA clips: two visible metadata previews, offscreen release, low-data policy, hidden tab and stale-result suppression passed.");
+
+// Backpressure preserves four slots and FIFO order for explicit priority.
+{
+ const begin=source.indexOf(" const SIGN_LIMIT="),end=source.indexOf(" async function preSignGallery",begin);
+ const timers=new Map();let serial=0;
+ const schedule=new Function("setTimeout","clearTimeout",source.slice(begin,end)+"return scheduleSigning;")(fn=>{timers.set(++serial,fn);return serial;},id=>timers.delete(id));
+ const state={version:0,active:0,activeCancels:new Set(),queue:[]},started=[],resolves=[];
+ const make=(label,priority=false)=>schedule(state,0,()=>{started.push(label);return new Promise(r=>resolves.push(r));},priority);
+ const jobs=Array.from({length:484},(_,i)=>make(i));
+ await assert.rejects(make("overflow"),{code:"VATRA_MEDIA_QUEUE_FULL"});
+ const first=make("priority1",true),second=make("priority2",true);
+ await Promise.resolve();assert.equal(started.length,4);assert.equal(state.queue.length,482);
+ resolves[0]();for(let i=0;i<12;i++)await Promise.resolve();assert.equal(started[4],"priority1");
+ resolves[1]();for(let i=0;i<12;i++)await Promise.resolve();assert.equal(started[5],"priority2");
+ const all=Promise.allSettled([...jobs,first,second]);state.version++;
+ for(const queued of state.queue.splice(0))queued.cancel();resolves.forEach(r=>r());await all;
+ for(let i=0;i<12;i++)await Promise.resolve();assert.equal(state.active,0);assert.equal(timers.size,0);
+}
+{
+ const begin=source.indexOf(" const pendingMedia=new Map();"),end=source.indexOf(" function mountArticleCover(",begin);
+ const listeners=new Map(),micro=[],observers=[],mounts=[],loaded=[],timers=new Map();let serial=0;
+ const doc={hidden:true,documentElement:{},addEventListener(n,fn){listeners.set(n,fn);},removeEventListener(n){listeners.delete(n);}};
+ class IO{constructor(cb){this.cb=cb;this.targets=new Set();observers.push(this);}observe(t){this.targets.add(t);}unobserve(t){this.targets.delete(t);}disconnect(){this.targets.clear();}}
+ class MO{constructor(cb){this.cb=cb;mounts.push(this);}observe(){}disconnect(){}}
+ const watch=new Function("document","navigator","IntersectionObserver","MutationObserver","queueMicrotask","setTimeout","clearTimeout",source.slice(begin,end)+"return watchMediaTarget;")(doc,{},IO,MO,fn=>micro.push(fn),fn=>{timers.set(++serial,fn);return serial;},id=>timers.delete(id));
+ const a={isConnected:true},b={isConnected:true};
+ watch(a,1,()=>loaded.push("a"));watch(b,3,()=>loaded.push("b"));micro.shift()();
+ assert.equal(loaded.length,0);assert.equal(observers.length,0);
+ doc.hidden=false;listeners.get("visibilitychange")();assert.deepEqual(loaded,["a"]);assert.ok(observers[0].targets.has(b));
+ doc.hidden=true;listeners.get("visibilitychange")();observers[0].cb([{target:b,isIntersecting:true}]);assert.deepEqual(loaded,["a"]);
+ b.isConnected=false;mounts[0].cb([{removedNodes:[b]}]);assert.equal(listeners.size,0);
+}
+
+console.log("VATRA media: queue pressure, priority order, hidden-tab suspension and cleanup passed.");
+
+// Inline player lifecycle: no automatic resume, preserve active fullscreen/PiP.
+{
+ const start=source.indexOf(" function createInlinePlaybackLifecycle("),end=source.indexOf(" let inlinePlayback=null;",start);
+ const create=new Function(source.slice(start,end)+"return createInlinePlaybackLifecycle;")();
+ const listeners=()=>({events:new Map(),addEventListener(n,fn){if(!this.events.has(n))this.events.set(n,new Set());this.events.get(n).add(fn);},removeEventListener(n,fn){this.events.get(n)?.delete(fn);},emit(n,e={}){for(const fn of [...(this.events.get(n)||[])])fn(e);}});
+ const doc={...listeners(),hidden:false,documentElement:{},pictureInPictureElement:null,fullscreenElement:null};
+ const win=listeners(),observers=[],mutations=[];
+ class IO{constructor(cb){this.cb=cb;this.targets=new Set();observers.push(this);}observe(v){this.targets.add(v);}unobserve(v){this.targets.delete(v);}disconnect(){this.targets.clear();}}
+ class MO{constructor(cb){this.cb=cb;mutations.push(this);}observe(){}disconnect(){}}
+ const lifecycle=create(doc,win,{Intersection:IO,Mutation:MO});
+ const video=()=>({...listeners(),paused:true,ended:false,isConnected:true,loads:0,src:"media",play(){this.paused=false;this.emit("play");},pause(){this.paused=true;this.emit("pause");},removeAttribute(n){delete this[n];},load(){this.loads++;}});
+ const a=video(),b=video();lifecycle.bind(a);lifecycle.bind(b);
+ a.play();b.play();assert.equal(observers[0].targets.size,2);
+ observers[0].cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,true);assert.equal(b.paused,false);
+ doc.pictureInPictureElement=b;doc.hidden=true;doc.emit("visibilitychange");assert.equal(b.paused,false);
+ doc.pictureInPictureElement=null;doc.emit("visibilitychange");assert.equal(b.paused,true);
+ assert.equal(doc.events.get("visibilitychange").size,0);assert.equal(win.events.get("pagehide").size,0);
+ doc.hidden=false;doc.emit("visibilitychange");assert.equal(a.paused,true);assert.equal(b.paused,true);
+ a.play();assert.equal(observers.length,2);observers[0].cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,false);
+ doc.fullscreenElement={contains:v=>v===a};observers[1].cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,false);
+ doc.fullscreenElement=null;a.isConnected=false;mutations.at(-1).cb();assert.equal(a.paused,true);assert.equal(a.loads,1);assert.equal(a.src,undefined);
+ b.play();win.emit("pagehide",{persisted:true});assert.equal(b.paused,true);assert.equal(b.loads,0);
+ b.play();win.emit("pagehide",{persisted:false});assert.equal(b.loads,1);assert.equal(win.events.get("pagehide").size,0);
+}
+
+console.log("VATRA inline media: playback visibility, PiP/fullscreen, detachment and BFCache cleanup passed.");
+
+{
+ const start=source.indexOf(" function createInlinePlaybackLifecycle("),end=source.indexOf(" let inlinePlayback=null;",start);
+ const create=new Function(source.slice(start,end)+"return createInlinePlaybackLifecycle;")();
+ const events=()=>({listeners:new Map(),addEventListener(n,f){if(!this.listeners.has(n))this.listeners.set(n,new Set());this.listeners.get(n).add(f);},removeEventListener(n,f){this.listeners.get(n)?.delete(f);},emit(n){for(const fn of [...(this.listeners.get(n)||[])])fn({});}});
+ const doc=Object.assign(events(),{hidden:false,documentElement:{},pictureInPictureElement:null,fullscreenElement:null});
+ const win=Object.assign(events(),{innerWidth:800,innerHeight:600}),observers=[];
+ class IO{constructor(cb){this.cb=cb;this.observations=0;observers.push(this);}observe(){this.observations++;}unobserve(){}disconnect(){}}
+ const make=()=>Object.assign(events(),{paused:true,ended:false,isConnected:true,webkitDisplayingFullscreen:false,play(){this.paused=false;this.emit("play");},pause(){this.paused=true;this.emit("pause");},getBoundingClientRect(){return {top:800,bottom:900,left:0,right:300};}});
+ const lifecycle=create(doc,win,{Intersection:IO}),a=make();lifecycle.bind(a);
+ a.play();doc.pictureInPictureElement=a;doc.hidden=true;doc.emit("visibilitychange");assert.equal(a.paused,false);
+ doc.pictureInPictureElement=null;a.emit("leavepictureinpicture");assert.equal(a.paused,true);
+ assert.equal(doc.listeners.get("fullscreenchange").size,0);assert.equal(doc.listeners.get("webkitfullscreenchange").size,0);
+ doc.hidden=false;a.play();doc.fullscreenElement=a;doc.emit("fullscreenchange");
+ const current=observers.at(-1);current.cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,false);
+ doc.fullscreenElement=null;const count=current.observations;doc.emit("fullscreenchange");assert.equal(current.observations,count+1);
+ current.cb([{target:a,isIntersecting:false}]);assert.equal(a.paused,true);
+ a.webkitDisplayingFullscreen=true;a.play();doc.hidden=true;doc.emit("visibilitychange");assert.equal(a.paused,false);
+ a.webkitDisplayingFullscreen=false;a.emit("webkitendfullscreen");assert.equal(a.paused,true);
+ doc.hidden=false;const fallback=create(doc,win,{Intersection:null}),b=make();fallback.bind(b);b.play();
+ doc.pictureInPictureElement=b;doc.pictureInPictureElement=null;b.emit("leavepictureinpicture");assert.equal(b.paused,true);
+}
+
+console.log("VATRA inline media: presentation exit rechecks hidden state and viewport, including WebKit and observer fallback.");
+
+{
+ const pending=[],timers=new Map();let serial=0,handler,calls=0;
+ const isolated={Map,WeakMap,Set,Date,URL,Promise,Number,location:{origin:"https://example.test"},setTimeout:fn=>{timers.set(++serial,fn);return serial},clearTimeout:id=>timers.delete(id),bucketFor:()=> "post-images"};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.test={signed};",isolated);
+ const client={auth:{onAuthStateChange(fn){handler=fn}},storage:{from:()=>({createSignedUrl(path){calls++;return new Promise(resolve=>pending.push({path,resolve}))}})}};
+ const session=(id,token)=>({user:{id},access_token:token});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const complete=(request,token)=>request.resolve({data:{signedUrl:host+"/storage/v1/object/sign/post-images/"+request.path+"?token="+token},error:null});
+ const old=Array.from({length:5},(_,i)=>isolated.test.signed(client,"image","9/posts/a"+i+".jpg",300));
+ const settled=Promise.allSettled(old);
+ await tick();assert.equal(calls,4);handler("INITIAL_SESSION",session("old","a"));
+ handler("TOKEN_REFRESHED",session("old","a"));
+ assert.equal(timers.size,5,"Four dispatch timers and one queued deadline");
+ handler("INITIAL_SESSION",session("new","b"));
+ assert.equal(timers.size,4,"Session rotation clears the queued deadline");
+ const results=await settled;assert.ok(results.every(x=>x.status==="rejected"&&/Session changed/.test(x.reason.message)));
+ const next=isolated.test.signed(client,"image","9/posts/a0.jpg",300);
+ await tick();assert.equal(calls,4,"Old underlying work keeps occupied slots until it settles or times out");
+ complete(pending.shift(),"old");await tick();assert.equal(calls,5);
+ const current=pending.pop();complete(current,"new");assert.match(await next,/token=new$/);
+ for(const item of pending.splice(0))complete(item,"old");
+ await tick();assert.equal(timers.size,0);
+ assert.match(await isolated.test.signed(client,"image","9/posts/a0.jpg",300),/token=new$/);assert.equal(calls,5);
+ handler("TOKEN_REFRESHED",session("new","b"));
+ assert.match(await isolated.test.signed(client,"image","9/posts/a0.jpg",300),/token=new$/);assert.equal(calls,5);
+ handler("TOKEN_REFRESHED",session("new","c"));
+ const fresh=isolated.test.signed(client,"image","9/posts/a0.jpg",300);await tick();assert.equal(calls,6);
+ complete(pending.shift(),"fresh");assert.match(await fresh,/token=fresh$/);
+ assert.equal(timers.size,0);
+ console.log("VATRA signed media: late initial-session isolation, immediate waiter cancellation, physical slot retention and token rotation passed.");
+}
+
+{
+ const code=await readFile("assets/js/photo-albums.js","utf8");
+ const begin=code.indexOf("  const signed=new Map(),pendingSignatures=new Map();"),end=code.indexOf("  function discardSignature(",begin);
+ let now=1000,calls=0,handler;const requests=[];
+ const paths=["7/albums/valid.webp","7/albums/duplicate.webp","7/albums/third.webp"];
+ const url=(path,token)=>host+"/storage/v1/object/sign/album-photos/"+path+"?token="+token;
+ const client={auth:{onAuthStateChange(fn){handler=fn}},storage:{from:()=>({createSignedUrls(paths){calls++;return new Promise(resolve=>requests.push({paths:[...paths],resolve}))}})}};
+ const api=new Function("client","BUCKET","userId","location","queueMicrotask","setTimeout","clearTimeout","Date",code.slice(begin,end)+"return {signedUrl};")(client,"album-photos","viewer",{origin:host},queueMicrotask,setTimeout,clearTimeout,{now:()=>now});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const first=Promise.allSettled(paths.slice(0,2).map(api.signedUrl));
+ await tick();assert.equal(calls,1);
+ const third=api.signedUrl(paths[2]);await tick();assert.equal(calls,1,"Only one album signing batch may run");
+ now+=10000;requests.shift().resolve({data:[{path:paths[1],signedUrl:url(paths[1],"bad1")},{path:paths[0],signedUrl:url(paths[0],"good")},{path:paths[1],signedUrl:url(paths[1],"bad2")},{path:paths[2],signedUrl:url(paths[2],"unrequested")}],error:null});
+ const items=await first;assert.equal(items[0].value,url(paths[0],"good"));assert.equal(items[1].status,"rejected");
+ await tick();assert.equal(calls,2);assert.deepEqual(requests[0].paths,[paths[2]]);
+ requests.shift().resolve({data:[{path:paths[2],signedUrl:url(paths[2],"third")}],error:null});assert.equal(await third,url(paths[2],"third"));
+ now=100999;assert.equal(await api.signedUrl(paths[0]),url(paths[0],"good"));assert.equal(calls,2);
+ now=101000;const renewed=api.signedUrl(paths[0]);await tick();assert.equal(calls,3,"Expiry is measured from request start");
+ requests.shift().resolve({data:[{path:paths[0],signedUrl:url(paths[0],"fresh")}],error:null});assert.equal(await renewed,url(paths[0],"fresh"));
+ const retry=api.signedUrl(paths[1]);await tick();assert.equal(calls,4);requests.shift().resolve({data:[{path:paths[1],signedUrl:url(paths[1],"retry")}],error:null});assert.equal(await retry,url(paths[1],"retry"));
+ handler("SIGNED_OUT",null);
+ console.log("VATRA album signing: serial batches, strict path identity and conservative expiry passed.");
+}
+
+{
+ const start=source.indexOf(" async function uploadGallery("),end=source.indexOf(" function bindPicker(",start);
+ assert.ok(start>=0&&end>start);
+ const calls=[],cleanups=[];
+ const env={AbortController,validateGallery:()=>{},upload:(client,id,file,{signal})=>new Promise((resolve,reject)=>calls.push({file,signal,resolve,reject})),removeGallery:async(client,items)=>cleanups.push([...items])};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.gallery=uploadGallery;",env);
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const initial=new AbortController();initial.abort();await assert.rejects(env.gallery({},7,["a"],{signal:initial.signal}),/cancelled/);assert.equal(calls.length,0);
+ const failed=env.gallery({},7,["a","b","c"]);const outcome=Promise.allSettled([failed]);
+ assert.equal(calls.length,2);calls[1].reject(Error("first failure"));await flush();assert.equal(calls[0].signal.aborted,true);
+ calls[0].resolve({media_path:"confirmed-a"});assert.equal((await outcome)[0].reason.message,"first failure");
+ assert.equal(calls.length,2);assert.equal(cleanups[0][0].media_path,"confirmed-a");
+ const controller=new AbortController(),cancelled=env.gallery({},7,["d","e","f"],{signal:controller.signal});const cancelledOutcome=Promise.allSettled([cancelled]);
+ controller.abort();assert.equal(calls[2].signal.aborted,true);calls[2].resolve({media_path:"confirmed-d"});calls[3].resolve({media_path:"confirmed-e"});
+ assert.equal((await cancelledOutcome)[0].status,"rejected");assert.equal(calls.length,4);assert.deepEqual(cleanups[1].map(x=>x.media_path),["confirmed-d","confirmed-e"]);
+ const ok=env.gallery({},7,["g","h","i"]);calls[4].resolve({media_path:"g"});calls[5].resolve({media_path:"h"});await flush();calls[6].resolve({media_path:"i"});
+ assert.equal((await ok).length,3);assert.equal(cleanups.length,2);
+ console.log("VATRA gallery: sibling cancellation, confirmed receipt cleanup, pre-abort, no extra batch and recovery passed.");
+}
+
+{
+ const part=(a,b)=>{const x=source.indexOf(a),y=source.indexOf(b,x);assert.ok(x>=0&&y>x);return source.slice(x,y);};
+ let serial=0,workers=[],activeWorkers=0,clock=new Map(),timerId=0,previewResolve,previewSignal;
+ const env={AbortController,Map,WeakMap,WeakSet,Set,ArrayBuffer,File,Date,URL,Promise,Number,
+  location:{href:"https://example.test/VATRA/assets/js/post-media.js"},tr:(uk,en)=>en,
+  crypto:{randomUUID:()=>"00000000-0000-4000-8000-"+String(++serial).padStart(12,"0")},
+  setTimeout(fn,ms){clock.set(++timerId,{fn,ms});return timerId;},clearTimeout(id){clock.delete(id);},
+  Worker:class{constructor(){workers.push(this);activeWorkers++;}postMessage(){}terminate(){activeWorkers--;}},
+  makeImagePreview(file,signal){previewSignal=signal;return new Promise(resolve=>{previewResolve=resolve;});}
+ };
+ runInNewContext(part(" const formats="," function linkifyHashtags(")+part(" const GALLERY_LIMIT="," function bindGalleryPicker(")+part(" async function removeGallery("," function bindPicker(")+part(" async function upload(client,"," const signedURLCaches=")+"\nglobalThis.api={upload,uploadGallery};",env);
+ const api=env.api,flush=()=>new Promise(resolve=>setImmediate(resolve)),image={type:"image/webp",size:42},writes=[],removes=[];
+ const client={storage:{from:bucket=>({upload(path){writes.push(path);return Promise.resolve({error:null});},remove(paths){removes.push(...paths);return Promise.resolve({error:null});}})}};
+ const controller=new AbortController(),pending=api.upload(client,7,image,{signal:controller.signal});await flush();
+ assert.equal(writes.length,1);assert.equal(clock.size,1);assert.notEqual(previewSignal,controller.signal);assert.equal(previewSignal.aborted,false);
+ controller.abort();assert.equal(previewSignal.aborted,true);const receipt=await pending;assert.equal(receipt.media_path,writes[0]);assert.equal(receipt.preview_path,undefined);assert.equal(clock.size,0);
+ previewResolve(new File(["preview"],"preview.webp",{type:"image/webp"}));await flush();assert.equal(writes.length,1);
+ const another=api.upload(client,7,image);await flush();assert.equal(clock.size,1);
+ const deadline=[...clock.values()][0];assert.equal(deadline.ms,10000);deadline.fn();assert.equal(previewSignal.aborted,true);
+ assert.equal((await another).media_path,writes[1]);assert.equal(clock.size,0);
+ previewResolve(new File(["preview"],"preview.webp",{type:"image/webp"}));await flush();assert.equal(writes.length,2);
+ env.makeImagePreview=async()=>null;let firstDone;
+ const batchClient={storage:{from:bucket=>({upload(path){writes.push(path);if(!firstDone)return new Promise(resolve=>{firstDone=()=>resolve({error:null});});return Promise.resolve({error:Error("failed")});},remove(paths){removes.push(...paths);return Promise.resolve({error:null});}})}};
+ const batch=api.uploadGallery(batchClient,7,[image,image,image]);const failed=Promise.allSettled([batch]);await flush();assert.equal(writes.length,4);
+ firstDone();assert.equal((await failed)[0].status,"rejected");assert.equal(writes.length,4);assert.deepEqual(removes,[writes[2]]);
+ if(source.includes("function prepareVideo(")){
+  const failImage={storage:{from:bucket=>({upload(path){writes.push(path);return Promise.resolve({error:Error("failed")});},remove(paths){removes.push(...paths);return Promise.resolve({error:null});}})}};
+  const video={type:"video/quicktime",name:"phone.mov",size:42};
+  await assert.rejects(api.uploadGallery(failImage,7,[video,image]));
+  await flush();assert.equal(activeWorkers,0);assert.equal(workers.length,1);assert.equal(writes.length,5,"Cancelled sibling conversion must never dispatch video Storage");
+ }
+ console.log("VATRA media: real gallery rollback, bounded preview wait, late receipt cleanup and worker cancellation verified.");
+}
+
+// Queue timeouts must release undispatched work, not merely hide its late response.
+{
+ const timers=new Map();let timerId=0,auth,requests=[];
+ const isolated={Map,WeakMap,Set,Date,URL,Promise,Number,location:{origin:"https://example.test"},
+  setTimeout:fn=>{timers.set(++timerId,fn);return timerId;},clearTimeout:id=>timers.delete(id),
+  bucketFor:()=>"post-images"};
+ runInNewContext(source.slice(start,end)+"\nglobalThis.test={signed,signedCacheFor};",isolated);
+ const {signed:sign,signedCacheFor:cache}=isolated.test;
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},storage:{from:()=>({createSignedUrl(path){
+  return new Promise(resolve=>requests.push({path,finish:()=>resolve({data:{signedUrl:host+"/"+path+"?token=queue"},error:null})}));
+ }})}};
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const active=Array.from({length:4},(_,i)=>sign(client,"image","9/posts/active-"+i+".jpg",300));
+ await flush();assert.equal(requests.length,4);
+ const path="9/posts/expired-queue.jpg",queued=sign(client,"image",path,300);
+ const shared=sign(client,"image",path,300);
+ const rejected=Promise.allSettled([queued,shared]);
+ assert.equal(cache(client).queue.length,1,"Shared waiters use one queue entry");
+ const [expiry]=[...timers.keys()].slice(-1);timers.get(expiry)();
+ const results=await rejected;
+ assert.ok(results.every(r=>r.status==="rejected"&&/queue timed out/.test(r.reason.message)));
+ assert.equal(cache(client).queue.length,0);assert.equal(cache(client).singlePending.has("300:image:"+path),false);
+ assert.equal(requests.length,4,"Expired queue entry must not reach Storage");
+ const retried=sign(client,"image",path,300);
+ const retryTimer=[...timers.keys()].at(-1);
+ requests[0].finish();await flush();
+ assert.equal(requests.length,5);assert.equal(requests[4].path,path);assert.equal(timers.has(retryTimer),false);
+ requests[4].finish();await retried;
+ const later="9/posts/cancel-queue.jpg";
+ const occupying=sign(client,"image","9/posts/occupying.jpg",300);await flush();
+ const blocked=sign(client,"image",later,300),blockedResult=Promise.allSettled([blocked]);
+ const cancelTimer=[...timers.keys()].at(-1);assert.equal(cache(client).queue.length,1);
+ const oldResults=Promise.allSettled([...active,occupying]);
+ auth("SIGNED_OUT",null);assert.equal(cache(client).queue.length,0);assert.equal(timers.has(cancelTimer),false);
+ assert.equal((await blockedResult)[0].status,"rejected");
+ requests.forEach(r=>r.finish());await oldResults;await flush();
+ assert.equal(timers.size,0,"All queue and dispatch timers must be released");
+ assert.ok(!requests.some(r=>r.path===later));
+}
+console.log("VATRA media: queue deadline, deduplicated timeout, retry and session cleanup passed.");

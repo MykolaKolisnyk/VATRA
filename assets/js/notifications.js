@@ -337,7 +337,7 @@ function applyDisplayFilter(query,id){
 }
 async function unreadCount(){
  const run=notificationRun;
- if(!run||!badge||!bell)return;
+ if(!run||!badge||!bell||run.canRead?.()===false)return;
 
 
  if(refreshBusy){refreshQueued=true;return;}
@@ -360,7 +360,7 @@ async function unreadCount(){
  finally{
   if(run===notificationRun){
    refreshBusy=false;
-   if(refreshQueued){refreshQueued=false;void unreadCount();}
+   if(refreshQueued){refreshQueued=false;if(run.canRead?.()!==false)void unreadCount();}
   }
  }
 }
@@ -879,20 +879,24 @@ function headerUI(){
 
 
 const SITE_SEARCH_TTL_MS=8_000,SITE_SEARCH_MAX=24;
+const SITE_SEARCH_ACTIVE_MAX=3,SITE_SEARCH_TIMEOUT=12000,SITE_SEARCH_BACKOFF=15000;
 const siteSearchCaches=new WeakMap();
 const emptySiteSearch=()=>({people:[],communities:[],posts:[],products:[],clips:[],photos:[],videos:[]});
 function siteSearchState(viewer){
  let state=siteSearchCaches.get(viewer);
  if(state)return state;
- state={entries:new Map(),generation:0};
+ state={entries:new Map(),pending:new Map(),generation:0,seen:false,viewer:null,token:null,active:0,retryAt:0};
  siteSearchCaches.set(viewer,state);
  if(typeof viewer.auth?.onAuthStateChange==="function"){
-  viewer.auth.onAuthStateChange(event=>{
-
-   if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
+  viewer.auth.onAuthStateChange((event,session)=>{
+   const next=session?.user?.id||null,token=session?.access_token||null;
+   const initial=!state.seen&&event==="INITIAL_SESSION";
+   const same=state.seen&&next&&token&&next===state.viewer&&token===state.token;
+   state.seen=true;state.viewer=next;state.token=token;
+   if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
    state.generation++;
-   for(const entry of state.entries.values())entry.controller?.abort();
-   state.entries.clear();
+   for(const entry of state.pending.values())entry.controller.abort();
+   state.pending.clear();state.entries.clear();
   });
  }
  return state;
@@ -915,7 +919,7 @@ function consumeSiteSearch(entry,signal,state,key){
    finish(emptySiteSearch());
    if(entry.consumers===0&&!entry.uncancelable){
     entry.controller.abort();
-    if(state.entries.get(key)===entry)state.entries.delete(key);
+    if(state.pending.get(key)===entry)state.pending.delete(key);
    }
   };
   signal.addEventListener("abort",onAbort,{once:true});
@@ -931,63 +935,75 @@ async function querySite(viewer,phrase,signal){
  const result=emptySiteSearch();
  for(const key of Object.keys(result))result[key]=Array.isArray(data[key])?data[key].slice(0,20):[];
  try{
-  const query=viewer.rpc("search_restricted-members",{search_term:phrase,result_limit:20});
-  const restricted=await (typeof query.abortSignal==="function"?query.abortSignal(signal):query);
+  let restricted;
+  if(Array.isArray(data.restricted_people))restricted={data:data.restricted_people,error:null};
+  else{
+   const query=viewer.rpc("search_restricted-members",{search_term:phrase,result_limit:20});
+   restricted=await (typeof query.abortSignal==="function"?query.abortSignal(signal):query);
+  }
   if(signal.aborted)return {result:emptySiteSearch(),cacheable:false};
   if(!restricted.error&&Array.isArray(restricted.data)){
-   const safe=restricted.data.filter(r=>validId(String(r.member_id))&&typeof r.display_name==="string"&&r.display_name.trim()).map(r=>({vatra_id:String(r.member_id),display_name:r.display_name.slice(0,100),state:"blocked"}));
+   const safe=restricted.data.slice(0,20).filter(r=>validId(String(r?.member_id))&&typeof r.display_name==="string"&&r.display_name.trim()).map(r=>({vatra_id:String(r.member_id),display_name:r.display_name.slice(0,100),state:"blocked"}));
    const hidden=new Set(safe.map(r=>r.vatra_id));
    result.people=[...safe,...result.people.filter(r=>!hidden.has(String(r.vatra_id)))].slice(0,20);
   }
  }catch(_){}
  return {result,cacheable:true};
 }
+async function runSiteSearch(viewer,phrase,entry,state){
+ const signal=entry.controller.signal;
+ let timer,onAbort;
+ const cancelled=()=>({result:emptySiteSearch(),cacheable:false});
+ const deadline=new Promise((resolve,reject)=>{
+  onAbort=()=>resolve(cancelled());
+  signal.addEventListener("abort",onAbort,{once:true});
+  timer=setTimeout(()=>{
+   state.retryAt=Date.now()+SITE_SEARCH_BACKOFF;
+   reject(Error("Search request timed out"));
+   entry.controller.abort();
+  },SITE_SEARCH_TIMEOUT);
+ });
+ try{return await Promise.race([deadline,querySite(viewer,phrase,signal)]);}
+ finally{clearTimeout(timer);signal.removeEventListener("abort",onAbort);}
+}
 async function findSite(term,signal){
  const phrase=String(term||"").trim().slice(0,120);
  const viewer=client;
  if(signal?.aborted||!viewer||(phrase.length<2&&!/^[1-9]$/.test(phrase)))return emptySiteSearch();
  const state=siteSearchState(viewer),key=phrase.toLocaleLowerCase();
+ const generation=state.generation;
+ const copy=result=>client===viewer&&state.generation===generation&&!signal?.aborted?JSON.parse(JSON.stringify(result)):emptySiteSearch();
+ const shared=state.pending.get(key);
+ if(shared)return consumeSiteSearch(shared,signal,state,key).then(copy);
  const previous=state.entries.get(key);
  if(previous){
-  if(previous.pending){
-
-   state.entries.delete(key);state.entries.set(key,previous);
-   return consumeSiteSearch(previous,signal,state,key);
-  }
   if(previous.expires>Date.now()){
    state.entries.delete(key);state.entries.set(key,previous);
-   return previous.result;
+   return copy(previous.result);
   }
   state.entries.delete(key);
  }
- const generation=state.generation;
+ if(Date.now()<state.retryAt)throw Error("Search temporarily paused");
+ if(state.active>=SITE_SEARCH_ACTIVE_MAX)throw Error("Too many active searches");
  const entry={pending:null,expires:0,controller:new AbortController(),
   consumers:0,uncancelable:false};
+ state.active++;
  let pending;
- pending=querySite(viewer,phrase,entry.controller.signal).then(({result,cacheable})=>{
+ pending=runSiteSearch(viewer,phrase,entry,state).then(({result,cacheable})=>{
 
-  if(state.generation!==generation)return emptySiteSearch();
-  if(state.entries.get(key)===entry){
-   state.entries.delete(key);
-   if(cacheable&&!entry.controller.signal.aborted)
-    state.entries.set(key,{result,expires:Date.now()+SITE_SEARCH_TTL_MS});
+  if(state.generation!==generation||entry.controller.signal.aborted)return emptySiteSearch();
+  if(state.pending.get(key)===entry&&cacheable){
+   state.entries.set(key,{result,expires:Date.now()+SITE_SEARCH_TTL_MS});
+   while(state.entries.size>SITE_SEARCH_MAX)state.entries.delete(state.entries.keys().next().value);
   }
   return result;
- }).catch(error=>{
-  if(state.entries.get(key)===entry)state.entries.delete(key);
-  throw error;
+ }).finally(()=>{
+  state.active--;
+  if(state.pending.get(key)===entry)state.pending.delete(key);
  });
  entry.pending=pending;
- state.entries.set(key,entry);
- while(state.entries.size>SITE_SEARCH_MAX){
-  const oldest=state.entries.keys().next().value;
-  const expired=state.entries.get(oldest);
-
-  if(expired?.pending&&expired.consumers===0&&!expired.uncancelable)
-   expired.controller.abort();
-  state.entries.delete(oldest);
- }
- return consumeSiteSearch(entry,signal,state,key);
+ state.pending.set(key,entry);
+ return consumeSiteSearch(entry,signal,state,key).then(copy);
 }
 async function restrictedNames(viewer,ids){
  const requested=[...new Set(ids.map(String).filter(validId))],names=new Map();
@@ -1071,15 +1087,21 @@ function start(c,id){
  if(!bell)return;
  const run={client:c,id:ownId,controller:new AbortController(),timer:null,authSubscription:null};
  notificationRun=run;
- void unreadCount();
+ let suspended=false,needsCatchup=false,authViewer=null;
+ const available=()=>!suspended&&window.navigator?.onLine!==false;
+ run.canRead=()=>notificationRun===run&&available();
+ if(available())void unreadCount();else needsCatchup=true;
 
  let subscribed=false,lastRefresh=Date.now(),lastPoll=Date.now();
  const refresh=(force=false)=>{
-  if(notificationRun!==run||document.hidden||(!force&&Date.now()-lastRefresh<15000))return;
+  if(notificationRun!==run)return;
+  if(!available()||document.hidden){needsCatchup=true;return;}
+  if(!force&&!needsCatchup&&Date.now()-lastRefresh<15000)return;
+  needsCatchup=false;
   lastRefresh=Date.now();void unreadCount();if(open)void panelLoad();
  };
  const poll=()=>{
-  if(document.hidden)return;
+  if(document.hidden||!available())return;
   const now=Date.now(),period=subscribed?300000:120000;
   if(now-lastPoll<period)return;
   lastPoll=now;refresh();
@@ -1088,17 +1110,19 @@ function start(c,id){
   if(run.timer!==null){clearInterval(run.timer);run.timer=null;}
  };
  const resume=()=>{
-  if(notificationRun!==run||document.hidden)return;
+  if(notificationRun!==run||document.hidden||!available())return;
   if(run.timer===null)run.timer=setInterval(poll,60000);
   refresh();
  };
  window.addEventListener("focus",resume,{passive:true,signal:run.controller.signal});
- window.addEventListener("pageshow",resume,{signal:run.controller.signal});
+ window.addEventListener("pageshow",()=>{suspended=false;resume();},{signal:run.controller.signal});
+ window.addEventListener("offline",()=>{needsCatchup=true;pause();},{signal:run.controller.signal});
+ window.addEventListener("online",resume,{signal:run.controller.signal});
  document.addEventListener("visibilitychange",()=>{
   if(document.hidden)pause();else resume();
  },{passive:true,signal:run.controller.signal});
- window.addEventListener("pagehide",event=>{if(event.persisted)pause();else stop();},{signal:run.controller.signal});
- if(!document.hidden)run.timer=setInterval(poll,60000);
+ window.addEventListener("pagehide",event=>{if(event.persisted){suspended=true;needsCatchup=true;pause();}else stop();},{signal:run.controller.signal});
+ if(!document.hidden&&available())run.timer=setInterval(poll,60000);
  let liveColumn=null,subscriptionVersion=0;
  run.subscribe=column=>{
   if(notificationRun!==run||!["recipient_vatra_id","recipient_member-id"].includes(column)||typeof c.channel!=="function"||(liveChannel&&liveColumn===column))return;
@@ -1113,7 +1137,7 @@ function start(c,id){
        const row=payload?.new;
        if(String(row?.[column])!==run.id)return;
        refresh(true);
-       if(!document.hidden&&!hiddenNotificationKinds(run.id).includes(String(row?.kind||""))){
+       if(available()&&!document.hidden&&!hiddenNotificationKinds(run.id).includes(String(row?.kind||""))){
         window.VATRA_SOUNDS?.play?.(["friend_request","friend_accepted","friend_declined"].includes(row?.kind)?"newFollower":"notification");
         incomingToast({...row,actor_vatra_id:row.actor_vatra_id??row["actor_member-id"]});
        }
@@ -1124,8 +1148,11 @@ function start(c,id){
  run.subscribe(window.COLUMN_CONTRACT?.preferredColumn?.("member_notifications","recipient_vatra_id")||"recipient_vatra_id");
 
  try{
-  run.authSubscription=c.auth?.onAuthStateChange?.(event=>{
-   if(event==="SIGNED_OUT"&&notificationRun===run)stop();
+  run.authSubscription=c.auth?.onAuthStateChange?.((event,session)=>{
+   if(notificationRun!==run)return;
+   const next=session?.user?.id||null;
+   if(event==="SIGNED_OUT"||(next&&authViewer&&next!==authViewer)){stop();return;}
+   if(next)authViewer=next;
   })?.data?.subscription||null;
  }catch(_){}
 }

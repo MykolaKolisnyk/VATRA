@@ -5,7 +5,7 @@ import {runInNewContext} from "node:vm";
 
 const columnContractSource=await readFile("assets/js/column-contract.js","utf8");
 const feed=await readFile("assets/js/feed.js","utf8");
-const subscriptionsStart=feed.indexOf(" async function loadSubscriptions(){");
+const subscriptionsStart=feed.indexOf(" async function loadSubscriptions(signal){");
 const subscriptionsEnd=feed.indexOf(" function card(",subscriptionsStart);
 const storiesStart=feed.indexOf(" let storyPreviewObserver=null,storyLoadGeneration=0");
 const storiesEnd=feed.indexOf(" function bindComposer(){",storiesStart);
@@ -15,7 +15,9 @@ assert.ok(subscriptionsStart>=0&&subscriptionsEnd>subscriptionsStart&&
 const deadlineStart=feed.indexOf(" function feedDeadline(");
 const deadlineEnd=feed.indexOf(" async function init(){",deadlineStart);
 assert.ok(deadlineStart>=0&&deadlineEnd>deadlineStart,"Locate real Feed deadline helpers");
-const source=feed.slice(deadlineStart,deadlineEnd)+"\n"+
+const readStart=feed.indexOf(" function withFeedReadSignal("),readEnd=feed.indexOf(" async function fillSource(",readStart);
+assert.ok(readStart>=0&&readEnd>readStart);
+const source=feed.slice(readStart,readEnd)+"\n"+feed.slice(deadlineStart,deadlineEnd)+"\n"+
  feed.slice(subscriptionsStart,subscriptionsEnd)+"\n"+
  feed.slice(storiesStart,storiesEnd);
 
@@ -60,6 +62,9 @@ function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetada
     const builder={select(){return builder;},in:async()=>({data:[],error:null})};
     return builder;
    }
+   if(table==="member_content_preferences"){
+    const builder={select(){return builder;},eq(){return builder;},in(){return builder;},limit:async()=>({data:[],error:null})};return builder;
+   }
    if(table==="stories"){
     storyCalls++;
     const builder={
@@ -98,7 +103,7 @@ function makeViewer(friendIds,{deferred=false,storyRows=[],lazy=false,slowMetada
  const context={
   matchMedia:()=>({matches:wide}),Date:FakeDate,Map,Set,Promise,String,Number,IntersectionObserver:lazy?PreviewObserver:undefined,
   client:database,vatraId:owner,friends:new Set(),hiddenPostAuthors:new Set(),followedClubs:new Map(),
-  subscriptionsLoadedAt:0,subscriptionsInflight:null,
+  subscriptionsLoadedAt:0,subscriptionsInflight:null,subscriptionsRetryAt:0,subscriptionsController:null,AbortController,
   validId:id=>/^[1-9][0-9]{0,18}$/.test(String(id)),
   q:key=>key==="#feed-friend-stories"?holder:key===".feed-stories"?style:viewerNodes.get(key),
   requestAnimationFrame(fn){fn();},updateStoryArrow(){},setTimeout,clearTimeout,
@@ -468,3 +473,47 @@ console.log("VATRA reaction portraits: owner-only batched lookup and blocked/mis
  api.set([]);assert.equal(a.classList["has-active-story"],false);assert.equal(timers.size,0);
 }
 console.log("VATRA feed avatar story rings: latest author expiry, late cards and cleanup verified.");
+
+{
+ const begin=feed.indexOf(" let storyRingExpirations=new Map()"),end=feed.indexOf(" let storyOpenTicket=0;",begin);
+ let time=100000,serial=0,scans=0;const timers=new Map();
+ const Clock=class extends Date{static now(){return time;}};
+ const avatar=id=>({dataset:{vatraStoryAuthor:id},paints:0,classList:{toggle(name,on){this[name]=on;}}});
+ const a=avatar("1"),b=avatar("2"),c=avatar("3");
+ for(const v of [a,b,c]){const toggle=v.classList.toggle;v.classList.toggle=function(name,on){v.paints++;toggle.call(this,name,on);};}
+ const root={querySelectorAll(){scans++;return [a,b];}},dialog={querySelectorAll(){scans++;return [c];}};
+ const doc={hidden:false};
+ const api=new Function("q","Date","setTimeout","clearTimeout","document","let storySequence=[];"+feed.slice(begin,end)+"return {set(rows,force=false){storySequence=rows;refreshFeedStoryRings(force);}};")(s=>s==="#feed-posts"?root:dialog,Clock,(fn,ms)=>{timers.set(++serial,{fn,ms});return serial;},id=>timers.delete(id),doc);
+ const row=(id,until)=>({author_vatra_id:id,expires_at:new Date(until).toISOString()});
+ api.set([row("1",time+200),row("3",time+100)]);
+ assert.equal(a.paints,1);assert.equal(b.paints,0);assert.equal(c.paints,1);assert.equal(scans,2);
+ api.set([row("1",time+300),row("3",time+100)]);
+ assert.equal(scans,2);assert.equal(a.paints,1);
+ const [id,task]=timers.entries().next().value;timers.delete(id);time+=100;task.fn();
+ assert.equal(c.classList["has-active-story"],false);assert.equal(a.paints,1);assert.equal(c.paints,2);
+ doc.hidden=true;api.set([row("1",time+200)]);assert.equal(timers.size,0);
+ doc.hidden=false;api.set([row("1",time+200)],true);assert.equal(timers.size,1);assert.equal(b.classList["has-active-story"],false);
+}
+
+console.log("VATRA story rings: changed-author repaint, dialog coverage, hidden timer and forced restoration passed.");
+
+{
+ const start=feed.indexOf(" let storyReadController=null;"),end=feed.indexOf(" let storyRingExpirations=",start);
+ const api=new Function("AbortController","let storyLoadGeneration=0;"+feed.slice(start,end)+"return {cancelStoryRead,set(c){storyReadController=c;},get generation(){return storyLoadGeneration;},get controller(){return storyReadController;}};")(AbortController);
+ const a=new AbortController();api.set(a);api.cancelStoryRead();assert.equal(a.signal.aborted,true);assert.equal(api.generation,1);assert.equal(api.controller,null);
+ const b=new AbortController();api.set(b);api.cancelStoryRead();assert.equal(b.signal.aborted,true);assert.equal(api.generation,2);
+ assert.ok(feed.includes("withFeedReadSignal(client.from(\"stories\")"));
+ assert.ok(feed.includes("storyLive(preview.story)"));
+}
+{
+ const v=makeViewer(["789012"],{lazy:true,storyRows:[
+  {id:"one",author_vatra_id:"789012",body:"Valid",theme:0,media_kind:"image",media_path:"789012/stories/photo.jpg",expires_at:new Date(now+100).toISOString()},
+  {id:"one",author_vatra_id:"789012",body:"Duplicate",theme:0},
+  {id:"other",author_vatra_id:"invalid",visibility:"public",body:"Invalid author"}
+ ]});
+ await v.context.feedTest.loadStories();
+ assert.equal(v.holder.children.length,1);
+ now+=101;v.observers[0].fire(v.holder.children[0]);assert.equal(v.rendererCalls,0);
+}
+
+console.log("VATRA story reads: generation cancellation, duplicate/invalid records and expired preview guard verified.");

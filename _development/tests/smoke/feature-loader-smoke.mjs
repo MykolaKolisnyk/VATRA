@@ -111,6 +111,9 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
      }
      if(el.src.includes("profile-gallery.js"))window.VATRA_PROFILE_GALLERY={mount(){}};
      if(el.src.includes("link-preview.js"))window.VATRA_LINK_PREVIEW={mount(){}};
+     if(el.src.includes("article-model.js"))window.ARTICLE_MODEL={normalize(){}};
+     if(el.src.includes("article-persistence.js")){assert.ok(window.ARTICLE_MODEL);window.ARTICLE_PERSISTENCE={create(){}};}
+     if(el.src.includes("article-ui.js")){assert.ok(window.ARTICLE_PERSISTENCE);window.ARTICLE_UI={mountRoute(){}};}
      if(el.src.includes("profile-cover-editor.js"))window.VATRA_PROFILE_COVER_EDITOR={mount(){}};
      if(el.src.includes("profile-avatar-editor.js")&&rejectAvatar){
       rejectAvatar=false;el.onerror?.();return;
@@ -140,6 +143,24 @@ function fakeBrowser(failFirstStyle=false,preloadedGiftStyle=false,failFirstGall
 }
 const browser=fakeBrowser();
 assert.equal(browser.requests.length,0,"No lazy feature should download at initial load");
+const release=browser.window.VATRA_FEATURES;
+assert.equal(release.articleStorage(),false);
+assert.equal(release.articleWrite(),false);
+assert.equal(release.previewStorage(),false);
+assert.equal(release.previewMetadata(),false);
+assert.equal(release.previewFields("id,body"),"id,body");
+browser.window.VATRA_LINK_PREVIEW_ENABLED=true;browser.window.VATRA_LINK_PREVIEW_STORAGE_ENABLED=true;
+assert.equal(release.previewMetadata(),false,"Browser globals cannot accidentally enable a staged release");
+const gateSource=loader.replace("articleStorage:false,articleWrite:false,previewStorage:false,previewMetadata:false","articleStorage:false,articleWrite:true,previewStorage:false,previewMetadata:true");
+const gateWindow={};
+runInNewContext(gateSource,{window:gateWindow,document:{currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"}},URL,Promise,Error,setTimeout,clearTimeout});
+assert.equal(gateWindow.VATRA_FEATURES.articleWrite(),false,"Write depends on article schema");
+assert.equal(gateWindow.VATRA_FEATURES.previewMetadata(),false,"Metadata depends on preview schema");
+const enabledWindow={};
+runInNewContext(loader.replace("articleStorage:false,articleWrite:false,previewStorage:false,previewMetadata:false","articleStorage:true,articleWrite:true,previewStorage:true,previewMetadata:true"),{window:enabledWindow,document:{currentScript:{src:"https://example.com/VATRA/assets/js/feature-loader.js"}},URL,Promise,Error,setTimeout,clearTimeout});
+assert.equal(enabledWindow.VATRA_FEATURES.articleWrite(),true);
+assert.equal(enabledWindow.VATRA_FEATURES.previewMetadata(),true);
+assert.equal(enabledWindow.VATRA_FEATURES.previewFields("id,body"),"id,body,link_preview");
 const first=browser.window.VATRA_FEATURES.load("albums");
 assert.strictEqual(browser.window.VATRA_FEATURES.load("albums"),first,
  "Concurrent feature requests must share one Promise");
@@ -416,6 +437,17 @@ console.log("VATRA lazy styles: shared pending CSS, dependency retry, bounded ti
 }
 console.log("VATRA lazy scripts: shared request, bounded timeout, late callback isolation and retry passed.");
 
+const articleBrowser=fakeBrowser();
+assert.equal(articleBrowser.requests.length,0);
+const articleTask=articleBrowser.window.VATRA_FEATURES.load("article");
+assert.strictEqual(articleBrowser.window.VATRA_FEATURES.load("article"),articleTask);
+await articleTask;
+assert.equal(articleBrowser.requests.length,4,"Article requests model, persistence, UI and CSS only on demand");
+assert.deepEqual(articleBrowser.requests.filter(r=>r.tag==="SCRIPT").map(r=>new URL(r.src).pathname.split("/").pop()),["article-model.js","article-persistence.js","article-ui.js"]);
+await articleBrowser.window.VATRA_FEATURES.load("article");
+assert.equal(articleBrowser.requests.length,4,"Article runtime is reused");
+console.log("VATRA article lazy dependencies and request coalescing verified.");
+
 const audienceMarkup=profileHtml.slice(profileHtml.indexOf('id="profile-avatar-post-audience-row"'),profileHtml.indexOf('class="ui-profile-avatar-publish-story-label-001"'));
 for(const value of ["public","friends","only_me"])assert.ok(audienceMarkup.includes('value="'+value+'"'),"Avatar post must offer "+value);
 assert.ok(audienceMarkup.includes('value="friends"')&&audienceMarkup.includes("selected")&&audienceMarkup.includes("hidden"));
@@ -440,7 +472,7 @@ assert.equal(linkBrowser.requests.length,2,"Link preview runtime is reused");
 console.log("VATRA link-preview lazy loading verified.");
 
 {
- const start=loader.indexOf("function bindLinkComposer("),end=loader.indexOf("const previewStorage=",start);
+ const start=loader.indexOf("function bindLinkComposer("),end=loader.indexOf("const previewFields=",start);
  assert.ok(start>=0&&end>start);
  const listeners=new Map(),input={value:"https://example.com/story",addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
  const dialog={open:true,addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
@@ -448,7 +480,7 @@ console.log("VATRA link-preview lazy loading verified.");
  let resolveModule,loads=0,mounts=0;
  const load=()=>{loads++;return new Promise(resolve=>{resolveModule=resolve;});};
  const window={VATRA_EXTERNAL_LINKS:{inspect:()=>({suspicious:false})}};
- const bind=runInNewContext(loader.slice(start,end)+"\nbindLinkComposer",{window,location,load,URL});
+ const bind=runInNewContext(loader.slice(start,end)+"\nbindLinkComposer",{window,location,load,URL,previewMetadata:()=>false});
  const view=bind(container,{input,dialog,locale:"uk"});
  const saved={url:input.value,title:"Saved title",description:"Saved description"};
  view.restore(saved);

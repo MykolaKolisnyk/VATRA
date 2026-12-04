@@ -65,7 +65,7 @@ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),context);
 runInNewContext(`
 const validId=x=>/^[1-9][0-9]{0,18}$/.test(String(x??""));
 const grammar=gender=>gender==="male"?"masculine":gender==="female"?"feminine":"neutral";
-const activeWindow=150000,HEARTBEAT_INTERVAL_MS=45000,RETRY_INTERVAL_MS=12000;
+${source.slice(source.indexOf("const activeWindow="),first)}
 ${source.slice(first,end)}
 globalThis.presenceTest={start,stop,deviceType,active:()=>active};
 `,context);
@@ -88,7 +88,7 @@ assert.equal(await presence.start(a.client,"12","male"),true);
 assert.equal(intervals.size,1,"Repeated owner start must not create another timer");
 
 // Failed writes cannot postpone the next attempt by a full minute.
-now+=46000;tick();
+now+=71000;tick();
 assert.equal(writes.length,2);
 now+=30000;tick();
 assert.equal(writes.length,2,"Never overlap in-flight heartbeats");
@@ -113,9 +113,10 @@ writes[3].resolve({data:{vatra_id:"12"},error:null});
 await new Promise(resolve=>setImmediate(resolve));
 
 // The back-forward cache must not permanently orphan presence tracking.
-now+=60000;fire("pagehide",{persisted:true});
+now+=80000;fire("pagehide",{persisted:true});
 assert.equal(presence.active()?.id,"12");
 assert.equal(intervals.size,0,"BFCache suspends heartbeat");
+fire("focus");fire("online");fire("visibilitychange");assert.equal(intervals.size,0,"No heartbeat timer before pageshow");assert.equal(writes.length,4);
 fire("pageshow",{persisted:true});
 assert.equal(intervals.size,1);assert.equal(writes.length,5);
 writes[4].resolve({data:{vatra_id:"12"},error:null});
@@ -129,7 +130,10 @@ assert.equal(writes.length,6);
 assert.equal(writes[5].form,"neutral");
 writes[5].resolve({data:{vatra_id:"13"},error:null});
 assert.equal(await next,true);
-b.state.callback("SIGNED_OUT");
+b.state.callback("INITIAL_SESSION",{user:{id:"auth-b"}});
+b.state.callback("SIGNED_IN",{user:{id:"auth-b"}});
+assert.equal(presence.active()?.id,"13");
+b.state.callback("TOKEN_REFRESHED",{user:{id:"auth-other"}});
 assert.equal(presence.active(),null);
 assert.equal(intervals.size,0);
 assert.equal(b.state.unsubscribed,true);
@@ -156,7 +160,7 @@ console.log("VATRA presence: confirmed heartbeat, short retry, foreground/BFCach
  const before=writes.length;
  assert.equal(await presence.start(c.client,"14","male"),true);
  assert.equal(writes.length,before,"Recent heartbeat in another tab prevents a duplicate write");
- now+=46000;locked=true;tick();await new Promise(resolve=>setImmediate(resolve));
+ now+=71000;locked=true;tick();await new Promise(resolve=>setImmediate(resolve));
  assert.equal(writes.length,before,"A competing tab holding the lock prevents a parallel write");
  now+=13000;locked=false;tick();await new Promise(resolve=>setImmediate(resolve));
  assert.equal(writes.length,before+1);writes.at(-1).resolve({data:{vatra_id:"14"},error:null});
@@ -191,3 +195,22 @@ console.log("VATRA presence: cross-tab heartbeat coalescing and sign-out cleanup
  delete window.navigator.onLine;
 }
 console.log("VATRA presence: offline suspension and controlled reconnect passed.");
+
+{
+ const c=makeClient("backoff"),before=writes.length;
+ const started=presence.start(c.client,"16");
+ writes.at(-1).resolve({data:null,error:Error("outage")});assert.equal(await started,false);
+ for(const [gap,attempt] of [[12000,2],[24000,3],[48000,4],[60000,5]]){
+  now+=gap-1;tick();assert.equal(writes.length,before+attempt-1,"Do not retry before backoff");
+  now++;tick();assert.equal(writes.length,before+attempt);
+  writes.at(-1).resolve({data:null,error:Error("outage")});await new Promise(resolve=>setImmediate(resolve));
+ }
+ now+=60000;tick();assert.equal(writes.length,before+6);
+ writes.at(-1).resolve({data:{vatra_id:"16"},error:null});await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(presence.active().failures,0);
+ now+=69000;tick();assert.equal(writes.length,before+6,"Successful heartbeat is reused for seventy seconds");
+ now+=1000;tick();assert.equal(writes.length,before+7);
+ writes.at(-1).resolve({data:{vatra_id:"16"},error:null});await new Promise(resolve=>setImmediate(resolve));
+ c.state.callback("SIGNED_OUT");assert.equal(intervals.size,0);
+}
+console.log("VATRA presence: longer confirmed heartbeat interval and bounded exponential failure backoff passed.");

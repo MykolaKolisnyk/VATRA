@@ -45,3 +45,26 @@ await production.run(reverse,"profile_presence",f=>{assert.equal(f.column("vatra
 await production.run(reverse,"profile_presence",f=>f.column("vatra_id")==="vatra_id"?unknown("vatra_id"):ok);
 await production.run(reverse,"profile_presence",f=>{assert.equal(f.column("vatra_id"),"member_id");return ok;});
 console.log("VATRA published canonical-first contract: zero initial retries, reverse and mixed-schema negotiation verified.");
+
+// One total read budget includes compatibility fallback, and a late successful
+// response cannot teach the shared column contract an obsolete schema.
+{
+ const timers=new Map();let serial=0;
+ const scope={window:{},AbortController,setTimeout(fn,ms){assert.equal(ms,12000);timers.set(++serial,fn);return serial;},clearTimeout(id){timers.delete(id);}};
+ runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
+ const {run}=scope.window.COLUMN_CONTRACT,client={};
+ let resolve,signal,calls=0;
+ const pending=run(client,"profile_media",(fields,s)=>{signal=s;calls++;return new Promise(done=>resolve=done);},{timeoutMs:12000});
+ assert.equal(calls,1);assert.equal(timers.size,1);
+ [...timers.values()][0]();
+ await assert.rejects(pending,error=>error.code==="VATRA_READ_TIMEOUT");
+ assert.equal(signal.aborted,true);assert.equal(timers.size,0);
+ resolve(unknown("vatra_id"));await Promise.resolve();await Promise.resolve();
+ assert.equal(calls,1,"Timed out schema probes must not retry");
+ const next=await run(client,"profile_media",(fields,s)=>{assert.equal(fields.column("vatra_id"),"vatra_id");assert.equal(s.aborted,false);return ok;},{timeoutMs:12000});
+ assert.equal(next,ok);assert.equal(timers.size,0);
+ const owner=new AbortController();let cancelled;
+ const stopping=run(client,"profile_media",(_fields,s)=>{cancelled=s;return new Promise(()=>{});},{timeoutMs:12000,signal:owner.signal});
+ owner.abort();await assert.rejects(stopping);assert.equal(cancelled.aborted,true);assert.equal(timers.size,0);
+}
+console.log("VATRA read deadlines: abort, no late schema retry, cleanup and external cancellation passed.");

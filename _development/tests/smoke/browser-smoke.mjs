@@ -4509,7 +4509,8 @@ try{
   await feedProbe.locator(reactHost).evaluate(el=>el.remove());
   console.log("VATRA reactions: RLS no-op and confirmed unlike/unsave preserved across Feed");
   // Reposting is durable even if the caller's Feed refresh throws.
-  // Sending a link uses the accepted-friends picker and blocks double-submit.
+  // The share dialog must be allocated only on activation and detached after close.
+  const shareDialogsBefore=await feedProbe.locator(".vatra-post-share-dialog").count();
   await feedProbe.evaluate(()=>{
    const id="00000000-0000-4000-8000-000000000991",
     userId="00000000-0000-4000-8000-000000000992";
@@ -4541,26 +4542,27 @@ try{
      post_id:id,post_kind:"person",like_count:0,viewer_liked:false,
      viewer_saved:false,comment_count:0,share_count:0
     },onShared(){state.onShared++;throw Error("Feed refresh failed after committed share");}});
-   const dialog=[...document.querySelectorAll(".vatra-post-share-dialog")].at(-1);
-   dialog.id="vatra-share-smoke-dialog";
   });
   const shareRoot="#vatra-share-smoke";
   const shareDialog="#vatra-share-smoke-dialog";
+  assert.equal(await feedProbe.locator(".vatra-post-share-dialog").count(),shareDialogsBefore,"Mounting a post must not allocate a share dialog");
   await feedProbe.locator(shareRoot+" .vatra-post-share-toggle-001").click();
+  await feedProbe.locator(".vatra-post-share-dialog[open]").evaluate(dialog=>{dialog.id="vatra-share-smoke-dialog";});
   await feedProbe.locator(shareDialog+" .vatra-post-share-profile-001").click();
   await feedProbe.waitForFunction(()=>window.__vatraShareSmoke.reposts.length===1);
-  assert.equal(await feedProbe.locator(shareDialog).evaluate(el=>el.open),false,
-   "A successfully committed repost must close its dialog");
+  await feedProbe.locator(shareDialog).waitFor({state:"detached"});
+  assert.equal(await feedProbe.locator(".vatra-post-share-dialog").count(),shareDialogsBefore,
+   "A successfully committed repost must detach its dialog");
   assert.ok((await feedProbe.locator(shareRoot+" .vatra-post-interactions-status-001").textContent())
    .includes(language==="en"?"Shared to your profile":"Публікацію додано"),
    "An exception in the caller's refresh cannot change a successful repost into an error");
   assert.equal(await feedProbe.evaluate(()=>window.__vatraShareSmoke.onShared),1);
   await feedProbe.locator(shareRoot+" .vatra-post-share-toggle-001").click();
-  await feedProbe.evaluate(()=>{
-   document.querySelector("#vatra-share-smoke-dialog").remove();
-   document.querySelector("#vatra-share-smoke").remove();
-  });
-  console.log("VATRA sharing: durable repost and link sharing OK");
+  await feedProbe.locator(shareDialog).waitFor({state:"visible"});
+  await feedProbe.locator(shareRoot).evaluate(host=>host.remove());
+  await feedProbe.locator(shareDialog).waitFor({state:"detached"});
+  assert.equal(await feedProbe.locator(".vatra-post-share-dialog").count(),shareDialogsBefore);
+  console.log("VATRA sharing: lazy dialog, durable repost, reopen and detached-host cleanup OK");
   // An old all-posts result must never flash into the newer friends filter.
   await feedProbe.evaluate(()=>{
    document.querySelector('[data-feed-filter="friends"]').click();

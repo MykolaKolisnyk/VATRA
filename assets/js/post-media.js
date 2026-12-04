@@ -164,24 +164,31 @@
   ]);
   return results.every(result=>result.status==="fulfilled"&&!result.value?.error);
  }
- async function uploadGallery(client,id,files){
+ async function uploadGallery(client,id,files,{signal}={}){
+  if(signal?.aborted)throw Error("cancelled");
   validateGallery(files);
-  const uploaded=[];
+  const uploaded=[],controller=new AbortController(),local=controller.signal;
+  const cancel=()=>controller.abort();
+  signal?.addEventListener("abort",cancel,{once:true});
+  if(signal?.aborted)cancel();
   try{
-
-
    for(let offset=0;offset<files.length;offset+=2){
+    if(local.aborted)throw Error("cancelled");
     const batch=files.slice(offset,offset+2);
-    const results=await Promise.allSettled(batch.map(file=>upload(client,id,file)));
+    let failure=null;
+    const results=await Promise.allSettled(batch.map(file=>upload(client,id,file,{signal:local}).catch(error=>{
+     if(!failure)failure=error;
+     controller.abort();throw error;
+    })));
     for(const result of results)if(result.status==="fulfilled")uploaded.push(result.value);
-    const failure=results.find(result=>result.status==="rejected");
-    if(failure)throw failure.reason;
+    if(failure)throw failure;
+    if(local.aborted)throw Error("cancelled");
    }
    return uploaded;
   }catch(error){
    await removeGallery(client,uploaded);
    throw error;
-  }
+  }finally{signal?.removeEventListener("abort",cancel);}
  }
  function bindPicker(ids){
   const input=document.querySelector(ids.input),choose=document.querySelector(ids.choose);
@@ -217,83 +224,138 @@
 
 
 
- async function makeImagePreview(file){
+ function previewPhase(job,signal,disposeLate=()=>{}){
+  if(!signal)return job;
+  return new Promise((resolve,reject)=>{
+   let stopped=false;
+   const stop=()=>{stopped=true;signal.removeEventListener("abort",stop);resolve(null);};
+   signal.addEventListener("abort",stop,{once:true});
+   if(signal.aborted)stop();
+   Promise.resolve(job).then(value=>{
+    signal.removeEventListener("abort",stop);
+    if(stopped){try{disposeLate(value);}catch(_){}}
+    else resolve(value);
+   },error=>{
+    signal.removeEventListener("abort",stop);
+    if(!stopped)reject(error);
+   });
+  });
+ }
+ async function makeImagePreview(file,signal){
 
-  if(!file||file.size<256*1024)return null;
-  let image=null,release=()=>{};
+  if(signal?.aborted||!file||file.size<256*1024)return null;
+  let image=null,canvas=null,release=()=>{};
   try{
    if(typeof createImageBitmap==="function"){
     try{
-     image=await createImageBitmap(file);
+     image=await previewPhase(createImageBitmap(file),signal,bitmap=>bitmap?.close?.());
      if(!image?.width||!image?.height){image?.close?.();image=null;}
      else release=()=>image.close?.();
     }catch(_){ }
    }
+   if(signal?.aborted)return null;
    if(!image){
     if(typeof Image!=="function"||typeof URL==="undefined"||
        typeof URL.createObjectURL!=="function")return null;
-    const objectURL=URL.createObjectURL(file),fallback=new Image();
-    try{
-     if(typeof fallback.decode==="function"){
-      fallback.src=objectURL;
-      await fallback.decode();
-     }else{
-      await new Promise((resolve,reject)=>{
-       fallback.onload=resolve;fallback.onerror=reject;fallback.src=objectURL;
-      });
-     }
-     image=fallback;release=()=>URL.revokeObjectURL(objectURL);
-    }catch(_){URL.revokeObjectURL(objectURL);return null;}
+    const objectURL=URL.createObjectURL(file);
+    let fallback=null;
+    release=()=>{
+     try{if(fallback){fallback.onload=fallback.onerror=null;fallback.removeAttribute?.("src");}}
+     finally{URL.revokeObjectURL(objectURL);}
+    };
+    fallback=new Image();
+    if(typeof fallback.decode==="function"){
+     fallback.src=objectURL;
+     await previewPhase(fallback.decode(),signal);
+    }else{
+     await previewPhase(new Promise((resolve,reject)=>{
+      fallback.onload=resolve;fallback.onerror=reject;fallback.src=objectURL;
+     }),signal);
+    }
+    image=fallback;
    }
+   if(signal?.aborted)return null;
    const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height;
    if(!width||!height)return null;
 
 
+   canvas=document.createElement("canvas");
    for(const [longEdge,quality] of [[960,0.75],[768,0.66],[640,0.58],[480,0.5]]){
+    if(signal?.aborted)return null;
     const scale=Math.min(1,longEdge/Math.max(width,height));
-    const canvas=document.createElement("canvas");
     canvas.width=Math.max(1,Math.round(width*scale));
     canvas.height=Math.max(1,Math.round(height*scale));
     const context=canvas.getContext("2d");
     if(!context)return null;
     context.drawImage(image,0,0,canvas.width,canvas.height);
     let blob;
-    try{blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality));}
+    try{blob=await previewPhase(new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality)),signal);}
     catch(_){continue;}
+    if(signal?.aborted)return null;
     if(blob?.type==="image/webp"&&blob.size<=400*1024&&blob.size<file.size*0.8)
      return blob;
    }
    return null;
   }catch(_){return null;}
-  finally{release();}
+  finally{
+   try{if(canvas){canvas.width=0;canvas.height=0;}}finally{release();}
+  }
  }
- async function upload(client,id,file){
-  const format=formatFor(file);
+ async function upload(client,id,file,{signal}={}){
+  if(signal?.aborted)throw Error("cancelled");
   if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
+  const format=formatFor(file);
   const path=id+"/posts/"+crypto.randomUUID()+"."+format.ext;
 
 
-  const previewJob=format.kind==="image"?makeImagePreview(file):Promise.resolve(null);
-  const {error}=await client.storage.from(format.bucket).upload(path,file,{
-   contentType:file.type,cacheControl:"3600",upsert:false
-  });
-  if(error)throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
-  const item={media_kind:format.kind,media_path:path};
-  const preview=await previewJob;
-  if(preview){
-   const previewPath=id+"/posts/"+crypto.randomUUID()+".webp";
-   try{
-    const {error:previewError}=await client.storage.from("post-images").upload(previewPath,preview,{
-     contentType:"image/webp",cacheControl:"3600",upsert:false
-    });
-    if(!previewError)item.preview_path=previewPath;
-   }catch(_){ }
+  const previewController=format.kind==="image"?new AbortController():null;
+  const stopPreview=()=>previewController?.abort();
+  if(previewController){
+   signal?.addEventListener("abort",stopPreview,{once:true});
+   if(signal?.aborted)stopPreview();
   }
-  return item;
+  const previewJob=previewController?
+   waitImagePreview(makeImagePreview(file,previewController.signal).catch(()=>null),previewController):Promise.resolve(null);
+  try{
+   const {error}=await client.storage.from(format.bucket).upload(path,file,{
+    contentType:file.type,cacheControl:"3600",upsert:false
+   });
+   if(error)throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
+   const item={media_kind:format.kind,media_path:path};
+   if(signal?.aborted)return item;
+   const preview=await previewJob;
+   if(preview&&!signal?.aborted){
+    const previewPath=id+"/posts/"+crypto.randomUUID()+".webp";
+    try{
+     const {error:previewError}=await client.storage.from("post-images").upload(previewPath,preview,{
+      contentType:"image/webp",cacheControl:"3600",upsert:false
+     });
+     if(!previewError)item.preview_path=previewPath;
+    }catch(_){ }
+   }
+   return item;
+  }finally{
+   stopPreview();
+   if(previewController)signal?.removeEventListener("abort",stopPreview);
+  }
  }
- async function uploadClip(client,id,file){
-  const format=formatFor(file);
+ async function waitImagePreview(job,controller){
+  const signal=controller.signal;
+  if(signal.aborted)return null;
+  let timer,cancel;
+  const stopped=new Promise(resolve=>{
+   cancel=()=>resolve(null);
+   signal.addEventListener("abort",cancel,{once:true});
+   if(signal.aborted)cancel();
+   else timer=setTimeout(()=>controller.abort(),10000);
+  });
+  try{return await Promise.race([job,stopped]);}
+  finally{clearTimeout(timer);signal.removeEventListener("abort",cancel);}
+ }
+ async function uploadClip(client,id,file,{signal}={}){
+  if(signal?.aborted)throw Error("cancelled");
   if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
+  const format=formatFor(file);
   if(format.kind!=="video")throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
   const path=String(id)+"/clips/"+crypto.randomUUID().toLowerCase()+"."+format.ext;
   if(!clipPathValid(path,id))throw Error("Invalid clip media path");
@@ -303,9 +365,10 @@
   if(error)throw Error(tr("Не вдалося завантажити файл. Спробуйте знову.","Could not upload media. Try again."));
   return {media_kind:"video",media_path:path};
  }
- async function uploadStory(client,id,file){
-  const format=formatFor(file);
+ async function uploadStory(client,id,file,{signal}={}){
+  if(signal?.aborted)throw Error("cancelled");
   if(!validId(id))throw Error(tr("VATRA ID недоступний.","VATRA ID unavailable."));
+  const format=formatFor(file);
   const path=String(id)+"/story-media/"+crypto.randomUUID().toLowerCase()+"."+format.ext;
   if(!storyPathValid(path,format.kind,String(id)))throw Error("Invalid story media path");
   const {error}=await client.storage.from("stories").upload(path,file,{
@@ -326,20 +389,22 @@
  function signedCacheFor(client){
   let state=signedURLCaches.get(client);
   if(state)return state;
-  state={signedURLs:new Map(),singlePending:new Map(),bulkPending:new Map(),previewBatches:new Map(),version:0,active:0,queue:[],viewer:null,token:null};
+  state={signedURLs:new Map(),singlePending:new Map(),bulkPending:new Map(),previewBatches:new Map(),version:0,active:0,activeCancels:new Set(),queue:[],viewer:null,token:null,authSeen:false};
   signedURLCaches.set(client,state);
   if(typeof client.auth?.onAuthStateChange==="function"){
    client.auth.onAuthStateChange((event,session)=>{
     const viewer=session?.user?.id||null,token=session?.access_token||null;
-    if(event==="INITIAL_SESSION"){state.viewer=viewer;state.token=token;return;}
-    if(event==="SIGNED_IN"&&viewer&&token&&viewer===state.viewer&&token===state.token)return;
-    state.viewer=viewer;state.token=token;
+    const initial=!state.authSeen&&event==="INITIAL_SESSION";
+    const same=state.authSeen&&viewer&&token&&viewer===state.viewer&&token===state.token;
+    state.authSeen=true;state.viewer=viewer;state.token=token;
+    if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
     state.version++;
     state.signedURLs.clear();
     state.singlePending.clear();
     state.bulkPending.clear();
     state.previewBatches.clear();
     for(const queued of state.queue.splice(0))queued.cancel();
+    for(const cancel of state.activeCancels)cancel();
    });
   }
   return state;
@@ -359,21 +424,42 @@
   while(signedURLs.size>256)signedURLs.delete(signedURLs.keys().next().value);
  };
  let firstImages=0;
- const SIGN_LIMIT=4,SIGN_TIMEOUT=12000;
+ const SIGN_LIMIT=4,SIGN_TIMEOUT=12000,SIGN_QUEUE_TIMEOUT=12000,SIGN_QUEUE_LIMIT=512;
  function scheduleSigning(state,version,task,priority=false){
   return new Promise((resolve,reject)=>{
+   if(state.version!==version){reject(Error("Session changed while signing media"));return;}
+   if(state.active>=SIGN_LIMIT&&state.queue.length>=(priority?SIGN_QUEUE_LIMIT:SIGN_QUEUE_LIMIT-32)){
+    reject(Object.assign(Error("Media signing queue is full"),{code:"VATRA_MEDIA_QUEUE_FULL"}));return;
+   }
+   let queueTimer;
+   const clearWait=()=>{clearTimeout(queueTimer);queueTimer=undefined;};
    const start=()=>{
+    clearWait();
     if(state.version!==version){reject(Error("Session changed while signing media"));return;}
     state.active++;
+    state.activeCancels.add(start.cancel);
     let timer;
     const deadline=new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error("Media signing timed out")),SIGN_TIMEOUT);});
     Promise.race([Promise.resolve().then(()=>{if(state.version!==version)throw Error("Session changed while signing media");return task();}),deadline]).then(resolve,reject).finally(()=>{
-     clearTimeout(timer);state.active--;
+     clearTimeout(timer);state.activeCancels.delete(start.cancel);state.active--;
      while(state.active<SIGN_LIMIT&&state.queue.length)state.queue.shift()();
     });
    };
-   start.cancel=()=>reject(Error("Session changed while signing media"));
-   if(state.active<SIGN_LIMIT)start();else if(priority)state.queue.unshift(start);else state.queue.push(start);
+   start.cancel=()=>{clearWait();reject(Error("Session changed while signing media"));};
+   start.priority=priority;
+   if(state.active<SIGN_LIMIT)start();
+   else{
+    if(priority){
+     const position=state.queue.findIndex(job=>!job.priority);
+     state.queue.splice(position<0?state.queue.length:position,0,start);
+    }else state.queue.push(start);
+    queueTimer=setTimeout(()=>{
+     const index=state.queue.indexOf(start);
+     if(index<0)return;
+     state.queue.splice(index,1);clearWait();
+     reject(Error("Media signing queue timed out"));
+    },SIGN_QUEUE_TIMEOUT);
+   }
   });
  }
 
@@ -399,15 +485,21 @@
    for(let offset=0;offset<allPaths.length;offset+=100){
    const paths=allPaths.slice(offset,offset+100),keys=paths.map(path=>ttl+":"+kind+":"+path);
    const pending=(async()=>{
+    const expiry=Date.now()+Math.max(0,ttl-30)*1000;
     const {data,error}=await scheduleSigning(state,version,()=>bucket.createSignedUrls(paths,ttl));
-    if(error||!Array.isArray(data)||state.version!==version)return;
+    if(error||!Array.isArray(data)||state.version!==version||expiry<=Date.now())return;
+    const expected=new Set(paths),matched=new Map();
+    for(const item of data){
+     if(!expected.has(item?.path))continue;
+     matched.set(item.path,matched.has(item.path)?null:item);
+    }
     for(let i=0;i<paths.length;i++){
-     const item=data[i];
-     if(!item?.signedUrl||item.error||(item.path&&item.path!==paths[i]))continue;
+     const item=matched.get(paths[i]);
+     if(!item?.signedUrl||item.error)continue;
      try{
       const url=new URL(item.signedUrl,location.origin);
       if(url.protocol!=="https:"||url.hostname!=="cxrcycxrlkufozomsxcs.supabase.co")continue;
-      signedURLs.set(keys[i],{expiry:Date.now()+Math.max(0,ttl-30)*1000,promise:Promise.resolve(url.href)});
+      signedURLs.set(keys[i],{expiry,promise:Promise.resolve(url.href)});
      }catch(_){}
     }
     trimSignedCache(signedURLs);
@@ -740,7 +832,7 @@ let photoActionGeneration=0;
    const more=document.createElement("details");more.className="vatra-post-owner-menu ui-vatra-post-owner-menu-001 vatra-post-media-photo-more-001";more.dataset.vatraPostOwnerMenu="";
    const trigger=document.createElement("summary");trigger.className="vatra-post-owner-toggle vatra-post-owner-toggle-001 ui-vatra-post-media-more-toggle-001";trigger.textContent=tr("Більше","More");
    const panel=document.createElement("div");panel.className="vatra-post-owner-panel ui-vatra-post-owner-panel-001";
-   if(post&&post.kind!=="group"&&container?.dataset.postKind!=="group"&&window.VATRA_FEATURES&&window.VATRA_POST_INTERACTIONS?.editPhoto){
+   if(post&&!post.articleUnavailable&&!post.article?.title&&post.kind!=="group"&&container?.dataset.postKind!=="group"&&window.VATRA_FEATURES&&window.VATRA_POST_INTERACTIONS?.editPhoto){
     const edit=button("vatra-post-owner-action vatra-post-media-photo-edit-001",tr("Фоторедактор","Photo editor"));
     edit.onclick=async()=>{
      if(edit.disabled||!current())return;edit.disabled=true;more.open=false;
@@ -965,7 +1057,14 @@ let photoActionGeneration=0;
   return connection?.saveData===true||["slow-2g","2g","3g"].includes(connection?.effectiveType);
  }
  let mediaIntersection=null,mediaMountObserver=null;
- let mediaConnection=null,mediaMargin=null,mediaScanQueued=false;
+ let mediaConnection=null,mediaMargin=null,mediaScanQueued=false,mediaVisibilityBound=false;
+ const mediaDocumentHidden=()=>typeof document!=="undefined"&&document.hidden===true;
+ const mediaVisibilityChanged=()=>{
+  if(mediaDocumentHidden()){
+   mediaIntersection?.disconnect();mediaIntersection=null;mediaMargin=null;
+   for(const entry of pendingMedia.values())entry.observed=false;
+  }else scanMediaTargets();
+ };
  const mediaPolicyChanged=()=>scanMediaTargets();
  function removeMediaTarget(slot){
   const entry=pendingMedia.get(slot);
@@ -977,15 +1076,17 @@ let photoActionGeneration=0;
    mediaIntersection?.disconnect();mediaIntersection=null;mediaMargin=null;
    mediaMountObserver?.disconnect();mediaMountObserver=null;
    mediaConnection?.removeEventListener?.("change",mediaPolicyChanged);mediaConnection=null;
+   if(mediaVisibilityBound){document.removeEventListener?.("visibilitychange",mediaVisibilityChanged);mediaVisibilityBound=false;}
   }
  }
  function startMediaTarget(slot){
   const entry=pendingMedia.get(slot);
-  if(!entry)return;
+  if(!entry||mediaDocumentHidden())return;
   removeMediaTarget(slot);
   if(slot.isConnected)void entry.load();
  }
  function scanMediaTargets(){
+  const hidden=mediaDocumentHidden();
   const constrained=mediaConnectionConstrained(),margin=constrained?"0px":"440px 0px";
   if(mediaIntersection&&mediaMargin!==margin){
    mediaIntersection.disconnect();mediaIntersection=null;mediaMargin=null;
@@ -993,12 +1094,14 @@ let photoActionGeneration=0;
   }
   for(const [slot,entry] of pendingMedia){
    if(!slot.isConnected){
-    if(entry.observed)removeMediaTarget(slot);
+    if(entry.observed||entry.mounted)removeMediaTarget(slot);
     else if(entry.timer===null)entry.timer=setTimeout(()=>removeMediaTarget(slot),15000);
     continue;
    }
+   entry.mounted=true;
    if(entry.observed)continue;
    clearTimeout(entry.timer);entry.timer=null;
+   if(hidden)continue;
    if((entry.priority<=2&&!constrained)||typeof IntersectionObserver!=="function"){
     startMediaTarget(slot);continue;
    }
@@ -1015,8 +1118,12 @@ let photoActionGeneration=0;
  }
  function watchMediaTarget(slot,priority,load){
   if(pendingMedia.has(slot))return;
-  const entry={priority,load,observed:false,timer:null};
+  const entry={priority,load,observed:false,mounted:false,timer:null};
   pendingMedia.set(slot,entry);
+  if(!mediaVisibilityBound&&typeof document!=="undefined"&&typeof document.addEventListener==="function"){
+   document.addEventListener("visibilitychange",mediaVisibilityChanged);
+   mediaVisibilityBound=true;
+  }
   if(!mediaConnection&&typeof navigator!=="undefined"){
    mediaConnection=navigator.connection||null;
    mediaConnection?.addEventListener?.("change",mediaPolicyChanged);
@@ -1028,13 +1135,39 @@ let photoActionGeneration=0;
    scanMediaTargets();
    if(!pendingMedia.size)return;
    if(!mediaMountObserver&&typeof MutationObserver==="function"){
-    mediaMountObserver=new MutationObserver(records=>{
-     if(records.some(record=>record.removedNodes.length)||
-        [...pendingMedia.values()].some(value=>!value.observed))scanMediaTargets();
+    mediaMountObserver=new MutationObserver(()=>{
+     for(const [target,entry] of pendingMedia){
+      if((entry.mounted&&!target.isConnected)||(!entry.mounted&&target.isConnected)){
+       scanMediaTargets();return;
+      }
+     }
     });
     mediaMountObserver.observe(document.documentElement,{childList:true,subtree:true});
    }
   });
+ }
+ function mountArticleCover(client,post,link){
+  if(!client||!link)return false;
+  const id=String(post?.author_vatra_id||"");
+  const item=Array.isArray(post?.media_items)?post.media_items.slice(0,GALLERY_LIMIT).find(value=>value?.media_kind==="image"&&name(value.media_path,"image",id)):null;
+  if(!item)return false;
+  const slot=document.createElement("span");slot.className="article-preview-cover";slot.setAttribute("aria-hidden","true");link.prepend(slot);
+  const preferred=name(item.preview_path,"image",id)&&item.preview_path.endsWith(".webp")&&item.preview_path!==item.media_path?item.preview_path:null;
+  watchMediaTarget(slot,++firstImages,async()=>{
+   for(const path of preferred?[preferred,item.media_path]:[item.media_path]){
+    if(!slot.isConnected)return;
+    let src=null,image=null;
+    try{
+     src=await signed(client,"image",path);
+     if(!slot.isConnected)return;
+     image=document.createElement("img");image.className="article-preview-image";image.alt="";image.decoding="async";image.loading="eager";
+     await loadImageSource(image,src);
+     if(slot.isConnected)slot.replaceChildren(image);return;
+    }catch(_){image?.removeAttribute("src");if(src)await forgetFailedSignedURL(client,"image",path,src);}
+   }
+   if(slot.isConnected)slot.remove();
+  });
+  return true;
  }
  async function mountGallery(client,post,container){
   const id=post.author_vatra_id;
@@ -1261,6 +1394,88 @@ let photoActionGeneration=0;
    if(entries.length>1&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){event.preventDefault();step(event.key==="ArrowLeft"?-1:1);}
   },{signal:controller.signal});
  }
+ function createInlinePlaybackLifecycle(doc,win,{Intersection=win.IntersectionObserver,Mutation=win.MutationObserver}={}){
+  const active=new Set();
+  let observer=null,mountObserver=null,bound=false;
+  const presentation=video=>{
+   const full=doc.fullscreenElement||doc.webkitFullscreenElement;
+   return doc.pictureInPictureElement===video||video.webkitDisplayingFullscreen===true||
+    !!(full&&(full===video||full.contains?.(video)));
+  };
+  function unwatch(video){
+   if(!active.delete(video))return;
+   observer?.unobserve(video);
+   if(active.size)return;
+   observer?.disconnect();observer=null;mountObserver?.disconnect();mountObserver=null;
+   if(bound){
+    doc.removeEventListener("visibilitychange",visibility);
+    doc.removeEventListener("fullscreenchange",fullscreenChanged);
+    doc.removeEventListener("webkitfullscreenchange",fullscreenChanged);
+    win.removeEventListener("pagehide",hide);
+    bound=false;
+   }
+  }
+  function pause(video,{release=false,force=false}={}){
+   if(!force&&presentation(video))return;
+   try{video.pause();}catch(_){}
+   unwatch(video);
+   if(release){try{video.removeAttribute("src");video.load();}catch(_){}}
+  }
+  const hidden=()=>doc.hidden||doc.visibilityState==="hidden";
+  function visibility(){
+   if(hidden())for(const video of [...active])pause(video);
+  }
+  function presentationChanged(video){
+   if(!active.has(video))return;
+   if(!video.isConnected){pause(video,{force:true,release:true});return;}
+   if(presentation(video))return;
+   if(hidden()){pause(video);return;}
+   if(observer){observer.unobserve(video);observer.observe(video);}
+   else if(typeof video.getBoundingClientRect==="function"){
+    const rect=video.getBoundingClientRect(),width=win.innerWidth,height=win.innerHeight;
+    if(Number.isFinite(width)&&Number.isFinite(height)&&(rect.bottom<=0||rect.right<=0||rect.top>=height||rect.left>=width))pause(video);
+   }
+  }
+  function fullscreenChanged(){for(const video of [...active])presentationChanged(video);}
+  function hide(event){
+   for(const video of [...active])pause(video,{force:true,release:!event.persisted});
+  }
+  function watch(video){
+   if(video.paused||video.ended)return;
+   if(!video.isConnected){pause(video,{force:true,release:true});return;}
+   if(hidden()&&!presentation(video)){pause(video);return;}
+   if(active.has(video))return;
+   active.add(video);
+   if(!bound){
+    doc.addEventListener("visibilitychange",visibility);
+    doc.addEventListener("fullscreenchange",fullscreenChanged);
+    doc.addEventListener("webkitfullscreenchange",fullscreenChanged);
+    win.addEventListener("pagehide",hide);
+    bound=true;
+   }
+   if(!observer&&typeof Intersection==="function"){
+    const current=new Intersection(entries=>{
+     if(observer!==current)return;
+     for(const entry of entries)if(active.has(entry.target)&&!entry.isIntersecting)pause(entry.target);
+    },{threshold:0});
+    observer=current;
+   }
+   observer?.observe(video);
+   if(!mountObserver&&typeof Mutation==="function"){
+    mountObserver=new Mutation(()=>{
+     for(const current of [...active])if(!current.isConnected)pause(current,{force:true,release:true});
+    });
+    mountObserver.observe(doc.documentElement,{childList:true,subtree:true});
+   }
+  }
+  function bind(video){
+   video.addEventListener("play",()=>watch(video));
+   for(const name of ["pause","ended","error"])video.addEventListener(name,()=>unwatch(video));
+   for(const name of ["leavepictureinpicture","webkitendfullscreen"])video.addEventListener(name,()=>presentationChanged(video));
+  }
+  return Object.freeze({bind});
+ }
+ let inlinePlayback=null;
  async function mount(client,post,container){
   if(!container)return;
   registerFeedPhotos(client,post,container);
@@ -1307,7 +1522,7 @@ let photoActionGeneration=0;
     pending=true;play.disabled=true;
     label.textContent=tr("Завантаження відео…","Loading video…");
     try{
-     const src=await signed(client,"video",path);
+     const src=await signed(client,"video",path,3600,true);
      if(!slot.isConnected)return;
      const video=document.createElement("video");
      video.className="feed-post-media-video ui-feed-post-media-video-001";
@@ -1326,15 +1541,17 @@ let photoActionGeneration=0;
       if(expand.disabled)return;
       expand.disabled=true;
       try{
-       const current=await signed(client,"video",path);
+       const current=await signed(client,"video",path,3600,true);
        if(expand.isConnected){video.pause();openFullMedia(current,"video",container,post,client);}
       }catch(_){await recover();}
       finally{expand.disabled=false;}
      });
      slot.replaceChildren(video,expand);
      if(typeof window!=="undefined"&&window.VATRA_PLAYER?.attach(video,{mode:"inline",onExpand:()=>expand.click()}))expand.hidden=true;
+     inlinePlayback??=createInlinePlaybackLifecycle(document,window);
+     inlinePlayback.bind(video);
      video.src=src;
-     void video.play().catch(()=>{});
+     if(!document.hidden)void video.play().catch(()=>{});
     }catch(_){retry();}
    });
    slot.classList.remove("is-loading-media");
@@ -1495,5 +1712,5 @@ let photoActionGeneration=0;
    }else{host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
   }catch(_){host.remove();createdDialogs.forEach(dialog=>dialog.remove());}
  }
- window.VATRA_POST_MEDIA={openPhotoReport,mediaDescription,beginPhotoSlide,clearPhotoSlide,watchPhotoViewer,bindPicker,bindGalleryPicker,validateGallery,upload,uploadClip,clipPathValid,uploadGallery,removeGallery,uploadStory,remove,mount,clearStory,openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory,linkifyHashtags,collapsibleBody,signed};
+ window.VATRA_POST_MEDIA={openPhotoReport,mediaDescription,beginPhotoSlide,clearPhotoSlide,watchPhotoViewer,bindPicker,bindGalleryPicker,validateGallery,upload,uploadClip,clipPathValid,uploadGallery,removeGallery,uploadStory,remove,mount,mountArticleCover,clearStory,openPostPhoto,photoNavigation,photoMenuIcon,bindPhotoTileMenu,renderStory,linkifyHashtags,collapsibleBody,signed,forgetFailedSignedURL};
 })();

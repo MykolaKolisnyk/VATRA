@@ -159,7 +159,7 @@ console.log("VATRA profile media: bounded 205-friend batching, deleted/blocked a
  const begin=profile.indexOf("function createAvatarGalleryLoader(");
  const finish=profile.indexOf("async function setupProfileMedia(",begin);
  assert.ok(begin>=0&&finish>begin);
- const env={};
+ const env={AbortController,setTimeout,clearTimeout};
  runInNewContext(profile.slice(begin,finish)+"\nglobalThis.makeLoader=createAvatarGalleryLoader;",env);
  let calls=0,clock=1000,resolveRead;
  const loader=env.makeLoader(()=>{calls++;return new Promise(resolve=>{resolveRead=resolve;});},()=>clock);
@@ -188,3 +188,117 @@ console.log("VATRA profile media: bounded 205-friend batching, deleted/blocked a
  assert.ok(profile.includes("await listAvatarGallery(true)"),"Deletion must not use a cached file listing");
 }
 console.log("VATRA avatar history: single-flight, TTL, fresh mutation lookup and stale-response isolation passed.");
+
+{
+ const begin=profile.indexOf(" const avatarCommentPages=new Map()"),end=profile.indexOf(" const linkedPhotoSearch=",begin);
+ assert.ok(begin>=0&&end>begin);
+ const timers=new Map(),requests=[];let handler,sequence=0,now=1000;
+ const context={AbortController,Date:{now:()=>now},setTimeout:(fn,ms)=>{assert.equal(ms,12000);timers.set(++sequence,fn);return sequence},clearTimeout:id=>timers.delete(id),userId:"viewer",targetId:"9",activityTicket:0,lastAvatarCommentKey:"old",photoCommentOffset:12,photoCommentHasMore:true,photoCommentLoading:true,photoCommentSentinel:{},commentList:{replaceChildren(){this.cleared=true},setAttribute(){}},client:{auth:{onAuthStateChange(fn){handler=fn}},rpc(name,args){assert.equal(name,"avatar_comment-page");assert.equal(args.p_limit,12);return {abortSignal(signal){return new Promise(resolve=>requests.push({signal,args,resolve}))}}}}};
+ runInNewContext(profile.slice(begin,end)+"\nglobalThis.api={avatarCommentPage,clearAvatarCommentCache,cache:avatarCommentPages,pending:avatarCommentPending};",context);
+ const {avatarCommentPage:read,clearAvatarCommentCache:clear}=context.api;
+ const row=body=>({id:"one",body}),complete=(r,data,error=null)=>r.resolve({data,error});
+ const session=(id,token)=>({user:{id},access_token:token});
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const a=read("9/avatar/a.webp","newest",0),b=read("9/avatar/a.webp","newest",0);
+ await tick();assert.equal(requests.length,1);
+ handler("INITIAL_SESSION",session("viewer","a"));handler("TOKEN_REFRESHED",session("viewer","a"));
+ complete(requests.shift(),[row("current")]);
+ const first=await a,second=await b;first[0].body="changed";assert.equal(second[0].body,"current");
+ assert.equal((await read("9/avatar/a.webp","newest",0))[0].body,"current");
+ now+=12001;const expired=read("9/avatar/a.webp","newest",0);await tick();complete(requests.shift(),[row("fresh")]);assert.equal((await expired)[0].body,"fresh");
+ const old=read("9/avatar/b.webp","newest",0),stale=assert.rejects(old,/invalidated/);await tick();const oldReq=requests.shift();
+ clear();await stale;assert.equal(oldReq.signal.aborted,true);complete(oldReq,[row("old")]);await tick();
+ const hung=read("9/avatar/b.webp","newest",0),timed=assert.rejects(hung,/timed out/);await tick();const hungReq=requests.shift();assert.equal(timers.size,1);[...timers.values()][0]();await timed;assert.equal(hungReq.signal.aborted,true);assert.equal(timers.size,0);
+ const retry=read("9/avatar/b.webp","newest",0);await tick();complete(requests.shift(),[row("retry")]);assert.equal((await retry)[0].body,"retry");
+ const reads=Array.from({length:12},(_,i)=>read("9/avatar/c.webp","newest",i));const settled=Promise.allSettled(reads);
+ await tick();assert.equal(requests.length,12);await assert.rejects(read("9/avatar/c.webp","newest",99),/busy/);
+ handler("INITIAL_SESSION",session("other","b"));const canceled=await settled;assert.ok(canceled.every(x=>x.status==="rejected"));assert.ok(requests.every(x=>x.signal.aborted));assert.equal(timers.size,0);
+ await assert.rejects(read("9/avatar/a.webp","newest",0),/Session changed/);
+ assert.equal(context.commentList.cleared,true);assert.equal(context.photoCommentLoading,false);assert.equal(context.photoCommentSentinel.hidden,true);
+ requests.splice(0).forEach(r=>complete(r,[row("private")]));await tick();assert.equal(context.api.cache.size,0);
+ handler("SIGNED_IN",session("viewer","c"));
+ const fresh=read("9/avatar/a.webp","newest",0);await tick();complete(requests.shift(),[row("new")]);assert.equal((await fresh)[0].body,"new");
+ assert.equal(timers.size,0);
+ assert.ok(profile.includes("commentList.replaceChildren(...fresh);")&&!profile.includes("commentList.replaceChildren(...fresh,...older)"));
+ assert.ok(profile.includes("const offset=append?photoCommentOffset:0")&&profile.includes("photoCommentOffset=offset+rows.length"));
+ console.log("VATRA avatar comments: bounded read, single-flight, TTL, mutation and session cancellation, late initial-session and confirmed refresh passed.");
+}
+
+{
+ const begin=profile.indexOf("function createAvatarGalleryLoader("),end=profile.indexOf("async function setupProfileMedia(",begin);
+ const timers=new Map();let serial=0;
+ const env={AbortController,setTimeout:(fn,ms)=>{assert.equal(ms,15000);timers.set(++serial,fn);return serial},clearTimeout:id=>timers.delete(id)};
+ runInNewContext(profile.slice(begin,end)+"\nglobalThis.makeLoader=createAvatarGalleryLoader;",env);
+ const requests=[],loader=env.makeLoader(signal=>new Promise(resolve=>requests.push({signal,resolve})));
+ const a=loader.get(),b=loader.get(),settled=Promise.allSettled([a,b]);await Promise.resolve();assert.equal(requests.length,1);
+ const old=requests.shift();loader.invalidate();const outcomes=await settled;assert.ok(outcomes.every(x=>x.status==="rejected"));assert.equal(old.signal.aborted,true);assert.equal(timers.size,0);
+ const fresh=loader.get(),bad=assert.rejects(fresh,/timed out/);await Promise.resolve();const hung=requests.shift();[...timers.values()][0]();await bad;assert.equal(hung.signal.aborted,true);assert.equal(timers.size,0);
+ const retry=loader.get();await Promise.resolve();requests.shift().resolve(["fresh"]);
+ assert.deepEqual(Array.from(await retry),["fresh"]);old.resolve(["obsolete"]);hung.resolve(["late"]);await Promise.resolve();
+ assert.deepEqual(Array.from(await loader.get()),["fresh"]);assert.equal(timers.size,0);
+ const malformed=loader.get(true),invalid=assert.rejects(malformed,/unavailable/);await Promise.resolve();requests.shift().resolve(null);await invalid;
+ const valid=loader.get();await Promise.resolve();requests.shift().resolve(["verified"]);assert.deepEqual(Array.from(await valid),["verified"]);
+}
+{
+ const begin=profile.indexOf(" const readAvatarGallery=async(signal)=>"),end=profile.indexOf(" let storyOpenTicket=",begin);
+ const date="2026-11-30T12:00:00.000Z",dates=new Map([["old","old-date"]]),requests=[];
+ const scope={saved:{avatar_path:"9/avatar/current.webp"},targetId:"9",galleryDates:dates,getPublicPath:path=>path,client:{storage:{from(){return {list(_folder,options){return new Promise(resolve=>requests.push({offset:options.offset,resolve}))}}}}}};
+ runInNewContext(profile.slice(begin,end)+"\nglobalThis.read=readAvatarGallery;",scope);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const controller=new AbortController(),read=scope.read(controller.signal),stale=assert.rejects(read,/changed/);
+ assert.equal(requests.length,1);requests.shift().resolve({data:Array.from({length:100},(_,i)=>({name:i+".webp",created_at:date})),error:null});
+ await tick();assert.equal(requests.length,1);assert.equal(requests[0].offset,100);controller.abort();requests.shift().resolve({data:[],error:null});await stale;
+ assert.deepEqual([...dates],[["old","old-date"]],"Canceled partial listing must not write timestamps");
+ const invalidRead=scope.read(new AbortController().signal),invalid=assert.rejects(invalidRead,/unavailable/);requests.shift().resolve({data:null,error:null});await invalid;assert.deepEqual([...dates],[["old","old-date"]]);
+ const good=scope.read(new AbortController().signal);requests.shift().resolve({data:[{name:"a.webp",created_at:date},{name:"a-original.webp",created_at:date},{name:"bad.txt"},{name:"a.webp",created_at:date}],error:null});
+ assert.deepEqual(Array.from(await good),["9/avatar/current.webp","9/avatar/a.webp"]);assert.deepEqual([...dates],[["9/avatar/a.webp",date]]);
+}
+console.log("VATRA avatar gallery: cancellation, timeout, stale-page suppression, malformed data and complete timestamp commit passed.");
+
+{
+ const begin=profile.indexOf("function setupProfileExtraSections("),end=profile.indexOf("function setupLazyProfileGallery(",begin);
+ assert.ok(begin>=0&&end>begin);
+ const elements=new Map(),requests=[],calls=[];let auth,confirm;
+ const make=()=>({children:[],listeners:{},isConnected:true,hidden:false,style:{},dataset:{},classList:{toggle(){}},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(){},querySelector(){return make()},querySelectorAll(){return []}});
+ const q=selector=>{if(!elements.has(selector))elements.set(selector,make());return elements.get(selector)};
+ const client={auth:{onAuthStateChange(fn){auth=fn}},from(table){calls.push(table);const chain={select(){return chain},eq(){return chain},lte(){return chain},not(){return chain},order(){return chain},in(){return chain},limit(){return new Promise(resolve=>requests.push({table,resolve}))},delete(){throw Error("Unexpected mutation")}};return chain;}};
+ const window={COLUMN_CONTRACT:{run:(_client,_table,fn)=>fn({column:x=>x,select:x=>x})},VATRA_PROFILE_CONFIRM:()=>new Promise(resolve=>{confirm=resolve}),addEventListener(){}};
+ const factory=new Function("window","document","q","node","t","profileDeadline","dateText","validId","home",profile.slice(begin,end)+"return setupProfileExtraSections;");
+ factory(window,{body:{append(){}},addEventListener(){}},q,make,(_uk,en)=>en,task=>Promise.resolve(task),String,value=>/^\\d+$/.test(value),new URL("https://example.invalid/"))(client,"9","9","viewer",true);
+ const dispatch=window.VATRA_PROFILE_EXTRA_TAB,tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const settle=(table,data)=>{const idx=requests.findIndex(r=>r.table===table);assert.ok(idx>=0);requests.splice(idx,1)[0].resolve({data,error:null})};
+ dispatch("saved");assert.equal(calls.at(-1),"post_saves");
+ dispatch("archive-stories");settle("post_saves",[{post_id:"stale",post_kind:"person"}]);await tick();
+ assert.deepEqual(calls,["post_saves","stories"],"Leaving saved must prevent secondary post queries");
+ settle("stories",[{id:"old-story",body:"private",created_at:"today"}]);await tick();
+ const list=q("#profile-archive-stories-list"),row=list.children[0];assert.ok(row);
+ const deleteButton=row.children.at(-1);const pending=deleteButton.listeners.click();await tick();assert.equal(typeof confirm,"function");
+ auth("SIGNED_OUT",null);assert.equal(list.children.length,0);confirm(true);await pending;await tick();assert.deepEqual(calls,["post_saves","stories"],"Stale confirmation cannot dispatch a deletion");
+ dispatch("saved");assert.equal(calls.length,2,"Signed-out view cannot dispatch private reads");
+ auth("SIGNED_IN",{user:{id:"viewer"}});dispatch("saved");auth("INITIAL_SESSION",{user:{id:"other"}});settle("post_saves",[{post_id:"private",post_kind:"person"}]);await tick();assert.equal(calls.length,3);assert.equal(q("#profile-saved-list").children.length,0);
+ console.log("VATRA private sections: stale tab responses, account isolation and deferred deletion confirmation guard passed.");
+}
+
+{
+ const begin=profile.indexOf("function setupProfileExtraSections("),end=profile.indexOf("function setupLazyProfileGallery(",begin);
+ const elements=new Map(),mutations=[],filters=[],toasts=[];let confirmation,confirmCount=0;
+ const make=()=>({children:[],listeners:{},isConnected:true,hidden:false,disabled:false,style:{},dataset:{},classList:{toggle(){}},append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n)}},remove(){this.parent.children=this.parent.children.filter(x=>x!==this);this.isConnected=false},replaceChildren(){this.children=[]},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(){},querySelectorAll(){return []}});
+ const q=s=>{if(!elements.has(s))elements.set(s,make());return elements.get(s)};
+ const item={id:"post",author_vatra_id:"9",body:"archived",created_at:"today"},client={auth:{onAuthStateChange(){}},from(table){
+  assert.equal(table,"feed_posts");let operation;
+  const chain={select(){if(operation)return new Promise((resolve,reject)=>mutations.push({operation,resolve,reject}));return chain},eq(){return chain},not(...args){filters.push(args);return chain},order(){return chain},limit(){return Promise.resolve({data:[item],error:null})},update(){operation="restore";return chain},delete(){operation="delete";return chain}};return chain;
+ }};
+ const window={COLUMN_CONTRACT:{run:(_c,_t,fn)=>fn({column:x=>x,select:x=>x})},VATRA_PUBLIC_NAMES:{get:async()=>({data:[]})},VATRA_PROFILE_CONFIRM:()=>{confirmCount++;return new Promise(resolve=>confirmation=resolve)},VATRA_TOAST:{show:(...args)=>toasts.push(args)},addEventListener(){}};
+ new Function("window","document","q","node","t","profileDeadline","dateText","validId","home",profile.slice(begin,end)+"return setupProfileExtraSections;")(window,{body:{append(){}},addEventListener(){}},q,make,(_uk,en)=>en,task=>Promise.resolve(task),String,x=>/^\\d+$/.test(x),new URL("https://example.invalid/"))(client,"9","9","viewer",true);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ window.VATRA_PROFILE_EXTRA_TAB("archive-posts");await tick();
+ const row=q("#profile-archive-posts-list").children[0],restore=row.children.at(-2),remove=row.children.at(-1);
+ remove.listeners.click();remove.listeners.click();restore.listeners.click();assert.equal(confirmCount,1);assert.equal(mutations.length,0);assert.equal(restore.disabled,true);
+ confirmation(false);await tick();assert.equal(restore.disabled,false);assert.equal(remove.disabled,false);
+ restore.listeners.click();remove.listeners.click();assert.equal(mutations.length,1);assert.equal(mutations[0].operation,"restore");
+ mutations.shift().reject(Error("offline"));await tick();assert.equal(toasts.length,1);assert.equal(restore.disabled,false);assert.equal(remove.disabled,false);
+ remove.listeners.click();confirmation(true);await tick();assert.equal(mutations[0].operation,"delete");assert.deepEqual(filters.at(-1),["archived_at","is",null]);
+ mutations.shift().resolve({data:[],error:null});await tick();assert.equal(row.isConnected,true);assert.equal(toasts.length,2);assert.equal(remove.disabled,false);
+ restore.listeners.click();mutations.shift().resolve({data:[{id:"post"}],error:null});await tick();assert.equal(row.isConnected,false);
+ console.log("VATRA archived posts: mutually exclusive mutations, rejected request recovery, archived-only predicate and verified mutation receipt passed.");
+}

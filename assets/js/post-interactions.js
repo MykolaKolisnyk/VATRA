@@ -64,11 +64,37 @@
   const path=location.pathname;
   return path.startsWith("/VATRA/")?new URL("/VATRA/",location.origin):new URL("/",location.origin);
  };
+ const articleProjection=(fields,projection,includeArticle=true)=>fields.select(projection)+(includeArticle?",article:articles(title)":"");
+ async function articleRead(client,table,operation){
+  const run=includeArticle=>window.COLUMN_CONTRACT.run(client,table,fields=>operation(fields,includeArticle));
+  if(window.VATRA_FEATURES?.articleStorage?.()===false)return run(false);
+  const result=await run(true);
+  if(table!=="feed_posts"||result?.error?.code!=="PGRST200"||!/^Could not find a relationship between 'feed_posts' and 'articles' in the schema cache\.?$/i.test(String(result.error.message||"")))return result;
+  const fallback=await run(false);
+  if(!fallback||fallback.error||fallback.data==null)return fallback;
+  const mark=row=>({...row,articleUnavailable:true});
+  return {...fallback,data:Array.isArray(fallback.data)?fallback.data.map(mark):mark(fallback.data)};
+ }
+ const articleTitle=post=>{
+  const title=post?.article?.title;
+  return post?.kind!=="group"&&validUUID(post?.id)&&typeof title==="string"&&title.trim()&&Array.from(title).length<=200?title.trim():"";
+ };
+ function appendArticlePreview(container,post,client){
+  const title=articleTitle(post);
+  if(!title||!container)return false;
+  const link=make("a","article-preview-card");
+  link.href=permalink(post);
+  link.append(make("strong","article-preview-title",title),
+   make("p","article-preview-excerpt",Array.from(String(post.body||"")).slice(0,280).join("")));
+  container.append(link);
+  if(client)window.VATRA_POST_MEDIA?.mountArticleCover?.(client,post,link);
+  return true;
+ }
  const permalink=post=>{
   if(post?.kind==="group"&&validId(post.club_id))
    return new URL("club"+post.club_id+
     (validUUID(post.id)?"?post="+encodeURIComponent(post.id):""),relativeRoot()).href;
-  return new URL((post.is_clip?"clips?clip=":"feed?post=")+encodeURIComponent(post.id),relativeRoot()).href;
+  return new URL((articleTitle(post)?"article?id=":post.is_clip?"clips?clip=":"feed?post=")+encodeURIComponent(post.id),relativeRoot()).href;
  };
  const dateValue=input=>{
   const date=new Date(input);
@@ -78,19 +104,27 @@
    {day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}
   ).format(date);
  };
+ async function optionalPostRead(operation,timeoutMs=4000){
+  const read=createPostRead(operation,timeoutMs);
+  try{return await read.promise;}
+  catch(error){return {data:null,error};}
+ }
  async function authorMap(client,rows){
   const ids=[...new Set(rows.map(x=>String(x.author_vatra_id)).filter(validId))];
   const names=new Map(),images=new Map();
   if(!ids.length)return {names,images};
+  const allowed=new Set(ids);
   const [profile,media]=await Promise.all([
-   (window.VATRA_PUBLIC_NAMES?.get(client,ids)||
-    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids))),
-   (window.VATRA_AVATAR?.paths?.(client,ids)||
-    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids)))
+   optionalPostRead(signal=>window.VATRA_PUBLIC_NAMES?.get(client,ids)||
+    window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>postReadSignal(client.from("public_profiles").select(fields.select("vatra_id,display_name")).in(fields.column("vatra_id"),ids),signal),{signal})),
+   optionalPostRead(signal=>window.VATRA_AVATAR?.paths?.(client,ids)||
+    window.COLUMN_CONTRACT.run(client,"profile_media",fields=>postReadSignal(client.from("profile_media").select(fields.select("vatra_id,avatar_path")).in(fields.column("vatra_id"),ids),signal),{signal}))
   ]);
-  if(!profile.error)for(const x of profile.data||[])names.set(String(x.vatra_id),x.display_name);
-  if(!media.error)for(const x of media.data||[]){
-   const id=String(x.vatra_id),path=x.avatar_path;
+  if(!profile?.error&&Array.isArray(profile?.data))for(const x of profile.data)
+   if(allowed.has(String(x?.vatra_id))&&typeof x.display_name==="string")names.set(String(x.vatra_id),x.display_name);
+  if(!media?.error&&Array.isArray(media?.data))for(const x of media.data){
+   const id=String(x?.vatra_id),path=x?.avatar_path;
+   if(!allowed.has(id))continue;
    if(typeof path!=="string"||!path.startsWith(id+"/avatar/"))continue;
    const url=client.storage.from("avatars").getPublicUrl(path)?.data?.publicUrl;
    if(url)try{
@@ -104,30 +138,65 @@
 
 
  const COMMENT_PAGE_TTL_MS=15_000,COMMENT_PAGE_MAX=32;
+ function watchViewerCache(client,clear){
+  let seen=false,viewer=null,token=null;
+  if(typeof client.auth?.onAuthStateChange!=="function")return;
+  client.auth.onAuthStateChange((event,session)=>{
+   const nextViewer=session?.user?.id||null,nextToken=session?.access_token||null;
+   const initial=!seen&&event==="INITIAL_SESSION";
+   const same=seen&&nextViewer&&nextToken&&nextViewer===viewer&&nextToken===token;
+   seen=true;viewer=nextViewer;token=nextToken;
+   if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;
+   clear();
+  });
+ }
+ function createPostRead(operation,timeoutMs=12000){
+  const controller=typeof AbortController==="function"?new AbortController():null;
+  const entry={invalidated:false,promise:null,cancel:null};
+  let rejectCancel,timer=null;
+  const cancellation=new Promise((_,reject)=>{rejectCancel=reject;});
+  const cancel=error=>{
+   if(entry.invalidated)return;
+   entry.invalidated=true;rejectCancel(error);controller?.abort();
+  };
+  entry.cancel=()=>cancel(Object.assign(Error("Post read invalidated"),{code:"VATRA_POST_READ_CANCELLED"}));
+  if(typeof setTimeout==="function"&&typeof clearTimeout==="function")
+   timer=setTimeout(()=>cancel(Object.assign(Error("Post read timed out"),{code:"VATRA_POST_READ_TIMEOUT"})),timeoutMs);
+  let task;
+  try{task=operation(controller?.signal,entry);}catch(error){task=Promise.reject(error);}
+  entry.promise=Promise.race([task,cancellation]).finally(()=>{if(timer!==null)clearTimeout(timer);});
+  return entry;
+ }
+ function postReadSignal(query,signal){return signal&&typeof query?.abortSignal==="function"?query.abortSignal(signal):query;}
+ function clearPostReads(cache){
+  const pending=[...cache.pending.values()];
+  cache.pending.clear();cache.entries.clear();
+  for(const entry of pending)entry.cancel();
+ }
+ const COMMENT_PENDING_MAX=64,ENGAGEMENT_PENDING_MAX=32;
+ const commentRefreshSize=(pageSize,offset,keepVisible)=>keepVisible?Math.min(11,Math.max(pageSize,offset)):pageSize;
+ const commentRowSignature=row=>JSON.stringify([row.id,row.author_vatra_id,row.author_id,row.body,row.media_kind,row.media_path,row.moderation_status,row.created_at,row.parent_comment_id]);
  const commentPageCaches=new WeakMap();
  function commentPageState(client){
   let state=commentPageCaches.get(client);
   if(state)return state;
   state={entries:new Map(),pending:new Map(),generation:0};
   commentPageCaches.set(client,state);
-  if(typeof client.auth?.onAuthStateChange==="function"){
-   client.auth.onAuthStateChange(event=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
-    state.generation++;state.entries.clear();state.pending.clear();
-   });
-  }
+  watchViewerCache(client,()=>{
+   state.generation++;clearPostReads(state);
+  });
   return state;
  }
  function invalidateComments(client,kind,postId){
   const state=client&&commentPageCaches.get(client);
   if(!state)return;
   if(!["person","group"].includes(kind)||!validUUID(postId)){
-   state.generation++;state.entries.clear();state.pending.clear();return;
+   state.generation++;clearPostReads(state);return;
   }
   const prefix=JSON.stringify([kind,postId]).slice(0,-1)+",";
   for(const key of state.entries.keys())if(key.startsWith(prefix))state.entries.delete(key);
   for(const [key,entry] of state.pending)if(key.startsWith(prefix)){
-   entry.invalidated=true;state.pending.delete(key);
+   state.pending.delete(key);entry.cancel();
   }
  }
  async function commentThreadPage(client,params){
@@ -157,13 +226,15 @@
    }
    state.entries.delete(key);
   }
-  const pending={invalidated:false,promise:(async()=>{
-   const {data,error}=await client.rpc("comment_thread-page",params);
+  if(state.pending.size>=COMMENT_PENDING_MAX)
+   return {data:null,error:Object.assign(Error("Comment reads busy"),{code:"VATRA_POST_READ_BUSY"})};
+  const pending=createPostRead(async(signal,entry)=>{
+   const {data,error}=await postReadSignal(client.rpc("comment_thread-page",params),signal);
    if(error)throw error;
-   if(state.generation!==generation)throw Error("Viewer changed");
+   if(state.generation!==generation||entry.invalidated)throw Error("Viewer changed");
    if(!Array.isArray(data))throw Error("Invalid comment page response");
-   return data;
-  })()};
+   return data.slice(0,p_limit);
+  });
   state.pending.set(key,pending);
   try{
    const rows=await pending.promise;
@@ -189,23 +260,19 @@
   const cache=engagementQueryCache.get(client);
   if(!cache)return;
   if(!["person","group"].includes(kind)||!validUUID(postId)){
-   engagementQueryCache.delete(client);return;
+   engagementQueryCache.delete(client);clearPostReads(cache);return;
   }
   const target=kind+":"+postId;
   for(const key of cache.entries.keys())if(key.split("|").includes(target))cache.entries.delete(key);
   for(const [key,entry] of cache.pending)if(key.split("|").includes(target)){
-   entry.invalidated=true;cache.pending.delete(key);
+   cache.pending.delete(key);entry.cancel();
   }
  }
  const copyEngagement=rows=>new Map([...rows].map(([key,row])=>[key,{...row}]));
  function bindEngagementAuth(client){
   if(engagementAuthBound.has(client))return;
   engagementAuthBound.add(client);
-  if(typeof client.auth?.onAuthStateChange==="function")
-   client.auth.onAuthStateChange(event=>{
-    if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;
-    invalidateEngagement(client);
-   });
+  watchViewerCache(client,()=>invalidateEngagement(client));
  }
  async function prefetchEngagement(client,posts){
   const unique=new Map();
@@ -233,15 +300,15 @@
    }
    cache.entries.delete(key);
   }
-  const pending={invalidated:false,promise:null};
-  pending.promise=(async()=>{
+  if(cache.pending.size>=ENGAGEMENT_PENDING_MAX)return empty;
+  const pending=createPostRead(async(signal,entry)=>{
    const result=new Map();
    for(let i=0;i<requested.length;i+=24){
-    if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
+    if(engagementQueryCache.get(client)!==cache||entry.invalidated)throw Error("Engagement invalidated");
     const batch=requested.slice(i,i+24),allowed=new Set(batch.map(post=>post.kind+":"+post.id));
-    const {data,error}=await client.rpc("post_engagement-page",{p_posts:batch});
+    const {data,error}=await postReadSignal(client.rpc("post_engagement-page",{p_posts:batch}),signal);
     if(error)throw error;
-    if(engagementQueryCache.get(client)!==cache||pending.invalidated)throw Error("Engagement invalidated");
+    if(engagementQueryCache.get(client)!==cache||entry.invalidated)throw Error("Engagement invalidated");
     if(!Array.isArray(data))throw Error("Invalid engagement response");
     for(const item of data){
      const rowKey=item?.post_kind+":"+item?.post_id;
@@ -249,7 +316,7 @@
     }
    }
    return result;
-  })();
+  });
   cache.pending.set(key,pending);
   try{
    const result=await pending.promise;
@@ -296,7 +363,7 @@ function appendAudience(container,level,isGroup=false){
 
  const photoEditRefresh=new WeakMap();
  async function openPostEditor(client,post,ownId,onChange,replacement=null){
-  if(document.querySelector(".ui-vatra-post-edit-dialog-001"))return;
+  if(post?.articleUnavailable||articleTitle(post)||document.querySelector(".ui-vatra-post-edit-dialog-001"))return;
   const api=window.VATRA_POST_MEDIA;if(!api)return;
   const original=Array.isArray(post.media_items)?post.media_items:[],legacy=post.media_path&&post.media_kind?{media_kind:post.media_kind,media_path:post.media_path}:null;
   const existing=original.length?original:legacy?[legacy]:[];
@@ -344,11 +411,11 @@ function appendAudience(container,level,isGroup=false){
   dialog.addEventListener("close",()=>{paintTicket++;release();dialog.remove();},{once:true});
   form.onsubmit=async event=>{
    event.preventDefault();if(busy)return;const body=input.value.trim();
-   const linkPreview=composerUI?.getLinkPreview?.()||null;
    if(body.length>input.maxLength){setError(tr("Текст надто довгий.","Text is too long."));return;}
    if(!body&&!entries.length&&!post.poll&&!post.shared_post_id){setError(tr("Додайте текст, фото або відео.","Add text, photos or videos."));return;}
    setBusy(true);setError("");let uploaded=[],saved=false,writeStarted=false,definiteFailure=false;
    try{
+    const linkPreview=await composerUI?.settleLinkPreview?.()||null;
     const files=entries.filter(e=>e.file).map(e=>e.file);if(files.length)uploaded=await api.uploadGallery(client,ownId,files);
     let index=0;const next=entries.map(e=>e.item||uploaded[index++]);
     const mediaChanged=files.length>0||next.length!==existing.length||next.some((e,i)=>e!==existing[i]);
@@ -451,7 +518,7 @@ function appendAudience(container,level,isGroup=false){
  window.addEventListener?.("pagehide",()=>{void finalizePendingPostDeletes();});
  let ownerMenuListenersBound=false;
  function addOwnerMenu(header,{source="feed",onArchive=null,onDelete,client,post,ownId,onChange}={}){
-  if(!header)return null;
+  if(!header||post?.articleUnavailable)return null;
   const details=make("details","vatra-post-owner-menu ui-vatra-post-owner-menu-001");
   details.dataset.vatraPostOwnerMenu="";
   if(typeof onChange==="function")photoEditRefresh.set(details,onChange);
@@ -487,7 +554,7 @@ function appendAudience(container,level,isGroup=false){
   if(client&&post&&validUUID(post.id)&&post.kind!=="group"&&String(post.author_vatra_id)===String(ownId)&&typeof onDelete==="function"){
    const update=async changes=>{const {data,error}=await window.COLUMN_CONTRACT.run(client,"feed_posts",fields=>client.from("feed_posts").update(changes).eq("id",post.id).eq(fields.column("author_vatra_id"),ownId).select("id").maybeSingle());if(error||!data)throw Error("Not saved");onChange?.();};
    option("pin",post.pinned_at?tr("Відкріпити","Unpin"):tr("Закріпити","Pin"),async()=>{const {data,error}=await client.rpc("set_post-pin",{p_post_id:post.id,p_pin:!post.pinned_at});if(error||data!==true)throw Error("Not pinned");onChange?.();});
-   option("edit",tr("Редагувати","Edit"),()=>openPostEditor(client,post,ownId,onChange));
+   if(!articleTitle(post))option("edit",tr("Редагувати","Edit"),()=>openPostEditor(client,post,ownId,onChange));
    option("copy",tr("Скопіювати посилання","Copy link"),async()=>{await navigator.clipboard.writeText(permalink(post));});
    option("comments",post.comments_enabled===false?tr("Увімкнути коментарі","Enable comments"):tr("Вимкнути коментарі","Disable comments"),()=>update({comments_enabled:post.comments_enabled===false}));
   }
@@ -731,8 +798,24 @@ function appendAudience(container,level,isGroup=false){
 
  const mediaPanels=new WeakMap();
  const engagementTargets=new Map();
- let engagementIntersection=null,engagementRemovalObserver=null;
+ let engagementIntersection=null,engagementRemovalObserver=null,engagementListening=false,engagementSuspended=false;
  const ENGAGEMENT_MOUNT_TIMEOUT=15000;
+ const engagementHidden=()=>engagementSuspended||document.hidden||document.visibilityState==="hidden";
+ function stopEngagementIntersection(){
+  const observer=engagementIntersection;engagementIntersection=null;observer?.disconnect();
+ }
+ function stopEngagementLifecycle(){
+  stopEngagementIntersection();
+  engagementRemovalObserver?.disconnect();engagementRemovalObserver=null;
+  if(engagementListening){
+   document.removeEventListener?.("visibilitychange",syncEngagementVisibility);
+   if(typeof window!=="undefined"){
+    window.removeEventListener?.("pagehide",hideEngagementPage);
+    window.removeEventListener?.("pageshow",showEngagementPage);
+   }
+   engagementListening=false;
+  }
+ }
  function markEngagementConnected(entry){
   entry.connected=true;
   if(entry.timer!==null){clearTimeout(entry.timer);entry.timer=null;}
@@ -743,31 +826,39 @@ function appendAudience(container,level,isGroup=false){
   engagementTargets.delete(shell);
   if(entry.timer!==null)clearTimeout(entry.timer);
   engagementIntersection?.unobserve(shell);
-  if(!engagementTargets.size){
-   engagementIntersection?.disconnect();engagementIntersection=null;
-   engagementRemovalObserver?.disconnect();engagementRemovalObserver=null;
-  }
+  if(!engagementTargets.size)stopEngagementLifecycle();
   return entry;
  }
+ function syncEngagementVisibility(){
+  if(engagementHidden()||!engagementTargets.size){stopEngagementIntersection();return;}
+  if(engagementIntersection)return;
+  const observer=new IntersectionObserver(entries=>{
+   if(engagementIntersection!==observer||engagementHidden())return;
+   for(const item of entries){
+    const entry=engagementTargets.get(item.target);
+    if(!entry)continue;
+    if(item.target.isConnected)markEngagementConnected(entry);
+    else if(entry.connected){releaseEngagementTarget(item.target);continue;}
+    if(item.isIntersecting&&item.target.isConnected)releaseEngagementTarget(item.target)?.run();
+   }
+  },{rootMargin:"220px"});
+  engagementIntersection=observer;
+  for(const [target,entry] of engagementTargets){
+   if(target.isConnected)markEngagementConnected(entry);
+   else if(entry.connected){releaseEngagementTarget(target);continue;}
+   observer.observe(target);
+  }
+ }
+ function hideEngagementPage(event){
+  engagementSuspended=true;stopEngagementIntersection();
+  if(!event.persisted){for(const target of engagementTargets.keys())releaseEngagementTarget(target);}
+ }
+ function showEngagementPage(){engagementSuspended=false;syncEngagementVisibility();}
  function observeEngagementOnce(shell,tasks){
   if(!tasks.length)return;
   const run=()=>{for(const task of tasks)void task();};
   if(typeof IntersectionObserver!=="function"){run();return;}
   if(engagementTargets.has(shell))return;
-  if(!engagementIntersection){
-   const observer=new IntersectionObserver(entries=>{
-    if(engagementIntersection!==observer)return;
-    for(const item of entries){
-     const entry=engagementTargets.get(item.target);
-     if(!entry)continue;
-     if(item.target.isConnected)markEngagementConnected(entry);
-     else if(entry.connected){releaseEngagementTarget(item.target);continue;}
-     if(!item.isIntersecting||!item.target.isConnected)continue;
-     releaseEngagementTarget(item.target)?.run();
-    }
-   },{rootMargin:"220px"});
-   engagementIntersection=observer;
-  }
   const entry={run,connected:shell.isConnected,timer:null};
   engagementTargets.set(shell,entry);
   if(!entry.connected)entry.timer=setTimeout(()=>{
@@ -776,14 +867,23 @@ function appendAudience(container,level,isGroup=false){
    if(shell.isConnected)markEngagementConnected(entry);
    else releaseEngagementTarget(shell);
   },ENGAGEMENT_MOUNT_TIMEOUT);
-  engagementIntersection.observe(shell);
+  if(!engagementListening){
+   engagementListening=true;engagementSuspended=false;
+   document.addEventListener?.("visibilitychange",syncEngagementVisibility);
+   if(typeof window!=="undefined"){
+    window.addEventListener?.("pagehide",hideEngagementPage);
+    window.addEventListener?.("pageshow",showEngagementPage);
+   }
+  }
+  if(engagementIntersection&&!engagementHidden())engagementIntersection.observe(shell);
+  else syncEngagementVisibility();
   if(!engagementRemovalObserver&&typeof MutationObserver==="function"&&document.documentElement){
    const observer=new MutationObserver(records=>{
     if(engagementRemovalObserver!==observer)return;
     const removed=[];
     for(const record of records)for(const node of record.removedNodes)removed.push(node);
     for(const [target,entry] of engagementTargets){
-     if(target.isConnected){markEngagementConnected(entry);continue;}
+     if(target.isConnected){if(!entry.connected)markEngagementConnected(entry);continue;}
      if(entry.connected||removed.some(node=>node===target||node.contains?.(target)))releaseEngagementTarget(target);
     }
    });
@@ -791,28 +891,132 @@ function appendAudience(container,level,isGroup=false){
    observer.observe(document.documentElement,{childList:true,subtree:true});
   }
  }
- function createCommentPager(panel,sentinel,canLoad,load){
-  let observer=null,active=false,epoch=0;
-  const check=()=>{
-   if(active&&panel.isConnected&&!panel.hidden&&canLoad()&&sentinel.getBoundingClientRect().top<innerHeight+350)load();
+ function bindPostPager(button,{canLoad,load,rootMargin="0px 0px 260px 0px",document:doc=document,window:win=window,connection=typeof navigator!=="undefined"?navigator.connection:null,Observer=typeof IntersectionObserver==="function"?IntersectionObserver:null}){
+  let observer=null,disposed=false,suspended=false,failed=false;
+  const constrained=()=>connection?.saveData===true||["slow-2g","2g"].includes(connection?.effectiveType);
+  const allowed=()=>!disposed&&!suspended&&!failed&&!doc.hidden&&doc.visibilityState!=="hidden"&&!constrained();
+  function stop(){const current=observer;observer=null;current?.disconnect();}
+  function sync(){
+   if(!Observer||!allowed()||button.hidden){stop();return;}
+   if(observer)return;
+   const current=new Observer(entries=>{
+    if(observer!==current||!allowed()||!button.isConnected||button.hidden||button.disabled||!canLoad())return;
+    if(entries.some(entry=>entry.target===button&&entry.isIntersecting))load();
+   },{rootMargin});
+   observer=current;observer.observe(button);
+  }
+  const hide=event=>{suspended=true;stop();if(event?.persisted===false)dispose();};
+  const show=()=>{suspended=false;sync();};
+  doc.addEventListener("visibilitychange",sync);
+  win.addEventListener("pagehide",hide);
+  win.addEventListener("pageshow",show);
+  connection?.addEventListener?.("change",sync);
+  function dispose(){if(disposed)return;disposed=true;stop();doc.removeEventListener("visibilitychange",sync);win.removeEventListener("pagehide",hide);win.removeEventListener("pageshow",show);connection?.removeEventListener?.("change",sync);}
+  return Object.freeze({sync,fail(){failed=true;stop();},resume(){failed=false;sync();},dispose});
+ }
+ function createCommentMenuLifecycle(doc,win,Observer=win.MutationObserver){
+  let current=null,observer=null,frame=null;
+  const viewport=win.visualViewport;
+  const cancelFrame=()=>{if(frame!==null){win.cancelAnimationFrame?.(frame);frame=null;}};
+  const clear=()=>{
+   if(!current)return;
+   current=null;cancelFrame();observer?.disconnect();observer=null;
+   doc.removeEventListener("pointerdown",outsideMenu);
+   doc.removeEventListener("visibilitychange",visibility);
+   doc.removeEventListener("scroll",schedule,true);
+   win.removeEventListener("resize",schedule);
+   win.removeEventListener("pagehide",dismiss);
+   viewport?.removeEventListener("resize",schedule);
+   viewport?.removeEventListener("scroll",schedule);
   };
+  const dismiss=()=>{const active=current;clear();active?.close();};
+  const connected=()=>current?.form.isConnected&&current?.element.isConnected;
+  const outsideMenu=event=>{if(!connected()||!current.contains(event.target))dismiss();};
+  const visibility=()=>{if(doc.hidden||doc.visibilityState==="hidden")dismiss();};
+  const schedule=()=>{
+   if(!current)return;
+   if(!connected()){dismiss();return;}
+   if(frame!==null)return;
+   if(typeof win.requestAnimationFrame!=="function"){current.position();return;}
+   const active=current;
+   frame=win.requestAnimationFrame(()=>{frame=null;if(current!==active)return;if(connected())active.position();else dismiss();});
+  };
+  return Object.freeze({
+   open(entry){
+    dismiss();
+    if(doc.hidden||!entry.form.isConnected||!entry.element.isConnected){entry.close();return;}
+    current=entry;
+    doc.addEventListener("pointerdown",outsideMenu);
+    doc.addEventListener("visibilitychange",visibility);
+    doc.addEventListener("scroll",schedule,{capture:true,passive:true});
+    win.addEventListener("resize",schedule);
+    win.addEventListener("pagehide",dismiss);
+    viewport?.addEventListener("resize",schedule);
+    viewport?.addEventListener("scroll",schedule);
+    if(typeof Observer==="function"&&doc.documentElement){
+     const instance=new Observer(()=>{if(observer===instance&&!connected())dismiss();});
+     observer=instance;instance.observe(doc.documentElement,{childList:true,subtree:true});
+    }
+   },
+   close(form){if(current?.form===form)clear();}
+  });
+ }
+ let commentMenuLifecycle=null;
+ function createCommentPager(panel,sentinel,canLoad,load,{doc=document,win=typeof window!=="undefined"?window:null,Observer=typeof IntersectionObserver==="function"?IntersectionObserver:null,Removal=win?.MutationObserver}={}){
+  let observer=null,removal=null,active=false,observing=false,suspended=false,epoch=0;
+  const allowed=()=>active&&!suspended&&!doc.hidden&&doc.visibilityState!=="hidden"&&panel.isConnected&&!panel.hidden;
+  const check=()=>{
+   if(allowed()&&canLoad()&&sentinel.getBoundingClientRect().top<(win?.innerHeight??innerHeight)+350)load();
+  };
+  const pause=()=>{
+   if(!observing)return;
+   observing=false;epoch++;
+   if(observer){observer.disconnect();observer=null;}
+   else doc.removeEventListener("scroll",check,true);
+  };
+  const sync=()=>{
+   if(!allowed()){pause();return;}
+   if(observing)return;
+   observing=true;const version=++epoch;
+   if(Observer){
+    observer=new Observer(items=>{
+     if(observing&&version===epoch&&allowed()&&canLoad()&&items.some(item=>item.isIntersecting))load();
+    },{rootMargin:"320px 0px"});
+    observer.observe(sentinel);
+   }else doc.addEventListener("scroll",check,{capture:true,passive:true});
+  };
+  const onHide=event=>{suspended=true;pause();if(event?.persisted===false)stop();};
+  const onShow=()=>{suspended=false;sync();};
+  function stop(){
+   if(!active)return;
+   active=false;pause();
+   removal?.disconnect();removal=null;
+   if(win){
+    doc.removeEventListener("visibilitychange",sync);
+    win.removeEventListener("pagehide",onHide);
+    win.removeEventListener("pageshow",onShow);
+   }
+  }
   return {
    start(){
-    if(active)return;
-    active=true;const version=++epoch;
-    if(typeof IntersectionObserver==="function"){
-     observer=new IntersectionObserver(items=>{
-      if(active&&version===epoch&&panel.isConnected&&!panel.hidden&&canLoad()&&items.some(item=>item.isIntersecting))load();
-     },{rootMargin:"320px 0px"});
-     observer.observe(sentinel);
-    }else document.addEventListener("scroll",check,{capture:true,passive:true});
+    if(active){sync();return;}
+    active=true;suspended=false;
+    if(win){
+     doc.addEventListener("visibilitychange",sync);
+     win.addEventListener("pagehide",onHide);
+     win.addEventListener("pageshow",onShow);
+    }
+    if(typeof Removal==="function"&&doc.documentElement){
+     const watcher=new Removal(()=>{
+      if(removal!==watcher)return;
+      if(!panel.isConnected)stop();
+      else sync();
+     });
+     removal=watcher;watcher.observe(doc.documentElement,{childList:true,subtree:true});
+    }
+    sync();
    },
-   stop(){
-    if(!active)return;
-    active=false;epoch++;
-    if(observer){observer.disconnect();observer=null;}
-    else document.removeEventListener("scroll",check,true);
-   }
+   stop
   };
  }
  async function togglePostLike({liked,count,userId,paint,persist}){
@@ -851,10 +1055,21 @@ function appendAudience(container,level,isGroup=false){
    throw Error("Comment like state unavailable");
   return {liked:!!mine.data,count:total.count};
  }
+ function createLazyPostSection(build){
+  let value;
+  return ()=>value??=build();
+ }
+ function createLazyShareOpener(build){
+  let open=null;
+  return ()=>{if(!open)open=build();open();};
+ }
  function mount(client,post,container,settings={}){
   const kind=post?.kind==="group"?"group":"person";
   if(!validUUID(post?.id)||!client||!container)return;
   const ownId=String(settings.ownId||""),userId=settings.userId;
+  const articleCard=!!articleTitle(post)&&!settings.inlineComments;
+  const commentsOnly=settings.commentsOnly===true&&settings.inlineComments===true;
+  const commentEvents=commentsOnly?new AbortController():null;
   if(validId(ownId))container.dataset.vatraViewerId=ownId;
   const snapshot=settings.engagement?.post_id===post.id&&settings.engagement?.post_kind===kind?
    settings.engagement:null;
@@ -880,8 +1095,8 @@ function appendAudience(container,level,isGroup=false){
   share.setAttribute("aria-expanded","false");
   const saved=action("vatra-post-save-001 vatra-post-owner-action vatra-post-owner-save-001","bookmark",tr("Зберегти","Save"));
   saved.setAttribute("aria-pressed","false");
-  row.append(like,commentsButton,share);shell.append(row);
-  if(validId(ownId)){
+  if(articleCard)row.append(like,share);else row.append(like,commentsButton,share);if(!commentsOnly)shell.append(row);
+  if(!articleCard&&!commentsOnly&&validId(ownId)){
    const postHead=container.querySelector(".feed-post-header");
    let optionsMenu=postHead?.querySelector("details[data-vatra-post-owner-menu]");
    if(!optionsMenu)optionsMenu=addOwnerMenu(postHead,{client,post,ownId});
@@ -970,8 +1185,10 @@ function appendAudience(container,level,isGroup=false){
     .finally(()=>{likePending=null;});
    return likePending;
   };
-  if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);
-  else if(!snapshot){void hydrateLike();}
+  if(!commentsOnly){
+   if(!snapshot&&!initialEngagement)deferredEngagement.push(hydrateLike);
+   else if(!snapshot){void hydrateLike();}
+  }
   like.addEventListener("click",async()=>{
    if(like.disabled)return;
    like.disabled=true;feedback("");
@@ -999,6 +1216,8 @@ function appendAudience(container,level,isGroup=false){
   });
 
 
+  shell.append(status);
+  const ensureComments=createLazyPostSection(()=>{
   const panel=make("div","vatra-post-comments-panel ui-vatra-post-comments-panel-001");
   panel.hidden=true;
   commentsButton.setAttribute("aria-expanded","false");
@@ -1076,14 +1295,15 @@ function appendAudience(container,level,isGroup=false){
   composer.append(replying,composerInput,popovers,fileInput,attachmentPreview);
   form.append(ownPortrait,composer);
 
-  panel.append(entries,sentinel,form);shell.append(panel,status);
+  panel.append(entries,sentinel,more,form);shell.insertBefore(panel,status);
   const commentsLocked=kind==="person"&&post.comments_enabled===false;
   if(commentsLocked){form.hidden=true;panel.append(make("p","vatra-post-comments-locked-001",tr("Коментування цієї публікації вимкнено.","Comments on this post are disabled.")));}
   const pageSize=window.matchMedia?.("(max-width: 640px)")?.matches?4:6;
   const replySize=3;
-  let canLoadMore=false;
+  let canLoadMore=false,retryComments=false,retryReset=false;
+  let lastLinkedComment=null;
   let commentOffset=0,busy=false,ticket=0,pendingReset=false,pendingKeep=false,replyTarget=null,chosenFile=null,pickerVersion=0,cropVersion=0,cropping=false,submitting=false;
-  const rootReplies=new Map();
+  const rootReplies=new Map(),commentSnapshots=new WeakMap();
   const stopReply=()=>{
    replyTarget=null;replying.hidden=true;replyingText.textContent="";
   };
@@ -1095,6 +1315,7 @@ function appendAudience(container,level,isGroup=false){
   };
   const hideMenus=()=>{
    clearMenuClose();activeMenu=null;
+   commentMenuLifecycle?.close(form);
    attachmentMenu.hidden=true;emojiPanel.hidden=true;
    attach.setAttribute("aria-expanded","false");
    emoji.setAttribute("aria-expanded","false");
@@ -1127,6 +1348,9 @@ function appendAudience(container,level,isGroup=false){
   const openMenu=(element,trigger)=>{
    hideMenus();
    activeMenu=element;element.hidden=false;trigger.setAttribute("aria-expanded","true");
+   commentMenuLifecycle??=createCommentMenuLifecycle(document,window);
+   commentMenuLifecycle.open({form,element,close:hideMenus,contains:target=>attach.contains(target)||emoji.contains(target)||popovers.contains(target),position:()=>positionPopover(element)});
+   if(activeMenu!==element)return;
    if(element===emojiPanel&&!emojiContent.children.length)void renderEmoji();
    positionPopover(element);
   };
@@ -1179,10 +1403,6 @@ function appendAudience(container,level,isGroup=false){
     if(activeMenu===emojiPanel)positionPopover(emojiPanel);
    }catch(_){if(version===pickerVersion){const retry=make("button","vatra-picker-retry-001",tr("Повторити","Retry"));retry.type="button";retry.addEventListener("click",()=>void renderEmoji());emojiContent.replaceChildren(retry);}}
   }
-  document.addEventListener("pointerdown",event=>{
-   if(!form.isConnected)return;
-   if(!attach.contains(event.target)&&!emoji.contains(event.target)&&!popovers.contains(event.target))hideMenus();
-  });
   form.addEventListener("keydown",event=>{
    if(event.key==="Escape"){hideMenus();if(replyTarget)stopReply();}
    if(event.key==="Enter"&&!event.shiftKey&&event.target===input&&!event.isComposing){
@@ -1261,6 +1481,7 @@ function appendAudience(container,level,isGroup=false){
    const name=people.names.get(id)||tr("Користувач VATRA","VATRA user");
    const card=make("article","vatra-post-comment ui-vatra-post-comment-001 vatra-media-comment-row-001");
    card.id="vatra-comment-"+item.id;card.dataset.commentId=item.id;
+   commentSnapshots.set(card,commentRowSignature(item));
    if(isReply)card.classList.add("is-reply");
    const avatar=make("a","vatra-comment-avatar ui-vatra-comment-avatar-001");
    avatar.href=new URL("id"+id,relativeRoot()).href;
@@ -1308,7 +1529,7 @@ function appendAudience(container,level,isGroup=false){
        const {data,error}=await client.from("post_comments").update({body:value})
         .eq("id",item.id).eq("author_id",userId).select("body").maybeSingle();
        if(error||!data)throw error||Error("Comment edit not confirmed");
-       item.body=data.body;body.textContent=String(data.body||"");invalidateComments(client,kind,post.id);
+       item.body=data.body;body.textContent=String(data.body||"");commentSnapshots.set(card,commentRowSignature(item));invalidateComments(client,kind,post.id);
        restore();
       }catch(_){
        const note=make("span","vatra-comment-edit-error-001",
@@ -1431,16 +1652,17 @@ function appendAudience(container,level,isGroup=false){
      tr("Показати ще відповіді","Show more replies"));
     moreReplies.type="button";moreReplies.hidden=true;
     replyArea.append(expand,repliesList,moreReplies);content.append(replyArea);
-    let replyOffset=0,replyCount=Math.max(0,Number(initialReplyCount)||0),open=false,working=false,replyReload=false,replyHasMore=false;
+    let replyOffset=0,replyCount=initialReplyCount===null?null:Math.max(0,Number(initialReplyCount)||0),open=false,working=false,replyReload=false,replyHasMore=false,replyLoaded=false,replyFailed=false;
     const label=()=>expand.textContent=open?tr("Згорнути відповіді","Hide replies"):
-     (replyCount===1?tr("1 відповідь","1 reply"):
+     (replyCount===null?tr("Показати ще відповіді","Show more replies"):replyCount===1?tr("1 відповідь","1 reply"):
       String(replyCount)+" "+tr("відповідей","replies"));
     const loadReplies=async(reset=false)=>{
      if(working){if(reset)replyReload=true;return;}
      working=true;moreReplies.disabled=true;
      const viewer=commentPageState(client),generation=viewer.generation;
-     const viewerCurrent=()=>viewer.generation===generation;
-     if(reset){replyOffset=0;replyHasMore=false;moreReplies.hidden=true;repliesList.replaceChildren();}
+     const viewerCurrent=()=>viewer.generation===generation&&card.isConnected&&panel.isConnected&&!panel.hidden&&(!commentsOnly||!commentEvents.signal.aborted);
+     if(reset){replyOffset=0;replyHasMore=false;replyLoaded=false;moreReplies.hidden=true;repliesList.replaceChildren();}
+     replyFailed=false;moreReplies.textContent=tr("Показати ще відповіді","Show more replies");
      try{
       const {data,error}=await commentThreadPage(client,{
        p_kind:kind,p_post_id:post.id,p_sort:commentSort,
@@ -1449,30 +1671,37 @@ function appendAudience(container,level,isGroup=false){
       if(error)throw error;
       if(!viewerCurrent()||replyReload)return;
       const rows=(data||[]).slice(0,replySize),ids=rows.map(x=>x.id);
+      if(!viewerCurrent())return;
       const [people,likes]=await Promise.all([
        authorMap(client,rows),
-       ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+       ids.length?optionalPostRead(signal=>postReadSignal(client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId),signal)):Promise.resolve({data:[],error:null})
       ]);
-      const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
+      const mine=new Set((!likes?.error&&Array.isArray(likes?.data)?likes.data:[]).map(x=>x?.comment_id).filter(id=>ids.includes(id)));
       if(!viewerCurrent()||replyReload)return;
       for(const reply of rows)repliesList.append(renderComment(reply,people,mine,item.id,true,0,!likes?.error&&Array.isArray(likes?.data)));
-      replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;
+      replyOffset+=rows.length;replyHasMore=(data||[]).length>replySize;replyLoaded=true;
+      if(!replyHasMore){replyCount=replyOffset;}
+      else if(replyCount!==null)replyCount=Math.max(replyCount,replyOffset+1);
+      label();expand.hidden=replyCount===0&&!open;
       repliesList.hidden=!open;moreReplies.hidden=!open||!replyHasMore;
-     }catch(_){if(viewerCurrent())feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);}
+     }catch(_){if(viewerCurrent()){
+      replyFailed=true;moreReplies.textContent=tr("Повторити","Retry");moreReplies.hidden=!open;
+      feedback(tr("Не вдалося завантажити відповіді.","Could not load replies."),true);
+     }}
      finally{
       working=false;moreReplies.disabled=false;
-      if(replyReload){replyReload=false;if(open&&viewerCurrent())void loadReplies(true);else{replyOffset=0;replyHasMore=false;}}
+      if(replyReload){replyReload=false;if(open&&viewerCurrent())void loadReplies(true);else{replyOffset=0;replyHasMore=false;replyLoaded=false;}}
      }
     };
     const setOpen=async(value,reload=false)=>{
-     open=value;label();repliesList.hidden=!open;
-     if(open&&(reload||(!working&&replyOffset===0)))await loadReplies(true);
-     else moreReplies.hidden=!open||!replyHasMore;
+     open=value;label();repliesList.hidden=!open;expand.hidden=replyCount===0&&!open;
+     if(open&&(reload||(!working&&!replyLoaded)))await loadReplies(true);
+     else moreReplies.hidden=!open||(!replyHasMore&&!replyFailed);
     };
     expand.addEventListener("click",()=>void setOpen(!open));
-    moreReplies.addEventListener("click",()=>void loadReplies());
-    rootReplies.set(item.id,{expand:async reload=>{
-     replyCount=Math.max(replyCount+1,1);expand.hidden=false;await setOpen(true,reload);
+    moreReplies.addEventListener("click",()=>void loadReplies(!replyLoaded));
+    rootReplies.set(item.id,{setLike(count,liked,known){if(known&&!likeComment.disabled){likeCount=Math.max(0,Number(count)||0);ownLiked=liked;likeNeedsRefresh=false;renderLike();}},setCount(count){if(count!==null){replyCount=count;label();expand.hidden=replyCount===0&&!open;}},expand:async reload=>{
+     if(replyCount!==null)replyCount=Math.max(replyCount+1,1);expand.hidden=false;await setOpen(true,reload);
     }});
 
     expand.hidden=replyCount===0;label();
@@ -1506,52 +1735,56 @@ function appendAudience(container,level,isGroup=false){
    }
    busy=true;more.disabled=true;entries.setAttribute("aria-busy","true");
    const token=++ticket,viewer=commentPageState(client),generation=viewer.generation;
-   const viewerCurrent=()=>viewer.generation===generation;
+   const viewerCurrent=()=>viewer.generation===generation&&panel.isConnected&&!panel.hidden&&(!commentsOnly||!commentEvents.signal.aborted);
+   retryComments=false;more.textContent=tr("Завантажити ще коментарі","Load more comments");
    if(reset){canLoadMore=false;sentinel.hidden=true;}
+   const offset=reset?0:commentOffset,requestedSize=commentRefreshSize(pageSize,commentOffset,reset&&keepVisible);
    const previousRows=reset&&keepVisible?
     new Map([...entries.children].filter(el=>el.dataset?.commentId)
      .map(el=>[el.dataset.commentId,el])):new Map();
    if(reset){
-    commentOffset=0;
     if(!keepVisible){entries.replaceChildren();rootReplies.clear();}
     more.hidden=true;
    }
    try{
     const {data,error}=await commentThreadPage(client,{
      p_kind:kind,p_post_id:post.id,p_sort:commentSort,
-     p_parent:null,p_offset:commentOffset,p_limit:pageSize+1
+     p_parent:null,p_offset:offset,p_limit:requestedSize+1
     });
     if(error)throw error;
     if(token!==ticket||!viewerCurrent())return;
-    const rows=(data||[]).slice(0,pageSize),ids=rows.map(x=>x.id);
+    const rows=(data||[]).slice(0,requestedSize),ids=rows.map(x=>x.id);
 
 
     const [people,replyResult,likes]=await Promise.all([
      authorMap(client,rows),
-     ids.length?client.rpc("comment_reply-counts",{
+     ids.length?optionalPostRead(signal=>postReadSignal(client.rpc("comment_reply-counts",{
       p_kind:kind,p_post_id:post.id,p_parents:ids
-     }):Promise.resolve({data:[],error:null}),
-     ids.length?client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId):Promise.resolve({data:[],error:null})
+     }),signal)):Promise.resolve({data:[],error:null}),
+     ids.length?optionalPostRead(signal=>postReadSignal(client.from("post_comment-likes").select("comment_id").in("comment_id",ids).eq("liker_id",userId),signal)):Promise.resolve({data:[],error:null})
     ]);
+    const countsKnown=!replyResult?.error&&Array.isArray(replyResult?.data);
     const replyCounts=new Map(
-     (replyResult?.error?[]:replyResult?.data||[])
-      .map(item=>[item.parent_id,Math.max(0,Number(item.reply_count)||0)])
+     (countsKnown?replyResult.data:[])
+      .filter(item=>ids.includes(item?.parent_id)&&Number.isSafeInteger(Number(item.reply_count))&&Number(item.reply_count)>=0)
+      .map(item=>[item.parent_id,Number(item.reply_count)])
     );
-    const mine=new Set((likes?.error?[]:likes?.data||[]).map(x=>x.comment_id));
+    const mine=new Set((!likes?.error&&Array.isArray(likes?.data)?likes.data:[]).map(x=>x?.comment_id).filter(id=>ids.includes(id)));
     if(token!==ticket||!viewerCurrent())return;
     const fresh=[];
-    const seen=new Set();
+    const seen=new Set(),likesKnown=!likes?.error&&Array.isArray(likes?.data);
     for(const item of rows){
-     const key=String(item.id);seen.add(key);
-     fresh.push(previousRows.get(key)||
-      renderComment(item,people,mine,item.id,false,replyCounts.get(item.id)||0,!likes?.error&&Array.isArray(likes?.data)));
+     const key=String(item.id);if(seen.has(key))continue;seen.add(key);
+     const replyCount=countsKnown?(replyCounts.get(item.id)??0):null;
+     const existing=previousRows.get(key);
+     if(existing&&commentSnapshots.get(existing)===commentRowSignature(item)){
+      const controls=rootReplies.get(item.id);
+      controls?.setCount(replyCount);controls?.setLike(item.likes,mine.has(item.id),likesKnown);
+      fresh.push(existing);
+     }else fresh.push(renderComment(item,people,mine,item.id,false,replyCount,likesKnown));
     }
     if(reset&&keepVisible){
-
-
-     const remaining=rows.length?[...previousRows].filter(([id])=>!seen.has(id))
-      .map(([,node])=>node):[];
-     entries.replaceChildren(...fresh,...remaining);
+     entries.replaceChildren(...fresh);
      if(!rows.length){
       rootReplies.clear();
       entries.append(emptyPhotoComments());
@@ -1562,59 +1795,65 @@ function appendAudience(container,level,isGroup=false){
       if(!entries.querySelector("#"+CSS.escape(node.id)))entries.append(node);
      }
     }
-    commentOffset+=rows.length;
-    canLoadMore=(data||[]).length>pageSize;
-    sentinel.hidden=!canLoadMore;more.hidden=true;
+    commentOffset=offset+rows.length;
+    canLoadMore=(data||[]).length>requestedSize;
+    sentinel.hidden=!canLoadMore;more.hidden=!canLoadMore;
     const visibleComments=new Set();
     for(const node of entries.querySelectorAll("[data-comment-id]")){
      if(visibleComments.has(node.dataset.commentId))node.remove();
      else visibleComments.add(node.dataset.commentId);
     }
-    const deepComment=new URLSearchParams(location.search).get("comment");
-    if(reset&&validUUID(deepComment)&&
-      new URLSearchParams(location.search).get("post")===post.id){
-     let target=document.getElementById("vatra-comment-"+deepComment);
+    for(const id of rootReplies.keys())if(!visibleComments.has(String(id)))rootReplies.delete(id);
+    const linkParams=new URLSearchParams(location.search),deepComment=linkParams.get("comment")?.toLowerCase();
+    const linked=validUUID(deepComment)&&linkParams.get(commentsOnly?"id":"post")?.toLowerCase()===post.id.toLowerCase();
+    if(!linked)lastLinkedComment=null;
+    if(reset&&linked){
+     let target=entries.querySelector("#"+CSS.escape("vatra-comment-"+deepComment));
      if(!target)try{
-      const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments")
+      const result=await optionalPostRead(signal=>window.COLUMN_CONTRACT.run(client,"post_comments",fields=>postReadSignal(client.from("post_comments")
        .select(fields.select("id,post_kind,post_id,author_vatra_id,author_id,body,media_kind,media_path,moderation_status,created_at,parent_comment_id"))
-       .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle());
+       .eq("id",deepComment).eq("post_id",post.id).eq("post_kind",kind).maybeSingle(),signal),{signal}));
       const found=result.data;
-      if(!result.error&&found&&token===ticket&&viewerCurrent()&&panel.isConnected){
+      if(!result.error&&found&&String(found.id).toLowerCase()===deepComment&&String(found.post_id).toLowerCase()===post.id.toLowerCase()&&found.post_kind===kind&&token===ticket&&viewerCurrent()&&panel.isConnected){
        const people=await authorMap(client,[found]);
        if(token===ticket&&viewerCurrent()){
-        const ownLike=await client.from("post_comment-likes")
-         .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle();
+        const ownLike=await optionalPostRead(signal=>postReadSignal(client.from("post_comment-likes")
+         .select("comment_id").eq("comment_id",found.id).eq("liker_id",userId).maybeSingle(),signal));
         if(token===ticket&&viewerCurrent()&&!entries.querySelector("#"+CSS.escape("vatra-comment-"+found.id))){
          target=renderComment(found,people,new Set(ownLike.data?[found.id]:[]),
-          found.parent_comment_id||found.id,!!found.parent_comment_id,0,false);
-         target.classList.add("is-linked-comment");entries.prepend(target);
+          found.parent_comment_id||found.id,!!found.parent_comment_id,null,false);
+         target.classList.add("is-linked-comment");if(rows.length)entries.prepend(target);else entries.replaceChildren(target);
         }
        }
       }
      }catch(_){}
      if(target&&token===ticket&&viewerCurrent()){
       target.classList.add("is-linked-comment");
-      target.scrollIntoView({block:"center",behavior:"auto"});
+      if(lastLinkedComment!==deepComment){lastLinkedComment=deepComment;target.scrollIntoView({block:"center",behavior:"auto"});}
      }
     }
     if(token===ticket&&viewerCurrent())feedback("");
    }catch(_){
-    if(token===ticket&&viewerCurrent())feedback(tr("Не вдалося завантажити коментарі.","Could not load comments."),true);
+    if(token===ticket&&viewerCurrent()){
+     retryComments=true;retryReset=reset;sentinel.hidden=true;more.hidden=false;more.textContent=tr("Повторити","Retry");
+     feedback(tr("Не вдалося завантажити коментарі.","Could not load comments."),true);
+    }
    }finally{
     busy=false;more.disabled=false;entries.setAttribute("aria-busy","false");
     if(pendingReset){
      const keep=pendingKeep;
      pendingReset=false;pendingKeep=false;
-     if(viewerCurrent())void loadComments(true,keep);
+     if(panel.isConnected&&!panel.hidden&&(!commentsOnly||!commentEvents.signal.aborted)&&viewer.generation===generation)void loadComments(true,keep);
     }
    }
   }
 
 
-  const pager=createCommentPager(panel,sentinel,()=>canLoadMore&&!busy,()=>void loadComments(false));
+  const pager=createCommentPager(panel,sentinel,()=>canLoadMore&&!busy&&!retryComments,()=>void loadComments(false));
   const showComments=()=>{void loadComments(true,entries.children.length>0);pager.start();};
   let commentDialog=null;
   const openComments=()=>{
+   if(articleCard)return;
    if(settings.inlineComments){panel.hidden=!panel.hidden;commentsButton.setAttribute("aria-expanded",String(!panel.hidden));if(panel.hidden){pager.stop();hideMenus();}else showComments();return;}
    if(commentDialog?.open)return;
    const card=container.closest(".feed-post-card")||container;
@@ -1628,14 +1867,6 @@ function appendAudience(container,level,isGroup=false){
    close.append(glyph("x"));
    const content=make("div","vatra-post-comment-dialog-content ui-vatra-post-comment-dialog-content-001");
    content.append(card);dialog.append(close,content,popovers);document.body.append(dialog);
-   const reposition=()=>{
-    if(activeMenu)positionPopover(activeMenu);
-   };
-   const viewport=window.visualViewport;
-   content.addEventListener("scroll",reposition,{passive:true});
-   window.addEventListener("resize",reposition);
-   viewport?.addEventListener("resize",reposition);
-   viewport?.addEventListener("scroll",reposition);
    commentDialog=dialog;panel.hidden=false;
    commentsButton.setAttribute("aria-expanded","true");
    const previousFocus=document.activeElement;
@@ -1643,10 +1874,6 @@ function appendAudience(container,level,isGroup=false){
    const restore=()=>{
     if(restored)return;restored=true;
     hideMenus();
-    content.removeEventListener("scroll",reposition);
-    window.removeEventListener("resize",reposition);
-    viewport?.removeEventListener("resize",reposition);
-    viewport?.removeEventListener("scroll",reposition);
     composer.insertBefore(popovers,fileInput);
     panel.hidden=true;pager.stop();commentsButton.setAttribute("aria-expanded","false");
     if(marker.parentNode)marker.parentNode.replaceChild(card,marker);
@@ -1664,16 +1891,20 @@ function appendAudience(container,level,isGroup=false){
    dialog.showModal();content.scrollTop=0;close.focus({preventScroll:true});
    showComments();
   };
-  commentsButton.addEventListener("click",openComments);
-  if(new URLSearchParams(location.search).get("comment")&&
-   new URLSearchParams(location.search).get("post")===post.id)
-   queueMicrotask(openComments);
-  more.addEventListener("click",()=>void loadComments(false));
+
+  more.addEventListener("click",()=>void loadComments(retryComments&&retryReset,entries.children.length>0));
   async function publishComment(){
    hideMenus();
-   const body=input.value.trim(),file=chosenFile;
+   const originalText=input.value,body=originalText.trim(),file=chosenFile;
    if(commentsLocked||submitting||cropping||(!body&&!file)||body.length>2000||!validId(ownId))return;
-   submitting=true;updateSend();let uploaded=null,committed=false;
+   const viewer=commentPageState(client),generation=viewer.generation;
+   const sameViewer=()=>viewer.generation===generation;
+   const controller=new AbortController(),leaving=()=>controller.abort();
+   const mounted=()=>sameViewer()&&shell.isConnected&&!commentEvents?.signal.aborted;
+   const active=()=>mounted()&&!controller.signal.aborted;
+   if(!active())return;
+   window.addEventListener("pagehide",leaving,{once:true});
+   submitting=true;updateSend();let uploaded=null,committed=false,writeStarted=false,definiteFailure=false;
    try{
     const payload={post_kind:kind,post_id:post.id,
      author_id:userId,author_vatra_id:ownId,body};
@@ -1681,6 +1912,7 @@ function appendAudience(container,level,isGroup=false){
     if(target)payload.parent_comment_id=target.id;
     if(file){
      const bucket=file.kind==="image"?"post-images":"videos";
+     if(!active())throw Error("Comment submission interrupted");
      const filename=crypto.randomUUID()+"."+file.ext;
      const path=ownId+"/comments/"+filename;
      const {error}=await client.storage.from(bucket).upload(path,file.file,{
@@ -1690,11 +1922,18 @@ function appendAudience(container,level,isGroup=false){
      uploaded={bucket,path};
      payload.media_kind=file.kind;payload.media_path=path;
     }
-    const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)));
-    if(result.error)throw result.error;
+    if(!active())throw Error("Comment submission interrupted");
+    const result=await window.COLUMN_CONTRACT.run(client,"post_comments",fields=>{
+     if(!active())throw Error("Comment submission interrupted");
+     writeStarted=true;return client.from("post_comments").insert(fields.payload(payload));
+    });
+    if(result.error){definiteFailure=typeof result.error.code==="string"&&/^(22|23|42|P0)[0-9A-Z]{3}$/.test(result.error.code);throw result.error;}
     committed=true;
-    invalidateEngagement(client,kind,post.id);invalidateComments(client,kind,post.id);
-    input.value="";chosenFile=null;fileInput.value="";attachmentPreview.hidden=true;stopReply();
+    if(sameViewer()){invalidateEngagement(client,kind,post.id);invalidateComments(client,kind,post.id);}
+    if(!active())return;
+    if(input.value===originalText)input.value="";
+    if(chosenFile===file){chosenFile=null;fileInput.value="";attachmentPreview.hidden=true;}
+    if(replyTarget===target)stopReply();
     updateSend();
     if(target&&rootReplies.has(target.id)){
      void rootReplies.get(target.id).expand(true);
@@ -1702,14 +1941,14 @@ function appendAudience(container,level,isGroup=false){
     void refreshSocial();feedback(tr("Коментар опубліковано.","Comment published."));
    }catch(_){
     if(!committed){
-     if(uploaded)try{await client.storage.from(uploaded.bucket).remove([uploaded.path]);}catch(_){}
+     if(uploaded&&sameViewer()&&(!writeStarted||definiteFailure))try{await client.storage.from(uploaded.bucket).remove([uploaded.path]);}catch(_){}
+     if(!active())return;
      feedback(tr("Не вдалося опублікувати коментар. Спробуйте ще раз.",
       "Could not post comment. Please retry."),true);
-    }else{
-
+    }else if(active()){
      feedback(tr("Коментар опубліковано.","Comment published."));
     }
-   }finally{submitting=false;updateSend();}
+   }finally{window.removeEventListener("pagehide",leaving);submitting=false;if(mounted())updateSend();}
   }
   form.addEventListener("submit",event=>{event.preventDefault();void publishComment();});
 
@@ -1719,8 +1958,35 @@ function appendAudience(container,level,isGroup=false){
 
 
 
+  const mountMedia=(side,description)=>{
+   if(!shell.isConnected||commentDialog?.open)return null;
+   const marker=make("span","ui-vatra-media-actions-origin-001");marker.hidden=true;shell.before(marker);
+   const wasHidden=panel.hidden;side.append(shell);if(description)row.after(description);row.classList.add("vatra-media-actions-unified-001");panel.hidden=false;commentsButton.setAttribute("aria-expanded","true");side.closest("dialog")?.append(popovers);showComments();
+   const avoidNested=e=>{if(e.target.closest(".vatra-post-comments-toggle-001")){e.preventDefault();e.stopImmediatePropagation();}};side.addEventListener("click",avoidNested,true);
+   return ()=>{description?.remove();side.removeEventListener("click",avoidNested,true);hideMenus();row.classList.remove("vatra-media-actions-unified-001");composer.insertBefore(popovers,fileInput);panel.hidden=wasHidden;commentsButton.setAttribute("aria-expanded",String(!wasHidden));if(wasHidden||!marker.isConnected)pager.stop();if(marker.isConnected)marker.replaceWith(shell);else shell.remove();};
+  };
+  const createDispose=()=>{
+   const dispose=()=>{if(commentEvents.signal.aborted)return;ticket++;pickerVersion++;cropVersion++;pendingReset=false;pendingKeep=false;pager.stop();hideMenus();commentEvents.abort();shell.remove();};
+   dispose.setVisible=visible=>{
+    if(commentEvents.signal.aborted)return;
+    panel.hidden=!visible;
+    commentsButton.setAttribute("aria-expanded",String(!!visible));
+    if(visible)pager.start();else{pager.stop();hideMenus();}
+   };
+   return dispose;
+  };
+  return {openComments,mountMedia,createDispose};
+  });
+  if(!articleCard&&!commentsOnly){
+   commentsButton.addEventListener("click",()=>ensureComments().openComments());
+   const query=new URLSearchParams(location.search);
+   if(query.get("comment")&&query.get("post")===post.id)
+    queueMicrotask(()=>{if(shell.isConnected)ensureComments().openComments();});
+  }
+
   let socialTicket=0;
   async function refreshSocial(){
+   if(commentsOnly)return;
    const ticket=++socialTicket;
    try{
 
@@ -1732,6 +1998,10 @@ function appendAudience(container,level,isGroup=false){
    commentsCount.textContent=String(Math.max(0,Number(current.comment_count)||0));
    sharesCount.textContent=String(Math.max(0,Number(current.share_count)||0));
    }catch(_){ }
+  }
+  if(commentsOnly){
+   container.append(shell);
+   const runtime=ensureComments();runtime.openComments();return runtime.createDispose();
   }
   if(snapshot){
    commentsCount.textContent=String(Math.max(0,Number(snapshot.comment_count)||0));
@@ -1746,6 +2016,7 @@ function appendAudience(container,level,isGroup=false){
     sharesCount.textContent=String(Math.max(0,Number(current.share_count)||0));
    });
   }else if(!snapshot){deferredEngagement.push(refreshSocial);}
+  share.addEventListener("click",createLazyShareOpener(()=>{
   const shareMenu=make("dialog","vatra-post-share-dialog ui-vatra-post-share-dialog-001");
   shareMenu.setAttribute("aria-label",tr("Поділитися публікацією","Share post"));
   const shareHead=make("div","vatra-post-share-header ui-vatra-post-share-header-001");
@@ -1779,7 +2050,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   shareCaption.setAttribute("aria-label",tr("Ваш коментар до поширення","Your share caption"));
   const original=make("div","vatra-post-share-original ui-vatra-post-share-original-001");
   const originalHeading=make("strong","vatra-post-share-original-heading-001",
-   tr("Публікація VATRA","VATRA post"));
+   articleTitle(post)||tr("Публікація VATRA","VATRA post"));
   const originalText=make("p","vatra-post-share-original-text-001",
    Array.from(String(post.body||"")).slice(0,280).join("")||
    (post.media_kind==="video"?tr("Відеопублікація","Video post"):tr("Публікація з медіа","Media post")));
@@ -1798,15 +2069,31 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
   lower.append(linkRow);
   shareContent.append(account,shareAudienceLabel,shareCaption,original,shareError,repost,lower);
   shareMenu.append(shareHead,shareContent);
-  document.body.append(shareMenu);
+  let shareMountObserver=null,shareOpenTicket=0;
   shareMenu.addEventListener("click",event=>{if(event.target===shareMenu)shareMenu.close();});
-  shareMenu.addEventListener("close",()=>{share.setAttribute("aria-expanded","false");});
-  share.addEventListener("click",()=>{
+  shareMenu.addEventListener("close",()=>{
+   if(shareMenu.open)return;
+   shareOpenTicket++;shareMountObserver?.disconnect();shareMountObserver=null;
+   share.setAttribute("aria-expanded","false");shareMenu.remove();
+  });
+  const openShare=()=>{
    if(shareMenu.open){shareMenu.close();return;}
-   showShareError("");shareMenu.showModal();share.setAttribute("aria-expanded","true");
+   if(!shell.isConnected)return;
+   const ticket=++shareOpenTicket;
+   showShareError("");document.body.append(shareMenu);
+   try{shareMenu.showModal();}catch(_){shareMenu.remove();return;}
+   share.setAttribute("aria-expanded","true");
+   shareMountObserver?.disconnect();
+   if(typeof MutationObserver==="function"){
+    shareMountObserver=new MutationObserver(()=>{
+     if(!shell.isConnected&&shareMenu.open)shareMenu.close();
+    });
+    shareMountObserver.observe(document.documentElement,{childList:true,subtree:true});
+   }
    void (async()=>{
     try{
      const result=await client.auth.getUser();
+     if(ticket!==shareOpenTicket||!shareMenu.open)return;
      const meta=result.data?.user?.user_metadata||{};
      const name=[meta.first_name,meta.last_name].filter(Boolean).join(" ").trim()||
       String(meta.full_name||"").trim();
@@ -1814,7 +2101,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
      const image=window.VATRA_AVATAR?.getRemembered(result.data?.user?.email);
      if(image){
       const tmp=new Image();
-      tmp.onload=()=>{if(shareMenu.isConnected){
+      tmp.onload=()=>{if(ticket===shareOpenTicket&&shareMenu.open&&shareMenu.isConnected){
        ownAvatar.classList.add("has-photo");
        ownAvatar.style.backgroundImage="url("+JSON.stringify(image)+")";
       }};
@@ -1822,7 +2109,7 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
      }
     }catch(_){}
    })();
-  });
+  };
   repost.addEventListener("click",async()=>{
    if(repost.disabled||!validId(ownId))return;
    repost.disabled=true;showShareError("");
@@ -1857,33 +2144,34 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     showShareError("");
    }catch(_){showShareError(tr("Не вдалося скопіювати. Скопіюйте посилання з адресного рядка.","Could not copy the link."));}
   });
+  return openShare;
+  }));
   container.append(shell);
   observeEngagementOnce(shell,deferredEngagement);
-  mediaPanels.set(container,(side,description)=>{
-   if(!shell.isConnected||commentDialog?.open)return null;
-   const marker=make("span","ui-vatra-media-actions-origin-001");marker.hidden=true;shell.before(marker);
-   const wasHidden=panel.hidden;side.append(shell);if(description)row.after(description);row.classList.add("vatra-media-actions-unified-001");panel.hidden=false;commentsButton.setAttribute("aria-expanded","true");side.closest("dialog")?.append(popovers);showComments();
-   const avoidNested=e=>{if(e.target.closest(".vatra-post-comments-toggle-001")){e.preventDefault();e.stopImmediatePropagation();}};side.addEventListener("click",avoidNested,true);
-   return ()=>{description?.remove();side.removeEventListener("click",avoidNested,true);hideMenus();row.classList.remove("vatra-media-actions-unified-001");composer.insertBefore(popovers,fileInput);panel.hidden=wasHidden;commentsButton.setAttribute("aria-expanded",String(!wasHidden));if(wasHidden||!marker.isConnected)pager.stop();if(marker.isConnected)marker.replaceWith(shell);else shell.remove();};
+  if(!articleCard)mediaPanels.set(container,(side,description)=>{
+   if(!shell.isConnected)return null;
+   return ensureComments().mountMedia(side,description);
   });
-  if(settings.inlineComments)openComments();
+  if(settings.inlineComments)ensureComments().openComments();
  }
- async function renderSharedPreview(client,post,container){
+ async function renderSharedPreview(client,post,container,{defer=false}={}){
   const kind=post?.shared_post_kind,id=post?.shared_post_id;
   if(!["person","group"].includes(kind)||!validUUID(id)||!container)return;
   const preview=make("aside","vatra-post-share-preview ui-vatra-post-share-preview-001");
   preview.append(make("strong","vatra-post-share-preview-heading-001",
    tr("Оригінальна публікація","Original post")));
   container.append(preview);
+  let started=false;
+  const load=async()=>{
+   if(started||(defer&&!preview.isConnected))return;
+   started=true;
   try{
    const table=kind==="person"?"feed_posts":"community_posts";
-   const columns=kind==="group"?
-    "id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at":
-    "id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip";
-   const {data,error}=await window.COLUMN_CONTRACT.run(client,table,fields=>client.from(table)
-    .select(fields.select(window.VATRA_FEATURES?.previewFields?.(columns)||columns))
+   const {data,error}=await articleRead(client,table,(fields,includeArticle)=>client.from(table)
+.select(kind==="group"?fields.select(window.VATRA_FEATURES?.previewFields?.("id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at")||"id,club_id,author_vatra_id,body,media_kind,media_path,media_items,created_at"):
+     articleProjection(fields,window.VATRA_FEATURES?.previewFields?.("id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip")||"id,author_vatra_id,body,media_kind,media_path,media_items,created_at,is_clip",includeArticle))
     .eq("id",id).maybeSingle());
-   if(error||!data)throw Error("Original post unavailable");
+   if(error||!data||String(data.id).toLowerCase()!==String(id).toLowerCase()||!validId(String(data.author_vatra_id)))throw Error("Original post unavailable");
    if(!preview.isConnected)return;
    const member=await window.COLUMN_CONTRACT.run(client,"public_profiles",fields=>client.from("public_profiles").select("display_name")
     .eq(fields.column("vatra_id"),data.author_vatra_id).maybeSingle());
@@ -1902,11 +2190,12 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
     groupLink.href=new URL("club"+data.club_id,relativeRoot()).href;
     preview.append(groupLink);
    }
+   if(kind==="person"&&appendArticlePreview(preview,data,client))return;
    if(data.body){
     const body=make("p","feed-post-body vatra-post-share-preview-body-001",data.body);
     window.VATRA_POST_MEDIA?.linkifyHashtags(body);preview.append(body);
     window.VATRA_POST_MEDIA?.collapsibleBody(body);
-    window.VATRA_FEATURES?.linkCard?.(preview,data.body,location.href,data.link_preview);
+    if(!data.is_clip)window.VATRA_FEATURES?.linkCard?.(preview,data.body,location.href,data.link_preview);
    }
    if(data.is_clip){const clip=make("a","vatra-post-original-link-001",tr("Відкрити кліп","Open clip"));clip.href=permalink({...data,kind:"person"});preview.append(clip);}
    else if(data.media_items?.length||(data.media_kind&&data.media_path))void window.VATRA_POST_MEDIA?.mount(client,data,preview);
@@ -1914,9 +2203,17 @@ const shareAudienceLabel=make("label","vatra-post-share-visibility ui-vatra-post
    if(preview.isConnected)preview.append(make("p","vatra-post-original-unavailable-001",
     tr("Ця публікація недоступна.","This post is unavailable.")));
   }
+  };
+  if(defer&&typeof IntersectionObserver==="function"){
+   observeEngagementOnce(preview,[load]);return;
+  }
+  if(defer&&!preview.isConnected){
+   queueMicrotask(()=>{if(preview.isConnected)void load();});return;
+  }
+  return load();
  }
  window.VATRA_POST_INTERACTIONS={editPhoto(client,post,ownId,path,file,sourceMenu){
   if(!client||!validUUID(post?.id)||!validId(ownId)||post.kind==="group"||String(post.author_vatra_id)!==String(ownId)||!(file instanceof File)||!file.type.startsWith("image/"))return;
   return openPostEditor(client,post,ownId,photoEditRefresh.get(sourceMenu)||(()=>location.reload()),{path,file});
- },mount,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
+ },mount,bindPostPager,articleProjection,articleRead,appendArticlePreview,renderSharedPreview,authorMap,prefetchEngagement,appendAudience,addOwnerMenu,deferPostDelete,paintPendingPostDelete,flushPendingPostDeletes,finalizePendingPostDeletes,attachMediaPanel:(container,side,description)=>mediaPanels.get(container)?.(side,description)};
 })();

@@ -2,13 +2,27 @@
 "use strict";
 if(window.VATRA_HOST_ALLOWED===false)return;
 const root=new URL("../../",document.currentScript?.src||location.href);
+const release=Object.freeze({articleStorage:false,articleWrite:false,previewStorage:false,previewMetadata:false});
+const articleStorage=()=>release.articleStorage===true;
+const articleWrite=()=>articleStorage()&&release.articleWrite===true;
+const previewStorage=()=>release.previewStorage===true;
+const previewMetadata=()=>previewStorage()&&release.previewMetadata===true;
 const features=Object.freeze({
  "link-preview":{css:"assets/css/link-preview.css?rev=d58e23c74608913734e1f174f7cd59a00f349989",js:"assets/js/link-preview.js?rev=aac05aa23e20753d273b9f3c7483998c9fe6992d",key:"VATRA_LINK_PREVIEW"},
+ "article-model":{js:"assets/js/article-model.js?rev=a470f0d6a80771a8f5ffe24a3aaa455e85106590",key:"ARTICLE_MODEL"},
+ "article-persistence":{js:"assets/js/article-persistence.js?rev=4a87b356e61345c82710921758fa020de47a4a9c",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
+ article:{css:"assets/css/article.css?rev=b1846a70010781daa15d108aac5fc97fe5b66326",js:"assets/js/article-ui.js?rev=ffa8f58a86974a0b6a5bcef67570844f9038f929",key:"ARTICLE_UI",requires:["article-persistence"]},
+ "column-contract":{js:"assets/js/column-contract.js?rev=687b67d7e02464ea8bc3e585e06a1b260cbc5a6a",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
+ "comment-avatars":{js:"assets/js/avatar.js?rev=57d347d394a8c15453604a9263a38c603fad532c",key:"VATRA_AVATAR",requires:["column-contract"]},
+ "comment-names":{js:"assets/js/public-name-cache.js?rev=c92f0c59a72cb95bc071ace52b7595098f3e2207",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},
+ "comment-media":{js:"assets/js/post-media.js?rev=071c897dd95f76cfcd8ff4c292c01516c71ef061",key:"VATRA_POST_MEDIA",requires:["column-contract"]},
+ "comment-badges":{js:"assets/js/verified.js?rev=ace47cb576bce1b5617155ec4b6a61859a43e3ec",key:"VATRA_VERIFIED",requires:["column-contract"]},
+ "article-comments":{css:"assets/css/feed.css?rev=dacfe2b47ac80ee73eb6a42d337f4308a26a421e",js:"assets/js/post-interactions.js?rev=e6044d78719c98e5e8d213d29bd927f5124d6b4a",key:"VATRA_POST_INTERACTIONS",requires:["comment-avatars","comment-names","comment-media","comment-badges"]},
  report:{css:"assets/css/report.css?rev=4600e150d6c2239159c9d1ca60a52bdb4cfecaff",js:"assets/js/report.js?rev=8e30c13c9839646c169b73413fcca1c6aac63d76",key:"VATRA_REPORT"},
  "form-select":{css:"assets/css/form-select.css?rev=8efc6efbacbe4e3ec8c03b739d508f7985057d7d",js:"assets/js/form-select.js?rev=e6cb9b9e1fd30423ebb75888211ac95422c5bfd2",key:"VATRA_FORM_SELECT"},
- albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=73679c10b9764be5b39b3c126ec4d89f02d51d1b",key:"VATRA_ALBUMS"},
+ albums:{css:"assets/css/photo-albums.css?rev=c68e7271025a63c8b8085892ec4e0ef1082122ee",js:"assets/js/photo-albums.js?rev=37d1217b5736ca27f85a51c536462b19f218ddaa",key:"VATRA_ALBUMS"},
  story:{css:"assets/css/story-editor.css?rev=6fa962225a37a60b3c173718dd24ff04b1546e8f",js:"assets/js/story-editor.js?rev=1c1959021551ba57e9b7a42f5e89aad3443e24ce",key:"VATRA_STORY_EDITOR"},
- composer:{css:"assets/css/post-composer.css?rev=a1036096ca552c5ac0c7f51c0f58522441bdba94",js:"assets/js/post-composer-ui.js?rev=7c2d4f25e70b382d4adcf8d77cb28abdf84ce693",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
+ composer:{css:"assets/css/post-composer.css?rev=728146f1157d10c74c3bd65ba05cb19130e84b56",js:"assets/js/post-composer-ui.js?rev=b5a6989219c7fad662e4b4df80d05efdb9d952b5",key:"VATRA_COMPOSER_UI",requires:["form-select"]},
  gift:{css:"assets/css/gifts.css?rev=5cbaa0cab92f7723b587152a77bc85763a822e2a",js:"assets/js/gift-viewer.js?rev=a9252a6ee75ae9b880b0bec7bf179c3937a5c532",key:"VATRA_GIFT_VIEWER"},
  "profile-gallery":{js:"assets/js/profile-gallery.js?rev=65c4af58a9d0a5a1e375fe172ad1174d146b1c75",key:"VATRA_PROFILE_GALLERY"},
  "cover-editor":{js:"assets/js/profile-cover-editor.js?rev=2e235c801a28160a7cd594ef8a201fe1c26eebdf",key:"VATRA_PROFILE_COVER_EDITOR"},
@@ -57,11 +71,12 @@ function stylesheet(source){
  styleRequests.set(href,shared);
  return shared;
 }
-function script({js:source,key}){
+function script({js:source,key,columnSchema}){
  return new Promise((resolve,reject)=>{
   const element=document.createElement("script");
   element.src=new URL(source,root).href;
   element.async=true;element.dataset.vatraLazyScript=source;
+  if(columnSchema)element.dataset.columnSchema=columnSchema;
   let settled=false,timer=null;
   function settle(error){
    if(settled)return;
@@ -116,7 +131,7 @@ function bindLinkComposer(container,{input,client,dialog,locale}){
   return {url:seed.url,domain:url.hostname,title:seed.title,description:seed.description,...(image?{thumbnail:image}:{})};
  };
  const clearSeed=()=>{seed=null;seedBody=null;};
- const remote=()=>window.VATRA_LINK_PREVIEW_ENABLED===true&&typeof client?.functions?.invoke==="function";
+ const remote=()=>previewMetadata()&&typeof client?.functions?.invoke==="function";
  const refresh=()=>{
   if(disposed)return;
   if(view){view.refresh();return;}
@@ -139,9 +154,8 @@ function bindLinkComposer(container,{input,client,dialog,locale}){
  input.addEventListener("input",refresh);
  const close=()=>{if(dialog.open&&!disposed)return;epoch++;if(view){seed=view.getSelection();seedBody=seed?input.value:null;}else if(seedBody!==input.value)clearSeed();view?.dispose();view=null;pending=null;};
  dialog.addEventListener("close",close);
- return Object.freeze({refresh,restore(value){if(disposed)return;seed=value||null;seedBody=seed?input.value:null;if(view){view.restore(seed);clearSeed();}else refresh();},getSelection(){return disposed?null:view?view.getSelection():pendingSelection();},reset(){clearSeed();if(view)view.reset();else{epoch++;pending=null;}},dispose(){if(disposed)return;disposed=true;close();clearSeed();input.removeEventListener("input",refresh);dialog.removeEventListener("close",close);}});
+ return Object.freeze({refresh,restore(value){if(disposed)return;seed=value||null;seedBody=seed?input.value:null;if(view){view.restore(seed);clearSeed();}else refresh();},getSelection(){return disposed?null:view?view.getSelection():pendingSelection();},async settleSelection(){const body=input.value,ticket=epoch;const immediate=disposed?null:view?view.getSelection():pendingSelection();if(immediate)return immediate;if(seed&&!view&&!window.VATRA_LINK_PREVIEW)await refresh();return !disposed&&epoch===ticket&&input.value===body?(view?view.getSelection():pendingSelection()):null;},reset(){clearSeed();if(view)view.reset();else{epoch++;pending=null;}},dispose(){if(disposed)return;disposed=true;close();clearSeed();input.removeEventListener("input",refresh);dialog.removeEventListener("close",close);}});
 }
-const previewStorage=()=>window.VATRA_LINK_PREVIEW_STORAGE_ENABLED===true;
 const previewFields=fields=>previewStorage()?fields+",link_preview":fields;
-window.VATRA_FEATURES=Object.freeze({load,loadStoryViewer,linkCard,bindLinkComposer,previewStorage,previewFields});
+window.VATRA_FEATURES=Object.freeze({load,loadStoryViewer,linkCard,bindLinkComposer,articleStorage,articleWrite,previewStorage,previewMetadata,previewFields});
 })();

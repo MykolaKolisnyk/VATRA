@@ -95,3 +95,23 @@ console.log("VATRA account-state cache: batch dedupe, negative TTL, expiry, bloc
  const client={from:()=>({select:()=>({in:async()=>({data:[{vatra_id:42,state:"blocked",blocked_until:null}],error:null})})})};
  assert.equal((await states(client,["42"])).get("42"),"blocked","Indefinite block must retain its blocked avatar");
 }
+
+{
+ let calls=0;
+ const client={from:()=>({select:()=>({in:async()=>{calls++;return {data:null,error:Error("unavailable")};}})})};
+ await assert.rejects(states(client,["5"],{strict:true}),/Account state read failed/);
+ assert.equal(calls,1);
+ assert.equal((await states(client,["5"])).size,0);
+ assert.equal(calls,2);
+}
+{
+ let calls=0,finish=[];
+ const client={from:()=>({select:()=>({in:()=>{calls++;return new Promise(resolve=>finish.push(resolve));}})})};
+ const pending=Array.from({length:6},(_,i)=>states(client,[String(i+1)],{strict:true}));
+ await assert.rejects(states(client,["7"],{strict:true}),/reads busy/);
+ assert.equal(calls,6);
+ finish.forEach(resolve=>resolve({data:[],error:null}));await Promise.all(pending);
+ const retry=states(client,["7"],{strict:true});assert.equal(calls,7);finish.at(-1)({data:[],error:null});await retry;
+}
+
+console.log("VATRA account states: strict failure reporting and bounded active batch reads passed.");

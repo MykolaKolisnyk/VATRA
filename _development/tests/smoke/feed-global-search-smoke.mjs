@@ -11,7 +11,7 @@ assert.ok(first>0&&last>first,"Global search code is available");
 assert.ok(code.includes("globalSearchTicket++;globalSearchController?.abort();"),
  "Signing out cancels the active global search");
 
-const requests=[],groups=[];
+const requests=[],groups=[],timers=new Map();let timerSeq=0;
 let term="";
 const make=(tag,cls,value)=>({
  tag,cls,textContent:value||"",attrs:{},children:[],
@@ -47,6 +47,7 @@ const client={from(table){
 }};
 const scope={
  AbortController,Promise,Map,String,Date,Array,Error,
+ setTimeout(fn,ms){timers.set(++timerSeq,{fn,ms});return timerSeq;},clearTimeout(id){timers.delete(id);},
  window:{},
  client,globalResults,searchHeading,searchGroups,
  node:make,t:uk=>uk,
@@ -56,7 +57,10 @@ const scope={
  document:{createElementNS:()=>make("svg")}
 };
 runInNewContext(await readFile("assets/js/column-contract.js","utf8"),scope);
+const readStart=code.indexOf(" function withFeedReadSignal("),readEnd=code.indexOf(" async function fillSource(",readStart);
+assert.ok(readStart>=0&&readEnd>readStart);
 runInNewContext(`
+${code.slice(readStart,readEnd)}
 let searchTerm="";
 ${code.slice(first,last)}
 globalThis.searchTest={
@@ -75,6 +79,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 search.setTerm("vatra");
 const one=search.loadGlobalResults();
 const identical=search.loadGlobalResults();
+await tick();
 assert.equal(requests.length,4,"One phrase has four API reads, not eight");
 assert.deepEqual(requests.slice(0,4).map(r=>r.field),
  ["display_name","status_text","name","description"]);
@@ -84,6 +89,7 @@ assert.ok(requests.slice(0,4).every(r=>r.term==="%vatra%"));
 // Changing the phrase aborts the entire previous batch immediately.
 search.setTerm("community");
 const fresh=search.loadGlobalResults();
+await tick();
 assert.equal(requests.length,8);
 assert.ok(requests.slice(0,4).every(r=>r.signal.aborted));
 assert.ok(requests.slice(4,8).every(r=>!r.signal.aborted));
@@ -98,6 +104,7 @@ assert.equal(globalResults.hidden,true,"No matches hides the empty group");
 // Search cleared while another batch is pending must abort all requests.
 search.setTerm("other");
 const pending=search.loadGlobalResults();
+await tick();
 assert.equal(requests.length,12);
 search.setTerm("");
 await search.loadGlobalResults();
@@ -108,3 +115,22 @@ assert.equal(searchGroups.children.length,0);
 assert.equal(search.state().active,false);
 await tick();
 console.log("VATRA Feed global search: cancellation, duplicate coalescing, typed filters and UI isolation passed.");
+
+search.setTerm("partial");
+const partial=search.loadGlobalResults();
+await tick();
+assert.equal(requests.length,16);
+requests[12].resolve({data:[{vatra_id:"9",display_name:"Valid"},{vatra_id:"bad",display_name:"Invalid"},null],error:null});
+requests[13].resolve({data:{not:"an array"},error:null});
+requests[14].resolve({data:[],error:null});
+await tick();
+assert.equal(timers.size,1,"Only the hung source retains its timer");
+const timeout=[...timers.values()][0];assert.equal(timeout.ms,12000);timeout.fn();
+await partial;
+assert.equal(requests[15].signal.aborted,true);
+assert.equal(search.state().active,false);
+assert.equal(timers.size,0);
+assert.equal(globalResults.hidden,false);
+assert.equal(searchGroups.children.length,1,"Partial results survive an unavailable source");
+
+console.log("VATRA Feed global search: independent deadlines, malformed rows and partial results passed.");

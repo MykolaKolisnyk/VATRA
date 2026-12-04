@@ -6,7 +6,8 @@ const full=await readFile("assets/js/post-interactions.js","utf8");
 const start=full.indexOf(" const engagementQueryCache=new WeakMap(),engagementAuthBound=new WeakSet();");
 const end=full.indexOf("function appendAudience(",start);
 assert.ok(start>=0&&end>start,"Find the exact engagement implementation");
-const isolated=full.slice(start,end)+"\nglobalThis.cacheTest={prefetchEngagement,invalidateEngagement};";
+const watcher=full.slice(full.indexOf(" function watchViewerCache("),full.indexOf(" const commentPageCaches="));
+const isolated=watcher+full.slice(start,end)+"\nglobalThis.cacheTest={prefetchEngagement,invalidateEngagement};";
 // Card fallbacks for likes and comment/share counts must share the same
 // viewer-scoped snapshot rather than issue three/four independent reads.
 const hydrateStart=full.indexOf("  const hydrateLike=(retry=false)=>{");
@@ -93,8 +94,9 @@ function instance(){
  };
  const old=c.prefetchEngagement(client,request);
  assert.equal(calls,1);
- listener("INITIAL_SESSION");listener("TOKEN_REFRESHED");
- // Token refresh does not change viewer identity; the in-flight request survives.
+ const session={user:{id:"viewer-a"},access_token:"test-token-a"};
+ listener("INITIAL_SESSION",session);listener("TOKEN_REFRESHED",session);listener("SIGNED_IN",session);
+ // Identical session events preserve the in-flight request.
  const shared=c.prefetchEngagement(client,request);
  assert.equal(calls,1);
  listener("SIGNED_OUT");
@@ -105,6 +107,26 @@ function instance(){
  assert.equal(calls,2,"A fresh session must read its own reaction snapshot");
  complete({data:[{post_kind:"person",post_id:uuid,viewer_liked:false}],error:null});
  assert.equal((await next).get("person:"+uuid).viewer_liked,false);
+}
+{
+ const c=instance(),requests=[];
+ let auth;
+ const session={user:{id:"viewer-a"},access_token:"test-token-a"};
+ const client={auth:{onAuthStateChange(fn){auth=fn;}},rpc:()=>new Promise(resolve=>requests.push(resolve))};
+ const old=c.prefetchEngagement(client,request);
+ auth("INITIAL_SESSION",session);auth("SIGNED_IN",session);
+ const shared=c.prefetchEngagement(client,request);
+ assert.equal(requests.length,1);
+ auth("TOKEN_REFRESHED",{...session,access_token:"test-token-b"});
+ const fresh=c.prefetchEngagement(client,request);
+ assert.equal(requests.length,2);
+ requests[0]({data:[{post_kind:"person",post_id:uuid,viewer_liked:true}],error:null});
+ requests[1]({data:[{post_kind:"person",post_id:uuid,viewer_liked:false}],error:null});
+ assert.equal((await old).size,0);assert.equal((await shared).size,0);
+ assert.equal((await fresh).get("person:"+uuid).viewer_liked,false);
+ auth("INITIAL_SESSION",{user:{id:"viewer-b"},access_token:"test-token-c"});
+ const switched=c.prefetchEngagement(client,request);
+ assert.equal(requests.length,3);requests[2]({data:[],error:null});await switched;
 }
 console.log("VATRA engagement cache: single-flight, short hit, invalidation failure fallback and auth transitions passed.");
 
@@ -289,3 +311,105 @@ console.log("VATRA optimistic saved posts: immediate state, affected-row checks 
  assert.ok(full.includes("if(likeComment.disabled||viewer.generation!==generation)return;")&&full.includes("if(viewer.generation!==generation||!card.isConnected)return;"));
 }
 console.log("VATRA optimistic comment likes: immediate paint, verified delete, rollback, scoped reconciliation and session guards passed.");
+
+ // Unused post cards must not allocate share dialogs or append them to the body.
+ {
+  const start=full.indexOf(" function createLazyShareOpener("),end=full.indexOf(" function mount(client,post,container,settings={})",start);
+  const create=new Function(full.slice(start,end)+"return createLazyShareOpener;")();
+  let builds=0,opens=0;
+  const first=create(()=>{builds++;return ()=>opens++;}),second=create(()=>{builds++;return ()=>opens++;});
+  assert.equal(builds,0);first();first();assert.equal(builds,1);assert.equal(opens,2);
+  second();assert.equal(builds,2);assert.equal(opens,3);
+  assert.ok(full.includes('share.addEventListener("click",createLazyShareOpener('));
+  assert.ok(full.includes('share.setAttribute("aria-expanded","false");shareMenu.remove();'));
+  assert.ok(full.includes('if(ticket!==shareOpenTicket||!shareMenu.open)return;'));
+ }
+ console.log("VATRA post share: lazy construction, independent instances and detached dialog cleanup guards passed.");
+
+// Normal cards defer comment editors; direct links, media and article comments
+// use the same per-card lazy instance without constructing unused controls.
+{
+ const start=full.indexOf(" function createLazyPostSection("),end=full.indexOf(" function createLazyShareOpener(",start);
+ const create=new Function(full.slice(start,end)+"return createLazyPostSection;")();
+ let builds=0;
+ const a=create(()=>{builds++;return {};});
+ const b=create(()=>{builds++;return {};});
+ assert.equal(builds,0);assert.equal(a(),a());assert.equal(builds,1);assert.equal(b(),b());assert.equal(builds,2);
+ assert.ok(full.includes('const ensureComments=createLazyPostSection(()=>{'));
+ assert.ok(full.includes('return ensureComments().mountMedia(side,description);'));
+ assert.ok(full.includes('const runtime=ensureComments();runtime.openComments();return runtime.createDispose();'));
+ assert.ok(full.includes('queueMicrotask(()=>{if(shell.isConnected)ensureComments().openComments();});'));
+ assert.ok(full.includes('doc.removeEventListener("pointerdown",outsideMenu);')&&full.includes('commentMenuLifecycle?.close(form);'));
+}
+console.log("VATRA comments: lazy per-post construction and explicit activation paths passed.");
+
+{
+ const start=full.indexOf(" async function renderSharedPreview("),end=full.indexOf(" window.VATRA_POST_INTERACTIONS=",start);
+ let reads=0,authorReads=0,callbacks=[],resultId="post-id";
+ const make=(tag,cls,text)=>({tag,cls,text,children:[],isConnected:false,append(...children){this.children.push(...children);for(const child of children)child.isConnected=this.isConnected;}});
+ const root=make("article","");root.isConnected=true;
+ const client={from(){return {select(){return this;},eq(){return this;},maybeSingle(){reads++;return Promise.resolve({data:{id:resultId,author_vatra_id:"9",body:"original"},error:null});}};}};
+ const fields={select:s=>s,column:s=>s};
+ const window={COLUMN_CONTRACT:{run:async()=>{authorReads++;return {data:{display_name:"Author"},error:null};}}};
+ const render=new Function("make","tr","validUUID","validId","articleRead","articleProjection","window","relativeRoot","IntersectionObserver","observeEngagementOnce","appendArticlePreview",full.slice(start,end)+"return renderSharedPreview;")(make,(a,b)=>b,()=>true,id=>id==="9",(c,table,query)=>query(fields,true),(fields,s)=>s,window,()=>new URL("https://example.test/"),function(){},(target,tasks)=>callbacks.push({target,tasks}),()=>true);
+ await render(client,{shared_post_kind:"person",shared_post_id:"post-id"},root,{defer:true});
+ assert.equal(reads,0);assert.equal(callbacks.length,1);
+ await callbacks[0].tasks[0]();await callbacks[0].tasks[0]();
+ assert.equal(reads,1);assert.equal(authorReads,1);
+ await render(client,{shared_post_kind:"person",shared_post_id:"post-id"},root,{defer:true});
+ callbacks[1].target.isConnected=false;await callbacks[1].tasks[0]();
+ assert.equal(reads,1);
+ resultId="other-id";
+ await render(client,{shared_post_kind:"person",shared_post_id:"post-id"},root,{defer:true});
+ await callbacks[2].tasks[0]();assert.equal(reads,2);assert.equal(authorReads,1);
+ assert.equal(callbacks[2].target.children.at(-1).text,"This post is unavailable.");
+}
+
+console.log("VATRA shared previews: deferred reads, once-only load, removed targets and original identity guard passed.");
+
+{
+ const source=full.slice(full.indexOf(" const engagementTargets=new Map();"),full.indexOf(" function bindPostPager("));
+ const listeners=()=>{const events=new Map();return {events,addEventListener(n,f){events.set(n,f);},removeEventListener(n,f){if(events.get(n)===f)events.delete(n);},fire(n,e){events.get(n)?.(e);}};};
+ const doc=Object.assign(listeners(),{hidden:false,documentElement:{}}),win=listeners(),observers=[],removals=[];
+ class IO{constructor(cb){this.cb=cb;this.targets=new Set();observers.push(this);}observe(t){this.targets.add(t);}unobserve(t){this.targets.delete(t);}disconnect(){this.targets.clear();this.stopped=true;}}
+ class MO{constructor(cb){this.cb=cb;removals.push(this);}observe(){}disconnect(){this.stopped=true;}}
+ const watch=new Function("IntersectionObserver","MutationObserver","document","window",source+"return observeEngagementOnce;")(IO,MO,doc,win);
+ let calls=0;const a={isConnected:true},b={isConnected:true},c={isConnected:true};
+ watch(a,[()=>calls++]);doc.hidden=true;doc.fire("visibilitychange");assert.equal(observers[0].stopped,true);
+ watch(b,[()=>calls++]);assert.equal(observers.length,1);observers[0].cb([{target:a,isIntersecting:true}]);assert.equal(calls,0);
+ doc.hidden=false;doc.fire("visibilitychange");assert.equal(observers.length,2);assert.equal(observers[1].targets.size,2);
+ win.fire("pagehide",{persisted:true});assert.equal(observers[1].stopped,true);
+ win.fire("pageshow",{persisted:true});assert.equal(observers.length,3);
+ observers[2].cb([{target:a,isIntersecting:true}]);assert.equal(calls,1);
+ watch(c,[()=>calls++]);b.isConnected=false;removals[0].cb([{removedNodes:[b]}]);assert.equal(observers[2].targets.has(b),false);
+ win.fire("pagehide",{persisted:false});assert.equal(doc.events.size+win.events.size,0);assert.equal(removals[0].stopped,true);
+ observers[2].cb([{target:c,isIntersecting:true}]);assert.equal(calls,1);
+}
+
+console.log("VATRA engagement: hidden page suspension, BFCache restoration and lifecycle cleanup passed.");
+
+{
+ const start=full.indexOf(" function createCommentMenuLifecycle("),end=full.indexOf(" let commentMenuLifecycle=null;",start);
+ const build=new Function(full.slice(start,end)+"return createCommentMenuLifecycle;")();
+ const target=()=>{const events=new Map();return {events,addEventListener(n,f){events.set(n,f);},removeEventListener(n,f){if(events.get(n)===f)events.delete(n);},fire(n,e){events.get(n)?.(e);}};};
+ const doc=Object.assign(target(),{hidden:false,documentElement:{}}),win=Object.assign(target(),{visualViewport:target()});
+ let serial=0;const frames=new Map(),observers=[];
+ win.requestAnimationFrame=fn=>{frames.set(++serial,fn);return serial;};win.cancelAnimationFrame=id=>frames.delete(id);
+ class MO{constructor(fn){this.fn=fn;observers.push(this);}observe(){}disconnect(){this.stopped=true;}}
+ const lifecycle=build(doc,win,MO);let closes=0,positions=0;
+ const make=()=>({form:{isConnected:true},element:{isConnected:true},contains:t=>t==="inside",close(){closes++;lifecycle.close(this.form);},position(){positions++;}});
+ const a=make(),b=make();
+ lifecycle.open(a);doc.fire("pointerdown",{target:"inside"});assert.equal(closes,0);
+ win.fire("resize");doc.fire("scroll");win.visualViewport.fire("scroll");assert.equal(frames.size,1);
+ const [id,fn]=frames.entries().next().value;frames.delete(id);fn();assert.equal(positions,1);
+ lifecycle.open(b);assert.equal(closes,1);assert.equal(observers[0].stopped,true);
+ observers[0].fn();assert.equal(closes,1);
+ win.fire("resize");assert.equal(frames.size,1);b.form.isConnected=false;observers[1].fn();assert.equal(closes,2);assert.equal(frames.size,0);
+ assert.equal(doc.events.size+win.events.size+win.visualViewport.events.size,0);
+ lifecycle.open(a);doc.hidden=true;doc.fire("visibilitychange");assert.equal(closes,3);
+ doc.hidden=false;lifecycle.open(a);win.fire("pagehide");assert.equal(closes,4);
+ lifecycle.open(a);doc.fire("pointerdown",{target:"outside"});assert.equal(closes,5);
+ assert.equal(doc.events.size+win.events.size+win.visualViewport.events.size,0);
+}
+
+console.log("VATRA comment menus: shared active lifecycle, frame coalescing and detach/hidden cleanup passed.");

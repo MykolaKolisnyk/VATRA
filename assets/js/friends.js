@@ -20,6 +20,8 @@ const make=(tag,cls,label)=>{
 let client=null,ownId=null,targetId=null,rows=[],names=new Map(),photos=new Map(),accountStates=new Map();
 let current="accepted",search="",busy=false,me=true,targetName="",ownRelations=new Map();
 let presence=new Map(),presenceBusy=false,presenceAvailable=false,listRestricted=false,blockedNames=new Map();
+let presenceController=null,presenceSignature=null,presenceStopped=false,presenceSuspended=false,syncFriendPresence=()=>{};
+const FRIEND_PRESENCE_INTERVAL=90000;
 async function restrictedNames(client,ids){
  const keys=[...new Set(ids.map(String).filter(validId))],names=new Map();
  for(let i=0;i<keys.length;i+=100){
@@ -88,21 +90,88 @@ async function data(){
    }catch(_){}
   }
 }
+function presenceIds(){
+ return [...new Set(rows.filter(item=>stateFor(item)==="accepted").map(counterpart).filter(id=>validId(id)&&!accountStates.has(id)))];
+}
+function presenceReadable(){
+ return !presenceStopped&&!presenceSuspended&&!document.hidden&&window.navigator?.onLine!==false;
+}
+function presenceDisplayKey(records,available,ids){
+ const format=window.VATRA_PRESENCE?.format;
+ return JSON.stringify([available,ids.map(id=>{
+  const row=records.get(id),view=format?.(row,language()==="en");
+  return [id,!!view?.online,view?.text||"",view?.date?row?.device_type||null:null];
+ })]);
+}
+function publishPresence(next,available,ids){
+ const signature=presenceDisplayKey(next,available,ids),changed=signature!==presenceSignature;
+ presence=next;presenceAvailable=available;presenceSignature=signature;
+ return changed;
+}
 async function refreshPresence(){
- if(presenceBusy||!client)return;
+ if(presenceBusy||!client||!presenceReadable())return false;
  presenceBusy=true;
+ const controller=new AbortController(),signal=controller.signal;
+ presenceController=controller;
+ const ids=presenceIds(),next=new Map();
  try{
-  const ids=[...new Set(rows.filter(item=>stateFor(item)==="accepted").map(counterpart).filter(validId))];
-  const next=new Map(),requests=[];
-  for(let i=0;i<ids.length;i+=100)
-   requests.push(window.COLUMN_CONTRACT.run(client,"profile_presence",fields=>client.from("profile_presence").select(fields.select("vatra_id,last_seen_at,form,device_type")).in(fields.column("vatra_id"),ids.slice(i,i+100))));
-  const results=await Promise.all(requests);
-  for(const {data,error} of results){
-   if(error){presence=new Map();presenceAvailable=false;return;}
-   for(const entry of data||[])next.set(String(entry.vatra_id),entry);
+  for(let i=0;i<ids.length;i+=100){
+   if(signal.aborted||!presenceReadable())return false;
+   const batch=ids.slice(i,i+100),allowed=new Set(batch);
+   const {data,error}=await window.COLUMN_CONTRACT.run(client,"profile_presence",(fields,requestSignal)=>{
+    const request=client.from("profile_presence").select(fields.select("vatra_id,last_seen_at,form,device_type")).in(fields.column("vatra_id"),batch);
+    return requestSignal&&typeof request.abortSignal==="function"?request.abortSignal(requestSignal):request;
+   },{signal,timeoutMs:12000});
+   if(signal.aborted||!presenceReadable())return false;
+   if(error)throw error;
+   for(const entry of data||[])if(allowed.has(String(entry.vatra_id)))next.set(String(entry.vatra_id),entry);
   }
-  presence=next;presenceAvailable=true;
- }catch(_){presence=new Map();presenceAvailable=false;}finally{presenceBusy=false;}
+  if(signal.aborted||!presenceReadable())return false;
+  return publishPresence(next,true,ids);
+ }catch(_){
+  if(signal.aborted||!presenceReadable())return false;
+  return publishPresence(new Map(),false,ids);
+ }finally{
+  if(presenceController===controller){presenceController=null;presenceBusy=false;}
+ }
+}
+function bindFriendPresence(viewerId){
+ const lifecycle=new AbortController(),signal=lifecycle.signal;
+ let timer=null,authSubscription=null;
+ const pause=()=>{
+  if(timer!==null){clearInterval(timer);timer=null;}
+  presenceController?.abort();
+ };
+ const refresh=async()=>{if(await refreshPresence()&&presenceReadable())render();};
+ const resume=()=>{
+  if(!presenceReadable()||timer!==null)return;
+  if(presenceIds().length)timer=setInterval(()=>void refresh(),FRIEND_PRESENCE_INTERVAL);
+  void refresh();
+ };
+ const stop=()=>{
+  if(presenceStopped)return;
+  presenceStopped=true;pause();lifecycle.abort();
+  try{authSubscription?.unsubscribe?.();}catch(_){}
+  presence=new Map();presenceAvailable=false;presenceSignature=null;
+ };
+ document.addEventListener("visibilitychange",()=>{if(presenceReadable())resume();else pause();},{signal});
+ window.addEventListener("offline",pause,{signal});
+ window.addEventListener("online",resume,{signal});
+ window.addEventListener("pagehide",event=>{
+  presenceSuspended=true;pause();if(!event.persisted)stop();
+ },{signal});
+ window.addEventListener("pageshow",()=>{presenceSuspended=false;resume();},{signal});
+ try{
+  authSubscription=client.auth?.onAuthStateChange?.((event,session)=>{
+   if(event==="SIGNED_OUT"||(session?.user?.id&&session.user.id!==viewerId))stop();
+  })?.data?.subscription||null;
+ }catch(_){}
+ if(presenceStopped){try{authSubscription?.unsubscribe?.();}catch(_){}return;}
+ syncFriendPresence=()=>{
+  if(!presenceReadable()||!presenceIds().length){pause();return;}
+  if(timer===null)timer=setInterval(()=>void refresh(),FRIEND_PRESENCE_INTERVAL);
+ };
+ syncFriendPresence();
 }
 function online(id){return !accountStates.has(id)&&Boolean(window.VATRA_PRESENCE?.format(presence.get(id)).online);}
 function actionButton(label,cls,callback){
@@ -112,7 +181,7 @@ function actionButton(label,cls,callback){
   let persisted=false;
   try{
    await callback();persisted=true;
-   await data();await refreshPresence();render();
+   await data();await refreshPresence();render();syncFriendPresence();
   }catch(_){
    const empty=q("#friends-empty");
 
@@ -302,9 +371,7 @@ async function boot(){
     const empty=q("#friends-empty");empty.textContent=t("Список друзів цього профілю закритий.","This profile's friends list is private.");empty.hidden=false;q("#friends-list").setAttribute("aria-busy","false");q("#friends-search").disabled=true;return;
    }
   }
-  try{await data();await refreshPresence();render();
-   const clock=setInterval(async()=>{if(!document.hidden){try{await refreshPresence();render();}catch(_){}}},60000);
-   window.addEventListener("pagehide",()=>clearInterval(clock),{once:true});
+  try{await data();render();bindFriendPresence(user.id);if(await refreshPresence()&&presenceReadable())render();
   }
   catch(_){
    const empty=q("#friends-empty");

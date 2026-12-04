@@ -45,10 +45,11 @@ assert.ok(src.indexOf("const membershipTask=Promise.allSettled(")<src.indexOf("i
 {
  const env={window:{}};
  runInNewContext(await readFile("assets/js/column-contract.js","utf8"),env);
- const read=src.match(/ownId\?(window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\)):\{data:\[\]\}/)?.[1];
+ const read=src.match(/boundedDirectoryRead\(signal=>ownId\?([^\n]+):\{data:\[\]\},bootstrapOptions\),/)?.[1];
  const change=src.match(/const result=await (window\.COLUMN_CONTRACT\.run\(client,"community_follows"[^\n]+?\));if\(result\.error\)/)?.[1];
  assert.ok(read&&change,"Directory must use the same column contract for list, subscribe and unsubscribe");
- runInNewContext("globalThis.read=(client,ownId)=>"+read+";globalThis.change=(client,number,ownId,wasFollowing)=>"+change+";",env);
+ env.withDirectorySignal=(query,signal)=>typeof query.abortSignal==="function"?query.abortSignal(signal):query;
+ runInNewContext("globalThis.read=(client,ownId,signal)=>"+read+";globalThis.change=(client,number,ownId,wasFollowing)=>"+change+";",env);
  let canonical=false,calls=[];
  const client={from(table){assert.equal(table,"community_follows");const filters={};let method="GET";return {
   select(){return this;},delete(){method="DELETE";return this;},eq(key,value){filters[key]=value;return this;},
@@ -62,3 +63,90 @@ assert.ok(src.indexOf("const membershipTask=Promise.allSettled(")<src.indexOf("i
  assert.equal(calls.length,5,"After migration only the first read may retry");
 }
 console.log("VATRA directory: membership reads and both mutations preserve member scope across column migration.");
+
+// Directory read cache is scoped, bounded, and never stores a failure.
+{
+ const start=src.indexOf("function createDirectoryReader("),end=src.indexOf("window.VATRA_COMMUNITY_CORE?.start(",start);
+ const make=new Function(src.slice(start,end)+"return createDirectoryReader;")();
+ const timers=new Map(),requests=[];let now=1000,serial=0;
+ const reader=make({now:()=>now,startTimer(fn,ms){assert.equal(ms,12000);timers.set(++serial,fn);return serial;},stopTimer(id){timers.delete(id);}});
+ const factory=()=>{let field=null,pattern=null;const q={ilike(k,v){field=k;pattern=v;return q;},order(){return q;},limit(n){assert.equal(n,100);return q;},abortSignal(signal){return new Promise(resolve=>requests.push({field,pattern,signal,resolve}));}};return q;};
+ const ok=data=>({data,error:null});
+ const row={club_id:"10",name:"Original",created_at:"2026-01-01"};
+ const first=reader.read("all",factory,""),shared=reader.read("all",factory,"");
+ assert.equal(requests.length,1);requests[0].resolve(ok([row]));
+ const [a,b]=await Promise.all([first,shared]);a.data[0].name="changed";
+ assert.equal(b.data[0].name,"Original");assert.equal((await reader.read("all",factory,"")).data[0].name,"Original");
+ assert.equal(requests.length,1);assert.equal(timers.size,0);
+ const stale=reader.read("old",factory,"old");assert.equal(requests.length,3);
+ const fresh=reader.read("new",factory,"100%_");assert.equal(requests.length,5);
+ await assert.rejects(stale,/cancelled/);assert.ok(requests.slice(1,3).every(r=>r.signal.aborted));
+ for(const request of requests.slice(1,3))request.resolve(ok([row]));
+ assert.deepEqual(requests.slice(3).map(r=>r.pattern),["%100\\%\\_%","%100\\%\\_%"]);
+ requests[3].resolve(ok([row]));requests[4].resolve(ok([row,{...row,club_id:"11"}]));
+ assert.deepEqual((await fresh).data.map(r=>r.club_id),["11","10"]);
+ now+=20001;const timeout=reader.read("all",factory,"");assert.equal(requests.length,6);
+ [...timers.values()][0]();await assert.rejects(timeout,/timed out/);
+ assert.equal(requests[5].signal.aborted,true);assert.equal(timers.size,0);
+ await assert.rejects(reader.read("other",factory,""),/temporarily paused/);assert.equal(requests.length,6);
+ requests[5].resolve(ok([row]));now+=15001;
+ const recovery=reader.read("all",factory,"");requests[6].resolve(ok([]));assert.deepEqual((await recovery).data,[]);
+ assert.equal(requests.length,7);reader.clear();
+ const afterWrite=reader.read("all",factory,"");requests[7].resolve(ok([row]));await afterWrite;
+ assert.equal(requests.length,8);assert.equal(timers.size,0);
+}
+console.log("VATRA directory: cached filters, cancellation, literal wildcards, deduplication, timeout and invalidation passed.");
+
+// Initial membership, optional edge and preview reads share bounded cleanup.
+{
+ const start=src.indexOf("async function boundedDirectoryRead("),end=src.indexOf("window.VATRA_COMMUNITY_CORE?.start(",start);
+ const {boundedDirectoryRead,withDirectorySignal}=new Function(src.slice(start,end)+"return {boundedDirectoryRead,withDirectorySignal};")();
+ const timers=new Map();let serial=0,signal;
+ const options={startTimer(fn,ms){assert.equal(ms,12000);timers.set(++serial,fn);return serial;},stopTimer(id){timers.delete(id);}};
+ const hung=boundedDirectoryRead(s=>{signal=s;return new Promise(()=>{});},options);
+ await Promise.resolve();[...timers.values()][0]();
+ await assert.rejects(hung,{code:"VATRA_DIRECTORY_TIMEOUT"});
+ assert.ok(signal.aborted);assert.equal(timers.size,0);
+ assert.equal(await boundedDirectoryRead(()=>42,options),42);
+ await assert.rejects(boundedDirectoryRead(()=>{throw Error("read failed");},options),/read failed/);
+ assert.equal(timers.size,0);
+ const query={abortSignal(s){assert.equal(s,signal);return 42;}};
+ assert.equal(withDirectorySignal(query,signal),42);
+ assert.equal(withDirectorySignal(42,signal),42);
+ assert.ok(src.includes('boundedDirectoryRead(signal=>ownId?window.COLUMN_CONTRACT.run')&&src.includes('boundedDirectoryRead(signal=>client.functions.invoke')&&src.includes('boundedDirectoryRead(signal=>withDirectorySignal(client.from("communities")'));
+}
+console.log("VATRA directory: bootstrap timeouts and timer cleanup passed.");
+
+ // Page invalidation cancels pending reads even when the transport ignores abort.
+ {
+ const start=src.indexOf("async function boundedDirectoryRead("),end=src.indexOf("window.VATRA_COMMUNITY_CORE?.start(",start);
+ const read=new Function(src.slice(start,end)+"return boundedDirectoryRead;")();
+ const parent=new AbortController(),timers=new Map();let serial=0,child,started=0;
+ const options={signal:parent.signal,startTimer(fn){timers.set(++serial,fn);return serial;},stopTimer(id){timers.delete(id);}};
+ const pending=read(signal=>{child=signal;started++;return new Promise(()=>{});},options);
+ await Promise.resolve();parent.abort();
+ await assert.rejects(pending,{code:"VATRA_DIRECTORY_CANCELLED"});
+ assert.ok(child.aborted);assert.equal(timers.size,0);
+ await assert.rejects(read(()=>{started++;},options),{code:"VATRA_DIRECTORY_CANCELLED"});
+ assert.equal(started,1);
+ const second=new AbortController();
+ const early=read(()=>{started++;},{...options,signal:second.signal});second.abort();
+ await assert.rejects(early,{code:"VATRA_DIRECTORY_CANCELLED"});
+ assert.equal(started,1);assert.equal(timers.size,0);
+ assert.ok(src.indexOf('const bootstrap=new AbortController()')<src.indexOf('const membershipTask=Promise.allSettled('));
+ assert.ok(src.includes('bootstrap.abort();directoryReader.clear()')&&src.includes('if(bootstrap.signal.aborted)return;'));
+ }
+ console.log("VATRA directory: bootstrap cancellation and preflight guards passed.");
+
+// Bounded recent rows with membership preview retention.
+{
+ const start=src.indexOf("function rememberDirectoryClubs("),end=src.indexOf("window.VATRA_COMMUNITY_CORE?.start(",start);
+ const remember=new Function(src.slice(start,end)+"return rememberDirectoryClubs;")();
+ const cache=new Map();
+ remember(cache,Array.from({length:1000},(_,i)=>({club_id:String(i+1)})),["1","2","3","4","5","6"]);
+ assert.equal(cache.size,256);assert.ok(cache.has("1")&&cache.has("6")&&cache.has("1000")&&!cache.has("7"));
+ remember(cache,[{club_id:"1",name:"updated"},{club_id:"invalid"}],["1"]);
+ assert.equal(cache.get("1").name,"updated");assert.ok(!cache.has("invalid"));
+ assert.ok(src.includes("pendingMemberships.has(number)")&&src.includes("pendingMemberships.add(number)")&&src.includes("pendingMemberships.delete(number)"));
+}
+console.log("VATRA directory: bounded row retention and membership write guard passed.");

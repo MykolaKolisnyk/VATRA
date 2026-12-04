@@ -1167,7 +1167,8 @@ assert.ok(dynamicPostClasses.includes('ui-vatra-post-action-path-')&&
 assert.ok(interactionsScript.includes('vatra-post-share-dialog')&&
  interactionsScript.includes('vatra-post-comments-count-001')&&
  interactionsScript.includes('vatra-post-shares-count-001')&&
- interactionsScript.includes('p_limit:pageSize+1')&&
+ interactionsScript.includes('p_limit:requestedSize+1')&&
+ interactionsScript.includes('Math.min(11,Math.max(pageSize,offset))')&&
  !interactionsScript.includes('vatra-post-compact-comments')&&
  interactionsScript.includes('navigator.clipboard.writeText(permalink(post))')&&
  profileExtraScript.includes('displaySavedMedia(article,post)')&&
@@ -1648,7 +1649,9 @@ assert.ok(
 assert.doesNotThrow(()=>new Function(feedScript),"Feed script must remain valid JavaScript");
 assert.ok(
  feedScript.includes("avatarChecks=new Map()") &&
- feedScript.includes("image.onerror=()=>resolve(false)") &&
+ feedScript.includes("image.onerror=()=>finish(false)") &&
+ feedScript.includes("startTimer(()=>finish(null),8000)") &&
+ feedScript.includes("stopTimer(timer);image.onload=null;image.onerror=null") &&
  feedScript.includes("for(const id of lookup)mediaAvatars.delete(id)") &&
  !feedScript.includes('+" · ID "+String(id)') &&
  feedStyle.includes("body.feed-page .feed-avatar:not(.has-photo)") &&
@@ -1673,10 +1676,10 @@ assert.ok(feedMarkup.includes('data-page="feed"')&&
  !feedScript.includes("vatra-feed-story-skeleton-001")&&
  memberProfileMarkup.includes('id="profile-compose-dialog"')&&
  memberProfileMarkup.includes('id="profile-compose-form"')&&
- profileScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
- profileScript.includes('client.from(table).insert(fields.payload(payload))')&&
- feedScript.includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
- feedScript.includes('.insert(fields.payload(payload))')&&
+ profileScript.includes('VATRA_COMPOSER_UI.publishNewPost(client,')&&
+ feedScript.includes('VATRA_COMPOSER_UI.publishNewPost(client,')&&
+ (await read("assets/js/post-composer-ui.js")).includes('const table=publishAt?"scheduled_feed-posts":"feed_posts";')&&
+ (await read("assets/js/post-composer-ui.js")).includes('COLUMN_CONTRACT.run(client,table,fields=>client.from(table).insert(fields.payload(payload)))')&&
  feedScript.includes('const personFields="id,author_vatra_id,body,created_at,visibility,media_kind,media_path,media_items,poll,shared_post_kind,shared_post_id,is_clip,pinned_at,comments_enabled,post_origin"')&&
  feedScript.includes('query.eq("is_clip",false)')&&
  !feedScript.includes("Independent, fixed-size Supabase cursors keep the two chronological feeds merged.\");")&&
@@ -1912,14 +1915,14 @@ const clubPostScript=clubRuntime;
 assert.ok(
  postMediaScript.includes("const GALLERY_LIMIT=12,VIDEO_LIMIT=4,TOTAL_LIMIT=160*1024*1024")&&
  postMediaScript.includes("function bindGalleryPicker(ids)")&&
- postMediaScript.includes("async function uploadGallery(client,id,files)")&&
+ postMediaScript.includes("async function uploadGallery(client,id,files,{signal}={})")&&
  postMediaScript.includes("async function mountGallery(client,post,container)")&&
  interactionsScript.includes("panel.hidden=true;")&&
  interactionsScript.includes('const openComments=()=>{')&&
  interactionsScript.includes('dialog.showModal();content.scrollTop=0;close.focus(')&&
  !interactionsScript.includes('summaryObserver.disconnect();void refreshSocial();void loadComments(true);')&&
- (await read("assets/js/feed.js")).includes("media_items:uploaded||[]")&&
- profileExtraScript.includes("media_items:uploaded||[]")&&
+ postComposerScript.includes("media_items:uploaded||[]")&&
+ !feedScript.includes("media_items:uploaded||[]")&&!profileExtraScript.includes("media_items:uploaded||[]")&&
  clubPostScript.includes("media_items:uploaded||[]")&&
  postComposerScript.includes('vatra-post-composer-dialog')&&
  postComposerScript.includes('editing=false,existingContent=false')&&
@@ -2076,15 +2079,15 @@ assert.ok(
  publicRedisEdge.includes('Cache-Control": "no-store"')&&
  (await read("_development/docs/redis-cache-policy.md")).includes("15 seconds")&&
  communityScript.includes("const PUBLIC_DIRECTORY_CACHE_ENABLED=window.VATRA_COMMUNITY_EDGE_ENABLED===true")&&
- communityScript.includes('client.functions.invoke("public-community-directory",{method:"GET"})')&&
+ communityScript.includes('boundedDirectoryRead(signal=>client.functions.invoke("public-community-directory",{method:"GET",signal}),bootstrapOptions)')&&
  communityScript.includes("if(!data){"),
  "Optional Redis must cache only globally public community data, fail open, and keep secrets server-side");
 
 assert.ok(
  feedScript.includes('.eq(fields.column("author_vatra_id"),vatraId).select("id").maybeSingle()')&&
  feedScript.includes('String(data?.id)!==String(toDelete.id)')&&
- feedScript.includes('if(insertError)throw insertError;')&&
- feedScript.includes('if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}')&&
+ postComposerScript.includes('if(insertError)throw insertError;')&&
+ postComposerScript.includes('if(uploaded)try{await window.VATRA_POST_MEDIA.removeGallery(client,uploaded);}catch(_){}')&&
  storyEditorRuntime.includes('if(insertError){const failure=Error("Story insert failed");')&&
  storyEditorRuntime.includes('throw failure;}inserted=true;')&&
  storyEditorRuntime.includes('if(uploaded&&!inserted)')&&
@@ -2128,7 +2131,9 @@ const workerPerfScript=await read("sw.js");
 assert.ok(
  postMediaScript.includes('createSignedUrls(paths,ttl)')&&
  postMediaScript.includes('while(signedURLs.size>256)')&&
- postMediaScript.includes('Promise.allSettled(batch.map(file=>upload(client,id,file)))')&&
+ postMediaScript.includes('Promise.allSettled(batch.map(file=>upload(client,id,file,{signal:local}).catch(error=>{')&&
+ postMediaScript.includes('controller.abort();throw error;')&&
+ postMediaScript.includes('await removeGallery(client,uploaded);')&&
  interactionsScript.includes('const snapshotMap=await prefetchEngagement(client,[{kind,id:post.id}]);')&&
  !interactionsScript.includes('const [commentsResult,sharesResult]=await Promise.all([')&&
  interactionsScript.includes('const hydrateSaved=(retry=false)=>{')&&
@@ -2306,7 +2311,7 @@ assert.ok(
  !postInteractionFields.includes('.eq("parent_comment_id",item.id)') &&
  postInteractionFields.includes('p_parent:item.id') &&
  postInteractionFields.includes('payload.parent_comment_id=target.id') &&
- postInteractionFields.includes('window.COLUMN_CONTRACT.run(client,"post_comments",fields=>client.from("post_comments").insert(fields.payload(payload)))') &&
+ /window\.COLUMN_CONTRACT\.run\(client,"post_comments",fields=>\{\s*if\(!active\(\)\)throw Error\("Comment submission interrupted"\);\s*writeStarted=true;return client\.from\("post_comments"\)\.insert\(fields\.payload\(payload\)\);\s*\}\)/.test(postInteractionFields) &&
  postInteractionFields.includes('form.append(ownPortrait,composer)') &&
  postInteractionFields.includes('make("div","vatra-post-comment-emoji-panel') &&
  postInteractionFields.includes('make("div","vatra-post-comment-attach-menu') &&
@@ -2489,11 +2494,15 @@ assert.ok(
  systemFeedCss.includes('width:100vw;height:100dvh;')&&
  systemFeedCss.includes('.vatra-post-media-caption-001{')&&
  profileScript.includes('lastAvatarCommentKey=key;')&&
- profileScript.includes('commentList.replaceChildren(...fresh,...older)')&&
+ profileScript.includes('commentList.replaceChildren(...fresh)')&&
+ profileScript.includes('photoCommentOffset=offset+rows.length')&&
  profileScript.includes('const avatarCommentPages=new Map()')&&
- interactionsScript.includes('entries.replaceChildren(...fresh,...remaining)')&&
+ interactionsScript.includes('entries.replaceChildren(...fresh)')&&
+ interactionsScript.includes('commentRefreshSize(pageSize,commentOffset,reset&&keepVisible)')&&
+ interactionsScript.includes('commentOffset=offset+rows.length')&&
  interactionsScript.includes('void loadComments(true,true)')&&
- feedScript.includes('const previousFeed=keepExisting?[...visibleFeed]:null;')&&
+ feedScript.includes('let previousFeed=keepExisting?[...visibleFeed]:null;')&&
+ feedScript.includes('if(previousFeed)previousFeed=previousFeed.filter(post=>!affected.has(post.kind+":"+post.id));')&&
  feedScript.includes('if(reset){posts.replaceChildren(batch);lastFeedScope=scope;}')&&
  feedScript.includes('else posts.append(batch);')&&
  feedScript.includes('const keepExisting=reset&&scope===lastFeedScope')&&
@@ -2652,7 +2661,7 @@ assert.ok(landing.includes('class="vatra-home-link-08"')&&
 // Persistent regression: no duplicate stylesheet variants, and saved-login
 // navigation occupies the top action row rather than a trailing form row.
 const cssFiles=await assetFiles("assets/css",".css");
-assert.deepEqual(cssFiles.sort(),["base.css","clips.css","communities.css","core.css","create-account.css","external-links.css","feed.css","form-select.css","friends.css","gifts.css","guest-view.css","legal.css","link-preview.css","log-in.css","maintenance.css","marketplace.css","not-found.css","offline.css","onboarding.css","photo-albums.css","photo-editor.css","post-composer.css","profile.css","recovery.css","report.css","settings.css","story-editor.css","story-viewer.css","vatra-player.css","verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
+assert.deepEqual(cssFiles.sort(),["article.css","base.css","clips.css","communities.css","core.css","create-account.css","external-links.css","feed.css","form-select.css","friends.css","gifts.css","guest-view.css","legal.css","link-preview.css","log-in.css","maintenance.css","marketplace.css","not-found.css","offline.css","onboarding.css","photo-albums.css","photo-editor.css","post-composer.css","profile.css","recovery.css","report.css","settings.css","story-editor.css","story-viewer.css","vatra-player.css","verify.css"],"VATRA must keep only canonical family styles, never style2/fix copies");
 const javascriptFiles=await assetFiles("assets/js",".js");
 assert.ok(!javascriptFiles.includes("create-menu.js")&&!cssFiles.includes("create-menu.css"),"Create menu must be integrated into feed assets");
 for(const route of ["feed","profile","friends","communities","club","clips","marketplace","gifts","notifications","settings","vatra-id"]){const markup=await read(route+".html");assert.ok(!markup.includes("assets/js/create-menu.js")&&!markup.includes("assets/css/create-menu.css"),route+" must not request deleted standalone menu assets");}
@@ -2824,6 +2833,7 @@ for(const path of ["assets/js/feed.js","assets/js/post-interactions.js",
   "Public-name lookups must use the shared cache in "+path);
 }
 await import("../smoke/public-cache-smoke.mjs");
+await import("../smoke/metadata-queue-smoke.mjs");
 
 /* Viewer-specific engagement is cached only for 3 seconds in this browser,
    never shared with Redis; all four local mutations invalidate it. */
@@ -2932,10 +2942,14 @@ assert.ok(
  liveSearchCacheScript.includes("const SITE_SEARCH_TTL_MS=8_000,SITE_SEARCH_MAX=24")&&
  liveSearchCacheScript.includes("const siteSearchCaches=new WeakMap()")&&
  liveSearchCacheScript.includes('state.entries.clear()')&&
- liveSearchCacheScript.includes('if(event==="INITIAL_SESSION"||event==="TOKEN_REFRESHED")return;')&&
- liveSearchCacheScript.includes("if(state.generation!==generation)return emptySiteSearch();")&&
+ liveSearchCacheScript.includes('if(initial||(same&&["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)))return;')&&
+ liveSearchCacheScript.includes("state.generation++")&&
+ liveSearchCacheScript.includes("for(const entry of state.pending.values())entry.controller.abort();")&&
+ liveSearchCacheScript.includes("if(state.generation!==generation||entry.controller.signal.aborted)return emptySiteSearch();")&&
  liveSearchCacheScript.includes('viewer.rpc("search_site",{p_query:phrase,p_limit:20})')&&
- liveSearchCacheScript.includes("if(cacheable&&!entry.controller.signal.aborted)")&&
+ liveSearchCacheScript.includes("if(state.pending.get(key)===entry&&cacheable)")&&
+ liveSearchCacheScript.includes("SITE_SEARCH_ACTIVE_MAX=3,SITE_SEARCH_TIMEOUT=12000,SITE_SEARCH_BACKOFF=15000")&&
+ liveSearchCacheScript.includes('if(state.active>=SITE_SEARCH_ACTIVE_MAX)throw Error("Too many active searches");')&&
  liveSearchCacheScript.includes("data[key].slice(0,20)")&&
  !liveSearchCacheScript.includes("site-search-redis"),
  "Site-wide live search must remain RLS-gated, session-scoped and bounded");
@@ -2960,7 +2974,8 @@ assert.ok(
  feedStoryOptimization.includes("await feedDeadline(ensureSubscriptions());")&&
  feedStoryOptimization.includes('.select(fields.select("id,author_vatra_id,body,theme,created_at,expires_at,media_kind,media_path,visibility"))')&&
  !feedStoryOptimization.includes('query=query.in("author_vatra_id",storyAuthors)')&&
- feedStoryOptimization.includes('if(!storyLive(story)||(id!==vatraId&&!friends.has(id)&&story.visibility!=="public"))continue;')&&
+ feedStoryOptimization.includes('if(!validId(id)||!storyLive(story)||(id!==vatraId&&!friends.has(id)&&story.visibility!=="public"))continue;')&&
+ feedStoryOptimization.includes('if(storyId){if(seenStories.has(storyId))continue;seenStories.add(storyId);}')&&
  feedStoryOptimization.includes('if(seen.has(id))continue;items.push(story);seen.add(id);')&&
  !feedStoryOptimization.includes('await loadSubscriptions();subscriptionsLoadedAt=Date.now();'),
  "Feed stories must include public stories and respect the shared friendship snapshot");
