@@ -323,12 +323,12 @@ try{
  await page.evaluate(()=>workspace.dispose());
 
  await page.evaluate(()=>{
-  window.pageRetryOffsets=[];
-  const rows=Array.from({length:31},(_,i)=>({id:String(i),title:"Draft "+i}));
+  window.pageRetryCursors=[];
+  const rows=Array.from({length:31},(_,i)=>({id:String(i),title:"Draft "+i,updated_at:"2026-12-04T08:00:00.123456+00:00"}));
   window.ARTICLE_PERSISTENCE={async list(client,user,options){
-   pageRetryOffsets.push(options.offset);
-   if(pageRetryOffsets.length===2)throw Error("Page failed");
-   return rows.slice(options.offset,options.offset+options.limit);
+   pageRetryCursors.push(options.before?.id??null);
+   if(pageRetryCursors.length===2)throw Error("Page failed");
+   const start=options.before?Number(options.before.id)+1:0;return rows.slice(start,start+options.limit);
   }};
   window.workspace=ARTICLE_UI.mountWorkspace(document.querySelector("#app"),{client:{},userId:"user",owner:"42"});
  });
@@ -337,7 +337,7 @@ try{
  assert.equal(await page.locator(".vatra-article-draft-item").count(),30);
  await page.locator(".vatra-article-draft-retry").click();
  await page.waitForFunction(()=>document.querySelectorAll(".vatra-article-draft-item").length===31);
- assert.deepEqual(await page.evaluate(()=>pageRetryOffsets),[0,30,30]);
+ assert.deepEqual(await page.evaluate(()=>pageRetryCursors),[null,"29","29"]);
  await page.evaluate(()=>workspace.dispose());
 
  await page.evaluate(()=>{
@@ -355,7 +355,7 @@ try{
  await page.evaluate(id=>{
   window.workspaceRows=[{id,title:"Чернетка"}];window.workspaceWrites=[];window.failSave=false;window.openedIds=[];window.listCalls=[];
   window.ARTICLE_PERSISTENCE={
-   async list(client,user,options){listCalls.push(options);return workspaceRows.slice(options.offset,options.offset+options.limit);},
+   async list(client,user,options){listCalls.push(options);return workspaceRows.slice(0,options.limit);},
    create(client,options){openedIds.push(options.draftId);return {
     async load(){return {...ARTICLE_MODEL.fromPost("Текст","friends",false),title:"Чернетка"};},
     async saveDraft(value){if(failSave)throw Error("Save failed");workspaceWrites.push(value);},

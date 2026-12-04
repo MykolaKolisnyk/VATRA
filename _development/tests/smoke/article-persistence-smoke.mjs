@@ -20,7 +20,7 @@ const client={
     if(op==="insert"){
      assert.equal(rows.has(payload.id),false,"A retry must not duplicate an existing draft");
      if(insertFailure==="before"){insertFailure=null;throw Error("Network interrupted before insert");}
-     const row={...payload,revision:0};rows.set(row.id,row);
+     const row={...payload,revision:0,updated_at:"2026-12-04T08:00:00.123456+00:00"};rows.set(row.id,row);
      if(insertFailure==="after"){insertFailure=null;return {error:Error("Response lost after insert")};}
      if(alterReceipt){const changed=alterReceipt(row);alterReceipt=null;return {data:changed};}
      return {data:row};
@@ -281,7 +281,7 @@ for(const operation of ["insert","update"]){
 }
 console.log("Article write receipts: exact snapshot and revision validation, safe reconciliation, no unverified publication passed.");
 {
- const good={id:randomUUID(),title:"Valid draft",visibility:"friends",comments_enabled:false,revision:0};
+ const good={id:randomUUID(),title:"Valid draft",visibility:"friends",comments_enabled:false,revision:0,updated_at:"2026-12-04T08:00:00.123456+00:00"};
  let response=[good],requests=0;
  const listClient={from(){requests++;const q={select(){return q;},eq(){return q;},order(){return q;},range(){return q;},then(resolve){return Promise.resolve({data:response}).then(resolve);}};return q;}};
  assert.equal((await list(listClient,uid,{limit:1}))[0].id,good.id);
@@ -622,7 +622,7 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),context);
  const a={id:"first",title:"Delete",revision:1},b={id:"second",title:"Retained",revision:2},requests=[],deletes=[];
  let calls=0;
- window.ARTICLE_PERSISTENCE={list:async(client,user,{offset})=>{requests.push(offset);calls++;if(calls===1)return [a,b];if(calls===2)throw Error("Refresh failed");return [{...b,title:"Updated"}];},removeDraft:async(client,user,id,rev)=>deletes.push([id,rev])};
+ window.ARTICLE_PERSISTENCE={list:async(client,user,{before})=>{requests.push(before);calls++;if(calls===1)return [a,b];if(calls===2)throw Error("Refresh failed");return [{...b,title:"Updated"}];},removeDraft:async(client,user,id,rev)=>deletes.push([id,rev])};
  const walk=n=>[n,...n.children.flatMap(walk)],items=()=>walk(host).filter(n=>n.className==="vatra-article-draft-item"),find=cls=>walk(host).find(n=>n.className===cls);
  const workspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42"});
  await flush();assert.deepEqual(items().map(x=>x.textContent),["Delete","Retained"]);
@@ -632,8 +632,8 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  assert.deepEqual(deletes,[["first",1]]);assert.deepEqual(items().map(x=>x.textContent),["Retained"],"Confirmed deletion is removed, other verified drafts survive failed refresh");
  assert.equal(find("vatra-article-draft-retry").hidden,false);
  find("vatra-article-draft-retry").events.click();await flush();
- assert.deepEqual(items().map(x=>x.textContent),["Updated"]);assert.deepEqual(requests,[0,0,0]);assert.equal(deletes.length,1);
- staleRemove.events.click();await staleConfirm.events.click();staleItem.events.click();await flush();assert.equal(deletes.length,1,"Detached draft controls cannot delete again");assert.deepEqual(requests,[0,0,0]);
+ assert.deepEqual(items().map(x=>x.textContent),["Updated"]);assert.deepEqual(requests,[null,null,null]);assert.equal(deletes.length,1);
+ staleRemove.events.click();await staleConfirm.events.click();staleItem.events.click();await flush();assert.equal(deletes.length,1,"Detached draft controls cannot delete again");assert.deepEqual(requests,[null,null,null]);
  workspace.dispose();
  console.log("Article workspace: failed full refresh retains confirmed drafts, removes only the confirmed deletion, and retries without deleting again.");
 }
@@ -747,14 +747,14 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  function node(tag){return {tag,children:[],events:{},value:"",textContent:"",append(...items){for(const item of items){item.parent=this;this.children.push(item);}},replaceChildren(...items){this.children=[];this.append(...items);},remove(){if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);},setAttribute(){},addEventListener(k,v){this.events[k]=v;},focus(){}};}
  const host=node("main"),document={documentElement:{lang:"en"},createElement:node,createTextNode:text=>({...node("#text"),textContent:text})},window={addEventListener(){},removeEventListener(){}};
  for(const name of ["article-model","article-ui"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window,document,navigator:{onLine:true},AbortController,setTimeout,clearTimeout,URL});
- const first=Array.from({length:30},(_,i)=>({id:randomUUID(),title:"Draft "+i,revision:0})),next={id:randomUUID(),title:"Next page",revision:0},offsets=[];
- window.ARTICLE_PERSISTENCE={list:async(client,user,{offset})=>{offsets.push(offset);return offset===0?first:[next];},create(){return {load:async()=>{throw Error("Draft temporarily unavailable");},dispose(){}};}};
+ const stamp="2026-12-04T08:00:00.123456+00:00",first=Array.from({length:30},(_,i)=>({id:randomUUID(),title:"Draft "+i,revision:0,updated_at:stamp})),next={id:randomUUID(),title:"Next page",revision:0,updated_at:stamp},cursors=[];
+ window.ARTICLE_PERSISTENCE={list:async(client,user,{before})=>{cursors.push(before?.id??null);return before===null?first:[next];},create(){return {load:async()=>{throw Error("Draft temporarily unavailable");},dispose(){}};}};
  const workspace=window.ARTICLE_UI.mountWorkspace(host,{client:{},userId:uid,owner:"42"});
  const walk=n=>[n,...n.children.flatMap(walk)],find=cls=>walk(host).find(n=>n.className===cls);
  await tick();const more=find("vatra-article-draft-more");assert.equal(more.hidden,false);
  find("vatra-article-draft-item").events.click();await tick();
  assert.equal(find("vatra-article-draft-retry").hidden,false);assert.equal(more.hidden,false,"A failed draft open must not remove access to later pages");
- more.events.click();await tick();assert.deepEqual(offsets,[0,30]);assert.equal(more.hidden,true);assert.equal(find("vatra-article-draft-retry").hidden,true);
+ more.events.click();await tick();assert.deepEqual(cursors,[null,first.at(-1).id]);assert.equal(more.hidden,true);assert.equal(find("vatra-article-draft-retry").hidden,true);
  assert.equal(walk(host).filter(n=>n.className==="vatra-article-draft-item").length,31);
  workspace.dispose();
  console.log("Article workspace: failed draft open preserves pagination and retry without refetching the confirmed first page.");
@@ -781,4 +781,28 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  const add=findAll("vatra-article-add-block")[0];
  editor.dispose();add.events.click();assert.equal(editor.read().blocks.length,2,"Disposed editor cannot add blocks");
  console.log("Article reorder: keyboard focus, detached row events, counter safety and disposal passed.");
+}
+
+{
+ const stamp="2026-12-04T08:00:00.123456+00:00",older="2026-12-04T08:00:00.123455+00:00";
+ const summary=(i,updated_at=stamp)=>({id:"00000000-0000-4000-8000-"+String(i).padStart(12,"0"),title:"Draft "+i,revision:0,visibility:"friends",comments_enabled:true,updated_at});
+ let available=[summary(3),summary(2),summary(1),summary(4,older)],requests=[];
+ const fake={from(table){
+  assert.equal(table,"article_drafts");let filter=null,range=null;const orders=[];
+  const q={select(){return q;},eq(key,val){assert.equal(key,"user_id");assert.equal(val,uid);return q;},or(value){filter=value;return q;},order(key,opts){orders.push([key,opts.ascending]);return q;},range(a,b){range=[a,b];return q;},then(resolve,reject){
+   requests.push({filter,range,orders});let result=available.slice().sort((a,b)=>b.updated_at.localeCompare(a.updated_at)||b.id.localeCompare(a.id));
+   if(filter){const match=/^updated_at\.lt\.(.+),and\(updated_at\.eq\.(.+),id\.lt\.(.+)\)$/.exec(filter);assert.ok(match);assert.equal(match[1],match[2]);result=result.filter(r=>r.updated_at<match[1]||r.updated_at===match[1]&&r.id<match[3]);}
+   return Promise.resolve({data:result.slice(range[0],range[1]+1)}).then(resolve,reject);
+  }};return q;
+ }};
+ const first=await list(fake,uid,{limit:2});assert.deepEqual(first.map(r=>r.id),[summary(3).id,summary(2).id]);
+ const cursor={id:first[1].id,updated_at:first[1].updated_at};
+ available=available.filter(r=>r.id!==first[0].id&&r.id!==first[1].id);available.push(summary(9,"2026-12-04T09:00:00Z"));
+ const next=await list(fake,uid,{limit:2,before:cursor});assert.deepEqual(next.map(r=>r.id),[summary(1).id,summary(4).id],"Deleting both previous rows must not skip unseen rows");
+ assert.equal(requests[1].filter,"updated_at.lt."+stamp+",and(updated_at.eq."+stamp+",id.lt."+cursor.id+")");
+ assert.deepEqual(requests[1].range,[0,1]);assert.deepEqual(requests[1].orders,[["updated_at",false],["id",false]]);
+ for(const before of [{...cursor,updated_at:stamp+",id.neq.x"},{...cursor,updated_at:"invalid"},{...cursor,id:"wrong"}])await assert.rejects(list(fake,uid,{before}),/article-list-options/);
+ assert.equal(requests.length,2,"Malformed cursors must be rejected before any query");
+ available=[summary(5,"wrong timestamp")];await assert.rejects(list(fake,uid),/article-list-response/);
+ console.log("Article draft keyset: exact microseconds and tie-breaker, deleted page boundary, concurrent insert, invalid cursor and receipt validation passed.");
 }

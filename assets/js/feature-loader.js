@@ -9,9 +9,9 @@ const previewStorage=()=>release.previewStorage===true;
 const previewMetadata=()=>previewStorage()&&release.previewMetadata===true;
 const features=Object.freeze({
  "link-preview":{css:"assets/css/link-preview.css?rev=d58e23c74608913734e1f174f7cd59a00f349989",js:"assets/js/link-preview.js?rev=aac05aa23e20753d273b9f3c7483998c9fe6992d",key:"VATRA_LINK_PREVIEW"},
- "article-model":{js:"assets/js/article-model.js?rev=ceae8c9e76efecd440d462dbc1ef2e2a9eb86b37",key:"ARTICLE_MODEL"},
- "article-persistence":{js:"assets/js/article-persistence.js?rev=d99aaac2bbb56ed29c8372d3c8e225ecbc780fcf",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
- article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=44037852604b39ab4704ccc88144e85ec87a515e",key:"ARTICLE_UI",requires:["article-persistence"]},
+ "article-model":{js:"assets/js/article-model.js?rev=016362986db94b52d3fd64769c11802d2b2e9b24",key:"ARTICLE_MODEL"},
+ "article-persistence":{js:"assets/js/article-persistence.js?rev=40dff6bba9be7149b68ee80a7c0b9254af6c7cf7",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
+ article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=b541e0ac1eb06cfbf4a82289820250b2241376da",key:"ARTICLE_UI",requires:["article-persistence"]},
  "column-contract":{js:"assets/js/column-contract.js?rev=687b67d7e02464ea8bc3e585e06a1b260cbc5a6a",key:"COLUMN_CONTRACT",columnSchema:"canonical"},
  "comment-avatars":{js:"assets/js/avatar.js?rev=57d347d394a8c15453604a9263a38c603fad532c",key:"VATRA_AVATAR",requires:["column-contract"]},
  "comment-names":{js:"assets/js/public-name-cache.js?rev=c92f0c59a72cb95bc071ace52b7595098f3e2207",key:"VATRA_PUBLIC_NAMES",requires:["column-contract"]},

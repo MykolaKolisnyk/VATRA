@@ -394,7 +394,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
  const list=make("div","ui-vatra-article-draft-list"),more=button("vatra-article-draft-more",t[4]),retry=button("vatra-article-draft-retry",t[7]);
  const body=make("div","ui-vatra-article-workspace-editor");
  head.append(heading,create,back);shell.append(head,status,list,more,retry,body);container.replaceChildren(shell);
- const PAGE=30,seen=new Set();let offset=0,hasMore=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
+ const PAGE=30,seen=new Set();let before=null,hasMore=false,disposed=false,busy=false,editor=null,session=null,converted=false,epoch=0,listGeneration=0,retryAction=null,listController=null,mutationController=null;
  function mode(editing){create.hidden=list.hidden=editing;back.hidden=body.hidden=!editing;more.hidden=retry.hidden=true;}
  function lock(value){busy=value;create.disabled=back.disabled=more.disabled=retry.disabled=value;list.inert=value;}
  function clearEditor(){editor?.dispose();session?.dispose();editor=session=null;converted=false;body.replaceChildren();}
@@ -403,9 +403,9 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
   retryAction=null;
   mode(false);lock(true);status.textContent=t[5];const ticket=++epoch,current=new AbortController();listController=current;
   try{
-   const rows=await p.list(client,userId,{limit:PAGE,offset:reset?0:offset,signal:current.signal});
+   const rows=await p.list(client,userId,{limit:PAGE,before:reset?null:before,signal:current.signal});
    if(disposed||epoch!==ticket||current.signal.aborted)return;
-   if(reset){offset=0;listGeneration++;seen.clear();list.replaceChildren();}
+   if(reset){before=null;listGeneration++;seen.clear();list.replaceChildren();}
    for(const row of rows){
     if(seen.has(row.id))continue;seen.add(row.id);
     const generation=listGeneration;
@@ -432,7 +432,7 @@ function mountWorkspace(container,{client,userId,owner,initial=null,draftId=null
     }
     list.append(entry);
    }
-   offset+=rows.length;hasMore=rows.length===PAGE;more.hidden=!hasMore;status.textContent=seen.size?"":t[3];
+   if(rows.length){const last=rows[rows.length-1];before={id:last.id,updated_at:last.updated_at};}hasMore=rows.length===PAGE;more.hidden=!hasMore;status.textContent=seen.size?"":t[3];
   }catch(_){if(!disposed&&epoch===ticket){if(reset)hasMore=false;status.textContent=t[6];retryAction=()=>load(reset);retry.hidden=false;}}
   finally{if(listController===current)listController=null;if(!disposed&&epoch===ticket)lock(false);}
  }

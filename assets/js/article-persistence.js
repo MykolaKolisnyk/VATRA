@@ -109,14 +109,20 @@ function create(client,{userId,owner,draftId=null}){
   dispose(){closed=true;lifetime.abort();}
  });
 }
-async function list(client,userId,{limit=30,offset=0,signal}={}){
- if(!client||!uuid.test(userId)||!Number.isInteger(limit)||limit<1||limit>50||!Number.isInteger(offset)||offset<0||offset>10000)throw Error("article-list-options");
- const {data,error}=await readBounded(local=>attachSignal(client.from("article_drafts").select(summaryFields).eq("user_id",userId).order("updated_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+limit-1),local),signal);
+const cursorStamp=value=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(Date.parse(value));
+async function list(client,userId,{limit=30,before=null,signal}={}){
+ if(!client||typeof userId!=="string"||!uuid.test(userId)||!Number.isInteger(limit)||limit<1||limit>50||(before!==null&&(!before||typeof before.id!=="string"||!uuid.test(before.id)||!cursorStamp(before.updated_at))))throw Error("article-list-options");
+ const cursor=before?{id:before.id,updated_at:before.updated_at}:null;
+ const {data,error}=await readBounded(local=>{
+  let query=client.from("article_drafts").select(summaryFields).eq("user_id",userId);
+  if(cursor)query=query.or("updated_at.lt."+cursor.updated_at+",and(updated_at.eq."+cursor.updated_at+",id.lt."+cursor.id+")");
+  return attachSignal(query.order("updated_at",{ascending:false}).order("id",{ascending:false}).range(0,limit-1),local);
+ },signal);
  if(error)throw error;
  if(!Array.isArray(data)||data.length>limit)throw Error("article-list-response");
  const seen=new Set();
  for(const row of data){
-  if(!row||typeof row.id!=="string"||!uuid.test(row.id)||seen.has(row.id.toLowerCase())||typeof row.title!=="string"||row.title.length>400||Array.from(row.title).length>200||!["public","friends","only_me"].includes(row.visibility)||typeof row.comments_enabled!=="boolean"||!Number.isSafeInteger(row.revision)||row.revision<0)throw Error("article-list-response");
+  if(!row||typeof row.id!=="string"||!uuid.test(row.id)||seen.has(row.id.toLowerCase())||!cursorStamp(row.updated_at)||typeof row.title!=="string"||row.title.length>400||Array.from(row.title).length>200||/\u0000|[\uD800-\uDFFF]/u.test(row.title)||!["public","friends","only_me"].includes(row.visibility)||typeof row.comments_enabled!=="boolean"||!Number.isSafeInteger(row.revision)||row.revision<0)throw Error("article-list-response");
   seen.add(row.id.toLowerCase());
  }
  return data;
