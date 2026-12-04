@@ -35,11 +35,14 @@ const validStatement=s=>boundedText(s,20);
 const validFiles=files=>Array.isArray(files)&&files.length<=3&&files.every(f=>f&&["image/jpeg","image/png","image/webp"].includes(f.type)&&Number.isSafeInteger(f.size)&&f.size>0&&f.size<=5*1024*1024);
 const stampMicros=value=>{
  if(typeof value!=="string")return null;
- const parts=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+ const parts=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(value);
  if(!parts)return null;
- const milliseconds=Date.parse(parts[1]?value.replace("."+parts[1],""):value);
+ const [year,month,day,hour,minute,second]=parts.slice(1,7).map(Number);
+ const leap=year%4===0&&(year%100!==0||year%400===0),days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+ if(year<1||month<1||month>12||day<1||day>days[month-1]||hour>23||minute>59||second>59||Number(parts[8])>23||Number(parts[9])>59)return null;
+ const milliseconds=Date.parse(parts[7]?value.replace("."+parts[7],""):value);
  if(!Number.isFinite(milliseconds))return null;
- return BigInt(milliseconds)*1000n+BigInt((parts[1]||"").padEnd(6,"0"));
+ return BigInt(milliseconds)*1000n+BigInt((parts[7]||"").padEnd(6,"0"));
 };
 const validStamp=value=>stampMicros(value)!==null;
 const normalizeTicket=t=>{

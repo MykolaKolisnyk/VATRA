@@ -317,6 +317,11 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
 {
  const pending={id,status:"pending",statement,response:null,created_at,reviewed_at:null};
  const terminal={...pending,status:"resolved",response:"Reviewed",reviewed_at};
+ for(const invalid of ["2026-02-29T12:00:00Z","1900-02-29T00:00:00Z","2026-04-31T00:00:00Z","2026-12-01T24:00:00Z","2026-12-01T00:00:00+00:60"]){
+  assert.equal(a.normalizeTicket({...pending,created_at:invalid}),null);
+  assert.equal(a.normalizeTicket({...terminal,reviewed_at:invalid}),null);
+ }
+ assert.ok(a.normalizeTicket({...pending,created_at:"2000-02-29T12:00:00.123456+00:00"}));
  for(const bad of [{...pending,created_at:null},{...pending,reviewed_at},{...terminal,reviewed_at:null},{...terminal,reviewed_at:"2026-11-30T00:00:00Z"},{...pending,response:undefined},{...terminal,created_at:"2026-12-03T10:00:00.123457+00:00"}])assert.equal(a.normalizeTicket(bad),null);
  const results=[pending,{...pending,created_at:"2026-12-01T10:00:00.123457+00:00"},terminal,{...terminal,reviewed_at:"2026-12-03T10:00:00.123457+00:00"}];let count=0;
  const view=a.mount(host,{read:async()=>({ok:true,ticket:results[count++]}),submit:async()=>{throw Error("Unexpected submit");}});

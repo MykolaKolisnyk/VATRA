@@ -45,3 +45,5 @@ The login notice independently checks ISO proof chronology at microsecond precis
 The appeal view displays locally formatted submission and review timestamps in all eight supported locales. Detached timestamp text and machine-readable dates are cleared along with other private receipt fields.
 
 The draft form reports trimmed Unicode code points against the 3000-character limit, exposes invalid state to assistive technology, and clears detached counters and evidence filenames on teardown.
+
+Ticket chronology validates real calendar dates and clock/offset ranges before comparing exact microseconds, rejecting normalization of impossible dates.
