@@ -107,6 +107,7 @@ function validOutput(core,input=null){
   const sourceVideo=input?.streams.find(s=>s.codec_type==="video"&&!s.disposition?.attached_pic&&!s.disposition?.timed_thumbnails),sourceAudio=input?.streams.find(s=>s.codec_type==="audio");
   if(input&&(!sourceVideo||(!sourceAudio&&a)))return false;
   if(sourceVideo&&!durationPreserved(sourceVideo,v)||sourceAudio&&(!a||!durationPreserved(sourceAudio,a)))return false;
+  if(sourceVideo&&input.streams.length===1&&!(Number(sourceVideo.duration)>0)&&!durationPreserved({...sourceVideo,duration:input.format?.duration},info.format))return false;
   return video.length===1&&audio.length<=1&&streams.length===video.length+audio.length&&
    String(info.format?.format_name||"").split(",").includes("mp4")&&Number.isFinite(duration)&&duration>0&&
    compatibleVideoShape(v)&&!v.disposition?.attached_pic&&!v.disposition?.timed_thumbnails&&!v.tags?.rotate&&!v.side_data_list?.some(item=>item.side_data_type==="Display Matrix"||Number(item.rotation||0)!==0)&&

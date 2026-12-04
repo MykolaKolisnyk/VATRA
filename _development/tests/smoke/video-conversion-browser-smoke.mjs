@@ -160,6 +160,10 @@ const rotateFixture=(input,output)=>execFileSync("ffmpeg",["-hide_banner","-logl
  assert.equal(outputCheck({...preserved,streams:[{...preserved.streams[0],duration:"20"},preserved.streams[1]]},inputInfo),false,"Mapped video must not unexpectedly extend");
  assert.equal(outputCheck({...preserved,streams:[preserved.streams[0],{...preserved.streams[1],duration:"24"}]},inputInfo),false,"Mapped audio must not unexpectedly extend");
  assert.equal(outputCheck(outputInfo,{streams:[video]}),true,"Missing input stream duration cannot prove truncation");
+ assert.equal(outputCheck(outputInfo,{streams:[video],format:{duration:"10"}}),false,"Single-stream container duration prevents silent truncation");
+ assert.equal(outputCheck(outputInfo,{streams:[video],format:{duration:"1.2"}}),true,"Single-stream container duration permits normal rounding");
+ assert.equal(outputCheck(outputInfo,{streams:[video],format:{duration:"0.1"}}),false,"Single-stream container duration prevents extension");
+ assert.equal(outputCheck(outputInfo,{streams:[video,{codec_type:"subtitle"}],format:{duration:"10"}}),true,"Unmapped streams may explain a longer container duration");
  assert.equal(outputCheck({...outputInfo,streams:[outputVideo,audio]},{streams:[video]}),false,"Silent input cannot gain audio");
  assert.equal(outputCheck(outputInfo,{streams:[cover]}),false,"Cover-only source cannot validate output");
  for(const rotation of [{tags:{rotate:"90"}},{side_data_list:[{side_data_type:"Display Matrix",rotation:90}]}])assert.equal(outputCheck({...outputInfo,streams:[{...outputVideo,...rotation}]}),false,"Output orientation must be baked into frames");
