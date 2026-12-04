@@ -9,6 +9,8 @@ const textTypes=new Set(["paragraph","heading","quote","list"]);
 const count=value=>{let n=0;for(const _ of value)n++;return n;};
 function text(value,max){
  if(typeof value!=="string"||value.length>max*2||count(value)>max)throw Error("article-text-limit");
+ // PostgreSQL text/JSONB cannot represent NUL or isolated UTF-16 surrogates.
+ if(/\u0000|[\uD800-\uDFFF]/u.test(value))throw Error("article-text-encoding");
  return value;
 }
 function media(item,owner){

@@ -9,7 +9,7 @@ const previewStorage=()=>release.previewStorage===true;
 const previewMetadata=()=>previewStorage()&&release.previewMetadata===true;
 const features=Object.freeze({
  "link-preview":{css:"assets/css/link-preview.css?rev=d58e23c74608913734e1f174f7cd59a00f349989",js:"assets/js/link-preview.js?rev=aac05aa23e20753d273b9f3c7483998c9fe6992d",key:"VATRA_LINK_PREVIEW"},
- "article-model":{js:"assets/js/article-model.js?rev=0d088db3a9350ab3f66dcd785ec2d250dd840aeb",key:"ARTICLE_MODEL"},
+ "article-model":{js:"assets/js/article-model.js?rev=ceae8c9e76efecd440d462dbc1ef2e2a9eb86b37",key:"ARTICLE_MODEL"},
  "article-persistence":{js:"assets/js/article-persistence.js?rev=d99aaac2bbb56ed29c8372d3c8e225ecbc780fcf",key:"ARTICLE_PERSISTENCE",requires:["article-model"]},
  article:{css:"assets/css/article.css?rev=6a41cf7025d3deb114b8fa1cd8d9bae9a3e0ab69",js:"assets/js/article-ui.js?rev=44037852604b39ab4704ccc88144e85ec87a515e",key:"ARTICLE_UI",requires:["article-persistence"]},
  "column-contract":{js:"assets/js/column-contract.js?rev=687b67d7e02464ea8bc3e585e06a1b260cbc5a6a",key:"COLUMN_CONTRACT",columnSchema:"canonical"},

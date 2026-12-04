@@ -66,3 +66,16 @@ console.log("Article media: private gallery formats, preview ownership, duplicat
  }
  console.log("Article excerpt: bounded Unicode preview, whitespace and 120 parity fixtures passed.");
 }
+
+{
+ for(const invalid of ["a\u0000b","a\uD800b","a\uDC00b","\uDC00\uD800"]){
+  assert.throws(()=>m.normalize({...article,title:invalid},"42"),/article-text-encoding/);
+  assert.throws(()=>m.normalize({...article,blocks:[{type:"paragraph",text:invalid}]},"42"),/article-text-encoding/);
+  assert.throws(()=>m.normalize({...article,blocks:[{type:"media",media:image,caption:invalid}]},"42"),/article-text-encoding/);
+  assert.throws(()=>m.fromPost(invalid),/article-text-encoding/);
+ }
+ const unicode="Україна 🇺🇦 🔥 e\u0301 𐍈\n";
+ assert.equal(m.fromPost(unicode).blocks[0].text,unicode);
+ assert.equal(m.normalize({...article,blocks:[{type:"quote",text:unicode}]},"42").blocks[0].text,unicode);
+ console.log("Article text: PostgreSQL-incompatible NUL and isolated surrogates rejected without changing valid Unicode.");
+}
