@@ -75,3 +75,5 @@ body.vatra-article-page{margin:0;min-height:100dvh;background:var(--section-soft
 
 .ui-vatra-article-editor-title-group{display:grid;gap:4px;min-width:0}
 .vatra-article-field-counter{display:block;text-align:end;color:var(--vatra-text-secondary,#647995);font-size:12px;font-variant-numeric:tabular-nums}.vatra-article-field-counter[data-over-limit="true"],.vatra-article-counter[data-over-limit="true"]{font-weight:700;color:#c24141}
+
+.ui-vatra-article-draft-preview[hidden],.ui-vatra-article-editor-fields[hidden]{display:none}.ui-vatra-article-draft-preview-content .vatra-article-reader{padding-inline:0}

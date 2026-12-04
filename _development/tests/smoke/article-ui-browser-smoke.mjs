@@ -31,6 +31,16 @@ try{
  await page.locator(".vatra-article-block-up").nth(1).click();
  assert.equal(await page.locator(".vatra-article-block-text").first().evaluate(el=>el===document.activeElement),true,"Keep keyboard focus in the moved block at the top boundary");
  assert.equal(await page.locator(".vatra-article-block-text").first().inputValue(),"Другий блок");
+ await page.locator(".vatra-article-draft-preview-toggle").click();
+ await page.locator(".vatra-article-reader-title").waitFor({state:"visible"});
+ assert.equal(await page.locator(".vatra-article-reader-title").textContent(),"Стаття");
+ assert.equal(await page.locator(".vatra-article-reader-quote").textContent(),"Другий блок");
+ assert.equal(await page.locator(".vatra-article-reader-paragraph").textContent(),"Оригінал\n  без втрат");
+ assert.equal(await page.locator(".vatra-article-editor-title").isVisible(),false);
+ assert.equal(await page.locator(".vatra-article-comments-toggle").count(),0);assert.deepEqual(await page.evaluate(()=>published),[]);
+ await page.locator(".vatra-article-draft-preview-close").click();
+ assert.equal(await page.locator(".vatra-article-editor-title").inputValue(),"Стаття");
+ assert.equal(await page.locator(".vatra-article-draft-preview-toggle").evaluate(el=>el===document.activeElement),true);
  await page.locator(".vatra-article-save-draft").click();
  await page.waitForFunction(()=>saved.length>0);
  assert.equal(await page.evaluate(()=>saved.at(-1).blocks[1].text),"Оригінал\n  без втрат");
