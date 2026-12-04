@@ -74,20 +74,20 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
   const label=make("label","vatra-restriction-appeal-label-001",w.label);
   const input=make("textarea","vatra-restriction-appeal-input-001");input.id="vatra-appeal-statement";label.htmlFor=input.id;formInput=input;
   input.required=true;input.rows=5;input.maxLength=6000;input.placeholder=w.placeholder;input.value=draft;
-  input.addEventListener("input",()=>{draft=input.value;status.textContent=""});
+  input.addEventListener("input",()=>{if(disposed||formInput!==input||sending)return;draft=input.value;status.textContent=""});
   form.append(make("p","vatra-restriction-appeal-description-001",w.description),label,input);
   let fileInput=null;
   if(api.attachments===true){
    const fileLabel=make("label","vatra-restriction-appeal-attachment-001",w.attachment);
    fileInput=make("input","vatra-restriction-appeal-file-001");fileInput.type="file";fileInput.multiple=true;fileInput.accept="image/jpeg,image/png,image/webp";fileInput.id="vatra-appeal-files";fileLabel.htmlFor=fileInput.id;
    const names=make("p","vatra-restriction-appeal-filenames-001","");
-   fileInput.addEventListener("change",()=>{const chosen=Array.from(fileInput.files||[]);if(!validFiles(chosen)){fileInput.value="";files=[];names.textContent="";status.textContent=w.attachmentError;return}files=chosen;names.textContent=files.map(f=>f.name).join(", ");status.textContent=""});
+   fileInput.addEventListener("change",()=>{if(disposed||formInput!==input||sending)return;const chosen=Array.from(fileInput.files||[]);if(!validFiles(chosen)){fileInput.value="";files=[];names.textContent="";status.textContent=w.attachmentError;return}files=chosen;names.textContent=files.map(f=>f.name).join(", ");status.textContent=""});
    form.append(fileLabel,fileInput,names);
   }
   const submit=make("button","vatra-service-notice-action-001",w.submit);submit.type="submit";form.append(submit);body.append(form);
   let formVersion=version;
   form.addEventListener("submit",async event=>{
-   event.preventDefault();if(busy||disposed||formVersion!==version)return;
+   event.preventDefault();if(busy||disposed||formInput!==input||lastTicket||formVersion!==version)return;
    draft=input.value;
    if(!validStatement(draft)){status.textContent=w.invalid;input.focus();return}
    const statement=draft.trim(),attachments=files.slice();
