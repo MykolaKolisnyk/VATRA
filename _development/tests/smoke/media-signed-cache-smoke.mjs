@@ -1302,7 +1302,7 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
 
 {
  const source=await readFile("assets/js/post-media.js","utf8");
- const start=source.indexOf(" const GALLERY_LIMIT="),end=source.indexOf(" async function removeGallery(",start);
+ const start=source.indexOf(" const videoPreviewWords="),end=source.indexOf(" async function removeGallery(",start);
  const elements={},created=[],revoked=[],changes=[],deactivated=[];
  const node=tag=>({tagName:tag.toUpperCase(),children:[],events:{},append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},setAttribute(){},pause(){this.paused=true;},removeAttribute(key){assert.equal(key,"src");deactivated.push(this.src);delete this.src;},load(){assert.equal(this.paused,true);assert.equal(this.src,undefined);this.released=true;},addEventListener(name,fn){this.events[name]=fn;}});
  for(const key of ["input","choose","clear","preview"])elements[key]=node(key);
@@ -1313,7 +1313,8 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  elements.input.files=files;elements.input.events.change();
  const walk=n=>[n,...n.children.flatMap(walk)],buttons=()=>walk(elements.preview).filter(n=>n.tagName==="BUTTON");
  const oldVideos=walk(elements.preview).filter(n=>n.tagName==="VIDEO");
- const staleFirst=buttons()[0],staleSecond=buttons()[1];staleFirst.events.click();assert.ok(oldVideos.every(v=>v.released));
+ oldVideos[0].events.error();oldVideos[0].events.error();assert.equal(walk(elements.preview).filter(n=>n.className==="vatra-video-preview-notice").length,1);assert.deepEqual(Array.from(picker.getFiles()),files);
+ const staleFirst=buttons()[0],staleSecond=buttons()[1];staleFirst.events.click();oldVideos[0].events.error();assert.equal(walk(elements.preview).filter(n=>n.className==="vatra-video-preview-notice").length,0);assert.ok(oldVideos.every(v=>v.released));
  assert.deepEqual(Array.from(picker.getFiles()),files.slice(1));const count=changes.length,urls=created.length;
  staleFirst.events.click();staleSecond.events.click();
  assert.deepEqual(Array.from(picker.getFiles()),files.slice(1),"Detached gallery tiles must not remove a different file");assert.equal(changes.length,count);assert.equal(created.length,urls);
@@ -1323,7 +1324,8 @@ console.log("VATRA media: bounded admission and FIFO priority ordering passed.")
  console.log("VATRA gallery picker: stale tile events cannot remove current media; all preview URLs released on reset.");
  const single=env.single({input:"input",choose:"choose",clear:"clear",preview:"preview"});
  elements.input.files=[files[0]];elements.input.events.change();const video=walk(elements.preview).find(n=>n.tagName==="VIDEO");assert.ok(video);
- single.reset();assert.equal(video.released,true);assert.equal(single.getFile(),null);
+ video.events.error();assert.equal(walk(elements.preview).filter(n=>n.className==="vatra-video-preview-notice").length,1);assert.equal(single.getFile(),files[0]);
+ single.reset();video.events.error();assert.equal(video.released,true);assert.equal(single.getFile(),null);assert.equal(walk(elements.preview).filter(n=>n.className==="vatra-video-preview-notice").length,0);
  assert.deepEqual(revoked.slice().sort(),created.slice().sort());
  console.log("VATRA media picker: single and gallery preview decoders are explicitly released before object URL revocation.");
 }

@@ -212,6 +212,15 @@
   }
  }
 
+ const videoPreviewWords={uk:"Перегляд недоступний. VATRA спробує обробити відео.",en:"Preview unavailable. VATRA will try to process the video.",pl:"Podgląd niedostępny. VATRA spróbuje przetworzyć film.",de:"Vorschau nicht verfügbar. VATRA versucht, das Video zu verarbeiten.",fr:"Aperçu indisponible. VATRA tentera de traiter la vidéo.",it:"Anteprima non disponibile. VATRA proverà a elaborare il video.",ka:"წინასწარი ნახვა მიუწვდომელია. VATRA ვიდეოს დამუშავებას შეეცდება.",bg:"Прегледът е недостъпен. VATRA ще опита да обработи видеото."};
+ function markUnavailableVideoPreview(media,parent,active){
+  let shown=false;
+  media.addEventListener("error",()=>{
+   if(shown||!active())return;shown=true;
+   const notice=document.createElement("span");notice.className="vatra-video-preview-notice";notice.setAttribute("role","status");
+   const locale=typeof language==="function"?language():"en";notice.textContent=videoPreviewWords[locale]||videoPreviewWords.uk;parent.append(notice);
+  });
+ }
  const GALLERY_LIMIT=12,VIDEO_LIMIT=4,TOTAL_LIMIT=160*1024*1024;
  function validateGallery(files){
   if(files.length>GALLERY_LIMIT)throw Error(tr("До 12 фото та відео в одному дописі.","Up to 12 media files per post."));
@@ -251,8 +260,8 @@
     const tile=document.createElement("div");tile.className="vatra-gallery-picker-tile ui-vatra-gallery-picker-tile-"+index;
     const url=URL.createObjectURL(file);urls.push(url);
     const media=document.createElement(isVideoInput(file)?"video":"img");
-    media.className="ui-vatra-gallery-picker-media-"+index;elements.push(media);media.src=url;
-    if(media.tagName==="VIDEO"){media.preload="metadata";media.muted=true;media.playsInline=true;}
+    media.className="ui-vatra-gallery-picker-media-"+index;elements.push(media);
+    if(media.tagName==="VIDEO"){media.preload="metadata";media.muted=true;media.playsInline=true;markUnavailableVideoPreview(media,tile,()=>current===generation&&selected[index]===file);}
     else media.alt=tr("Фото для публікації","Selected post photo");
     const remove=document.createElement("button");remove.type="button";
     remove.className="vatra-gallery-picker-remove-"+index;
@@ -272,7 +281,7 @@
     });
     const label=document.createElement("small");label.className="vatra-gallery-picker-name-"+index;
     label.textContent=file.name;
-    tile.append(media,remove,label);grid.append(tile);
+    tile.append(media,remove,label);grid.append(tile);media.src=url;
    });
    preview.append(grid);
   }
@@ -354,12 +363,11 @@
    const info=formatFor(file);
    const media=document.createElement(info.kind==="image"?"img":"video");mediaElement=media;
    media.className=info.kind==="image"?"vatra-compose-preview-image":"vatra-compose-preview-video";
-   media.src=blob;
-   if(info.kind==="video"){media.controls=true;media.preload="metadata";}
+   if(info.kind==="video"){media.controls=true;media.preload="metadata";markUnavailableVideoPreview(media,preview,()=>mediaElement===media&&selected===file);}
    else media.alt=tr("Попередній перегляд фото","Photo preview");
    const caption=document.createElement("span");caption.className="vatra-compose-preview-caption";
    caption.textContent=file.name;
-   preview.append(media,caption);preview.hidden=false;clear.hidden=false;changed();
+   preview.append(media,caption);media.src=blob;preview.hidden=false;clear.hidden=false;changed();
   };
   choose.addEventListener("click",()=>input.click());
   input.addEventListener("change",()=>render(input.files?.[0]));
