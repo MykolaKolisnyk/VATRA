@@ -387,8 +387,8 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
 
 {
  const isolated={};
- const timers=new Map();let serial=0;
- const clock={setTimeout(fn,ms){assert.equal(ms,12000);const key=++serial;timers.set(key,fn);return key;},clearTimeout(key){timers.delete(key);}};
+ const timers=new Map();let serial=0,now=1000;
+ const clock={Date:{now:()=>now},setTimeout(fn,ms){assert.equal(ms,12000);const key=++serial;timers.set(key,fn);return key;},clearTimeout(key){timers.delete(key);}};
  for(const name of ["article-model","article-persistence"])runInNewContext(await readFile("assets/js/"+name+".js","utf8"),{window:isolated,crypto:{randomUUID},AbortController,...clock});
  const api=isolated.ARTICLE_PERSISTENCE,requests=[];
  const stalled={from(table){
@@ -421,7 +421,13 @@ console.log("VATRA article persistence: serialized writes, owner scope, stale re
  requests[3].finish({data:{id:post,user_id:uid,...value("Late"),revision:0},error:null});await tick();
  await assert.rejects(draft.saveDraft(value("Do not write after disposal")),/closed/);
  assert.equal(requests.length,4);
- console.log("Article read lifecycle: timeout, caller cancellation, disposed draft, late result isolation and retry passed.");
+ const beforeDispatch=api.list(stalled,uid),expired=assert.rejects(beforeDispatch,/article-read-timeout/);now+=12001;
+ await tick();assert.equal(requests.length,4,"Expired work must not dispatch");await expired;assert.equal(timers.size,0);
+ const delayed=api.list(stalled,uid);await tick();now+=12001;
+ requests[4].finish({data:[],error:null});await assert.rejects(delayed,/article-read-timeout/);
+ assert.equal(requests[4].signal.aborted,true);assert.equal(timers.size,0);
+ const fresh=api.list(stalled,uid);await tick();requests[5].finish({data:[],error:null});assert.equal((await fresh).length,0);
+ console.log("Article read lifecycle: absolute deadlines, pre-dispatch expiry, cancellation, late result isolation and retry passed.");
 }
 
 {

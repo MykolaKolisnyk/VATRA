@@ -8,17 +8,22 @@ const READ_TIMEOUT=12000,WRITE_TIMEOUT=20000;
 const attachSignal=(query,signal)=>typeof query?.abortSignal==="function"?query.abortSignal(signal):query;
 function bounded(build,signal,kind="read",timeout=READ_TIMEOUT){
  if(signal?.aborted)return Promise.reject(Error("article-"+kind+"-cancelled"));
- const controller=new AbortController(),local=controller.signal;
- let timer,onAbort;
+ const controller=new AbortController(),local=controller.signal,expires=Date.now()+timeout;
+ let timer,onAbort,expire;
  const cancel=()=>controller.abort();
  const interrupted=new Promise((_,reject)=>{
   onAbort=()=>reject(Error("article-"+kind+"-cancelled"));
   local.addEventListener("abort",onAbort,{once:true});
-  timer=setTimeout(()=>{reject(Error("article-"+kind+"-timeout"));controller.abort();},timeout);
+  expire=()=>{reject(Error("article-"+kind+"-timeout"));controller.abort();};
+  timer=setTimeout(expire,timeout);
  });
  signal?.addEventListener("abort",cancel,{once:true});
- const query=Promise.resolve().then(()=>{if(local.aborted)throw Error("article-"+kind+"-cancelled");return build(local);});
- return Promise.race([interrupted,query]).finally(()=>{
+ const check=()=>{
+  if(local.aborted)throw Error("article-"+kind+"-cancelled");
+  if(Date.now()>=expires){expire();throw Error("article-"+kind+"-timeout");}
+ };
+ const query=Promise.resolve().then(()=>{check();return build(local);});
+ return Promise.race([interrupted,query]).then(result=>{check();return result;}).finally(()=>{
   clearTimeout(timer);local.removeEventListener("abort",onAbort);signal?.removeEventListener("abort",cancel);
  });
 }
