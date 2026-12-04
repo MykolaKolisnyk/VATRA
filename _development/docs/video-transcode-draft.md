@@ -82,3 +82,5 @@ Only the approved remux/transcode success envelope may create a prepared file. T
 ### Shared media preview deadline
 
 The optional WebP generation shares one absolute ten-second deadline across bitmap decoding, fallback image decoding and adaptive encoding. A late result is ignored even when browser timer callbacks are delayed; decoder, canvas and object URL resources are released. The confirmed original upload remains usable without its optional preview.
+
+Output validation rejects residual display rotation and unexpected audio; native and isolated browser fixtures exercise a 90-degree smartphone-style display matrix and verify upright square-pixel frames.

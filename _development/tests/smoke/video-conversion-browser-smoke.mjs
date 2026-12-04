@@ -8,6 +8,8 @@ import {execFileSync} from "node:child_process";
 import {chromium} from "playwright";
 import {runInNewContext} from "node:vm";
 const source=await readFile("assets/js/video-converter.js","utf8");
+const rotationArgs=execFileSync("ffmpeg",["-hide_banner","-h","full"],{encoding:"utf8",maxBuffer:4*1024*1024}).includes("-display_rotation");
+const rotateFixture=(input,output)=>execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y",...(rotationArgs?["-display_rotation:v:0","90"]:[]),"-i",input,"-c","copy",...(!rotationArgs?["-metadata:s:v:0","rotate=90"]:[]),output],{timeout:30000});
 {
  const start=source.indexOf("function outputArgs("),end=source.indexOf("self.onmessage=",start);
  assert.ok(start>=0&&end>start);
@@ -154,6 +156,9 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.equal(outputCheck({...preserved,streams:[preserved.streams[0]]},inputInfo),false,"Mapped audio may not silently vanish");
  assert.equal(outputCheck({...preserved,streams:[preserved.streams[0],{...preserved.streams[1],duration:"2"}]},inputInfo),false,"Mapped audio may not silently truncate");
  assert.equal(outputCheck(outputInfo,{streams:[video]}),true,"Missing input stream duration cannot prove truncation");
+ assert.equal(outputCheck({...outputInfo,streams:[outputVideo,audio]},{streams:[video]}),false,"Silent input cannot gain audio");
+ assert.equal(outputCheck(outputInfo,{streams:[cover]}),false,"Cover-only source cannot validate output");
+ for(const rotation of [{tags:{rotate:"90"}},{side_data_list:[{side_data_type:"Display Matrix",rotation:90}]}])assert.equal(outputCheck({...outputInfo,streams:[{...outputVideo,...rotation}]}),false,"Output orientation must be baked into frames");
  console.log("VATRA video: converted output must contain playable H.264 frames, permitted audio and MP4 metadata before transfer.");
 
  const coverTemp=await mkdtemp(join(tmpdir(),"vatra-video-cover-"));
@@ -165,6 +170,13 @@ const source=await readFile("assets/js/video-converter.js","utf8");
   assert.equal(checkStreams([input.streams[1],input.streams[0]]),true);
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",path,"-map","0:V:0","-c","copy",out],{timeout:30000});
   const mapped=probe(out);assert.equal(outputCheck(mapped),true);assert.equal(mapped.streams.length,1);assert.equal(mapped.streams[0].codec_name,"h264");assert.equal(mapped.streams[0].disposition.attached_pic,0);
+  const rotated=join(coverTemp,"rotated.mp4"),upright=join(coverTemp,"upright.mp4");
+  rotateFixture(out,rotated);
+  const beforeRotation=probe(rotated);assert.ok(beforeRotation.streams[0].side_data_list.some(item=>Math.abs(item.rotation)===90));
+  assert.equal(checkStreams(beforeRotation.streams),false);assert.equal(outputCheck(beforeRotation),false);
+  const rotationFilter=source.match(/"-vf","([^"]+)"/)?.[1];assert.ok(rotationFilter);
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",rotated,"-vf",rotationFilter,"-c:v","libx264","-pix_fmt","yuv420p","-threads","1",upright],{timeout:30000});
+  const normalized=probe(upright);assert.equal(normalized.streams[0].width,64);assert.equal(normalized.streams[0].height,96);assert.equal(outputCheck(normalized,beforeRotation),true);
   const empty=join(coverTemp,"empty.mp4");
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",path,"-map","0:V:0","-frames:v","0","-c:v","libx264",empty],{timeout:30000});
   assert.equal(outputCheck(probe(empty)),false,"A genuine zero-frame MP4 must not be accepted");
@@ -259,11 +271,18 @@ try{
  const page=await browser.newPage();
  await page.goto("http://127.0.0.1:"+server.address().port+"/");
  assert.equal(engineRequests,0,"Conversion engine must not be fetched on page load");
- const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true],["mov","mpeg4",null,"transcode",false,false,"4/3"],["mov","mpeg4",null,"transcode",false,true,"3/4"],["mp4","libx264",null,"transcode",false,false,null,true],["mp4","libx264",null,"transcode",false,false,null,false,true]];
- for(const [ext,v,a,mode,highRate=false,portrait=false,sar=null,variableRate=false,interlaced=false] of cases){
-  const variant=ext+(interlaced?"-interlaced":variableRate?"-variable-rate":sar?(portrait?"-anamorphic-portrait":"-anamorphic-landscape"):highRate?"-high-rate":portrait?"-silent-portrait":"");
+ const cases=[["mov","mpeg4","aac","transcode"],["avi","mpeg4","mp3","transcode"],["mkv","libvpx","libopus","transcode"],["webm","libvpx-vp9","libopus","transcode"],["mp4","libx264","aac","remux"],["mp4","libx264","aac","transcode",true],["mov","mpeg4",null,"transcode",false,true],["mov","mpeg4",null,"transcode",false,false,"4/3"],["mov","mpeg4",null,"transcode",false,true,"3/4"],["mp4","libx264",null,"transcode",false,false,null,true],["mp4","libx264",null,"transcode",false,false,null,false,true],["mp4","libx264",null,"transcode",false,false,null,false,false,true]];
+ for(const [ext,v,a,mode,highRate=false,portrait=false,sar=null,variableRate=false,interlaced=false,rotated=false] of cases){
+  const variant=ext+(rotated?"-rotated":interlaced?"-interlaced":variableRate?"-variable-rate":sar?(portrait?"-anamorphic-portrait":"-anamorphic-landscape"):highRate?"-high-rate":portrait?"-silent-portrait":"");
   const input=join(temp,"input-"+variant+"."+ext),out=join(temp,"output-"+variant+".mp4");
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size="+(portrait?"64x96":"96x64")+":rate="+(interlaced?24:highRate||variableRate?90:12),...(a?["-f","lavfi","-i",highRate?"anullsrc=channel_layout=5.1:sample_rate=48000":"sine=frequency=440:sample_rate=44100"]:[]),"-t",variableRate?"2":"1","-c:v",v,...(a?["-c:a",a]:["-an"]),"-threads","1",...(sar?["-vf","setsar="+sar]:[]),...(mode==="remux"?["-vf","setsar=1","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1","-metadata","title=private title"]:[]),...(interlaced?["-vf","tinterlace=mode=interleave_top","-flags","+ilme+ildct","-x264-params","tff=1","-pix_fmt","yuv420p"]:[]),...(variableRate?["-vf","select='lt(n,6)+not(mod(n,9))'","-fps_mode","vfr","-pix_fmt","yuv420p","-profile:v","main","-level:v","3.1"]:[]),input],{timeout:30000});
+  if(rotated){
+   const rotatedPath=join(temp,"rotation-tag.mp4");
+   rotateFixture(input,rotatedPath);
+   await writeFile(input,await readFile(rotatedPath));
+   const fixture=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_streams","-of","json",input],{encoding:"utf8"})).streams[0];
+   assert.ok(fixture.side_data_list.some(item=>Math.abs(item.rotation)===90));
+  }
   const rate=value=>{const [n,d]=value.split("/").map(Number);return n/d;};
   if(variableRate){
    const video=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_streams","-of","json",input],{encoding:"utf8"})).streams[0];
@@ -297,6 +316,7 @@ try{
    assert.equal(video.sample_aspect_ratio,"1:1");
    assert.equal(video.display_aspect_ratio,portrait?"1:2":"2:1");
   }
+  if(rotated){const video=info.streams.find(x=>x.codec_type==="video");assert.equal(video.width,64);assert.equal(video.height,96);assert.ok(!video.side_data_list?.some(item=>item.side_data_type==="Display Matrix"));}
   if(portrait&&!sar){
    const video=info.streams.find(x=>x.codec_type==="video");
    assert.equal(video.width,64,"Portrait width must be preserved");
