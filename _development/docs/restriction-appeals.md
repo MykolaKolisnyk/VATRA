@@ -41,3 +41,5 @@ Gateway and appeal UI require ISO timestamp receipts with timezone and up to six
 ## Restriction notice and stale view isolation
 
 The login notice independently checks ISO proof chronology at microsecond precision and rejects invalid Unicode. On close it clears private reason, description and date nodes. An appeal mount owns a generation-scoped request and back callback, so a detached view cannot read or submit using the capability of a newer view or overwrite recovered draft state.
+
+The appeal view displays locally formatted submission and review timestamps in all eight supported locales. Detached timestamp text and machine-readable dates are cleared along with other private receipt fields.

@@ -321,10 +321,14 @@ console.log("VATRA appeal: uncertain receipt survives navigation, busy state and
  const results=[pending,{...pending,created_at:"2026-12-01T10:00:00.123457+00:00"},terminal,{...terminal,reviewed_at:"2026-12-03T10:00:00.123457+00:00"}];let count=0;
  const view=a.mount(host,{read:async()=>({ok:true,ticket:results[count++]}),submit:async()=>{throw Error("Unexpected submit");}});
  await flush();const original=find("vatra-restriction-appeal-statement-001");
+ const dateNodes=()=>all(host).filter(n=>n.className==="vatra-restriction-appeal-date-001");
+ assert.equal(dateNodes().length,1);const submitted=dateNodes()[0];assert.equal(submitted.dateTime,created_at);assert.match(submitted.textContent,/Надіслано/);
  await find("vatra-service-notice-action-001").listeners.click();assert.equal(find("vatra-restriction-appeal-statement-001"),original);assert.ok(find("vatra-restriction-appeal-status-001").textContent);
  await find("vatra-service-notice-action-001").listeners.click();assert.equal(original.textContent,"","Detached previous private statement is scrubbed");
+ assert.equal(submitted.textContent,"");assert.equal(submitted.dateTime,"");
  const reviewed=find("vatra-restriction-appeal-response-001"),current=find("vatra-restriction-appeal-statement-001");
+ const timestamps=dateNodes();assert.deepEqual(timestamps.map(node=>node.dateTime),[created_at,reviewed_at]);assert.match(timestamps[1].textContent,/Розглянуто/);
  await find("vatra-service-notice-action-001").listeners.click();assert.equal(find("vatra-restriction-appeal-response-001"),reviewed);assert.ok(find("vatra-restriction-appeal-status-001").textContent);
- view.destroy();assert.equal(reviewed.textContent,"");assert.equal(current.textContent,"");
+ view.destroy();assert.equal(reviewed.textContent,"");assert.equal(current.textContent,"");for(const node of timestamps){assert.equal(node.textContent,"");assert.equal(node.dateTime,"");}
  console.log("VATRA appeal: exact receipt chronology and microseconds, immutable terminal review, detached private text cleanup passed.");
 }

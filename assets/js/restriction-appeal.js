@@ -23,6 +23,9 @@ const words=()=>({
  refresh:tr("Оновити статус","Refresh status"),
  statement:tr("Ваше звернення","Your appeal")
 });
+const dateWords={
+ uk:["Надіслано","Розглянуто"],en:["Submitted","Reviewed"],pl:["Wysłano","Rozpatrzono"],de:["Eingereicht","Geprüft"],fr:["Envoyé","Examiné"],it:["Inviato","Esaminato"],ka:["გაგზავნილია","განხილულია"],bg:["Изпратено","Разгледано"]
+};
 const boundedText=(value,min)=>{
  if(typeof value!=="string"||value.length>6000||/\u0000|[\uD800-\uDFFF]/u.test(value))return false;
  let count=0;for(const _ of value.trim())if(++count>3000)return false;
@@ -48,6 +51,7 @@ const consistentTicket=(previous,next)=>!previous||!!next&&previous.id===next.id
 function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,initialReconcile=false,focusOnMount=false}={}){
  if(!container||typeof api?.read!=="function"||typeof api?.submit!=="function")throw new TypeError("Verified restriction gateway required");
  const w=words(),doc=container.ownerDocument,offline=()=>window.navigator?.onLine===false;
+ const locale=window.VATRA_LANGUAGE?.locale||doc.documentElement?.lang||"uk",dates=dateWords[locale]||dateWords.uk;
  let disposed=false,busy=false,sending=false,version=0,lastTicket=null,readController=null,submitController=null,reconcileSubmit=initialReconcile===true,action=null,formInput=null,formFiles=null,draft=typeof initialDraft==="string"?initialDraft.slice(0,6000):"",files=[];
  const root=doc.createElement("section");root.className="ui-vatra-restriction-appeal-001";
  root.setAttribute("aria-labelledby","vatra-restriction-appeal-heading");
@@ -58,7 +62,12 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
  const back=make("button","vatra-restriction-appeal-back-001",w.back);back.type="button";
  const privateNodes=new Set();
  const privateText=(cls,value)=>{const node=make("p",cls,value);privateNodes.add(node);return node;};
- const clearPrivate=()=>{for(const node of privateNodes)node.textContent="";privateNodes.clear();};
+ const privateDate=(label,value)=>{
+  let formatted=value;
+  try{formatted=new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short"}).format(new Date(Number(stampMicros(value)/1000n)));}catch(_){}
+  const node=make("time","vatra-restriction-appeal-date-001",label+": "+formatted);node.dateTime=value;privateNodes.add(node);return node;
+ };
+ const clearPrivate=()=>{for(const node of privateNodes){node.textContent="";if(node.dateTime)node.dateTime="";}privateNodes.clear();};
  const clearFields=()=>{if(formInput)formInput.value="";if(formFiles)formFiles.value="";formInput=formFiles=null;};
  const destroy=()=>{if(disposed)return;disposed=true;version++;readController?.abort();readController=null;submitController?.abort();submitController=null;lastTicket=null;files=[];draft="";action=null;clearFields();clearPrivate();body.replaceChildren();status.textContent="";root.remove()};
  back.addEventListener("click",()=>{if(disposed||sending)return;const retained=typeof formInput?.value==="string"?formInput.value.slice(0,6000):draft,ticket=lastTicket,uncertain=reconcileSubmit;destroy();onBack(retained,ticket,uncertain)});
@@ -83,8 +92,8 @@ function mount(container,api,{onBack=()=>{},initialDraft="",initialTicket=null,i
    draft="";files=[];reconcileSubmit=false;
    const state=make("h3","vatra-restriction-appeal-state-001",w[ticket.status]);
    const copy=privateText("vatra-restriction-appeal-statement-001",ticket.statement);
-   body.append(state,make("h4","vatra-restriction-appeal-label-001",w.statement),copy);
-   if(typeof ticket.response==="string"&&ticket.response.trim())body.append(make("h4","vatra-restriction-appeal-label-001",w.reply),privateText("vatra-restriction-appeal-response-001",ticket.response));
+   body.append(state,make("h4","vatra-restriction-appeal-label-001",w.statement),copy,privateDate(dates[0],ticket.created_at));
+   if(typeof ticket.response==="string"&&ticket.response.trim())body.append(make("h4","vatra-restriction-appeal-label-001",w.reply),privateText("vatra-restriction-appeal-response-001",ticket.response),privateDate(dates[1],ticket.reviewed_at));
    action=button(w.refresh,load);body.append(action);return;
   }
   const form=make("form","ui-vatra-restriction-appeal-form-001");
