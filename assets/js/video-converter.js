@@ -1,5 +1,5 @@
 const base="https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm/",limit=52428800;
-async function engineBytes(response,maxBytes,signal){
+async function engineBytes(response,maxBytes,signal,expires=Infinity){
  const length=response.headers.get("content-length");
  if(length!==null&&(!/^\d+$/.test(length)||Number(length)>maxBytes)){await response.body?.cancel().catch(()=>{});throw Error("engine size");}
  if(!response.body)throw Error("engine unavailable");
@@ -7,9 +7,9 @@ async function engineBytes(response,maxBytes,signal){
  let bytes=null,size=0;
  try{
   while(true){
-   if(signal?.aborted)throw Error("engine unavailable");
+   if(signal?.aborted||Date.now()>=expires)throw Error("engine unavailable");
    const {done,value}=await reader.read();
-   if(signal?.aborted)throw Error("engine unavailable");
+   if(signal?.aborted||Date.now()>=expires)throw Error("engine unavailable");
    if(done)break;
    if(!value.byteLength)continue;
    const needed=size+value.byteLength;if(needed>maxBytes)throw Error("engine size");
@@ -25,42 +25,50 @@ async function engineBytes(response,maxBytes,signal){
  }catch(error){await reader.cancel().catch(()=>{});throw error;}
  finally{reader.releaseLock();}
 }
-async function verified(name,hash,type,maxBytes,signal){
+async function verified(name,hash,type,maxBytes,signal,expires=Infinity){
+ if(signal?.aborted||Date.now()>=expires)throw Error("engine unavailable");
  const response=await fetch(base+name,{credentials:"omit",referrerPolicy:"no-referrer",cache:"force-cache",redirect:"error",signal});
- if(!response.ok||signal?.aborted){await response.body?.cancel().catch(()=>{});throw Error("engine unavailable");}
- const bytes=await engineBytes(response,maxBytes,signal);
- if(signal?.aborted)throw Error("engine unavailable");
+ if(!response.ok||signal?.aborted||Date.now()>=expires){await response.body?.cancel().catch(()=>{});throw Error("engine unavailable");}
+ const bytes=await engineBytes(response,maxBytes,signal,expires);
+ if(signal?.aborted||Date.now()>=expires)throw Error("engine unavailable");
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
  if(digest!==hash)throw Error("engine integrity");
- if(signal?.aborted)throw Error("engine unavailable");
+ if(signal?.aborted||Date.now()>=expires)throw Error("engine unavailable");
  return URL.createObjectURL(new Blob([bytes],{type}));
 }
 async function loadEngine(){
- const controller=new AbortController();
- const load=(...args)=>verified(...args,controller.signal).catch(error=>{controller.abort();throw error;});
+ const controller=new AbortController(),expires=Date.now()+60000;
+ const load=(...args)=>verified(...args,controller.signal,expires).catch(error=>{controller.abort();throw error;});
  const timer=setTimeout(()=>controller.abort(),60000);
  try{
   const engine=await Promise.allSettled([
     load("ffmpeg-core.js","67a48f11645f85439f3fde4f2119042c16b374b910206b7a7a24f342e28dcae3","text/javascript",2097152),
     load("ffmpeg-core.wasm","9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7","application/wasm",41943040)
   ]);
-  if(!controller.signal.aborted&&engine.every(item=>item.status==="fulfilled"))return engine.map(item=>item.value);
+  if(!controller.signal.aborted&&Date.now()<expires&&engine.every(item=>item.status==="fulfilled"))return engine.map(item=>item.value);
   for(const item of engine)if(item.status==="fulfilled")URL.revokeObjectURL(item.value);
   throw Error("engine unavailable");
  }finally{clearTimeout(timer);}
 }
-function compatibleStreams(core){
+function readProbe(core,path){
  try{
   let probeError=false;
   core.setLogger(({type,message})=>{if(type==="stderr"&&String(message).trim())probeError=true;});
   core.setTimeout(5000);
-  const result=core.ffprobe("-v","error","-protocol_whitelist","file,pipe","-i","input.bin","-show_streams","-show_format","-of","json","-o","probe.json");
-  if(probeError||(result!==0&&result!==-1))return false;
+  const result=core.ffprobe("-v","error","-protocol_whitelist","file,pipe","-i",path,"-show_streams","-show_format","-of","json","-o","probe.json");
+  if(probeError||(result!==0&&result!==-1))return null;
   const size=core.FS.stat("probe.json").size;
-  if(!Number.isSafeInteger(size)||size<1||size>1048576)return false;
+  if(!Number.isSafeInteger(size)||size<1||size>1048576)return null;
   const probe=core.FS.readFile("probe.json");
-  if(probe.byteLength!==size)return false;
+  if(probe.byteLength!==size)return null;
   const info=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(probe));
+  return info&&Array.isArray(info.streams)?info:null;
+ }catch(_){return null;}
+ finally{core.setLogger(()=>{});core.reset();try{core.FS.unlink("probe.json");}catch(_){}}
+}
+function compatibleStreams(core){
+ try{
+  const info=readProbe(core,"input.bin");if(!info)return false;
   const streams=info.streams||[],v=streams.find(s=>s.codec_type==="video"&&!s.disposition?.attached_pic&&!s.disposition?.timed_thumbnails),a=streams.find(s=>s.codec_type==="audio");
   const boundedRate=value=>{
    if(typeof value!=="string"||!/^\d{1,16}\/\d{1,16}$/.test(value))return 0;
@@ -76,12 +84,27 @@ function compatibleStreams(core){
    !v.disposition?.attached_pic&&!v.side_data_list?.length&&!v.tags?.rotate&&
    (!a||(a.codec_name==="aac"&&a.profile==="LC"&&a.channels>0&&a.channels<=2&&Number(a.sample_rate)<=48000&&Number(a.sample_rate)>0));
  }catch(_){return false;}
- finally{core.setLogger(()=>{});core.reset();try{core.FS.unlink("probe.json");}catch(_){}}
+}
+function validOutput(core){
+ try{
+  const info=readProbe(core,"output.mp4");if(!info)return false;
+  const streams=info.streams,video=streams.filter(s=>s.codec_type==="video"),audio=streams.filter(s=>s.codec_type==="audio");
+  const v=video[0],a=audio[0],duration=Number(info.format?.duration),frames=Number(v?.nb_frames);
+  return video.length===1&&audio.length<=1&&streams.length===video.length+audio.length&&
+   String(info.format?.format_name||"").split(",").includes("mp4")&&Number.isFinite(duration)&&duration>0&&
+   v.codec_name==="h264"&&v.pix_fmt==="yuv420p"&&v.field_order==="progressive"&&!v.disposition?.attached_pic&&
+   Number.isSafeInteger(v.width)&&Number.isSafeInteger(v.height)&&v.width>0&&v.height>0&&v.width<=1280&&v.height<=1280&&v.width%2===0&&v.height%2===0&&
+   v.sample_aspect_ratio==="1:1"&&Number.isSafeInteger(frames)&&frames>0&&
+   (!a||(a.codec_name==="aac"&&a.profile==="LC"&&a.channels>0&&a.channels<=2&&Number(a.sample_rate)>0&&Number(a.sample_rate)<=48000));
+ }catch(_){return false;}
 }
 function outputArgs(maxBytes=limit){return ["-fs",String(maxBytes+1048576),"-movflags","+faststart","output.mp4"];}
-function boundedOutput(core){
+function outputSize(core){
  const size=core.FS.stat("output.mp4").size;
- if(!Number.isSafeInteger(size)||size<1||size>limit)throw Error("output limit");
+ if(!Number.isSafeInteger(size)||size<1||size>limit)throw Error("output limit");return size;
+}
+function boundedOutput(core){
+ const size=outputSize(core);
  const output=core.FS.readFile("output.mp4");
  if(output.length!==size)throw Error("output limit");
  return output;
@@ -104,15 +127,16 @@ self.onmessage=async({data:file})=>{
    try{
     core.setTimeout(15000);
     core.exec(...common,"-c","copy",...outputArgs());
-    if(core.ret===0){const bytes=core.FS.stat("output.mp4").size;if(bytes>0&&bytes<=limit)mode="remux";}
+    if(core.ret===0){const bytes=core.FS.stat("output.mp4").size;if(bytes>0&&bytes<=limit&&validOutput(core))mode="remux";}
    }catch(_){}
    if(mode!=="remux"){core.reset();try{core.FS.unlink("output.mp4");}catch(_){}}
   }
   if(mode==="transcode"){
    core.setTimeout(140000);
    core.exec(...common,"-vf","yadif=mode=send_frame:parity=auto:deint=interlaced,scale=w='max(2,trunc(min(min(iw,1280),min(ih,1280)*dar)/2)*2)':h='max(2,trunc(min(min(ih,1280),min(iw,1280)/dar)/2)*2)',setsar=1","-c:v","libx264","-pix_fmt","yuv420p","-preset","ultrafast","-fpsmax","30","-level:v","4.1","-crf","25","-maxrate","4M","-bufsize","8M","-c:a","aac","-ac","2","-ar","48000","-b:a","128k",...outputArgs());
+   if(core.ret!==0)throw Error("conversion failed");
+   outputSize(core);if(!validOutput(core))throw Error("invalid converted video");
   }
-  if(core.ret!==0)throw Error("conversion failed");
   try{core.FS.unlink("input.bin");}catch(_){}
   const bytes=transferableOutput(boundedOutput(core));
   self.postMessage({bytes,mode},[bytes]);

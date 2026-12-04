@@ -47,10 +47,10 @@ const source=await readFile("assets/js/video-converter.js","utf8");
 }
 
 {
- const start=source.indexOf("async function engineBytes("),end=source.indexOf("function compatibleStreams(",start);
+ const start=source.indexOf("async function engineBytes("),end=source.indexOf("function readProbe(",start);
  assert.ok(start>=0&&end>start);
- let response,fetchOptions;
- const context={base:"https://engine.invalid/",crypto:webcrypto,Uint8Array,Blob,URL,fetch:async(url,opts)=>{fetchOptions=opts;return response;}};
+ let response,fetchOptions,now=1000;
+ const context={Date:{now:()=>now},base:"https://engine.invalid/",crypto:webcrypto,Uint8Array,Blob,URL,fetch:async(url,opts)=>{fetchOptions=opts;return response;}};
  runInNewContext(source.slice(start,end)+"\nglobalThis.engineBytes=engineBytes;globalThis.verified=verified;",context);
  const bytes=new Uint8Array([1,2,3]),hash=createHash("sha256").update(bytes).digest("hex");
  const single=new Uint8Array([4,5,6]);
@@ -84,8 +84,8 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  for(const status of [503,200]){
   let dropped=false;
   response=new Response(new ReadableStream({cancel(){dropped=true;}}),{status});
-  const request=new AbortController();if(status===200)request.abort();
-  await assert.rejects(context.verified("core.js",hash,"text/javascript",3,request.signal),/engine unavailable/);
+  const request=new AbortController(),fetcher=context.fetch;if(status===200)context.fetch=async(...args)=>{const result=await fetcher(...args);request.abort();return result;};
+  try{await assert.rejects(context.verified("core.js",hash,"text/javascript",3,request.signal),/engine unavailable/);}finally{context.fetch=fetcher;}
   assert.equal(dropped,true,"Unusable engine responses must release their body");
  }
  for(const headers of [{"content-length":"999"},{"content-length":"invalid"}])await assert.rejects(context.engineBytes(new Response(bytes,{headers}),3),/engine size/);
@@ -95,14 +95,20 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.equal(cancelled,true,"Actual bytes must be bounded even with a misleading length");
  await assert.rejects(context.engineBytes(new Response(new Uint8Array(0)),3),/engine size/);
  await assert.rejects(context.engineBytes(new Response(null),3),/engine unavailable/);
+ response=new Response(bytes);const oldFetch=fetchOptions;
+ await assert.rejects(context.verified("core.js",hash,"text/javascript",3,undefined,now),/engine unavailable/);assert.equal(fetchOptions,oldFetch,"Expired engine must not start a fetch");
+ const expires=now+100;
+ context.crypto={subtle:{digest:async(...args)=>{now=expires;return webcrypto.subtle.digest(...args);}}};
+ await assert.rejects(context.verified("core.js",hash,"text/javascript",3,undefined,expires),/engine unavailable/);
+ context.crypto=webcrypto;
  console.log("VATRA video: bounded engine download, integrity and redirect denial passed.");
 }
 
 {
- const start=source.indexOf("function compatibleStreams("),end=source.indexOf("function boundedOutput(",start);
+ const start=source.indexOf("function readProbe("),end=source.indexOf("function boundedOutput(",start);
  assert.ok(start>=0&&end>start);
  const context={TextDecoder};
- runInNewContext(source.slice(start,end)+"\nglobalThis.compatible=compatibleStreams;",context);
+ runInNewContext(source.slice(start,end)+"\nglobalThis.compatible=compatibleStreams;globalThis.validOutput=validOutput;",context);
  const metadata=new TextEncoder().encode(JSON.stringify({streams:[{codec_type:"video",codec_name:"h264",profile:"Main",pix_fmt:"yuv420p",field_order:"progressive",width:96,height:64,level:31,sample_aspect_ratio:"1:1",avg_frame_rate:"12/1",r_frame_rate:"12/1",bit_rate:"100000"}],format:{duration:"1"}}));
  let reads=0,resets=0,unlinks=0;
  const mock=(size,bytes)=>({setLogger(){},setTimeout(){},ffprobe(){return 0;},reset(){resets++;},FS:{stat(){return {size};},readFile(){reads++;return bytes;},unlink(){unlinks++;}}});
@@ -130,6 +136,15 @@ const source=await readFile("assets/js/video-converter.js","utf8");
  assert.equal(checkStreams([{...video,width:1280,height:720,avg_frame_rate:"60/1",r_frame_rate:"60/1",level:41}]),true);
  assert.equal(checkStreams([{...video,width:1280,height:1280,avg_frame_rate:"30/1",r_frame_rate:"30/1",level:41}]),true);
  console.log("VATRA video: mapped primary video and level 4.1 macroblock throughput guards passed.");
+ const outputVideo={...video,nb_frames:"12"},outputInfo={streams:[outputVideo],format:{duration:"1",format_name:"mov,mp4,m4a,3gp,3g2,mj2"}};
+ const outputCheck=info=>{const bytes=new TextEncoder().encode(JSON.stringify(info));return context.validOutput(mock(bytes.length,bytes));};
+ assert.equal(outputCheck(outputInfo),true);
+ const audio={codec_type:"audio",codec_name:"aac",profile:"LC",channels:2,sample_rate:"48000"};
+ assert.equal(outputCheck({...outputInfo,streams:[outputVideo,audio]}),true);
+ for(const streams of [[],[audio],[{...outputVideo,nb_frames:"0"}],[{...outputVideo,nb_frames:undefined}],[{...outputVideo,field_order:"tt"}],[outputVideo,cover],[outputVideo,{...audio,channels:6}],[outputVideo,{codec_type:"subtitle"}]])assert.equal(outputCheck({...outputInfo,streams}),false);
+ for(const format of [{duration:"0",format_name:"mp4"},{duration:"1",format_name:"matroska,webm"}])assert.equal(outputCheck({...outputInfo,format}),false);
+ console.log("VATRA video: converted output must contain playable H.264 frames, permitted audio and MP4 metadata before transfer.");
+
  const coverTemp=await mkdtemp(join(tmpdir(),"vatra-video-cover-"));
  try{
   const path=join(coverTemp,"source.mp4"),out=join(coverTemp,"mapped.mp4");
@@ -138,7 +153,13 @@ const source=await readFile("assets/js/video-converter.js","utf8");
   const input=probe(path);assert.equal(input.streams.length,2);assert.equal(input.streams[1].disposition.attached_pic,1);
   assert.equal(checkStreams([input.streams[1],input.streams[0]]),true);
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",path,"-map","0:V:0","-c","copy",out],{timeout:30000});
-  const mapped=probe(out);assert.equal(mapped.streams.length,1);assert.equal(mapped.streams[0].codec_name,"h264");assert.equal(mapped.streams[0].disposition.attached_pic,0);
+  const mapped=probe(out);assert.equal(outputCheck(mapped),true);assert.equal(mapped.streams.length,1);assert.equal(mapped.streams[0].codec_name,"h264");assert.equal(mapped.streams[0].disposition.attached_pic,0);
+  const empty=join(coverTemp,"empty.mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",path,"-map","0:V:0","-frames:v","0","-c:v","libx264",empty],{timeout:30000});
+  assert.equal(outputCheck(probe(empty)),false,"A genuine zero-frame MP4 must not be accepted");
+  const withAudio=join(coverTemp,"audio.mp4");
+  execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",out,"-f","lavfi","-i","sine=frequency=440:sample_rate=48000","-map","0:v","-map","1:a","-c:v","copy","-c:a","aac","-ac","2","-shortest","-threads","1",withAudio],{timeout:30000});
+  assert.equal(outputCheck(probe(withAudio)),true,"Native H.264/AAC output satisfies the receipt guard");
  }finally{await rm(coverTemp,{recursive:true,force:true});}
  console.log("VATRA native video: a real attached-cover fixture maps only playable video.");
 
@@ -158,7 +179,7 @@ const source=await readFile("assets/js/video-converter.js","utf8");
   const filter=source.match(/"-vf","([^"]+)"/)?.[1];
   assert.ok(filter?.startsWith("yadif="),"Exercise production deinterlacing filter");
   execFileSync("ffmpeg",["-hide_banner","-loglevel","error","-y","-i",input,"-vf",filter,"-c:v","libx264","-pix_fmt","yuv420p","-threads","1","-an",out],{timeout:30000});
-  const after=probe(out);assert.equal(after.streams[0].field_order,"progressive");
+  const after=probe(out);assert.equal(outputCheck(after),true);assert.equal(after.streams[0].field_order,"progressive");
   assert.equal(after.streams[0].width,96);assert.equal(after.streams[0].height,64);
   assert.ok(Math.abs(Number(after.format.duration)-Number(before.format.duration))<0.15);
  }finally{await rm(temp,{recursive:true,force:true});}
@@ -166,7 +187,7 @@ const source=await readFile("assets/js/video-converter.js","utf8");
 }
 
 {
- const start=source.indexOf("async function loadEngine("),end=source.indexOf("function compatibleStreams(",start);
+ const start=source.indexOf("async function loadEngine("),end=source.indexOf("function readProbe(",start);
  assert.ok(start>=0&&end>start);
  const calls=[],revoked=[],timers=new Map();let mode="success",timerId=0;
  const context={AbortController,setTimeout(fn,ms){assert.equal(ms,60000);timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},URL:{revokeObjectURL:url=>revoked.push(url)},verified:(name,_hash,_type,_size,signal)=>{
